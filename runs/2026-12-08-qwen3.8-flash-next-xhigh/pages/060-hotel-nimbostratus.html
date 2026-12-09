@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hotel Nimbostratus — A Hotel Adrift in the Weather</title>
+<style>
+  :root{
+    --sky:#a8c6df; --cloud:#f4f7fb; --lilac:#b9a7d1; --brass:#cfa04a; --ink:#22283a;
+    --sky-top:#5f9bd0; --sky-mid:#a8c6df; --sky-bot:#eef5fb;
+    --lum-x:50%; --lum-y:17%; --lum-color:#fff; --lum-glow:rgba(255,255,255,.7);
+    --stars-op:0; --aurora-op:0; --puff:#f4f7fb; --puff-edge:rgba(255,255,255,.85);
+    --serif: ui-serif, "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: Optima, Candara, "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  body{
+    font-family:var(--sans); color:var(--ink); background:var(--cloud);
+    overflow-x:hidden; line-height:1.6;
+  }
+  button{ font-family:inherit; cursor:pointer; }
+
+  /* ---------- SKY ---------- */
+  #sky{ position:fixed; inset:0; z-index:-3; pointer-events:none;
+    background:linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bot) 100%);
+  }
+  #stars{ position:fixed; top:0; left:0; width:2px; height:2px; border-radius:50%;
+    background:transparent; z-index:-2; pointer-events:none;
+    opacity:var(--stars-op); transition:opacity 1.2s ease;
+    animation:twinkle 5s ease-in-out infinite;
+  }
+  @keyframes twinkle{ 0%,100%{filter:brightness(1)} 50%{filter:brightness(.65)} }
+  .aurora{ position:fixed; inset:-10% -20% auto -20%; height:60vh; z-index:-2;
+    opacity:var(--aurora-op); transition:opacity 1.6s ease; pointer-events:none;
+    filter:blur(28px);
+  }
+  .aurora b{ position:absolute; left:-10%; right:-10%; height:42%; border-radius:50%;
+    background:linear-gradient(100deg, transparent 5%, rgba(126,231,189,.5) 25%, rgba(147,197,253,.55) 45%, rgba(185,167,209,.55) 65%, transparent 92%);
+    animation:aurorawave 14s ease-in-out infinite alternate;
+  }
+  .aurora b:nth-child(2){ top:26%; height:34%; animation-duration:19s; animation-delay:-6s;
+    background:linear-gradient(85deg, transparent 8%, rgba(185,167,209,.45) 30%, rgba(126,231,189,.4) 55%, rgba(147,197,253,.4) 75%, transparent 95%);
+  }
+  @keyframes aurorawave{
+    0%{ transform:translateX(-6%) skewY(-3deg) scaleY(.85); }
+    100%{ transform:translateX(6%) skewY(4deg) scaleY(1.15); }
+  }
+  .luminary{ position:fixed; left:var(--lum-x); top:var(--lum-y); width:52px; height:52px;
+    margin:-26px 0 0 -26px; border-radius:50%; z-index:-2; pointer-events:none;
+    background:radial-gradient(circle at 38% 34%, #fff 0%, var(--lum-color) 55%, var(--lum-color) 100%);
+    box-shadow:0 0 34px 12px var(--lum-glow), 0 0 120px 48px var(--lum-glow);
+    transition:left 1.2s linear, top 1.2s linear, box-shadow 1.2s linear;
+  }
+  .luminary::after{ content:""; position:absolute; inset:0; border-radius:50%;
+    background:radial-gradient(circle at 62% 40%, rgba(34,40,58,.14) 0 18%, transparent 40%),
+               radial-gradient(circle at 30% 68%, rgba(34,40,58,.12) 0 12%, transparent 34%);
+    opacity:var(--moon-face,0);
+  }
+  .storm-veil{ position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:linear-gradient(to bottom, rgba(24,30,52,.55), rgba(24,30,52,.35) 60%, rgba(34,40,58,.5));
+    opacity:0; transition:opacity 1.4s ease;
+  }
+  body.storm .storm-veil{ opacity:1; }
+  .rain{ position:fixed; inset:-15%; z-index:-1; pointer-events:none; opacity:0; transition:opacity 1.2s ease; }
+  body.storm .rain{ opacity:1; }
+  .rain i{ position:absolute; inset:0; }
+  .rain i:nth-child(1){
+    background:repeating-linear-gradient(104deg, transparent 0 7px, rgba(233,240,251,.30) 7px 8px, transparent 8px 17px);
+    animation:rainfall .55s linear infinite;
+  }
+  .rain i:nth-child(2){
+    background:repeating-linear-gradient(101deg, transparent 0 11px, rgba(233,240,251,.16) 11px 13px, transparent 13px 29px);
+    animation:rainfall .85s linear infinite;
+  }
+  @keyframes rainfall{ from{ transform:translate3d(0,-8%,0);} to{ transform:translate3d(-6%,8%,0);} }
+  .rain .streaks{ position:absolute; inset:0; opacity:.5; }
+  .rain .streaks i{ position:absolute; top:-30%; width:2px; height:34%;
+    background:linear-gradient(to bottom, transparent, rgba(244,247,251,.55), transparent);
+    border-radius:2px; transform:rotate(8deg); animation:streak 2.6s linear infinite;
+  }
+  @keyframes streak{ from{ transform:translateY(-40%) rotate(8deg);} to{ transform:translateY(320%) rotate(8deg);} }
+
+  /* ---------- HEADER ---------- */
+  header{ position:fixed; top:0; left:0; right:0; z-index:40;
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px clamp(14px,4vw,44px);
+    transition:background .4s ease, box-shadow .4s ease, backdrop-filter .4s ease;
+  }
+  header.scrolled{ background:rgba(244,247,251,.88); backdrop-filter:blur(8px);
+    box-shadow:0 1px 0 rgba(34,40,58,.08), 0 8px 24px rgba(34,40,58,.10); }
+  .brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); }
+  header:not(.scrolled) .brand{ color:var(--cloud); text-shadow:0 1px 10px rgba(34,40,58,.45); }
+  .brand svg{ width:34px; height:34px; flex:none; }
+  .brand .bname{ font-family:var(--serif); font-size:1.18rem; letter-spacing:.06em; }
+  .brand .bname small{ display:block; font-family:var(--sans); font-size:.56rem;
+    letter-spacing:.34em; text-transform:uppercase; opacity:.75; }
+  nav.top{ display:flex; align-items:center; gap:clamp(10px,2vw,26px); }
+  nav.top a{ text-decoration:none; font-size:.82rem; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--ink); opacity:.8; padding:6px 2px; border-bottom:1px solid transparent; transition:.25s; }
+  header:not(.scrolled) nav.top a{ color:var(--cloud); text-shadow:0 1px 10px rgba(34,40,58,.5); }
+  nav.top a:hover{ opacity:1; border-bottom-color:var(--brass); }
+  .btn{ border:none; border-radius:999px; padding:10px 22px; font-size:.82rem;
+    letter-spacing:.14em; text-transform:uppercase; transition:transform .25s ease, box-shadow .25s ease, background .25s; }
+  .btn-brass{ background:var(--brass); color:#fff; box-shadow:0 6px 18px rgba(207,160,74,.4); }
+  .btn-brass:hover{ transform:translateY(-2px); box-shadow:0 10px 26px rgba(207,160,74,.5); }
+  .btn-ghost{ background:transparent; border:1px solid rgba(34,40,58,.35); color:var(--ink); }
+  header:not(.scrolled) .btn-ghost{ border-color:rgba(244,247,251,.65); color:var(--cloud); }
+  .btn-ghost[aria-pressed="true"]{ background:var(--brass); border-color:var(--brass); color:#fff; }
+  .navlinks{ display:flex; gap:clamp(10px,2vw,26px); }
+
+  /* ---------- HERO ---------- */
+  .hero{ position:relative; min-height:100vh; min-height:100svh; overflow:hidden;
+    display:flex; flex-direction:column; align-items:center; }
+  .hero::after{ content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 8%, transparent 60%, rgba(34,40,58,.14)); }
+  .clouds{ position:absolute; inset:0; pointer-events:none; }
+  .clayer{ position:absolute; inset:-8% -12%; will-change:transform; }
+  .puff{ position:absolute; border-radius:50%;
+    background:radial-gradient(circle at 42% 36%, var(--puff-edge) 0%, var(--puff) 55%, rgba(255,255,255,0) 78%);
+    filter:blur(2px); opacity:.92; animation:drift linear infinite;
+  }
+  @keyframes drift{
+    0%{ transform:translateX(-4%) translateY(0); }
+    50%{ transform:translateX(4%) translateY(-1.6%); }
+    100%{ transform:translateX(-4%) translateY(0); }
+  }
+  .hero-copy{ position:relative; z-index:3; text-align:center; color:var(--cloud);
+    padding:clamp(110px,18vh,180px) 20px 10px; text-shadow:0 2px 22px rgba(34,40,58,.4); }
+  .kicker{ font-size:clamp(.62rem,1.6vw,.78rem); letter-spacing:.42em; text-transform:uppercase;
+    color:var(--brass); filter:brightness(1.25); }
+  .hotel-name{ font-family:var(--serif); font-weight:400;
+    font-size:clamp(2.6rem,9vw,6.4rem); line-height:1.02; letter-spacing:.015em; margin:.18em 0 .12em; }
+  .hotel-name em{ font-style:italic; color:#ffe9bf; }
+  .tagline{ font-size:clamp(.9rem,2.4vw,1.12rem); max-width:34em; margin:0 auto; opacity:.94; }
+  .hero-cta{ margin-top:26px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+  .btn-outline{ background:rgba(244,247,251,.12); border:1px solid rgba(244,247,251,.7);
+    color:var(--cloud); backdrop-filter:blur(4px); }
+  .btn-outline:hover{ background:rgba(244,247,251,.25); transform:translateY(-2px); }
+
+  /* ---------- PLATFORM SCENE ---------- */
+  .scene{ position:absolute; left:0; right:0; bottom:118px; height:300px; z-index:2; pointer-events:none; }
+  .platform{ position:absolute; width:150px; pointer-events:auto; cursor:pointer;
+    animation:bob var(--d,7s) ease-in-out infinite alternate; transform-origin:50% 90%; }
+  @keyframes bob{ from{ transform:translateY(-5px) rotate(-.7deg);} to{ transform:translateY(6px) rotate(.8deg);} }
+  .platform .cabin{ position:relative; margin:0 16px 0; padding:10px 10px 8px;
+    background:linear-gradient(to bottom, rgba(244,247,251,.96), rgba(226,234,244,.92));
+    border:1px solid rgba(34,40,58,.18); border-bottom:none;
+    border-radius:10px 10px 2px 2px; box-shadow:0 -6px 18px rgba(34,40,58,.08) inset; }
+  .platform .roof{ position:absolute; top:-7px; left:-6px; right:-6px; height:8px;
+    background:linear-gradient(var(--brass), #a87c33); border-radius:6px; box-shadow:0 2px 5px rgba(34,40,58,.3); }
+  .wins{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .win{ height:15px; border-radius:3px 3px 1px 1px;
+    background:rgba(34,40,58,.42); border:1px solid rgba(244,247,251,.5);
+    box-shadow:0 0 0 0 rgba(255,196,110,0); transition:background .8s ease, box-shadow .9s ease, border-color .8s; }
+  .win.on{ background:radial-gradient(circle at 50% 60%, #ffd98f, #f2a94f); border-color:rgba(255,220,150,.9);
+    box-shadow:0 0 10px 3px rgba(255,190,90,.55), 0 0 34px 12px rgba(255,170,60,.28); }
+  .win.flicker{ animation:flick .7s steps(6) 1; }
+  @keyframes flick{ 0%,100%{filter:brightness(1)} 20%{filter:brightness(.55)} 40%{filter:brightness(1.3)} 60%{filter:brightness(.7)} 80%{filter:brightness(1.15)} }
+  .platform .slab{ height:14px; border-radius:50%;
+    background:linear-gradient(to bottom, #f4f7fb, #b9c7d8 60%, #93a5bd);
+    box-shadow:0 10px 22px rgba(34,40,58,.28); margin:0 -10px; }
+  .platform .lamp{ position:absolute; bottom:16px; width:6px; height:9px; border-radius:2px 2px 3px 3px;
+    background:rgba(34,40,58,.4); transition:background .8s, box-shadow .8s; }
+  .platform .lamp.l{ left:6px; } .platform .lamp.r{ right:6px; }
+  body.nightish .platform .lamp{ background:#ffd98f; box-shadow:0 0 8px 3px rgba(255,190,90,.6); }
+  .tether{ position:absolute; top:calc(100% - 8px); width:2px; height:110px;
+    background:repeating-linear-gradient(to bottom, rgba(34,40,58,.55) 0 5px, transparent 5px 9px);
+    transform-origin:top center; animation:sway 6s ease-in-out infinite alternate; }
+  .tether.t1{ left:24px; transform:rotate(7deg); }
+  .tether.t2{ right:24px; transform:rotate(-6deg); animation-delay:-3s; }
+  @keyframes sway{ from{ transform:rotate(4deg);} to{ transform:rotate(10deg);} }
+  .anchor{ position:absolute; top:calc(100% + 88px); left:50%; transform:translateX(-50%);
+    width:120px; height:34px; border-radius:50%;
+    background:radial-gradient(ellipse at 50% 35%, var(--puff-edge), var(--puff) 60%, transparent 78%);
+    filter:blur(3px); }
+  .platform .plabel{ position:absolute; top:calc(100% + 124px); left:50%; transform:translateX(-50%);
+    font-family:var(--serif); font-style:italic; font-size:.78rem; white-space:nowrap;
+    color:var(--cloud); text-shadow:0 1px 8px rgba(34,40,58,.7); opacity:.9; }
+  .p1{ left:6%;  top:12%; }
+  .p2{ left:38%; top:-4%; width:176px; }
+  .p3{ right:5%; top:20%; width:132px; }
+
+  /* ---------- SKY CONSOLE ---------- */
+  .console{ position:absolute; bottom:14px; left:50%; transform:translateX(-50%); z-index:5;
+    width:min(640px, calc(100% - 24px));
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    padding:12px 18px; border-radius:18px;
+    background:rgba(34,40,58,.42); backdrop-filter:blur(10px);
+    border:1px solid rgba(244,247,251,.22); box-shadow:0 14px 40px rgba(34,40,58,.35);
+    color:var(--cloud); }
+  .console .cname{ font-family:var(--serif); font-size:1.05rem; letter-spacing:.05em; min-width:7.4em; }
+  .console .cname small{ display:block; font-family:var(--sans); font-size:.58rem;
+    letter-spacing:.3em; text-transform:uppercase; opacity:.7; }
+  input[type="range"]{ flex:1; min-width:140px; -webkit-appearance:none; appearance:none;
+    height:6px; border-radius:3px; outline:none;
+    background:linear-gradient(to right, #2b2f52, #8f5e8f 22%, #a8c6df 45%, #cfa04a 62%, #b9a7d1 78%, #10142a); }
+  input[type="range"]::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none;
+    width:20px; height:20px; border-radius:50%; background:var(--cloud);
+    border:3px solid var(--brass); box-shadow:0 2px 10px rgba(0,0,0,.4); cursor:grab; }
+  input[type="range"]::-moz-range-thumb{ width:16px; height:16px; border-radius:50%;
+    background:var(--cloud); border:3px solid var(--brass); box-shadow:0 2px 10px rgba(0,0,0,.4); cursor:grab; }
+  .storm-btn{ border:1px solid rgba(244,247,251,.5); background:transparent; color:var(--cloud);
+    border-radius:999px; padding:7px 16px; font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; }
+  .storm-btn[aria-pressed="true"]{ background:#5a6a94; border-color:#8fa2cc; }
+  .mini-note{ width:100%; font-size:.66rem; letter-spacing:.08em; opacity:.7; text-align:center; }
+
+  /* ---------- SECTIONS ---------- */
+  main{ position:relative; z-index:1; }
+  section{ padding:clamp(60px,10vw,110px) clamp(18px,5vw,60px); }
+  .sect-head{ text-align:center; max-width:44em; margin:0 auto clamp(30px,6vw,56px); }
+  .sect-head .kicker{ color:var(--brass); filter:none; }
+  .sect-head h2{ font-family:var(--serif); font-weight:400; font-size:clamp(1.8rem,5vw,2.9rem); margin:.2em 0; }
+  .sect-head p{ opacity:.8; font-size:clamp(.9rem,2vw,1rem); }
+
+  /* Rooms */
+  #rooms{ background:
+      radial-gradient(60% 22% at 12% 8%, rgba(255,255,255,.9), transparent 70%),
+      radial-gradient(50% 20% at 88% 30%, rgba(255,255,255,.85), transparent 70%),
+      linear-gradient(to bottom, var(--cloud), #e9eff7); }
+  .roomgrid{ display:grid; gap:22px; max-width:1120px; margin:0 auto;
+    grid-template-columns:repeat(auto-fit, minmax(270px,1fr)); }
+  .room{ background:#fff; border-radius:18px; overflow:hidden;
+    border:1px solid rgba(34,40,58,.10); box-shadow:0 12px 34px rgba(34,40,58,.09);
+    transition:transform .35s ease, box-shadow .35s ease; }
+  .room:hover{ transform:translateY(-5px); box-shadow:0 22px 48px rgba(34,40,58,.14); }
+  .room-head{ display:block; width:100%; text-align:left; background:none; border:none; padding:0; color:inherit; }
+  .room-sketch{ height:120px; position:relative; overflow:hidden;
+    background:linear-gradient(to bottom, var(--sky), #f4f7fb);
+  }
+  .room-sketch .s-cloud{ position:absolute; border-radius:50%; background:radial-gradient(circle at 40% 40%, #fff, #f4f7fb 60%, transparent 75%); filter:blur(1px); }
+  .room-sketch .s-cabin{ position:absolute; left:50%; top:26px; transform:translateX(-50%);
+    width:74px; height:40px; background:#fff; border:1px solid rgba(34,40,58,.25); border-radius:8px 8px 2px 2px; }
+  .room-sketch .s-roof{ position:absolute; left:50%; top:20px; transform:translateX(-50%);
+    width:92px; height:7px; background:var(--brass); border-radius:5px; }
+  .room-sketch .s-slab{ position:absolute; left:50%; top:64px; transform:translateX(-50%);
+    width:104px; height:12px; border-radius:50%; background:linear-gradient(#eef2f8,#93a5bd); }
+  .room-meta{ padding:20px 22px 8px; }
+  .room-meta h3{ font-family:var(--serif); font-weight:400; font-size:1.32rem; }
+  .room-meta .alt{ font-size:.72rem; letter-spacing:.22em; text-transform:uppercase; color:var(--brass); }
+  .room-meta .teaser{ font-size:.9rem; opacity:.78; margin-top:6px; }
+  .room-body{ max-height:0; overflow:hidden; transition:max-height .6s cubic-bezier(.22,1,.36,1); }
+  .room.open .room-body{ max-height:340px; }
+  .room-body-in{ padding:8px 22px 22px; }
+  .room-body ul{ list-style:none; margin:6px 0 14px; }
+  .room-body li{ font-size:.86rem; padding:5px 0 5px 20px; position:relative; border-bottom:1px dashed rgba(34,40,58,.14); }
+  .room-body li::before{ content:"◦"; position:absolute; left:2px; color:var(--brass); }
+  .room .toggle-hint{ display:inline-block; font-size:.68rem; letter-spacing:.2em; text-transform:uppercase;
+    color:var(--brass); padding:0 22px 16px; }
+  .room .toggle-hint::after{ content:" ▾"; }
+  .room.open .toggle-hint::after{ content:" ▴"; }
+
+  /* Dining & amenities */
+  #dining{ background:var(--ink); color:var(--cloud); position:relative; overflow:hidden; }
+  #dining::before{ content:""; position:absolute; inset:0; opacity:.12; pointer-events:none;
+    background:radial-gradient(40% 30% at 80% 0%, var(--lilac), transparent 70%),
+               radial-gradient(45% 35% at 10% 100%, #3e5a86, transparent 70%); }
+  .dining-grid{ display:grid; gap:clamp(28px,5vw,60px); max-width:1120px; margin:0 auto;
+    grid-template-columns:1.05fr 1fr; align-items:center; position:relative; }
+  .dining-copy h2{ font-family:var(--serif); font-weight:400; font-size:clamp(1.7rem,4.4vw,2.6rem); margin-bottom:.5em; }
+  .dining-copy h2 em{ color:var(--brass); font-style:italic; }
+  .dining-copy p{ opacity:.85; font-size:.96rem; margin-bottom:1em; }
+  .amenities{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .amenity{ text-align:center; padding:20px 8px 16px; border-radius:14px;
+    border:1px solid rgba(244,247,251,.14); background:rgba(244,247,251,.05);
+    transition:transform .3s, border-color .3s, background .3s; }
+  .amenity:hover{ transform:translateY(-4px); border-color:rgba(207,160,74,.6); background:rgba(207,160,74,.08); }
+  .amenity svg{ width:44px; height:44px; stroke:var(--brass); fill:none; stroke-width:1.5;
+    stroke-linecap:round; stroke-linejoin:round; }
+  .amenity span{ display:block; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; margin-top:10px; opacity:.9; }
+
+  /* Rates */
+  #rates{ background:linear-gradient(to bottom, #e9eff7, var(--cloud)); }
+  .rate-widget{ max-width:880px; margin:0 auto; display:grid; grid-template-columns:1fr 1.2fr;
+    border-radius:22px; overflow:hidden; box-shadow:0 22px 60px rgba(34,40,58,.16); background:#fff;
+    border:1px solid rgba(34,40,58,.1); }
+  .rate-now{ padding:clamp(26px,4vw,44px); color:var(--cloud); position:relative;
+    background:linear-gradient(160deg, var(--ink), #3a4468 60%, #57496e); }
+  .rate-now .rn-state{ font-size:.7rem; letter-spacing:.3em; text-transform:uppercase; color:var(--brass); }
+  .rate-now .rn-price{ font-family:var(--serif); font-size:clamp(2.6rem,7vw,4.2rem); line-height:1.1; margin:.1em 0; }
+  .rate-now .rn-price sup{ font-size:.42em; vertical-align:.85em; margin-right:.1em; }
+  .rate-now .rn-price .per{ font-family:var(--sans); font-size:.9rem; letter-spacing:.06em; opacity:.8; }
+  .rate-now .rn-price.swap{ animation:swap .5s ease; }
+  @keyframes swap{ 0%{opacity:0; transform:translateY(10px) scale(.97)} 100%{opacity:1; transform:none} }
+  .rate-now .rn-note{ font-size:.78rem; opacity:.75; margin-top:8px; }
+  .rate-list{ padding:clamp(20px,3.4vw,34px); }
+  .rate-list h3{ font-family:var(--serif); font-weight:400; font-size:1.15rem; margin-bottom:12px; }
+  .rate-list .rl-row{ display:flex; justify-content:space-between; align-items:baseline; gap:10px;
+    padding:8px 12px; border-radius:10px; font-size:.88rem; transition:background .3s, color .3s; }
+  .rate-list .rl-row .rl-state{ display:flex; align-items:center; gap:9px; }
+  .rate-list .dot{ width:10px; height:10px; border-radius:50%; flex:none; box-shadow:inset 0 0 0 1px rgba(34,40,58,.2); }
+  .rate-list .rl-row .rl-price{ font-family:var(--serif); }
+  .rate-list .rl-row.current{ background:var(--ink); color:var(--cloud); }
+  .rate-list .rl-row.current .rl-price{ color:var(--brass); }
+  .rates-console{ max-width:880px; margin:26px auto 0; }
+  .rates-console .console{ position:static; transform:none; }
+
+  /* Footer */
+  footer{ background:var(--ink); color:rgba(244,247,251,.8); text-align:center;
+    padding:48px 20px 40px; font-size:.82rem; }
+  footer .fname{ font-family:var(--serif); font-size:1.5rem; color:var(--cloud); letter-spacing:.05em; }
+  footer .fdiv{ width:64px; height:2px; background:var(--brass); margin:14px auto; }
+  footer p{ margin:.25em 0; }
+  footer .fine{ opacity:.55; font-size:.7rem; margin-top:16px; letter-spacing:.06em; }
+
+  /* ---------- DRAWER ---------- */
+  #overlay{ position:fixed; inset:0; background:rgba(34,40,58,.5); backdrop-filter:blur(3px);
+    opacity:0; pointer-events:none; transition:opacity .4s ease; z-index:60; }
+  body.drawer-open #overlay{ opacity:1; pointer-events:auto; }
+  #drawer{ position:fixed; top:0; right:0; bottom:0; width:min(430px,94vw); z-index:61;
+    background:var(--cloud); box-shadow:-20px 0 60px rgba(34,40,58,.35);
+    transform:translateX(102%); transition:transform .5s cubic-bezier(.22,1,.36,1);
+    display:flex; flex-direction:column; overflow-y:auto; }
+  body.drawer-open #drawer{ transform:translateX(0); }
+  .drawer-head{ padding:24px 26px 10px; position:relative; }
+  .drawer-head .kicker{ color:var(--brass); }
+  .drawer-head h2{ font-family:var(--serif); font-weight:400; font-size:1.7rem; margin-top:.15em; }
+  .drawer-close{ position:absolute; top:18px; right:16px; width:38px; height:38px; border-radius:50%;
+    border:1px solid rgba(34,40,58,.2); background:#fff; font-size:1.05rem; color:var(--ink); line-height:1; }
+  .drawer-close:hover{ background:var(--ink); color:var(--cloud); }
+  form.res{ padding:12px 26px 30px; display:grid; gap:14px; }
+  .field label{ display:block; font-size:.68rem; letter-spacing:.2em; text-transform:uppercase; margin-bottom:5px; color:var(--ink); opacity:.75; }
+  .field input, .field select{ width:100%; padding:11px 13px; font-family:inherit; font-size:.92rem;
+    color:var(--ink); background:#fff; border:1px solid rgba(34,40,58,.22); border-radius:10px; outline:none; transition:border-color .25s, box-shadow .25s; }
+  .field input:focus, .field select:focus{ border-color:var(--brass); box-shadow:0 0 0 3px rgba(207,160,74,.18); }
+  .field-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .res .price-line{ display:flex; justify-content:space-between; font-family:var(--serif); font-size:1.15rem;
+    padding:10px 2px; border-top:1px solid rgba(34,40,58,.15); }
+  .res .price-line b{ color:var(--brass); font-weight:600; }
+  form.res .btn{ width:100%; padding:14px; margin-top:6px; }
+  .drawer-fine{ font-size:.68rem; opacity:.6; text-align:center; }
+  .confirm{ padding:16px 26px 34px; display:none; }
+  .confirm.show{ display:block; animation:swap .6s ease; }
+  .seal{ width:86px; height:86px; margin:6px auto 18px; border-radius:50%; position:relative;
+    background:radial-gradient(circle at 38% 32%, #e6c37e, var(--brass) 65%, #96702c);
+    box-shadow:0 10px 26px rgba(207,160,74,.45); display:flex; align-items:center; justify-content:center; }
+  .seal svg{ width:46px; height:46px; stroke:#fff; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .confirm h3{ font-family:var(--serif); font-weight:400; text-align:center; font-size:1.45rem; }
+  .confirm .code{ text-align:center; font-size:.8rem; letter-spacing:.28em; color:var(--brass); margin:4px 0 18px; }
+  .confirm .sum{ background:#fff; border:1px solid rgba(34,40,58,.14); border-radius:14px; padding:16px 18px; font-size:.9rem; }
+  .confirm .sum div{ display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed rgba(34,40,58,.14); }
+  .confirm .sum div:last-child{ border-bottom:none; }
+  .confirm .sum span:first-child{ opacity:.65; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; }
+  .confirm p.flavor{ text-align:center; font-family:var(--serif); font-style:italic; margin:18px 0; opacity:.85; }
+
+  /* Reveal on scroll */
+  .reveal{ opacity:0; transform:translateY(26px); transition:opacity .8s ease, transform .8s cubic-bezier(.22,1,.36,1); }
+  .reveal.in{ opacity:1; transform:none; }
+
+  @media (max-width:860px){
+    .dining-grid{ grid-template-columns:1fr; }
+    .rate-widget{ grid-template-columns:1fr; }
+    .navlinks{ display:none; }
+    .scene{ bottom:128px; height:250px; }
+    .p2{ left:40%; }
+  }
+  @media (max-width:560px){
+    .p1{ left:2%; width:118px; } .p2{ left:34%; width:130px; } .p3{ right:1%; width:104px; }
+    .amenities{ grid-template-columns:repeat(2,1fr); }
+    .console{ gap:10px; padding:12px 14px; }
+    .console .cname{ min-width:0; flex:1 0 100%; }
+    .field-row{ grid-template-columns:1fr; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{ animation-duration:.001s !important; animation-iteration-count:1 !important;
+      transition-duration:.001s !important; scroll-behavior:auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="sky" aria-hidden="true">
+  <div id="stars"></div>
+  <div class="aurora"><b></b><b></b></div>
+  <div class="luminary"></div>
+</div>
+<div class="storm-veil" aria-hidden="true"></div>
+<div class="rain" aria-hidden="true"><i></i><i></i><div class="streaks"></div></div>
+
+<header id="topbar">
+  <a class="brand" href="#hero" aria-label="Hotel Nimbostratus home">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="none" stroke="#cfa04a" stroke-width="2"/>
+      <path d="M13 28a5 5 0 0 1 3-9 7 7 0 0 1 13 1.5A4.5 4.5 0 0 1 35 28z"
+            fill="none" stroke="#cfa04a" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M17 34h14M20 38h8" stroke="#cfa04a" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <span class="bname">Hotel Nimbostratus<small>Adrift since 1927</small></span>
+  </a>
+  <nav class="top" aria-label="Main">
+    <div class="navlinks">
+      <a href="#rooms">Rooms</a>
+      <a href="#dining">Dining</a>
+      <a href="#rates">Rates</a>
+    </div>
+    <button class="btn btn-ghost" id="soundBtn" aria-pressed="false" title="Soft chimes when the windows light up">Sound: off</button>
+    <button class="btn btn-brass" data-open-drawer>Reserve</button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="hero">
+    <div class="clouds" id="clouds" aria-hidden="true">
+      <div class="clayer" data-depth="0.15"></div>
+      <div class="clayer" data-depth="0.4"></div>
+      <div class="clayer" data-depth="0.75"></div>
+    </div>
+
+    <div class="hero-copy">
+      <p class="kicker">Cloud Level 9 · Cumulus District</p>
+      <h1 class="hotel-name">Hotel <em>Nimbostratus</em></h1>
+      <p class="tagline">Seven hundred rooms tethered to the weather itself. Wake inside a cloud,
+        dine beneath a turning sky, and let the forecast tuck you in.</p>
+      <div class="hero-cta">
+        <button class="btn btn-brass" data-open-drawer>Reserve a Platform</button>
+        <a class="btn btn-outline" href="#rooms" style="text-decoration:none">See the Rooms</a>
+      </div>
+    </div>
+
+    <div class="scene" aria-hidden="false">
+      <div class="platform p1" data-room="cirrus" style="--d:6.4s" title="Cirrus Suite">
+        <div class="cabin"><div class="roof"></div><div class="wins" data-wins="9"></div></div>
+        <div class="slab"></div><div class="lamp l"></div><div class="lamp r"></div>
+        <div class="tether t1"></div><div class="tether t2"></div><div class="anchor"></div>
+        <div class="plabel">Cirrus Suite</div>
+      </div>
+      <div class="platform p2" data-room="stratus" style="--d:8.1s" title="Stratus Loft">
+        <div class="cabin"><div class="roof"></div><div class="wins" data-wins="12"></div></div>
+        <div class="slab"></div><div class="lamp l"></div><div class="lamp r"></div>
+        <div class="tether t1"></div><div class="tether t2"></div><div class="anchor"></div>
+        <div class="plabel">Stratus Loft</div>
+      </div>
+      <div class="platform p3" data-room="nimbus" style="--d:7.2s" title="Nimbus Tower">
+        <div class="cabin"><div class="roof"></div><div class="wins" data-wins="9"></div></div>
+        <div class="slab"></div><div class="lamp l"></div><div class="lamp r"></div>
+        <div class="tether t1"></div><div class="tether t2"></div><div class="anchor"></div>
+        <div class="plabel">Nimbus Tower</div>
+      </div>
+    </div>
+
+    <div class="console" role="group" aria-label="Time of day console">
+      <div class="cname"><small>Hour of the sky</small><span id="stateName">Day</span></div>
+      <input type="range" id="skySlider" min="0" max="1000" value="340" step="1"
+             aria-label="Time of day, dawn to aurora night">
+      <button class="storm-btn" id="stormBtn" aria-pressed="false">Storm</button>
+      <div class="mini-note">Drag the hour — the whole sky, the rates, and the windows answer.</div>
+    </div>
+  </section>
+
+  <section id="rooms">
+    <div class="sect-head reveal">
+      <p class="kicker">Room Platforms</p>
+      <h2>Buoyed, not built</h2>
+      <p>Every room is a tethered platform that bobs with the thermals. Tap a platform above,
+        or a card below, to step inside.</p>
+    </div>
+    <div class="roomgrid">
+      <article class="room reveal" id="room-cirrus">
+        <button class="room-head" aria-expanded="false">
+          <div class="room-sketch" aria-hidden="true">
+            <div class="s-cabin"></div><div class="s-roof"></div><div class="s-slab"></div>
+            <div class="s-cloud" style="width:90px;height:34px;left:8%;top:62%"></div>
+            <div class="s-cloud" style="width:70px;height:26px;right:10%;top:70%"></div>
+          </div>
+          <div class="room-meta">
+            <span class="alt">1,200 m altitude</span>
+            <h3>Cirrus Suite</h3>
+            <p class="teaser">A featherweight cabin of glass and brass thread, for light sleepers and cloud-watchers.</p>
+          </div>
+        </button>
+        <span class="toggle-hint">Peek inside</span>
+        <div class="room-body"><div class="room-body-in">
+          <ul>
+            <li>Queen bed slung on silk ropes</li>
+            <li>Telescope aimed at the western bank</li>
+            <li>Dew service, twice nightly</li>
+            <li>Sleeps 2 · 34 m² of weather</li>
+          </ul>
+          <button class="btn btn-brass" data-open-drawer data-room-select="Cirrus Suite">Reserve Cirrus</button>
+        </div></div>
+      </article>
+
+      <article class="room reveal" id="room-stratus">
+        <button class="room-head" aria-expanded="false">
+          <div class="room-sketch" aria-hidden="true">
+            <div class="s-cabin"></div><div class="s-roof"></div><div class="s-slab"></div>
+            <div class="s-cloud" style="width:110px;height:38px;left:4%;top:58%"></div>
+            <div class="s-cloud" style="width:60px;height:24px;right:14%;top:72%"></div>
+          </div>
+          <div class="room-meta">
+            <span class="alt">950 m altitude</span>
+            <h3>Stratus Loft</h3>
+            <p class="teaser">Our widest deck. Breakfast arrives by kite; the horizon arrives by itself.</p>
+          </div>
+        </button>
+        <span class="toggle-hint">Peek inside</span>
+        <div class="room-body"><div class="room-body-in">
+          <ul>
+            <li>Wraparound fog-glass terrace</li>
+            <li>Kite-post for letters and croissants</li>
+            <li>Brass soaking tub, cloud-heated</li>
+            <li>Sleeps 4 · 61 m² of weather</li>
+          </ul>
+          <button class="btn btn-brass" data-open-drawer data-room-select="Stratus Loft">Reserve Stratus</button>
+        </div></div>
+      </article>
+
+      <article class="room reveal" id="room-nimbus">
+        <button class="room-head" aria-expanded="false">
+          <div class="room-sketch" aria-hidden="true">
+            <div class="s-cabin"></div><div class="s-roof"></div><div class="s-slab"></div>
+            <div class="s-cloud" style="width:96px;height:36px;left:10%;top:64%"></div>
+            <div class="s-cloud" style="width:80px;height:30px;right:6%;top:66%"></div>
+          </div>
+          <div class="room-meta">
+            <span class="alt">1,500 m altitude</span>
+            <h3>Nimbus Tower</h3>
+            <p class="teaser">Ride the storm side. Lightning is included; blankets are on us.</p>
+          </div>
+        </button>
+        <span class="toggle-hint">Peek inside</span>
+        <div class="room-body"><div class="room-body-in">
+          <ul>
+            <li>Lightning-lit reading nook</li>
+            <li>Private tether swing over the void</li>
+            <li>Rain-bar: condensation cocktails</li>
+            <li>Sleeps 3 · 48 m² of weather</li>
+          </ul>
+          <button class="btn btn-brass" data-open-drawer data-room-select="Nimbus Tower">Reserve Nimbus</button>
+        </div></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="dining">
+    <div class="dining-grid">
+      <div class="dining-copy reveal">
+        <p class="kicker">Dining &amp; Amenities</p>
+        <h2>Supper, at the <em>speed of weather</em></h2>
+        <p>The brass kitchen serves when the wind says so — twelve courses drawn from the
+          morning's condensation, aged in updrafts, plated on slates of pressed cloud.</p>
+        <p>Below the lobby's chandelier of captured fog, the Star Bar pours until the last
+          aurora fades and the tether-bells ring four.</p>
+      </div>
+      <div class="amenities reveal" aria-label="Amenities">
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 20h22v10a8 8 0 0 1-8 8h-6a8 8 0 0 1-8-8z"/><path d="M32 22h4a4 4 0 0 1 0 8h-4"/><path d="M16 12c0 2-2 2-2 4M22 10c0 2-2 2-2 4M28 12c0 2-2 2-2 4"/><path d="M8 42h30"/></svg>
+          <span>Brass Kitchen</span>
+        </div>
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30c4-4 8-4 12 0s8 4 12 0 8-4 12 0"/><path d="M6 38c4-4 8-4 12 0s8 4 12 0 8-4 12 0"/><path d="M24 8v10M19 13l5-5 5 5"/></svg>
+          <span>Cloud Spa</span>
+        </div>
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 10c-5-3-11-3-16-1v27c5-2 11-2 16 1 5-3 11-3 16-1V9c-5-2-11-2-16 1z"/><path d="M24 10v27"/><path d="M12 17h7M29 17h7M12 23h7M29 23h7"/></svg>
+          <span>Mist Library</span>
+        </div>
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 10h24l-10 14v12h6M26 24 12 10"/><path d="M20 36h12"/><circle cx="34" cy="16" r="2"/></svg>
+          <span>Star Bar</span>
+        </div>
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v8M20 10l4 4 4-4"/><path d="M24 14c-6 0-10 4-10 10s4 14 10 18c6-4 10-12 10-18s-4-10-10-10z"/><circle cx="24" cy="23" r="4"/></svg>
+          <span>Tether Yoga</span>
+        </div>
+        <div class="amenity">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 30a6 6 0 0 1 2-11 9 9 0 0 1 17 2 6 6 0 0 1-1 12z"/><path d="M18 36c0 2-2 2-2 4M24 36c0 2-2 2-2 4M30 36c0 2-2 2-2 4"/></svg>
+          <span>Concierge Cumulus</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="rates">
+    <div class="sect-head reveal">
+      <p class="kicker">The Turning Sky Rate</p>
+      <h2>Every hour has a price</h2>
+      <p>We price by the heavens, not the calendar. Aurora nights are dear; storm days,
+        mercifully cheap — the lounge is warm and the rain is theatre.</p>
+    </div>
+    <div class="rate-widget reveal">
+      <div class="rate-now">
+        <div class="rn-state" id="rnState">Day</div>
+        <div class="rn-price" id="rnPrice"><sup>$</sup>460<span class="per"> / night</span></div>
+        <div class="rn-note">Per platform, per night. Includes tether tax, dew service,
+          and one (1) sunrise, weather willing.</div>
+      </div>
+      <div class="rate-list">
+        <h3>The Sky Tariff</h3>
+        <div id="rateRows"></div>
+      </div>
+    </div>
+    <div class="rates-console">
+      <div class="console" role="group" aria-label="Time of day console, rates">
+        <div class="cname"><small>Try another hour</small><span id="stateName2">Day</span></div>
+        <input type="range" id="skySlider2" min="0" max="1000" value="340" step="1"
+               aria-label="Time of day, dawn to aurora night">
+        <button class="storm-btn" id="stormBtn2" aria-pressed="false">Storm</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="fname">Hotel Nimbostratus</div>
+  <div class="fdiv"></div>
+  <p>Cloud Level 9, Cumulus District, somewhere above the 47th parallel</p>
+  <p>Check-in by balloon · Check-out by parachute (optional)</p>
+  <p class="fine">A fictional property. No networks were contacted, no weather was harmed. All clouds rendered locally.</p>
+</footer>
+
+<div id="overlay"></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+  <div class="drawer-head">
+    <button class="drawer-close" id="drawerClose" aria-label="Close reservation drawer">✕</button>
+    <p class="kicker">Reservations Office</p>
+    <h2 id="drawerTitle">Book a Platform</h2>
+  </div>
+  <form class="res" id="resForm" novalidate>
+    <div class="field">
+      <label for="fName">Guest name</label>
+      <input type="text" id="fName" placeholder="e.g. A. Barometer" required>
+    </div>
+    <div class="field">
+      <label for="fRoom">Platform</label>
+      <select id="fRoom">
+        <option>Cirrus Suite</option>
+        <option>Stratus Loft</option>
+        <option>Nimbus Tower</option>
+      </select>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="fIn">Arrive by balloon</label>
+        <input type="date" id="fIn">
+      </div>
+      <div class="field">
+        <label for="fOut">Depart</label>
+        <input type="date" id="fOut">
+      </div>
+    </div>
+    <div class="field">
+      <label for="fGuests">Dreamers</label>
+      <select id="fGuests">
+        <option>1</option><option selected>2</option><option>3</option><option>4</option>
+      </select>
+    </div>
+    <div class="price-line"><span>Estimated stay, current sky</span><b id="drawerPrice">$460</b></div>
+    <button class="btn btn-brass" type="submit">Send the Kite</button>
+    <p class="drawer-fine">Mock reservation — handled entirely inside this file.</p>
+  </form>
+  <div class="confirm" id="confirmView">
+    <div class="seal" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><path d="M14 27a6 6 0 0 1 2-11 9 9 0 0 1 17 2 6 6 0 0 1-1 12z"/><path d="M10 38h28"/></svg>
+    </div>
+    <h3>Your kite is away.</h3>
+    <p class="code" id="confCode">NMB-0000</p>
+    <div class="sum" id="confSum"></div>
+    <p class="flavor">A tether will find you. Please leave a light on for the weather.</p>
+    <button class="btn btn-ghost" id="confAgain" style="width:100%">Make another reservation</button>
+  </div>
+</aside>
+
+<script>
+(function(){
+  "use strict";
+  var root = document.documentElement, body = document.body;
+  var $ = function(s, c){ return (c||document).querySelector(s); };
+  var $$ = function(s, c){ return Array.prototype.slice.call((c||document).querySelectorAll(s)); };
+  var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- sky keyframes ---------- */
+  var KEYS = [
+    { t:0.00, key:"dawn",    name:"Dawn",        top:"#1c2342", mid:"#5b4e7e", bot:"#c98f6f", lum:"#f2c894", glow:"rgba(242,200,148,.55)", stars:.35, aurora:0, puff:"#8d86a8", edge:"rgba(190,180,215,.7)", moon:0 },
+    { t:0.14, key:"morning", name:"Morning",     top:"#6f9cc6", mid:"#a8c6df", bot:"#f4f7fb", lum:"#fff3d6", glow:"rgba(255,243,214,.6)",  stars:0,   aurora:0, puff:"#f4f7fb", edge:"rgba(255,255,255,.9)",  moon:0 },
+    { t:0.34, key:"day",     name:"Day",         top:"#5f9bd0", mid:"#a8c6df", bot:"#eef5fb", lum:"#ffffff", glow:"rgba(255,255,255,.72)", stars:0,   aurora:0, puff:"#f4f7fb", edge:"rgba(255,255,255,.9)",  moon:0 },
+    { t:0.54, key:"golden",  name:"Golden Hour", top:"#7d9bc4", mid:"#d8b281", bot:"#f4e3c4", lum:"#f0b95e", glow:"rgba(207,160,74,.6)",   stars:0,   aurora:0, puff:"#f0d9b8", edge:"rgba(255,240,215,.9)", moon:0 },
+    { t:0.68, key:"dusk",    name:"Dusk",        top:"#3c3a63", mid:"#b9a7d1", bot:"#e5b98f", lum:"#e8a46a", glow:"rgba(185,167,209,.5)",  stars:.18, aurora:0, puff:"#c9b8d8", edge:"rgba(226,214,238,.85)", moon:0 },
+    { t:0.84, key:"night",   name:"Night",       top:"#0b0f22", mid:"#181f3c", bot:"#28324f", lum:"#dfe7f5", glow:"rgba(223,231,245,.42)", stars:1,   aurora:0, puff:"#2b3552", edge:"rgba(80,96,138,.7)",  moon:1 },
+    { t:1.00, key:"aurora",  name:"Aurora Night",top:"#05081a", mid:"#0f1c38", bot:"#16324a", lum:"#cfe3d8", glow:"rgba(150,230,190,.5)",  stars:1,   aurora:1, puff:"#1f2c47", edge:"rgba(60,90,120,.6)",  moon:1 }
+  ];
+  var RATES = { dawn:380, morning:420, day:460, golden:580, dusk:540, night:490, aurora:760, storm:340 };
+  var RATE_LABEL = { dawn:"Dawn", morning:"Morning", day:"Day", golden:"Golden Hour", dusk:"Dusk", night:"Night", aurora:"Aurora Night", storm:"Storm (lounge special)" };
+  var DOT = { dawn:"#c98f6f", morning:"#dce9f5", day:"#a8c6df", golden:"#cfa04a", dusk:"#b9a7d1", night:"#28324f", aurora:"#7ee7bd", storm:"#5a6a94" };
+
+  function hex(c){ c=c.replace("#",""); return [parseInt(c.substr(0,2),16),parseInt(c.substr(2,2),16),parseInt(c.substr(4,2),16)]; }
+  function mix(a,b,f){
+    var A=hex(a), B=hex(b);
+    return "rgb("+Math.round(A[0]+(B[0]-A[0])*f)+","+Math.round(A[1]+(B[1]-A[1])*f)+","+Math.round(A[2]+(B[2]-A[2])*f)+")";
+  }
+  function lerp(a,b,f){ return a+(b-a)*f; }
+
+  function paletteAt(t){
+    var i=0; while(i<KEYS.length-2 && t>KEYS[i+1].t) i++;
+    var A=KEYS[i], B=KEYS[i+1];
+    var f=(t-A.t)/(B.t-A.t); f=Math.max(0,Math.min(1,f));
+    var near = f<0.5 ? A : B;
+    return {
+      key:near.key, name:near.name,
+      top:mix(A.top,B.top,f), mid:mix(A.mid,B.mid,f), bot:mix(A.bot,B.bot,f),
+      lum:mix(A.lum,B.lum,f),
+      glow: f<0.5?A.glow:B.glow,
+      stars:lerp(A.stars,B.stars,f), aurora:lerp(A.aurora,B.aurora,f),
+      puff:mix(A.puff,B.puff,f), edge:f<0.5?A.edge:B.edge,
+      moon:lerp(A.moon,B.moon,f)
+    };
+  }
+
+  /* ---------- state ---------- */
+  var t = 0.34, storm = false, soundOn = false, currentKey = "__init";
+
+  var sliders = [$("#skySlider"), $("#skySlider2")];
+  var stormBtns = [$("#stormBtn"), $("#stormBtn2")];
+  var nameEls = [$("#stateName"), $("#stateName2")];
+  var rnState = $("#rnState"), rnPrice = $("#rnPrice"), drawerPrice = $("#drawerPrice");
+
+  /* ---------- stars ---------- */
+  (function buildStars(){
+    var W=window.innerWidth, H=window.innerHeight, sh=[];
+    for(var i=0;i<170;i++){
+      var x=Math.random()*W, y=Math.random()*H*0.8, big=Math.random()<0.12;
+      sh.push(x+"px "+y+"px 0 "+(big?"1.4px":"0")+" rgba(255,255,255,"+(0.35+Math.random()*0.65).toFixed(2)+")");
+    }
+    $("#stars").style.boxShadow=sh.join(",");
+  })();
+
+  /* ---------- cloud puffs ---------- */
+  (function buildClouds(){
+    var layers=$$(".clayer"), conf=[[7,0.5,0.9],[6,0.55,1],[5,0.7,1.1]];
+    layers.forEach(function(L,li){
+      var n=conf[li][0];
+      for(var i=0;i<n;i++){
+        var p=document.createElement("div"); p.className="puff";
+        var w=140+Math.random()*260, h=w*(0.34+Math.random()*0.16);
+        p.style.width=w+"px"; p.style.height=h+"px";
+        p.style.left=(Math.random()*105-5)+"%";
+        p.style.top=(li*24+Math.random()*40+8)+"%";
+        p.style.animationDuration=(24+Math.random()*26)+"s";
+        p.style.animationDelay=(-Math.random()*30)+"s";
+        p.style.opacity=(0.55+Math.random()*0.4).toFixed(2);
+        L.appendChild(p);
+      }
+    });
+  })();
+
+  /* ---------- windows ---------- */
+  $$(".wins").forEach(function(w){
+    var n=parseInt(w.getAttribute("data-wins"),10)||9;
+    for(var i=0;i<n;i++){ var d=document.createElement("div"); d.className="win"; w.appendChild(d); }
+  });
+  var allWins = $$(".win");
+
+  /* ---------- rain streaks ---------- */
+  (function(){
+    var host=$(".rain .streaks");
+    for(var i=0;i<14;i++){
+      var s=document.createElement("i");
+      s.style.left=(Math.random()*100)+"%";
+      s.style.animationDelay=(-Math.random()*2.6)+"s";
+      s.style.height=(20+Math.random()*30)+"%";
+      host.appendChild(s);
+    }
+  })();
+
+  /* ---------- audio ---------- */
+  var actx=null;
+  var NOTES=[523.25,587.33,659.25,783.99,880.0];
+  function ensureCtx(){
+    if(!actx){
+      try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ actx=null; }
+    }
+    if(actx && actx.state==="suspended"){ actx.resume(); }
+  }
+  function chime(freq,vol){
+    if(!soundOn || !actx) return;
+    try{
+      var o1=actx.createOscillator(), o2=actx.createOscillator(), g=actx.createGain();
+      o1.type="sine"; o2.type="sine";
+      o1.frequency.value=freq; o2.frequency.value=freq*2.005;
+      var g2=actx.createGain(); g2.gain.value=0.25;
+      var now=actx.currentTime;
+      g.gain.setValueAtTime(0.0001,now);
+      g.gain.exponentialRampToValueAtTime(vol||0.09,now+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,now+1.4);
+      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(actx.destination);
+      o1.start(now); o2.start(now); o1.stop(now+1.5); o2.stop(now+1.5);
+    }catch(e){}
+  }
+  $("#soundBtn").addEventListener("click", function(){
+    soundOn=!soundOn;
+    this.textContent = "Sound: "+(soundOn?"on":"off");
+    this.setAttribute("aria-pressed", soundOn?"true":"false");
+    if(soundOn){ ensureCtx(); chime(659.25,0.06); }
+  });
+
+  /* ---------- window lighting ---------- */
+  var lightTimer=null, flickTimer=null;
+  function stopLighting(){
+    if(lightTimer){ clearInterval(lightTimer); lightTimer=null; }
+    if(flickTimer){ clearInterval(flickTimer); flickTimer=null; }
+    allWins.forEach(function(w){ w.classList.remove("on","flicker"); });
+  }
+  function startLighting(){
+    stopLighting();
+    var order=allWins.slice();
+    for(var i=order.length-1;i>0;i--){
+      var j=Math.floor(Math.random()*(i+1)), tmp=order[i]; order[i]=order[j]; order[j]=tmp;
+    }
+    var idx=0;
+    lightTimer=setInterval(function(){
+      if(idx>=order.length){ clearInterval(lightTimer); lightTimer=null; beginFlicker(); return; }
+      var w=order[idx];
+      w.classList.add("on");
+      if(idx%2===0){ chime(NOTES[Math.floor(Math.random()*NOTES.length)], 0.05+Math.random()*0.04); }
+      idx++;
+    }, reduced?20:130);
+  }
+  function beginFlicker(){
+    flickTimer=setInterval(function(){
+      var lit=allWins.filter(function(w){ return w.classList.contains("on"); });
+      if(!lit.length) return;
+      var w=lit[Math.floor(Math.random()*lit.length)];
+      w.classList.add("flicker");
+      setTimeout(function(){ w.classList.remove("flicker"); }, 750);
+      if(Math.random()<0.35) chime(NOTES[Math.floor(Math.random()*NOTES.length)],0.03);
+    }, 3800);
+  }
+
+  /* ---------- apply sky ---------- */
+  function nightish(k){ return k==="night"||k==="aurora"||storm; }
+
+  function applySky(){
+    var p=paletteAt(t);
+    root.style.setProperty("--sky-top",p.top);
+    root.style.setProperty("--sky-mid",p.mid);
+    root.style.setProperty("--sky-bot",p.bot);
+    root.style.setProperty("--stars-op",p.stars);
+    root.style.setProperty("--aurora-op",storm?Math.min(p.aurora,0.3):p.aurora);
+    root.style.setProperty("--puff",p.puff);
+    root.style.setProperty("--puff-edge",p.edge);
+    root.style.setProperty("--moon-face",p.moon);
+    var lx=8+t*84, ly=74-58*Math.sin(Math.PI*t);
+    root.style.setProperty("--lum-x",lx+"%");
+    root.style.setProperty("--lum-y",ly+"%");
+    root.style.setProperty("--lum-color",p.lum);
+    root.style.setProperty("--lum-glow",p.glow);
+
+    var key = storm ? "storm" : p.key;
+    var label = storm ? "Storm" : p.name;
+    nameEls.forEach(function(e){ e.textContent=label; });
+    rnState.textContent=RATE_LABEL[key];
+
+    if(key!==currentKey){
+      currentKey=key;
+      var price=RATES[key];
+      rnPrice.innerHTML="<sup>$</sup>"+price+"<span class='per'> / night</span>";
+      rnPrice.classList.remove("swap"); void rnPrice.offsetWidth; rnPrice.classList.add("swap");
+      drawerPrice.textContent="$"+price;
+      $$(".rl-row").forEach(function(r){
+        r.classList.toggle("current", r.getAttribute("data-state")===key);
+      });
+    }
+
+    var n=nightish(p.key);
+    body.classList.toggle("nightish", n);
+    if(n && !lightTimer && !body.dataset.lighting){
+      body.dataset.lighting="1";
+      startLighting();
+    }else if(!n && (lightTimer||body.dataset.lighting)){
+      delete body.dataset.lighting;
+      stopLighting();
+    }else if(n && body.dataset.lighting && !lightTimer){
+      /* already lit */
+    }
+  }
+
+  function setT(v, src){
+    t=Math.max(0,Math.min(1,v));
+    sliders.forEach(function(s){ if(s!==src) s.value=Math.round(t*1000); });
+    applySky();
+  }
+  sliders.forEach(function(s){
+    if(!s) return;
+    s.addEventListener("input", function(){ ensureCtx(); setT(this.value/1000, this); });
+  });
+
+  function setStorm(on){
+    storm=on;
+    body.classList.toggle("storm",on);
+    stormBtns.forEach(function(b){ b.setAttribute("aria-pressed", on?"true":"false"); });
+    delete body.dataset.lighting;
+    applySky();
+  }
+  stormBtns.forEach(function(b){
+    b.addEventListener("click", function(){ ensureCtx(); setStorm(!storm); });
+  });
+
+  /* ---------- rate rows ---------- */
+  (function buildRates(){
+    var host=$("#rateRows");
+    Object.keys(RATES).forEach(function(k){
+      var row=document.createElement("div");
+      row.className="rl-row"; row.setAttribute("data-state",k);
+      row.innerHTML="<span class='rl-state'><span class='dot' style='background:"+DOT[k]+"'></span>"+RATE_LABEL[k]+"</span><span class='rl-price'>$"+RATES[k]+"</span>";
+      host.appendChild(row);
+    });
+  })();
+
+  /* ---------- parallax ---------- */
+  var layers=$$(".clayer"), mx=0, my=0;
+  function parallax(){
+    var sc=window.pageYOffset||0;
+    layers.forEach(function(L){
+      var d=parseFloat(L.getAttribute("data-depth"))||0.3;
+      L.style.transform="translate3d("+(mx*24*d)+"px,"+(-sc*d*0.55+my*14*d)+"px,0)";
+    });
+    var copy=$(".hero-copy");
+    if(copy && sc<window.innerHeight){ copy.style.transform="translateY("+(sc*0.28)+"px)"; copy.style.opacity=Math.max(0,1-sc/(window.innerHeight*0.75)); }
+    $("#topbar").classList.toggle("scrolled", sc>40);
+  }
+  var rafPending=false;
+  function onScroll(){ if(!rafPending){ rafPending=true; requestAnimationFrame(function(){ rafPending=false; parallax(); }); } }
+  window.addEventListener("scroll", onScroll, {passive:true});
+  window.addEventListener("mousemove", function(e){
+    mx=(e.clientX/window.innerWidth-0.5)*2; my=(e.clientY/window.innerHeight-0.5)*2; onScroll();
+  }, {passive:true});
+
+  /* ---------- reveal ---------- */
+  if("IntersectionObserver" in window && !reduced){
+    var io=new IntersectionObserver(function(es){
+      es.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); } });
+    },{threshold:0.12});
+    $$(".reveal").forEach(function(el){ io.observe(el); });
+  }else{
+    $$(".reveal").forEach(function(el){ el.classList.add("in"); });
+  }
+
+  /* ---------- room cards ---------- */
+  $$(".room").forEach(function(room){
+    var head=$(".room-head",room);
+    head.addEventListener("click", function(){
+      var open=room.classList.toggle("open");
+      head.setAttribute("aria-expanded", open?"true":"false");
+      $(".toggle-hint",room).textContent = open?"Tuck in":"Peek inside";
+    });
+  });
+  $$(".platform").forEach(function(pl){
+    pl.addEventListener("click", function(){
+      var id="room-"+pl.getAttribute("data-room");
+      var card=document.getElementById(id);
+      if(card){
+        if(!card.classList.contains("open")) $(".room-head",card).click();
+        card.scrollIntoView({behavior:reduced?"auto":"smooth", block:"center"});
+        chime(783.99,0.05);
+      }
+    });
+  });
+
+  /* ---------- drawer ---------- */
+  var drawer=$("#drawer"), overlay=$("#overlay"), form=$("#resForm"), confirmView=$("#confirmView");
+  function openDrawer(roomName){
+    body.classList.add("drawer-open");
+    drawer.setAttribute("aria-hidden","false");
+    confirmView.classList.remove("show"); form.style.display="grid";
+    if(roomName){
+      var sel=$("#fRoom");
+      $$("option",sel).forEach(function(o){ if(o.value===roomName||o.textContent===roomName) sel.value=o.value; });
+    }
+    setTimeout(function(){ $("#fName").focus(); }, 450);
+  }
+  function closeDrawer(){
+    body.classList.remove("drawer-open");
+    drawer.setAttribute("aria-hidden","true");
+  }
+  $$("[data-open-drawer]").forEach(function(b){
+    b.addEventListener("click", function(){ ensureCtx(); openDrawer(b.getAttribute("data-room-select")); });
+  });
+  $("#drawerClose").addEventListener("click", closeDrawer);
+  overlay.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeDrawer(); });
+
+  $("#confAgain").addEventListener("click", function(){
+    confirmView.classList.remove("show"); form.style.display="grid";
+  });
+
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var name=($("#fName").value||"Anonymous Drifter").trim();
+    var room=$("#fRoom").value, guests=$("#fGuests").value;
+    var din=$("#fIn").value, dout=$("#fOut").value;
+    var nights=1;
+    if(din && dout){
+      var ms=new Date(dout)-new Date(din);
+      if(ms>0) nights=Math.max(1,Math.round(ms/86400000));
+    }
+    var total=RATES[currentKey]*nights;
+    var code="NMB-"+Math.random().toString(36).slice(2,6).toUpperCase();
+    $("#confCode").textContent="Code "+code;
+    $("#confSum").innerHTML=
+      "<div><span>Guest</span><span>"+esc(name)+"</span></div>"+
+      "<div><span>Platform</span><span>"+esc(room)+"</span></div>"+
+      "<div><span>Arrive</span><span>"+(din||"by balloon, whenever")+"</span></div>"+
+      "<div><span>Depart</span><span>"+(dout||"when the wind allows")+"</span></div>"+
+      "<div><span>Dreamers</span><span>"+esc(guests)+"</span></div>"+
+      "<div><span>Sky at booking</span><span>"+RATE_LABEL[currentKey]+" × "+nights+" night"+(nights>1?"s":"")+"</span></div>"+
+      "<div><span>Total</span><span><b style='color:var(--brass)'>$"+total+"</b></span></div>";
+    form.style.display="none";
+    confirmView.classList.add("show");
+    chime(880,0.08); setTimeout(function(){ chime(659.25,0.06); },160);
+  });
+  function esc(s){ var d=document.createElement("div"); d.textContent=s; return d.innerHTML; }
+
+  /* ---------- intro drift: dawn → day ---------- */
+  if(!reduced){
+    var t0=null;
+    function intro(ts){
+      if(!t0) t0=ts;
+      var p=(ts-t0)/2600;
+      if(p>=1){ setT(0.34); return; }
+      setT(0.02+p*(0.34-0.02));
+      requestAnimationFrame(intro);
+    }
+    requestAnimationFrame(intro);
+  }else{
+    setT(0.34);
+  }
+  parallax();
+})();
+</script>
+</body>
+</html>

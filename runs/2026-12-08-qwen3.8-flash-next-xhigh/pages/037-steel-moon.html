@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Steel Moon — a playable handpan</title>
+<style>
+  :root{
+    --steel:#b8c4cc;
+    --moon:#f5f0e1;
+    --cosmic:#0d1117;
+    --sea:#16425b;
+    --ink:rgba(245,240,225,.72);
+    --line:rgba(184,196,204,.18);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--cosmic);
+    color:var(--ink);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-weight:300;
+    overflow-x:hidden;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- sky ---------- */
+  .space{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .stars span{
+    position:absolute;border-radius:50%;
+    background:var(--moon);
+    opacity:var(--o,.7);
+    animation:twinkle var(--d,4s) ease-in-out var(--dl,0s) infinite alternate;
+  }
+  @keyframes twinkle{from{opacity:calc(var(--o,.7)*.25);transform:scale(.7)}to{opacity:var(--o,.7);transform:scale(1.1)}}
+  .moon-glow{
+    position:absolute;top:-18vmin;right:-14vmin;width:52vmin;height:52vmin;border-radius:50%;
+    background:radial-gradient(circle at 50% 50%, rgba(245,240,225,.16), rgba(245,240,225,.05) 42%, transparent 70%);
+    filter:blur(2px);
+  }
+  .moon-glow::after{
+    content:"";position:absolute;inset:22%;border-radius:50%;
+    background:radial-gradient(circle at 38% 34%, #fdfaf1, #e8e1cd 60%, #cfc7ae 100%);
+    box-shadow:0 0 80px 18px rgba(245,240,225,.14);
+    opacity:.5;
+  }
+  .vignette{
+    position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 120% 90% at 50% 42%, transparent 30%, rgba(2,5,9,.55) 78%, rgba(2,5,9,.9) 100%);
+  }
+  .sea-floor{
+    position:fixed;left:0;right:0;bottom:0;height:38vh;pointer-events:none;
+    background:linear-gradient(to top, rgba(22,66,91,.28), rgba(22,66,91,.06) 55%, transparent);
+  }
+
+  /* ---------- layout ---------- */
+  .wrap{
+    position:relative;z-index:2;
+    min-height:100vh;min-height:100dvh;
+    display:flex;flex-direction:column;align-items:center;
+    padding:clamp(14px,3.4vh,34px) 16px calc(18px + env(safe-area-inset-bottom));
+    gap:clamp(10px,2.2vh,20px);
+  }
+  header{text-align:center;user-select:none}
+  h1{
+    font-size:clamp(1.35rem,4.6vw,2.15rem);
+    font-weight:300;letter-spacing:.42em;text-transform:uppercase;
+    color:var(--moon);padding-left:.42em;
+    text-shadow:0 0 26px rgba(245,240,225,.35);
+  }
+  header p{
+    margin-top:.5em;font-size:clamp(.58rem,1.9vw,.72rem);
+    letter-spacing:.3em;text-transform:uppercase;color:rgba(184,196,204,.55);padding-left:.3em;
+  }
+
+  /* ---------- drum ---------- */
+  .drum-wrap{
+    position:relative;
+    width:min(92vw, 58vmin, 620px);
+    aspect-ratio:1/1;
+    touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  svg#drum{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 26px 60px rgba(0,0,0,.65))}
+  .field{cursor:pointer}
+  .field .face{transition:filter .5s ease}
+  .field.lit .face{filter:brightness(1.5) saturate(1.15)}
+  .lbl{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:15px;letter-spacing:.08em;
+    fill:rgba(245,240,225,.78);
+    text-anchor:middle;dominant-baseline:middle;
+    pointer-events:none;
+    paint-order:stroke;stroke:rgba(6,10,15,.45);stroke-width:3px;stroke-linejoin:round;
+  }
+  #ripples{pointer-events:none}
+  .ripple{
+    fill:none;stroke:var(--moon);stroke-width:2.2;
+    transform-origin:0 0;
+    animation:ripple linear forwards;
+    opacity:0;
+  }
+  @keyframes ripple{
+    0%{transform:scale(.32);opacity:.85;stroke-width:2.6}
+    100%{transform:scale(2.7);opacity:0;stroke-width:.4}
+  }
+  .halo{
+    position:absolute;width:78%;height:78%;
+    transform:translate(-50%,-50%);
+    border-radius:50%;pointer-events:none;mix-blend-mode:screen;
+    background:radial-gradient(circle, rgba(245,240,225,.26) 0%, rgba(22,66,91,.20) 38%, rgba(22,66,91,.05) 60%, transparent 74%);
+    animation:halo ease-out forwards;
+    opacity:0;
+  }
+  @keyframes halo{
+    0%{transform:translate(-50%,-50%) scale(.35);opacity:0}
+    12%{opacity:1}
+    100%{transform:translate(-50%,-50%) scale(1.25);opacity:0}
+  }
+
+  /* ---------- chips ---------- */
+  .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:640px}
+  .chip{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:clamp(.6rem,2vw,.72rem);letter-spacing:.12em;
+    color:var(--steel);background:rgba(22,66,91,.22);
+    border:1px solid var(--line);border-radius:999px;
+    padding:.55em 1.15em;cursor:pointer;
+    transition:all .3s ease;
+  }
+  .chip:hover{border-color:rgba(245,240,225,.45);color:var(--moon)}
+  .chip.on{
+    background:linear-gradient(180deg, rgba(245,240,225,.92), rgba(216,209,188,.85));
+    color:#0d1117;border-color:transparent;
+    box-shadow:0 0 22px rgba(245,240,225,.28);
+  }
+
+  /* ---------- sliders ---------- */
+  .controls{
+    display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
+    gap:clamp(14px,4vw,40px);max-width:660px;width:100%;
+  }
+  .ctl{display:flex;align-items:center;gap:10px}
+  .ctl label{
+    font-size:clamp(.55rem,1.8vw,.66rem);
+    letter-spacing:.28em;text-transform:uppercase;color:rgba(184,196,204,.7);
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:clamp(110px,26vw,200px);height:22px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg, var(--sea), rgba(184,196,204,.7));
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:15px;height:15px;border-radius:50%;margin-top:-6px;
+    background:radial-gradient(circle at 38% 34%, #fdfaf1, var(--moon) 55%, #a99f86 100%);
+    box-shadow:0 0 12px rgba(245,240,225,.55);border:none;
+  }
+  input[type=range]::-moz-range-track{
+    height:3px;border-radius:2px;background:linear-gradient(90deg, var(--sea), rgba(184,196,204,.7));
+  }
+  input[type=range]::-moz-range-thumb{
+    width:15px;height:15px;border-radius:50%;border:none;
+    background:radial-gradient(circle at 38% 34%, #fdfaf1, var(--moon) 55%, #a99f86 100%);
+    box-shadow:0 0 12px rgba(245,240,225,.55);
+  }
+
+  footer{
+    text-align:center;font-size:clamp(.55rem,1.8vw,.68rem);
+    letter-spacing:.22em;text-transform:uppercase;color:rgba(184,196,204,.42);
+    user-select:none;padding-top:.3em;
+  }
+  footer b{color:rgba(245,240,225,.6);font-weight:400}
+
+  @media (max-width:400px){
+    .drum-wrap{width:94vw}
+    h1{letter-spacing:.28em}
+  }
+</style>
+</head>
+<body>
+  <div class="space" aria-hidden="true">
+    <div class="stars" id="stars"></div>
+    <div class="moon-glow"></div>
+  </div>
+  <div class="sea-floor" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <header>
+      <h1>Steel Moon</h1>
+      <p>eight fields · one dome · midnight reverb</p>
+    </header>
+
+    <div class="drum-wrap" id="drumWrap">
+      <svg id="drum" viewBox="0 0 600 600" role="img" aria-label="Handpan, eight tone fields arranged in a circle">
+        <defs>
+          <radialGradient id="dome" cx="42%" cy="36%" r="80%">
+            <stop offset="0%"  stop-color="#d8e0e6"/>
+            <stop offset="34%" stop-color="#aab8c2"/>
+            <stop offset="68%" stop-color="#5f7180"/>
+            <stop offset="88%" stop-color="#2d3d4c"/>
+            <stop offset="100%" stop-color="#1a2530"/>
+          </radialGradient>
+          <radialGradient id="face" cx="42%" cy="34%" r="78%">
+            <stop offset="0%"  stop-color="#cfd8de"/>
+            <stop offset="46%" stop-color="#93a3af"/>
+            <stop offset="82%" stop-color="#4c5d6c"/>
+            <stop offset="100%" stop-color="#33424f"/>
+          </radialGradient>
+          <radialGradient id="ding" cx="40%" cy="32%" r="80%">
+            <stop offset="0%"  stop-color="#f2eedd"/>
+            <stop offset="30%" stop-color="#c3ced6"/>
+            <stop offset="75%" stop-color="#54636f"/>
+            <stop offset="100%" stop-color="#2b3843"/>
+          </radialGradient>
+          <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#31404e"/>
+            <stop offset="50%" stop-color="#131c24"/>
+            <stop offset="100%" stop-color="#0a0f14"/>
+          </linearGradient>
+        </defs>
+
+        <circle cx="300" cy="300" r="297" fill="url(#rim)"/>
+        <circle cx="300" cy="300" r="290" fill="url(#dome)" stroke="rgba(245,240,225,.10)" stroke-width="1.5"/>
+        <circle cx="300" cy="300" r="246" fill="none" stroke="rgba(13,17,23,.35)" stroke-width="3"/>
+        <circle cx="300" cy="300" r="112" fill="none" stroke="rgba(13,17,23,.28)" stroke-width="2.5"/>
+        <path d="M 118 158 A 245 245 0 0 1 330 62" fill="none" stroke="rgba(245,240,225,.20)" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+
+        <g id="fields"></g>
+
+        <g pointer-events="none">
+          <circle cx="300" cy="300" r="58" fill="url(#ding)" stroke="rgba(13,17,23,.5)" stroke-width="2"/>
+          <ellipse cx="284" cy="283" rx="22" ry="13" fill="rgba(253,250,241,.55)" transform="rotate(-28 284 283)"/>
+        </g>
+
+        <g id="ripples" pointer-events="none"></g>
+      </svg>
+    </div>
+
+    <nav class="chips" id="chips" aria-label="Scale selector"></nav>
+
+    <section class="controls">
+      <div class="ctl">
+        <label for="reverb">Reverb</label>
+        <input type="range" id="reverb" min="0" max="100" value="48">
+      </div>
+      <div class="ctl">
+        <label for="sustain">Sustain</label>
+        <input type="range" id="sustain" min="0" max="100" value="55">
+      </div>
+    </section>
+
+    <footer>tap a field · <b>rim adds shimmer</b> · hold to sustain · keys <b>1–8</b></footer>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- starfield ---------- */
+  var starsEl = document.getElementById("stars");
+  var frag = document.createDocumentFragment();
+  for (var s = 0; s < 140; s++){
+    var st = document.createElement("span");
+    var sz = Math.random() < .85 ? (Math.random()*1.6+0.6) : (Math.random()*2.4+1.6);
+    st.style.cssText =
+      "left:"+(Math.random()*100)+"%;top:"+(Math.random()*100)+"%;"+
+      "width:"+sz.toFixed(2)+"px;height:"+sz.toFixed(2)+"px;"+
+      "--o:"+(0.25+Math.random()*0.6).toFixed(2)+";"+
+      "--d:"+(2.5+Math.random()*5).toFixed(2)+"s;"+
+      "--dl:"+(Math.random()*6).toFixed(2)+"s;";
+    frag.appendChild(st);
+  }
+  starsEl.appendChild(frag);
+
+  /* ---------- scales ---------- */
+  var NOTE_NAMES = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+  var SCALES = [
+    { id:"dmin", name:"D minor",              midis:[62,64,65,67,69,70,72,74] },
+    { id:"cmaj", name:"C major pentatonic",   midis:[60,62,64,67,69,72,74,76] },
+    { id:"fhij", name:"F hijaz",              midis:[65,66,69,70,72,73,75,77] }
+  ];
+  function mtof(m){ return 440*Math.pow(2,(m-69)/12); }
+  function nname(m){ return NOTE_NAMES[m%12] + (Math.floor(m/12)-1); }
+
+  /* ---------- geometry ---------- */
+  var CX=300, CY=300, RING_R=182, FIELD_R=68;
+  var fields = [];
+  var fieldsG = document.getElementById("fields");
+  var SVGNS = "http://www.w3.org/2000/svg";
+  for (var i=0;i<8;i++){
+    var ang = (-90 + i*45) * Math.PI/180;
+    var fx = CX + RING_R*Math.cos(ang);
+    var fy = CY + RING_R*Math.sin(ang);
+    var g = document.createElementNS(SVGNS,"g");
+    g.setAttribute("class","field");
+    g.setAttribute("transform","translate("+fx.toFixed(2)+" "+fy.toFixed(2)+")");
+    g.dataset.i = i;
+    var dimple = document.createElementNS(SVGNS,"circle");
+    dimple.setAttribute("r", FIELD_R+7);
+    dimple.setAttribute("fill","rgba(13,17,23,.28)");
+    var face = document.createElementNS(SVGNS,"circle");
+    face.setAttribute("class","face");
+    face.setAttribute("r", FIELD_R);
+    face.setAttribute("fill","url(#face)");
+    face.setAttribute("stroke","rgba(245,240,225,.22)");
+    face.setAttribute("stroke-width","1.4");
+    var inner = document.createElementNS(SVGNS,"circle");
+    inner.setAttribute("r", FIELD_R*0.55);
+    inner.setAttribute("fill","none");
+    inner.setAttribute("stroke","rgba(13,17,23,.18)");
+    inner.setAttribute("stroke-width","1.2");
+    var t = document.createElementNS(SVGNS,"text");
+    t.setAttribute("class","lbl");
+    t.setAttribute("y","46");
+    g.appendChild(dimple); g.appendChild(face); g.appendChild(inner); g.appendChild(t);
+    fieldsG.appendChild(g);
+    fields.push({ g:g, lbl:t, x:fx, y:fy });
+  }
+
+  var state = { reverb:0.48, sustain:0.55, scale:0 };
+
+  function applyScale(){
+    var sc = SCALES[state.scale];
+    curFreqs = sc.midis.map(mtof);
+    curNames = sc.midis.map(nname);
+    for (var i=0;i<8;i++) fields[i].lbl.textContent = curNames[i];
+    var chips = document.querySelectorAll(".chip");
+    for (var c=0;c<chips.length;c++) chips[c].classList.toggle("on", +chips[c].dataset.i === state.scale);
+  }
+  var curFreqs=[], curNames=[];
+
+  var chipsEl = document.getElementById("chips");
+  SCALES.forEach(function(sc, idx){
+    var b = document.createElement("button");
+    b.type="button"; b.className="chip"; b.dataset.i=idx;
+    b.textContent = sc.name;
+    b.addEventListener("click", function(){ state.scale = idx; applyScale(); });
+    chipsEl.appendChild(b);
+  });
+
+  /* ---------- audio ---------- */
+  var ctx=null, master=null, convolver=null, wet=null, noiseBuf=null;
+  var activeNotes = [];
+
+  function makeIR(){
+    var len = Math.floor(ctx.sampleRate * 3.2);
+    var ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (var ch=0; ch<2; ch++){
+      var d = ir.getChannelData(ch);
+      var lp = 0, a = 0.35;
+      for (var n=0; n<len; n++){
+        var white = Math.random()*2-1;
+        lp += (white - lp) * a;                       /* lowpass for warmth */
+        var env = Math.pow(1 - n/len, 2.3);
+        d[n] = lp * env * (n < ctx.sampleRate*0.012 ? n/(ctx.sampleRate*0.012) : 1);
+      }
+      var early = [0.021,0.037,0.058];
+      early.forEach(function(tt,k){
+        var p = Math.floor(tt*ctx.sampleRate) + ch*7;
+        if (p < len) d[p] += (k%2?-1:1)*0.5;
+      });
+    }
+    return ir;
+  }
+
+  function initAudio(){
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain();
+    master.gain.value = 0.85;
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 4;
+    master.connect(comp); comp.connect(ctx.destination);
+    convolver = ctx.createConvolver();
+    convolver.buffer = makeIR();
+    wet = ctx.createGain();
+    wet.gain.value = state.reverb*0.9;
+    convolver.connect(wet); wet.connect(master);
+    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate*0.25), ctx.sampleRate);
+    var nd = noiseBuf.getChannelData(0);
+    for (var n=0;n<nd.length;n++) nd[n] = Math.random()*2-1;
+  }
+
+  /* fundamental + inharmonic partials, soft long release */
+  function makeNote(i, rNorm, vel){
+    initAudio();
+    if (ctx.state === "suspended") ctx.resume();
+    var freq = curFreqs[i];
+    var t = ctx.currentTime;
+    var shimmer = Math.min(1, rNorm*1.2);
+    var tauDecay = 0.55 + state.sustain*2.6;
+
+    var out = ctx.createGain(); out.gain.value = 0.0001;
+    out.connect(master);
+    var send = ctx.createGain(); send.gain.value = 1;
+    out.connect(send); send.connect(convolver);
+
+    var PARTIALS = [[1,1],[2.005,.40],[3.01,.18],[4.26,.10],[5.42,.06],[6.71,.035]];
+    var oscs = [];
+    PARTIALS.forEach(function(p, idx){
+      var o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.value = freq * p[0];
+      if (idx > 0) o.detune.value = (Math.random()*8-4);
+      var pg = ctx.createGain();
+      var boost = idx>=2 ? (1 + shimmer*Math.min(idx,4)*0.55) : (1 + shimmer*0.25*idx);
+      pg.gain.value = p[1] * boost;
+      o.connect(pg); pg.connect(out);
+      o.start(t);
+      oscs.push(o);
+    });
+
+    /* hammer contact ping */
+    var src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    var bp = ctx.createBiquadFilter(); bp.type="bandpass";
+    bp.frequency.value = Math.min(5600, Math.max(500, freq*3 + shimmer*2200));
+    bp.Q.value = 1.3;
+    var ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.14*vel + 0.05*shimmer, t);
+    ng.gain.setTargetAtTime(0.0001, t+0.004, 0.045);
+    src.connect(bp); bp.connect(ng); ng.connect(out);
+    src.start(t); src.stop(t+0.25);
+
+    var peak = Math.max(0.06, vel) * 0.85;
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+    out.gain.setTargetAtTime(0.0001, t + 0.008, tauDecay);
+    var kill = t + tauDecay*10 + 0.3;
+    oscs.forEach(function(o){ o.stop(kill); });
+
+    var note = { released:false };
+    note.hold = function(){
+      if (note.released) return;
+      var n = ctx.currentTime, cur = Math.max(0.0001, out.gain.value);
+      out.gain.cancelScheduledValues(n);
+      out.gain.setValueAtTime(cur, n);
+      out.gain.setTargetAtTime(cur*0.88, n, 7);
+      oscs.forEach(function(o){ try{ o.stop(n+24); }catch(e){} });
+    };
+    note.release = function(){
+      if (note.released) return;
+      note.released = true;
+      var n = ctx.currentTime, cur = Math.max(0.0001, out.gain.value);
+      out.gain.cancelScheduledValues(n);
+      out.gain.setValueAtTime(cur, n);
+      var tauRel = 0.5 + state.sustain*3.0;
+      out.gain.setTargetAtTime(0.0001, n, tauRel);
+      oscs.forEach(function(o){ try{ o.stop(n + tauRel*9); }catch(e){} });
+      setTimeout(function(){ try{ out.disconnect(); send.disconnect(); }catch(e){} }, (tauRel*9 + 0.6)*1000);
+      var k = activeNotes.indexOf(note);
+      if (k >= 0) activeNotes.splice(k,1);
+    };
+    activeNotes.push(note);
+    while (activeNotes.length > 26) activeNotes[0].release();
+    return note;
+  }
+
+  /* ---------- visual tail ---------- */
+  var ripplesG = document.getElementById("ripples");
+  var drumWrap = document.getElementById("drumWrap");
+
+  function rippleDur(){ return 1.3 + state.reverb*2.8; }
+
+  function emit(i){
+    var f = fields[i];
+    ripplesG.setAttribute("transform","translate("+f.x.toFixed(2)+" "+f.y.toFixed(2)+")");
+    var dur = rippleDur();
+    for (var k=0;k<3;k++){
+      var c = document.createElementNS(SVGNS,"circle");
+      c.setAttribute("class","ripple");
+      c.setAttribute("r", FIELD_R);
+      c.style.animationDuration = (dur + k*0.18).toFixed(2)+"s";
+      c.style.animationDelay = (k*0.09).toFixed(2)+"s";
+      c.addEventListener("animationend", function(ev){ ev.target.remove(); });
+      ripplesG.appendChild(c);
+    }
+    var h = document.createElement("div");
+    h.className = "halo";
+    h.style.left = (f.x/600*100)+"%";
+    h.style.top  = (f.y/600*100)+"%";
+    h.style.animationDuration = dur.toFixed(2)+"s";
+    h.addEventListener("animationend", function(){ h.remove(); });
+    drumWrap.appendChild(h);
+    f.g.classList.add("lit");
+    setTimeout(function(){ f.g.classList.remove("lit"); }, Math.min(900, dur*420));
+  }
+
+  /* ---------- striking ---------- */
+  var held = new Map();           /* pointerId|key -> {i, note, timer} */
+  var fieldHeld = new Map();      /* field index -> ent */
+  var svg = document.getElementById("drum");
+
+  function strike(i, rNorm, vel){
+    emit(i);
+    var note = makeNote(i, rNorm, vel);
+    var entry = fieldHeld.get(i);
+    if (entry){ clearTimeout(entry.timer); entry.note.release(); }
+    var ent = { i:i, note:note, timer:null };
+    ent.timer = setTimeout(function(){ note.hold(); }, 150);
+    fieldHeld.set(i, ent);
+    return ent;
+  }
+  function releaseEnt(ent){
+    if (!ent) return;
+    clearTimeout(ent.timer);
+    ent.note.release();
+    if (fieldHeld.get(ent.i) === ent) fieldHeld.delete(ent.i);
+  }
+
+  function localPoint(e){
+    var r = svg.getBoundingClientRect();
+    return { x:(e.clientX - r.left)/r.width*600, y:(e.clientY - r.top)/r.height*600 };
+  }
+
+  svg.addEventListener("pointerdown", function(e){
+    var g = e.target.closest ? e.target.closest(".field") : null;
+    if (!g) return;
+    e.preventDefault();
+    var i = +g.dataset.i;
+    var p = localPoint(e);
+    var dx = p.x - fields[i].x, dy = p.y - fields[i].y;
+    var rN = Math.min(1, Math.sqrt(dx*dx+dy*dy)/FIELD_R);
+    var vel = Math.min(1, Math.max(0.42, 1.06 - rN*0.55));
+    var ent = strike(i, rN, vel);
+    held.set(e.pointerId, ent);
+    if (e.pointerId !== undefined){
+      var up = function(ev){
+        if (ev.pointerId !== e.pointerId) return;
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        releaseEnt(held.get(e.pointerId));
+        held.delete(e.pointerId);
+      };
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
+    }
+  });
+
+  /* keys 1..8 map around the circle */
+  window.addEventListener("keydown", function(e){
+    if (e.repeat) return;
+    var d = e.key.charCodeAt ? e.key.charCodeAt(0) : 0;
+    if (d >= 49 && d <= 56){
+      var i = d - 49;
+      var ent = strike(i, 0.18, 0.92);
+      held.set("k"+i, ent);
+    }
+  });
+  window.addEventListener("keyup", function(e){
+    var d = e.key.charCodeAt ? e.key.charCodeAt(0) : 0;
+    if (d >= 49 && d <= 56){
+      var k = "k"+(d-49);
+      releaseEnt(held.get(k));
+      held.delete(k);
+    }
+  });
+
+  /* ---------- sliders ---------- */
+  var rev = document.getElementById("reverb"), sus = document.getElementById("sustain");
+  rev.addEventListener("input", function(){
+    state.reverb = +rev.value/100;
+    if (wet) wet.gain.setTargetAtTime(state.reverb*0.9, ctx.currentTime, 0.06);
+  });
+  sus.addEventListener("input", function(){
+    state.sustain = +sus.value/100;
+  });
+
+  applyScale();
+})();
+</script>
+</body>
+</html>

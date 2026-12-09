@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>rain. — weather report 006</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#1A2129}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  canvas{position:fixed;inset:0;display:block}
+  #backdrop{
+    filter:blur(6px) brightness(.94) saturate(.92);
+    transform:scale(1.06);
+    z-index:0;
+  }
+  #glass{z-index:2;touch-action:none;cursor:crosshair}
+  #vignette{
+    position:fixed;inset:0;z-index:3;pointer-events:none;
+    box-shadow:inset 0 0 140px rgba(8,10,14,.6),inset 0 0 420px rgba(8,10,14,.35);
+  }
+  #lamp{
+    position:fixed;left:-12vw;bottom:-24vw;width:62vw;height:62vw;z-index:3;pointer-events:none;
+    background:radial-gradient(circle,rgba(228,163,59,.16) 0%,rgba(228,163,59,.06) 38%,rgba(228,163,59,0) 65%);
+    mix-blend-mode:screen;
+  }
+  #flash{
+    position:fixed;inset:0;z-index:60;pointer-events:none;
+    background:#F2F7FA;opacity:0;
+  }
+  #wordmark{
+    position:fixed;top:0;left:0;z-index:5;pointer-events:none;
+    padding:clamp(20px,4vw,48px);
+  }
+  #wordmark h1{
+    font-family:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;
+    font-weight:400;
+    font-size:clamp(58px,10vw,124px);
+    line-height:.9;
+    color:#E9F0F4;
+    letter-spacing:-.01em;
+    text-shadow:0 2px 26px rgba(0,0,0,.4);
+  }
+  #wordmark h1 span{color:#E4A33B}
+  #wordmark p{
+    margin-top:14px;
+    font-size:12px;
+    letter-spacing:.14em;
+    color:rgba(233,240,244,.52);
+  }
+  #hint{
+    margin-top:6px !important;
+    font-size:11px !important;
+    color:rgba(233,240,244,.34) !important;
+    transition:opacity 1.2s ease;
+  }
+  #hint.gone{opacity:0}
+  #rail{
+    position:fixed;left:0;right:0;bottom:0;z-index:10;
+    display:flex;align-items:center;justify-content:center;
+    gap:clamp(20px,5vw,56px);
+    padding:16px clamp(16px,4vw,36px) calc(16px + env(safe-area-inset-bottom));
+    background:linear-gradient(rgba(36,31,27,.55),rgba(24,20,17,.94));
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+    border-top:1px solid rgba(169,196,212,.16);
+  }
+  .ctl{display:flex;flex-direction:column;gap:7px}
+  .ctl label{
+    font-size:11px;letter-spacing:.24em;
+    color:rgba(233,240,244,.5);
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:clamp(140px,22vw,240px);height:22px;
+    background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(169,196,212,.28);border-radius:1px}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;margin-top:-6px;
+    background:#E4A33B;border:none;box-shadow:0 0 10px rgba(228,163,59,.5);
+  }
+  input[type=range]::-moz-range-track{height:2px;background:rgba(169,196,212,.28)}
+  input[type=range]::-moz-range-thumb{
+    width:14px;height:14px;border-radius:50%;
+    background:#E4A33B;border:none;box-shadow:0 0 10px rgba(228,163,59,.5);
+  }
+  #thunder{
+    font-family:inherit;font-size:12px;letter-spacing:.26em;
+    text-transform:lowercase;
+    color:#E4A33B;background:transparent;
+    border:1px solid rgba(228,163,59,.55);border-radius:2px;
+    padding:11px 24px;cursor:pointer;
+    transition:background .2s ease,box-shadow .2s ease,transform .08s ease;
+  }
+  #thunder:hover{background:rgba(228,163,59,.14);box-shadow:0 0 18px rgba(228,163,59,.22)}
+  #thunder:active{transform:translateY(1px)}
+  @media (max-width:560px){
+    #rail{flex-direction:column;align-items:stretch;gap:14px}
+    .ctl{flex-direction:row;align-items:center;gap:14px}
+    .ctl label{width:52px}
+    .ctl input[type=range]{flex:1;width:auto}
+    #thunder{width:100%}
+    #wordmark p{max-width:70vw}
+  }
+</style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="glass"></canvas>
+<div id="vignette"></div>
+<div id="lamp"></div>
+<header id="wordmark">
+  <h1>rain<span>.</span></h1>
+  <p>an instrument of weather &mdash; tune the rain, the wind, the storm</p>
+  <p id="hint">tap the glass to pin a drop</p>
+</header>
+<footer id="rail">
+  <div class="ctl">
+    <label for="intensity">rain</label>
+    <input type="range" id="intensity" min="0" max="100" value="55">
+  </div>
+  <div class="ctl">
+    <label for="wind">wind</label>
+    <input type="range" id="wind" min="-100" max="100" value="12">
+  </div>
+  <button id="thunder" type="button">thunder</button>
+</footer>
+<div id="flash"></div>
+<script>
+'use strict';
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+const glass = document.getElementById('glass');
+const bg = document.getElementById('backdrop');
+const gctx = glass.getContext('2d');
+const bctx = bg.getContext('2d');
+const hint = document.getElementById('hint');
+const flashEl = document.getElementById('flash');
+
+let W = 0, H = 0, DPR = 1, BS = 0.5;
+let drops = [], trails = [], mist = [];
+let intensity = 0.55, windVal = 0.12;
+let spawnAcc = 0, mistAcc = 0;
+let last = performance.now();
+const MAXD = 230, MAXTRAIL = 650, MAXMIST = 280;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+  W = window.innerWidth; H = window.innerHeight;
+  glass.width = Math.round(W * DPR);
+  glass.height = Math.round(H * DPR);
+  glass.style.width = W + 'px';
+  glass.style.height = H + 'px';
+  gctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bg.width = Math.max(2, Math.round(W * 0.5));
+  bg.height = Math.max(2, Math.round(H * 0.5));
+  BS = bg.width / W;
+  paintCity();
+  for (const d of drops) { d.x = clamp(d.x, -20, W + 20); }
+  for (const m of mist) { m.x = clamp(m.x, 0, W); m.y = clamp(m.y, 0, H); }
+}
+
+function cityLayer(w, h, hMin, hMax, color, winSize, warmBias) {
+  let x = -w * 0.02;
+  while (x < w * 1.02) {
+    const bw = w * rand(0.03, 0.11);
+    const bh = h * rand(hMin, hMax);
+    const by = h - bh;
+    bctx.fillStyle = color;
+    bctx.fillRect(x, by, bw, bh);
+    if (Math.random() < 0.3) bctx.fillRect(x + bw * rand(0.2, 0.8), by - h * 0.03, 1, h * 0.03);
+    const cell = winSize * 2.2, ww = winSize, wh = winSize * 1.4;
+    for (let wy = by + h * 0.02; wy < h - h * 0.03; wy += cell) {
+      for (let wx = x + ww; wx < x + bw - ww; wx += cell) {
+        if (Math.random() < 0.3) {
+          bctx.fillStyle = Math.random() < warmBias
+            ? 'rgba(228,163,59,' + rand(0.25, 0.85).toFixed(2) + ')'
+            : 'rgba(169,196,212,' + rand(0.2, 0.7).toFixed(2) + ')';
+          bctx.fillRect(wx, wy, ww, wh);
+        }
+      }
+    }
+    x += bw + w * rand(0.002, 0.012);
+  }
+}
+
+function paintCity() {
+  const w = bg.width, h = bg.height;
+  const sky = bctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#141B22');
+  sky.addColorStop(0.45, '#242F3A');
+  sky.addColorStop(0.75, '#3E4E5E');
+  sky.addColorStop(1, '#5B7186');
+  bctx.fillStyle = sky;
+  bctx.fillRect(0, 0, w, h);
+  const mx = w * 0.72, my = h * 0.18, mr = Math.min(w, h) * 0.05;
+  let g = bctx.createRadialGradient(mx, my, 0, mx, my, mr * 4);
+  g.addColorStop(0, 'rgba(220,232,240,.9)');
+  g.addColorStop(0.25, 'rgba(169,196,212,.35)');
+  g.addColorStop(1, 'rgba(169,196,212,0)');
+  bctx.fillStyle = g;
+  bctx.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+  bctx.fillStyle = '#DCE8F0';
+  bctx.beginPath(); bctx.arc(mx, my, mr * 0.55, 0, TAU); bctx.fill();
+  cityLayer(w, h, 0.16, 0.34, '#28343F', 2.2, 0.3);
+  cityLayer(w, h, 0.26, 0.5, '#1F2933', 3.0, 0.42);
+  cityLayer(w, h, 0.4, 0.72, '#151C23', 4.0, 0.5);
+  g = bctx.createLinearGradient(0, h * 0.55, 0, h);
+  g.addColorStop(0, 'rgba(91,113,134,0)');
+  g.addColorStop(1, 'rgba(91,113,134,.28)');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, h * 0.55, w, h * 0.45);
+  g = bctx.createLinearGradient(0, h * 0.92, 0, h);
+  g.addColorStop(0, 'rgba(228,163,59,0)');
+  g.addColorStop(1, 'rgba(228,163,59,.14)');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, h * 0.92, w, h * 0.08);
+}
+
+function spawnDrop(anywhere) {
+  if (drops.length >= MAXD) return;
+  const r = rand(1.6, 4.4);
+  drops.push({
+    x: rand(-10, W + 10),
+    y: anywhere ? rand(0, H * 0.8) : rand(-40, -6),
+    r,
+    vy: anywhere ? 0 : rand(10, 30),
+    vx: 0,
+    stick: anywhere ? rand(0.5, 4) : rand(0, 0.6),
+    pinned: false,
+    wob: rand(0, TAU),
+    td: 0,
+    _dead: false
+  });
+}
+
+function spawnMist(seed) {
+  if (mist.length >= MAXMIST && !seed) return;
+  mist.push({ x: rand(0, W), y: rand(0, H), r: rand(0.5, 1.5), life: seed ? rand(4, 14) : rand(6, 14) });
+}
+
+function addTrail(x, y, r) {
+  if (trails.length >= MAXTRAIL) trails.shift();
+  const life = rand(1.6, 3.2);
+  trails.push({ x, y, r0: r, life, life0: life });
+}
+
+function updateDrops(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    if (!d.pinned) {
+      if (d.stick > 0) {
+        d.stick -= dt;
+      } else {
+        const vt = 14 + d.r * 9;
+        d.vy += (vt - d.vy) * Math.min(1, dt * 1.4);
+        if (Math.random() < dt * 1.6 / (1 + d.r * 0.35)) d.vy *= rand(0.25, 0.7);
+        if (Math.random() < dt * 0.5 / (1 + d.r * 0.4)) { d.stick = rand(0.15, 0.9); d.vy = 0; }
+        const wt = windVal * (12 + d.r * 3.2);
+        d.vx += (wt - d.vx) * Math.min(1, dt * 2.2);
+        d.wob += dt * (1.2 + d.r * 0.1);
+        const px = d.x, py = d.y;
+        d.y += d.vy * dt;
+        d.x += (d.vx + Math.sin(d.wob) * (1.5 + d.r * 0.3)) * dt;
+        d.td += Math.hypot(d.x - px, d.y - py);
+        if (d.td > 4) {
+          d.td = 0;
+          addTrail(px + rand(-1, 1), py, Math.max(0.7, d.r * 0.5));
+        }
+      }
+      if (d.pinned === false && d.r > 20) d.stick = 0;
+    }
+    if (d.y - d.r > H + 6 || d.x < -60 || d.x > W + 60) drops.splice(i, 1);
+  }
+}
+
+function mergeDrops() {
+  const n = drops.length;
+  for (let i = 0; i < n; i++) {
+    const a = drops[i];
+    if (!a || a._dead) continue;
+    for (let j = i + 1; j < n; j++) {
+      const b = drops[j];
+      if (!b || b._dead) continue;
+      const dx = a.x - b.x, dy = a.y - b.y, rr = (a.r + b.r) * 0.8;
+      if (dx * dx + dy * dy < rr * rr) {
+        const big = a.r >= b.r ? a : b;
+        const sml = a.r >= b.r ? b : a;
+        const a1 = a.r * a.r, a2 = b.r * b.r, A = a1 + a2;
+        big.x = (a.x * a1 + b.x * a2) / A;
+        big.y = (a.y * a1 + b.y * a2) / A;
+        big.vy = (a.vy * a1 + b.vy * a2) / A + 6;
+        big.vx = (a.vx * a1 + b.vx * a2) / A;
+        big.r = Math.min(26, Math.sqrt(A / Math.PI));
+        big.pinned = big === a ? a.pinned : b.pinned;
+        big.stick = 0;
+        sml._dead = true;
+      }
+    }
+  }
+  drops = drops.filter(d => !d._dead);
+}
+
+function updateParticles(dt) {
+  for (let i = trails.length - 1; i >= 0; i--) {
+    const t = trails[i];
+    t.life -= dt;
+    if (t.life <= 0) trails.splice(i, 1);
+  }
+  for (let i = mist.length - 1; i >= 0; i--) {
+    const m = mist[i];
+    m.life -= dt * 0.35;
+    if (m.life <= 0) mist.splice(i, 1);
+  }
+}
+
+function drawDrop(d) {
+  const r = d.r;
+  gctx.save();
+  gctx.beginPath();
+  gctx.arc(d.x, d.y, r, 0, TAU);
+  gctx.clip();
+  if (r > 2.2) {
+    const mag = 2.4 + r * 0.12;
+    const s = 2 * r * mag * BS;
+    const sx = clamp(d.x * BS - s / 2, 0, bg.width - s);
+    const sy = clamp(d.y * BS - s / 2, 0, bg.height - s);
+    gctx.translate(d.x, d.y);
+    gctx.scale(-1, -1);
+    gctx.drawImage(bg, sx, sy, s, s, -r, -r, 2 * r, 2 * r);
+    gctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    gctx.fillStyle = 'rgba(62,78,94,0.14)';
+    gctx.fillRect(d.x - r, d.y - r, 2 * r, 2 * r);
+    gctx.fillStyle = 'rgba(20,26,32,0.16)';
+    gctx.beginPath();
+    gctx.arc(d.x + r * 0.3, d.y + r * 0.35, r * 0.85, 0, TAU);
+    gctx.fill();
+  } else {
+    gctx.fillStyle = 'rgba(169,196,212,0.30)';
+    gctx.fill();
+  }
+  gctx.fillStyle = 'rgba(240,247,250,0.45)';
+  gctx.beginPath();
+  gctx.arc(d.x - r * 0.35, d.y - r * 0.4, Math.max(0.5, r * 0.2), 0, TAU);
+  gctx.fill();
+  gctx.restore();
+  gctx.beginPath();
+  gctx.arc(d.x, d.y, r, 0, TAU);
+  gctx.strokeStyle = 'rgba(233,240,244,0.16)';
+  gctx.lineWidth = 1;
+  gctx.stroke();
+}
+
+function render() {
+  gctx.clearRect(0, 0, W, H);
+  if (mist.length) {
+    gctx.beginPath();
+    for (const m of mist) {
+      const k = Math.min(1, m.life / 2);
+      const mr = Math.max(0.3, m.r * k);
+      gctx.moveTo(m.x + mr, m.y);
+      gctx.arc(m.x, m.y, mr, 0, TAU);
+    }
+    gctx.fillStyle = 'rgba(169,196,212,0.22)';
+    gctx.fill();
+  }
+  if (trails.length) {
+    gctx.fillStyle = '#A9C4D4';
+    for (const t of trails) {
+      const k = t.life / t.life0;
+      gctx.globalAlpha = 0.16 * k;
+      gctx.beginPath();
+      gctx.arc(t.x, t.y, t.r0 * (0.3 + 0.7 * k), 0, TAU);
+      gctx.fill();
+    }
+    gctx.globalAlpha = 1;
+  }
+  for (const d of drops) drawDrop(d);
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  spawnAcc += dt * intensity * 18;
+  while (spawnAcc > 1) { spawnAcc--; spawnDrop(Math.random() < 0.7); }
+  mistAcc += dt * (6 + intensity * 40);
+  while (mistAcc > 1) { mistAcc--; spawnMist(false); }
+  updateDrops(dt);
+  mergeDrops();
+  updateParticles(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+glass.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  drops.push({
+    x: e.clientX, y: e.clientY,
+    r: rand(12, 16), vy: 0, vx: 0,
+    stick: 0, pinned: true, wob: rand(0, TAU), td: 0, _dead: false
+  });
+  hint.classList.add('gone');
+});
+
+document.getElementById('intensity').addEventListener('input', e => {
+  intensity = e.target.value / 100;
+});
+document.getElementById('wind').addEventListener('input', e => {
+  windVal = e.target.value / 100;
+});
+
+let AC = null;
+function rumble() {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime;
+    const master = AC.createGain();
+    master.gain.setValueAtTime(0.0001, t);
+    master.gain.exponentialRampToValueAtTime(0.5, t + 0.04);
+    master.gain.exponentialRampToValueAtTime(0.15, t + 0.6);
+    master.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    master.connect(AC.destination);
+    const lp = AC.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(300, t);
+    lp.frequency.exponentialRampToValueAtTime(60, t + 2);
+    lp.connect(master);
+    const mk = (type, freq, gain, detune) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = type; o.frequency.value = freq; o.detune.value = detune || 0;
+      g.gain.value = gain;
+      o.connect(g); g.connect(lp);
+      o.start(t); o.stop(t + 2.3);
+    };
+    mk('sine', 46, 0.6);
+    mk('sine', 31, 0.5, 8);
+    mk('triangle', 62, 0.25, -10);
+    const lfo = AC.createOscillator(), lg = AC.createGain();
+    lfo.frequency.value = 6.5; lg.gain.value = 0.16;
+    lfo.connect(lg); lg.connect(master.gain);
+    lfo.start(t); lfo.stop(t + 2.3);
+    const c = AC.createOscillator(), cg = AC.createGain();
+    c.type = 'sawtooth';
+    c.frequency.setValueAtTime(160, t);
+    c.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+    cg.gain.setValueAtTime(0.2, t);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    c.connect(cg); cg.connect(AC.destination);
+    c.start(t); c.stop(t + 0.16);
+  } catch (err) { AC = null; }
+}
+
+function flash() {
+  flashEl.style.transition = 'none';
+  flashEl.style.opacity = '0.95';
+  setTimeout(() => {
+    flashEl.style.transition = 'opacity .6s ease-out';
+    flashEl.style.opacity = '0';
+  }, 60);
+}
+
+document.getElementById('thunder').addEventListener('click', () => {
+  flash();
+  rumble();
+});
+
+let resizeT = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(resize, 120);
+});
+
+resize();
+for (let i = 0; i < 150; i++) spawnMist(true);
+for (let i = 0; i < 12; i++) spawnDrop(true);
+setTimeout(() => hint.classList.add('gone'), 14000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

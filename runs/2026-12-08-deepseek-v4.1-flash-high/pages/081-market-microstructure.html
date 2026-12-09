@@ -1,0 +1,1893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Market Microstructure — AXN/USD Order Book</title>
+<style>
+  :root{
+    --bg:#0D1117;
+    --bg2:#0a0e14;
+    --panel:#0f151d;
+    --text:#C9D1D9;
+    --muted:#7d8590;
+    --dim:#596170;
+    --green:#3FB950;
+    --red:#F85149;
+    --blue:#58A6FF;
+    --line:#1c2532;
+    --line-soft:#151c26;
+    --green-bg:rgba(63,185,80,.10);
+    --red-bg:rgba(248,81,73,.10);
+    --blue-bg:rgba(88,166,255,.10);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1100px 520px at 12% -8%, rgba(88,166,255,.07), transparent 62%),
+      radial-gradient(900px 540px at 106% 108%, rgba(63,185,80,.05), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--mono);
+    font-size:13px;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    background-image:
+      linear-gradient(rgba(201,209,217,.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(201,209,217,.022) 1px, transparent 1px);
+    background-size:34px 34px;
+    -webkit-mask-image:radial-gradient(1200px 800px at 50% 0%, #000 30%, transparent 85%);
+    mask-image:radial-gradient(1200px 800px at 50% 0%, #000 30%, transparent 85%);
+  }
+  button{font-family:var(--mono)}
+  input{font-family:var(--mono)}
+  button:focus-visible{outline:1px solid var(--blue);outline-offset:2px}
+
+  .app{
+    position:relative;
+    z-index:1;
+    height:100vh;
+    height:100dvh;
+    display:flex;
+    flex-direction:column;
+  }
+
+  .topbar{
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    gap:22px;
+    padding:11px 18px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(22,30,41,.62), rgba(13,17,23,.2));
+  }
+  .brand{display:flex;align-items:center;gap:11px;min-width:0}
+  .mark{
+    width:27px;height:27px;flex:0 0 auto;
+    display:flex;align-items:flex-end;gap:2px;
+    padding:4px;
+    border:1px solid #263243;
+    background:var(--bg2);
+  }
+  .mark i{
+    flex:1;display:block;background:var(--green);opacity:.9;
+    transform-origin:bottom;
+    animation:markBar 3.6s ease-in-out infinite;
+  }
+  .mark i:nth-child(1){height:42%;animation-delay:.0s}
+  .mark i:nth-child(2){height:78%;background:var(--red);animation-delay:.35s}
+  .mark i:nth-child(3){height:55%;background:var(--blue);animation-delay:.7s}
+  .mark i:nth-child(4){height:100%;animation-delay:1.05s}
+  .mark i:nth-child(5){height:66%;background:var(--green);animation-delay:1.4s}
+  @keyframes markBar{0%,100%{transform:scaleY(.5)}50%{transform:scaleY(1)}}
+  .brand h1{
+    margin:0;font-size:11.5px;font-weight:600;
+    letter-spacing:.18em;white-space:nowrap;
+  }
+  .brand .sub{
+    display:block;margin-top:3px;
+    font-size:8.5px;letter-spacing:.14em;color:var(--dim);white-space:nowrap;
+  }
+
+  .ticker{
+    display:flex;align-items:baseline;gap:26px;
+    margin-left:auto;min-width:0;
+  }
+  .last-wrap{display:flex;align-items:baseline;gap:9px;min-width:0}
+  .last{
+    font-size:25px;line-height:1;font-weight:600;letter-spacing:.02em;
+    transition:color .18s ease;
+  }
+  .last.up{color:var(--green)}
+  .last.down{color:var(--red)}
+  .chg{font-size:10.5px;letter-spacing:.02em;color:var(--muted);white-space:nowrap;transition:color .2s}
+  .chg.up{color:var(--green)}
+  .chg.down{color:var(--red)}
+  .stats{display:flex;gap:20px}
+  .stats div{display:flex;flex-direction:column;gap:4px}
+  .stats span{font-size:8px;letter-spacing:.16em;color:var(--dim)}
+  .stats b{font-size:11px;font-weight:500;letter-spacing:.02em}
+  .stats .bid{color:var(--green)}
+  .stats .ask{color:var(--red)}
+
+  .live{
+    flex:0 0 auto;
+    display:flex;align-items:center;gap:7px;
+    padding:6px 9px;
+    border:1px solid var(--line);
+    border-radius:2px;
+    font-size:9px;letter-spacing:.16em;color:var(--muted);white-space:nowrap;
+  }
+  .live .dot{
+    width:6px;height:6px;border-radius:50%;background:var(--green);
+    animation:livePulse 2s infinite;
+  }
+  .live #clock{color:var(--text)}
+  @keyframes livePulse{
+    0%{box-shadow:0 0 0 0 rgba(63,185,80,.5)}
+    70%{box-shadow:0 0 0 7px rgba(63,185,80,0)}
+    100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}
+  }
+
+  .layout{
+    flex:1;min-height:0;
+    display:grid;
+    grid-template-columns:288px minmax(300px,.92fr) minmax(320px,1.18fr);
+    grid-template-areas:"ticket ladder chart";
+    gap:12px;
+    padding:12px 16px 8px;
+  }
+
+  .panel{
+    position:relative;
+    display:flex;flex-direction:column;
+    min-height:0;
+    background:linear-gradient(180deg, rgba(20,27,36,.62), rgba(11,15,21,.9));
+    border:1px solid var(--line);
+    border-radius:5px;
+    overflow:hidden;
+    box-shadow:0 24px 48px -32px #000, inset 0 1px 0 rgba(255,255,255,.02);
+  }
+  .panel::before{
+    content:"";position:absolute;top:0;left:0;right:0;height:1px;
+    background:linear-gradient(90deg, transparent, rgba(88,166,255,.42), transparent);
+    opacity:.7;pointer-events:none;
+  }
+  .panel-head{
+    flex:0 0 auto;
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:11px 13px 9px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .panel-head > div:first-child{min-width:0}
+  .eyebrow{display:block;font-size:9px;letter-spacing:.2em;font-weight:600;color:var(--text)}
+  .head-sub{display:block;margin-top:4px;font-size:8px;letter-spacing:.14em;color:var(--dim)}
+  .head-chip{
+    font-size:8px;letter-spacing:.14em;color:var(--blue);
+    border:1px solid rgba(88,166,255,.35);
+    background:var(--blue-bg);
+    padding:4px 6px;border-radius:2px;
+  }
+
+  .ticket{grid-area:ticket}
+  .ticket-body{
+    flex:1;min-height:0;
+    display:flex;flex-direction:column;gap:10px;
+    padding:12px;
+    overflow-y:auto;
+  }
+  .side-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .side-btn{
+    appearance:none;border:1px solid var(--line);border-radius:2px;
+    background:var(--bg2);color:var(--muted);
+    font:inherit;font-size:10.5px;font-weight:600;letter-spacing:.18em;
+    padding:9px 6px;cursor:pointer;
+    transition:background .18s,color .18s,border-color .18s,box-shadow .18s;
+  }
+  .side-btn.buy.active{
+    color:#08110b;background:var(--green);border-color:var(--green);
+    box-shadow:0 0 18px rgba(63,185,80,.25);
+  }
+  .side-btn.sell.active{
+    color:#120808;background:var(--red);border-color:var(--red);
+    box-shadow:0 0 18px rgba(248,81,73,.25);
+  }
+  .side-btn:hover:not(.active){color:var(--text);border-color:#2b394b}
+
+  .type-toggle{
+    display:grid;grid-template-columns:1fr 1fr;gap:0;
+    padding:2px;border:1px solid var(--line);border-radius:2px;background:var(--bg2);
+  }
+  .type-btn{
+    appearance:none;border:0;border-radius:1px;background:transparent;
+    color:var(--muted);font:inherit;font-size:9px;letter-spacing:.16em;
+    padding:7px 4px;cursor:pointer;transition:background .15s,color .15s;
+  }
+  .type-btn.active{background:#1a2431;color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+
+  .field{display:block}
+  .field-label{
+    display:flex;justify-content:space-between;
+    margin-bottom:5px;
+    font-size:8px;letter-spacing:.16em;color:var(--dim);
+  }
+  .field-label em{font-style:normal;color:#4d5563}
+  .price-input,.size-row{
+    display:flex;align-items:stretch;
+    border:1px solid var(--line);border-radius:2px;
+    background:var(--bg2);overflow:hidden;
+    transition:border-color .15s,box-shadow .15s,opacity .15s;
+  }
+  .price-input:focus-within,.size-row:focus-within{
+    border-color:var(--blue);
+    box-shadow:0 0 0 1px rgba(88,166,255,.2), inset 0 0 18px rgba(88,166,255,.04);
+  }
+  .price-input input,.size-row input{
+    flex:1;min-width:0;
+    background:transparent;border:0;outline:0;
+    color:var(--text);font-size:15px;letter-spacing:.04em;
+    text-align:center;padding:8px 4px;
+  }
+  .price-input.disabled{opacity:.45}
+  .step{
+    flex:0 0 auto;width:30px;
+    appearance:none;border:0;background:rgba(255,255,255,.02);
+    color:var(--muted);font:inherit;font-size:14px;cursor:pointer;
+    transition:background .15s,color .15s;
+  }
+  .step:hover{background:rgba(88,166,255,.12);color:var(--text)}
+  .step:disabled{opacity:.4;cursor:not-allowed}
+  .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+  .chips button{
+    appearance:none;border:1px solid var(--line-soft);border-radius:2px;
+    background:transparent;color:var(--dim);
+    font:inherit;font-size:9px;letter-spacing:.08em;padding:4px 0;cursor:pointer;
+    transition:color .15s,border-color .15s;
+  }
+  .chips button:hover{border-color:var(--blue);color:var(--blue)}
+
+  .est{
+    display:flex;flex-direction:column;gap:5px;
+    padding:8px 0;
+    margin-top:2px;
+    border-top:1px dashed var(--line);
+    border-bottom:1px dashed var(--line);
+  }
+  .est div{display:flex;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:.1em;color:var(--dim)}
+  .est b{color:var(--text);font-weight:500;font-size:10px;letter-spacing:.02em}
+  .est b.marketable{color:var(--green)}
+
+  .submit{
+    appearance:none;border:0;border-radius:2px;
+    padding:12px 8px;cursor:pointer;
+    color:#08100c;font:inherit;font-size:11px;font-weight:700;letter-spacing:.14em;
+    transition:filter .2s,transform .12s,box-shadow .2s;
+  }
+  .submit.buy{background:var(--green);box-shadow:0 10px 26px -12px rgba(63,185,80,.7)}
+  .submit.sell{background:var(--red);box-shadow:0 10px 26px -12px rgba(248,81,73,.7)}
+  .submit:hover{filter:brightness(1.08)}
+  .submit:active{transform:translateY(1px) scale(.995)}
+  .submit.press{animation:submitPress .4s ease}
+  @keyframes submitPress{0%{transform:scale(.98)}50%{transform:scale(1.012)}100%{transform:scale(1)}}
+
+  .hint{
+    min-height:26px;
+    font-size:9px;line-height:1.45;letter-spacing:.05em;color:var(--dim);
+    transition:color .2s;
+  }
+  .hint.ok{color:var(--green)}
+  .hint.warn{color:var(--red)}
+  .hint.info{color:var(--blue)}
+
+  .open-orders{margin-top:auto;padding-top:9px;border-top:1px solid var(--line-soft)}
+  .oo-head{
+    display:flex;justify-content:space-between;
+    margin-bottom:6px;
+    font-size:8px;letter-spacing:.16em;color:var(--dim);
+  }
+  .oo-head span:last-child{color:var(--muted)}
+  .oo-list{
+    display:flex;flex-direction:column;gap:4px;
+    max-height:126px;overflow-y:auto;padding-right:2px;
+  }
+  .oo-empty{
+    padding:8px 0;text-align:center;
+    border:1px dashed var(--line);border-radius:2px;
+    font-size:9px;letter-spacing:.06em;color:#4b5361;
+  }
+  .oo-item{
+    display:grid;grid-template-columns:20px 1fr auto 20px;align-items:center;gap:6px;
+    padding:5px 6px;
+    border:1px solid var(--line-soft);border-radius:2px;background:var(--bg2);
+    font-size:10px;
+    animation:ooIn .25s ease;
+  }
+  .oo-side{font-size:8px;font-weight:700;text-align:center;border-radius:1px;padding:2px 0}
+  .oo-side.buy{color:var(--green);background:var(--green-bg)}
+  .oo-side.sell{color:var(--red);background:var(--red-bg)}
+  .oo-px{color:var(--text);letter-spacing:.02em}
+  .oo-sz{color:var(--muted);text-align:right}
+  .oo-x{
+    appearance:none;border:0;background:transparent;padding:0;
+    color:var(--dim);font:inherit;font-size:13px;line-height:1;cursor:pointer;
+  }
+  .oo-x:hover{color:var(--red)}
+  @keyframes ooIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+  .ladder-panel{grid-area:ladder}
+  .book-tools{display:flex;align-items:center;gap:8px}
+  .imb-txt{font-size:8px;letter-spacing:.08em;color:var(--dim);white-space:nowrap}
+  .imb{
+    width:62px;height:4px;border-radius:2px;overflow:hidden;
+    background:rgba(248,81,73,.3);
+  }
+  .imb i{
+    display:block;height:100%;width:50%;
+    background:linear-gradient(90deg, rgba(63,185,80,.75), var(--green));
+    transition:width .55s cubic-bezier(.22,.61,.36,1);
+  }
+  .book-cols{
+    flex:0 0 auto;
+    display:flex;justify-content:space-between;
+    padding:6px 13px;
+    border-bottom:1px solid var(--line-soft);
+    font-size:8px;letter-spacing:.16em;color:var(--dim);
+  }
+  .ladder-wrap{
+    position:relative;flex:1;min-height:0;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .ladder-wrap::after{
+    content:"";position:absolute;left:0;right:0;top:-40%;height:26%;
+    z-index:0;pointer-events:none;
+    background:linear-gradient(180deg, transparent, rgba(88,166,255,.04), transparent);
+    animation:sweep 9s linear infinite;
+  }
+  @keyframes sweep{0%{transform:translateY(-40%)}100%{transform:translateY(520%)}}
+  .ladder-fx{
+    position:absolute;inset:0;z-index:5;
+    pointer-events:none;overflow:hidden;
+  }
+  .ladder{
+    position:relative;z-index:1;
+    flex:1;min-height:0;
+    display:flex;flex-direction:column;
+    padding:2px 0;
+    overflow-y:auto;
+  }
+  .lvl{
+    position:relative;
+    display:flex;align-items:center;justify-content:space-between;
+    flex:1 1 22px;min-height:22px;
+    width:100%;
+    margin:0;padding:0 13px;
+    border:0;background:transparent;
+    color:var(--text);font:inherit;font-size:11px;
+    text-align:left;cursor:pointer;
+    transition:background .15s;
+    -webkit-user-select:none;user-select:none;
+    box-shadow:inset 0 -1px 0 rgba(201,209,217,.022);
+  }
+  .lvl:hover{background:rgba(88,166,255,.06)}
+  .lvl .px,.lvl .sz{text-shadow:0 1px 2px rgba(0,0,0,.85)}
+  .lvl .px{position:relative;z-index:2;letter-spacing:.02em;transition:color .2s}
+  .lvl .sz{position:relative;z-index:2;opacity:.85;transition:color .2s}
+  .lvl.ask .px{color:var(--red)}
+  .lvl.bid .px{color:var(--green)}
+  .lvl .bar{
+    position:absolute;right:0;top:50%;height:12px;
+    width:0;border-radius:1px 0 0 1px;
+    transform:translateY(-50%);
+    opacity:.5;
+    transition:width .55s cubic-bezier(.22,.61,.36,1),opacity .45s;
+    animation:breathe 4.6s ease-in-out infinite;
+  }
+  .lvl.ask .bar{
+    background:linear-gradient(90deg, rgba(248,81,73,0), rgba(248,81,73,.34));
+    border-right:2px solid rgba(248,81,73,.75);
+  }
+  .lvl.bid .bar{
+    background:linear-gradient(90deg, rgba(63,185,80,0), rgba(63,185,80,.34));
+    border-right:2px solid rgba(63,185,80,.75);
+  }
+  .lvl.mine::before{
+    content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;
+    background:var(--blue);box-shadow:0 0 8px rgba(88,166,255,.7);
+  }
+  .lvl.pop{animation:rowFlash .5s ease-out}
+  .lvl.hit{animation:rowHit .7s ease-out}
+  @keyframes rowFlash{0%{background:rgba(88,166,255,.16)}100%{background:transparent}}
+  @keyframes rowHit{0%{background:rgba(88,166,255,.22)}100%{background:transparent}}
+  @keyframes breathe{0%,100%{opacity:.4}50%{opacity:.72}}
+
+  .spread-row{
+    flex:0 0 31px;
+    display:flex;align-items:center;gap:9px;
+    padding:0 13px;
+    border-top:1px solid rgba(88,166,255,.18);
+    border-bottom:1px solid rgba(88,166,255,.18);
+    background:linear-gradient(90deg, rgba(88,166,255,.06), rgba(88,166,255,.015));
+  }
+  .sline{flex:1;height:1px;background:repeating-linear-gradient(90deg, rgba(88,166,255,.42) 0 4px, transparent 4px 8px)}
+  .spread-txt{
+    display:flex;align-items:baseline;gap:7px;
+    font-size:8.5px;letter-spacing:.14em;color:var(--blue);white-space:nowrap;
+  }
+  .spread-txt b{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--text)}
+  .spread-txt i{font-style:normal;font-size:8px;letter-spacing:.07em;color:var(--dim)}
+
+  .flashline{
+    position:absolute;left:0;right:0;height:1px;z-index:6;
+    pointer-events:none;
+    background:currentColor;
+    box-shadow:0 0 10px currentColor, 0 0 3px currentColor;
+    transform-origin:left center;
+    animation:tradeFlash .78s ease-out forwards;
+  }
+  .flashline.buy{color:var(--green)}
+  .flashline.sell{color:var(--red)}
+  .flashline::after{
+    content:"";position:absolute;right:10px;top:-3px;
+    width:6px;height:6px;background:currentColor;
+    transform:rotate(45deg);box-shadow:0 0 10px currentColor;
+  }
+  @keyframes tradeFlash{
+    0%{opacity:0;transform:scaleX(.3)}
+    12%{opacity:1}
+    100%{opacity:0;transform:scaleX(1)}
+  }
+
+  .book-foot{
+    flex:0 0 auto;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:7px 13px;
+    border-top:1px solid var(--line-soft);
+    font-size:8px;letter-spacing:.12em;color:var(--dim);
+  }
+  .book-foot b{color:var(--muted);font-weight:500}
+
+  .chart-panel{grid-area:chart}
+  .ohlc{
+    display:flex;gap:10px;
+    font-size:8px;letter-spacing:.05em;color:var(--dim);
+    white-space:nowrap;
+  }
+  .ohlc b{color:var(--text);font-weight:500}
+  .chart-wrap{
+    position:relative;flex:1;min-height:200px;
+    overflow:hidden;
+  }
+  #chart{display:block;cursor:crosshair}
+  .chart-foot{
+    flex:0 0 auto;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:7px 13px;
+    border-top:1px solid var(--line-soft);
+    font-size:8px;letter-spacing:.12em;color:var(--dim);
+  }
+  .legend{display:flex;align-items:center;gap:12px}
+  .legend span{display:inline-flex;align-items:center;gap:4px}
+  .legend i{display:inline-block;width:10px;height:2px;background:var(--blue)}
+  .chart-note{color:#4b5361;white-space:nowrap}
+
+  .tape{
+    flex:0 0 30px;height:30px;
+    display:flex;align-items:center;gap:10px;
+    padding:0 16px;
+    border-top:1px solid var(--line);
+    background:rgba(10,14,20,.72);
+    overflow:hidden;
+  }
+  .tape-label{flex:0 0 auto;font-size:8px;letter-spacing:.18em;color:var(--dim)}
+  .tape-list{
+    flex:1;min-width:0;
+    display:flex;align-items:center;gap:14px;
+    overflow:hidden;
+    -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);
+    mask-image:linear-gradient(90deg,#000 92%,transparent);
+  }
+  .tape-item{
+    display:flex;align-items:center;gap:5px;
+    font-size:9px;letter-spacing:.03em;color:var(--muted);white-space:nowrap;
+  }
+  .tape-item.new{animation:tapeIn .32s ease}
+  .tape-item b{font-weight:600}
+  .tape-item.buy b{color:var(--green)}
+  .tape-item.sell b{color:var(--red)}
+  .tape-item .t-time{font-size:8px;color:#4b5361}
+  @keyframes tapeIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+  .tape-meta{
+    flex:0 0 auto;
+    display:flex;align-items:center;gap:6px;
+    font-size:8px;letter-spacing:.1em;color:var(--dim);
+  }
+  .tape-meta .dot{width:5px;height:5px;border-radius:50%;background:var(--green);animation:livePulse 2s infinite}
+
+  .ladder::-webkit-scrollbar,.ticket-body::-webkit-scrollbar,.oo-list::-webkit-scrollbar{width:6px}
+  .ladder::-webkit-scrollbar-thumb,.ticket-body::-webkit-scrollbar-thumb,.oo-list::-webkit-scrollbar-thumb{
+    background:#1f2937;border-radius:3px;
+  }
+  .ladder,.ticket-body,.oo-list{scrollbar-width:thin;scrollbar-color:#1f2937 transparent}
+
+  @media (max-width:1240px){
+    .ticker{gap:18px}
+    .stats{gap:14px}
+    .layout{grid-template-columns:268px minmax(280px,.92fr) minmax(300px,1.18fr)}
+  }
+  @media (min-width:1025px) and (max-width:1240px){
+    .ohlc span:nth-child(1),.ohlc span:nth-child(2){display:none}
+  }
+  @media (max-width:1024px){
+    body{overflow:auto}
+    .app{height:auto;min-height:100vh;min-height:100dvh}
+    .layout{
+      flex:none;
+      grid-template-columns:minmax(0,680px);
+      grid-template-areas:"ladder" "ticket" "chart";
+      justify-content:center;
+      padding:10px 12px 16px;
+    }
+    .ladder{overflow:visible;flex:none}
+    .lvl{flex:0 0 24px}
+    .ladder-panel{min-height:0}
+    .chart-wrap{flex:0 0 300px;height:300px;min-height:300px}
+    .ticket-body{overflow:visible}
+    .open-orders{margin-top:12px}
+    .chart-note{display:none}
+  }
+  @media (max-width:820px){
+    .topbar{flex-wrap:wrap;gap:8px 12px;padding:9px 12px}
+    .brand{order:1}
+    .live{order:2;margin-left:auto}
+    .ticker{
+      order:3;width:100%;margin-left:0;
+      justify-content:space-between;gap:12px;
+      padding-top:8px;border-top:1px solid var(--line-soft);
+    }
+    .brand .sub{display:none}
+    .last{font-size:22px}
+    .stats div:nth-child(4){display:none}
+    .tape-meta{display:none}
+  }
+  @media (max-width:560px){
+    .brand h1{font-size:10px;letter-spacing:.14em}
+    .stats div:nth-child(2),.stats div:nth-child(3){display:none}
+    .last{font-size:20px}
+    .panel-head{padding:9px 11px 8px}
+    .stats{gap:10px}
+    .chart-wrap{flex:0 0 260px;height:260px;min-height:260px}
+    .ohlc span:nth-child(1),.ohlc span:nth-child(2),.ohlc span:nth-child(3){display:none}
+    .layout{padding:8px 8px 14px;gap:8px}
+    .tape{padding:0 10px}
+    .tape-label{display:none}
+    .lvl{padding:0 11px;font-size:10.5px}
+    .spread-row{padding:0 11px}
+    .book-cols{padding:6px 11px}
+    .book-foot{padding:7px 11px}
+  }
+  @media (max-width:380px){
+    .brand h1{max-width:120px;white-space:normal;line-height:1.3;letter-spacing:.12em}
+    .live{padding:5px 7px}
+    .chg{display:none}
+    .last{font-size:19px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .mark i,.live .dot,.tape-meta .dot,.lvl .bar,.ladder-wrap::after{animation:none !important}
+    .flashline{animation-duration:.3s}
+    .submit{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <div>
+        <h1>MARKET MICROSTRUCTURE</h1>
+        <span class="sub">AXN / USD · L2 DEPTH · MATCHING ENGINE</span>
+      </div>
+    </div>
+    <div class="ticker">
+      <div class="last-wrap">
+        <span class="last up" id="lastPrice">512.40</span>
+        <span class="chg up" id="lastChg">+0.00 (+0.00%)</span>
+      </div>
+      <div class="stats">
+        <div><span>SPREAD</span><b id="statSpread">0.10</b></div>
+        <div><span>BID</span><b id="statBid" class="bid">512.35</b></div>
+        <div><span>ASK</span><b id="statAsk" class="ask">512.45</b></div>
+        <div><span>VOLUME</span><b id="statVol">128.5K</b></div>
+      </div>
+    </div>
+    <div class="live"><span class="dot"></span>LIVE <span id="clock">14:02:11</span></div>
+  </header>
+
+  <main class="layout">
+    <section class="panel ticket" aria-label="Order ticket">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">01 · ORDER TICKET</span>
+          <span class="head-sub">GTC · POST ONLY OFF</span>
+        </div>
+        <div class="head-chip">AXN</div>
+      </div>
+      <div class="ticket-body">
+        <div class="side-toggle" role="group" aria-label="Order side">
+          <button type="button" class="side-btn buy active" data-side="buy" aria-pressed="true">BUY</button>
+          <button type="button" class="side-btn sell" data-side="sell" aria-pressed="false">SELL</button>
+        </div>
+        <div class="type-toggle" role="group" aria-label="Order type">
+          <button type="button" class="type-btn active" data-type="limit" aria-pressed="true">LIMIT</button>
+          <button type="button" class="type-btn" data-type="market" aria-pressed="false">MARKET</button>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>LIMIT PRICE</span><em>USD</em></div>
+          <div class="price-input">
+            <button type="button" class="step" data-step="-1" aria-label="Decrease price">−</button>
+            <input id="limitPrice" inputmode="decimal" autocomplete="off" spellcheck="false" value="512.35" aria-label="Limit price in USD">
+            <button type="button" class="step" data-step="1" aria-label="Increase price">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>ORDER SIZE</span><em>AXN</em></div>
+          <div class="size-row">
+            <button type="button" class="step" data-add="-10" aria-label="Decrease size">−</button>
+            <input id="size" inputmode="numeric" autocomplete="off" value="25" aria-label="Order size in AXN">
+            <button type="button" class="step" data-add="10" aria-label="Increase size">+</button>
+          </div>
+          <div class="chips">
+            <button type="button" data-size="10">10</button>
+            <button type="button" data-size="25">25</button>
+            <button type="button" data-size="50">50</button>
+            <button type="button" data-size="100">100</button>
+          </div>
+        </div>
+        <div class="est">
+          <div><span>EST. FILL</span><b id="estFill">512.35 · REST</b></div>
+          <div><span>NOTIONAL</span><b id="notional">$12,808.75</b></div>
+        </div>
+        <button type="button" class="submit buy" id="submitBtn">BUY 25 AXN · LIMIT</button>
+        <div class="hint" id="ticketHint" aria-live="polite">GTC · LIMIT ORDERS REST IN THE BOOK · CLICK A LADDER PRICE TO LOAD</div>
+        <div class="open-orders">
+          <div class="oo-head"><span>OPEN ORDERS</span><span id="ooCount">0</span></div>
+          <div class="oo-list" id="ooList"><div class="oo-empty">No working orders</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel ladder-panel" aria-label="Order book ladder">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">02 · ORDER BOOK</span>
+          <span class="head-sub">LEVEL 2 · AGGREGATED 0.05</span>
+        </div>
+        <div class="book-tools">
+          <span class="imb-txt" id="imbText">IMB 50% BID</span>
+          <span class="imb" aria-hidden="true"><i id="imbFill"></i></span>
+        </div>
+      </div>
+      <div class="book-cols"><span>PRICE</span><span>SIZE</span></div>
+      <div class="ladder-wrap">
+        <div class="ladder" id="ladder"></div>
+        <div class="ladder-fx" id="ladderFx"></div>
+      </div>
+      <div class="book-foot">
+        <span>CLICK PRICE TO LOAD</span>
+        <span>DEPTH <b id="footDepth">—</b></span>
+      </div>
+    </section>
+
+    <section class="panel chart-panel" aria-label="Price chart">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">03 · PRICE ACTION</span>
+          <span class="head-sub">AXN/USD · 2.5S CANDLES</span>
+        </div>
+        <div class="ohlc" id="ohlc">
+          <span>O <b>—</b></span><span>H <b>—</b></span><span>L <b>—</b></span><span>C <b>—</b></span>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chartWrap"><canvas id="chart"></canvas></div>
+      <div class="chart-foot">
+        <span class="legend">
+          <span><i></i>EMA 20</span>
+          <span><i style="background:var(--green)"></i>UP</span>
+          <span><i style="background:var(--red)"></i>DOWN</span>
+        </span>
+        <span class="chart-note">CLICK CHART TO SET LIMIT</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="tape" aria-label="Trade tape">
+    <span class="tape-label">TRADE TAPE</span>
+    <div class="tape-list" id="tapeList"></div>
+    <span class="tape-meta"><span class="dot"></span>SIM FEED · 12MS</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var TICK = 0.05;
+  var N = 9;
+  var CANDLE_MS = 2500;
+  var MAX_CANDLES = 84;
+
+  var midTick = 10248;
+  var spreadTicks = 2;
+  var baseBid = [];
+  var baseAsk = [];
+  var targetBid = [];
+  var targetAsk = [];
+  var userOrders = [];
+  var orderSeq = 1;
+  var lastPriceTick = midTick;
+  var prevPriceTick = midTick;
+  var sessionOpenTick = midTick;
+  var lastDirection = 1;
+  var cumVolume = 128450;
+  var flowBias = 0;
+  var tape = [];
+  var candles = [];
+  var chartFlashes = [];
+  var ordersSig = null;
+  var hintTimer = null;
+  var uiSide = 'buy';
+  var uiType = 'limit';
+  var ladderRows = [];
+  var ladderKeys = '';
+  var hintDefault = 'GTC · LIMIT ORDERS REST IN THE BOOK · CLICK A LADDER PRICE TO LOAD';
+
+  var el = {
+    last: document.getElementById('lastPrice'),
+    chg: document.getElementById('lastChg'),
+    spread: document.getElementById('statSpread'),
+    bid: document.getElementById('statBid'),
+    ask: document.getElementById('statAsk'),
+    vol: document.getElementById('statVol'),
+    clock: document.getElementById('clock'),
+    ladder: document.getElementById('ladder'),
+    ladderFx: document.getElementById('ladderFx'),
+    imbFill: document.getElementById('imbFill'),
+    imbText: document.getElementById('imbText'),
+    ooList: document.getElementById('ooList'),
+    ooCount: document.getElementById('ooCount'),
+    hint: document.getElementById('ticketHint'),
+    submit: document.getElementById('submitBtn'),
+    price: document.getElementById('limitPrice'),
+    size: document.getElementById('size'),
+    estFill: document.getElementById('estFill'),
+    notional: document.getElementById('notional'),
+    ohlc: document.getElementById('ohlc'),
+    tapeList: document.getElementById('tapeList'),
+    canvas: document.getElementById('chart'),
+    chartWrap: document.getElementById('chartWrap')
+  };
+
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function rand(a, b){ return a + Math.random() * (b - a); }
+  function randInt(a, b){ return Math.floor(rand(a, b + 1)); }
+  function fmtTick(t){ return (t * TICK).toFixed(2); }
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+  function timeStr(d){
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function formatSize(n){
+    n = Math.round(n);
+    if(n >= 1000000) return (n / 1000000).toFixed(1) + 'm';
+    if(n >= 10000) return (n / 1000).toFixed(0) + 'k';
+    if(n >= 1000) return (n / 1000).toFixed(1) + 'k';
+    return String(n);
+  }
+  function formatVol(v){
+    if(v >= 1000000) return (v / 1000000).toFixed(2) + 'M';
+    if(v >= 1000) return (v / 1000).toFixed(1) + 'K';
+    return String(Math.round(v));
+  }
+  function money(v){
+    var parts = v.toFixed(2).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return '$' + parts[0] + '.' + parts[1];
+  }
+
+  function seedCandles(){
+    candles = [];
+    var curB = Math.floor(Date.now() / CANDLE_MS);
+    var pt = 10248;
+    for(var i = 0; i < 60; i++){
+      var o = pt;
+      pt = clamp(pt + randInt(-2, 2), 10180, 10320);
+      var c = pt;
+      var hi = Math.max(o, c) + randInt(0, 2);
+      var lo = Math.min(o, c) - randInt(0, 2);
+      candles.push({
+        b: curB - 59 + i,
+        o: o * TICK,
+        h: hi * TICK,
+        l: lo * TICK,
+        c: c * TICK
+      });
+    }
+    midTick = pt;
+    lastPriceTick = pt;
+    prevPriceTick = pt - 1;
+    sessionOpenTick = Math.round(candles[0].o / TICK);
+    lastDirection = 1;
+  }
+
+  function seedBook(){
+    baseBid = [];
+    baseAsk = [];
+    targetBid = [];
+    targetAsk = [];
+    for(var i = 0; i < N; i++){
+      var shape = 1 + i * 0.28;
+      var b = Math.round(rand(60, 170) * shape);
+      var a = Math.round(rand(60, 170) * shape);
+      targetBid.push(b);
+      targetAsk.push(a);
+      baseBid.push(b);
+      baseAsk.push(a);
+    }
+  }
+
+  function seedTape(){
+    tape = [];
+    for(var i = 0; i < 8; i++){
+      var c = candles[candles.length - 1 - i * 2];
+      if(!c) break;
+      tape.push({
+        price: Math.round(c.c / TICK),
+        size: randInt(6, 90),
+        side: c.c >= c.o ? 'buy' : 'sell',
+        time: timeStr(new Date(c.b * CANDLE_MS))
+      });
+    }
+    renderTape();
+  }
+
+  function snapshot(){
+    var sb = midTick - Math.floor(spreadTicks / 2);
+    var sa = sb + spreadTicks;
+    var bidMap = {};
+    var askMap = {};
+    var i, p, lvl, size;
+    for(i = 0; i < N; i++){
+      p = sb - i;
+      size = Math.max(8, Math.round(baseBid[i]));
+      lvl = bidMap[p] || { price:p, size:0, sim:0, user:0 };
+      lvl.size += size;
+      lvl.sim += size;
+      bidMap[p] = lvl;
+      p = sa + i;
+      size = Math.max(8, Math.round(baseAsk[i]));
+      lvl = askMap[p] || { price:p, size:0, sim:0, user:0 };
+      lvl.size += size;
+      lvl.sim += size;
+      askMap[p] = lvl;
+    }
+    for(i = 0; i < userOrders.length; i++){
+      var o = userOrders[i];
+      var map = o.side === 'buy' ? bidMap : askMap;
+      lvl = map[o.price] || { price:o.price, size:0, sim:0, user:0 };
+      lvl.size += o.size;
+      lvl.user += o.size;
+      map[o.price] = lvl;
+    }
+    var bids = [];
+    var asks = [];
+    for(var bk in bidMap){
+      if(Object.prototype.hasOwnProperty.call(bidMap, bk)) bids.push(bidMap[bk]);
+    }
+    for(var ak in askMap){
+      if(Object.prototype.hasOwnProperty.call(askMap, ak)) asks.push(askMap[ak]);
+    }
+    bids.sort(function(a, b){ return b.price - a.price; });
+    asks.sort(function(a, b){ return a.price - b.price; });
+    return {
+      bids: bids,
+      asks: asks,
+      bestBid: bids.length ? bids[0].price : sb,
+      bestAsk: asks.length ? asks[0].price : sa,
+      simBid: sb,
+      simAsk: sa
+    };
+  }
+
+  function makeRow(key, side, price){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lvl ' + side;
+    b.setAttribute('data-price', String(price));
+    b.title = 'Load ' + fmtTick(price) + ' into ticket';
+    b.innerHTML = '<span class="bar"></span><span class="px">' + fmtTick(price) + '</span><span class="sz">0</span>';
+    b.addEventListener('click', function(){
+      setPriceTick(price);
+      setType('limit');
+      flashHint('Limit price loaded: ' + fmtTick(price), 'info');
+    });
+    return b;
+  }
+
+  function makeSpreadRow(){
+    var d = document.createElement('div');
+    d.className = 'spread-row';
+    d.innerHTML = '<span class="sline"></span><span class="spread-txt">SPREAD <b class="sv">—</b><i class="si">—</i></span><span class="sline"></span>';
+    return d;
+  }
+
+  function renderLadder(){
+    var snap = snapshot();
+    var asks = snap.asks.slice(0, N);
+    var bids = snap.bids.slice(0, N);
+    var i, cum;
+
+    cum = 0;
+    for(i = 0; i < asks.length; i++){
+      cum += asks[i].size;
+      asks[i].cum = cum;
+    }
+    cum = 0;
+    for(i = 0; i < bids.length; i++){
+      cum += bids[i].size;
+      bids[i].cum = cum;
+    }
+    var maxCum = 1;
+    for(i = 0; i < asks.length; i++) if(asks[i].cum > maxCum) maxCum = asks[i].cum;
+    for(i = 0; i < bids.length; i++) if(bids[i].cum > maxCum) maxCum = bids[i].cum;
+
+    var desired = [];
+    for(i = asks.length - 1; i >= 0; i--){
+      desired.push({ key:'a' + asks[i].price, type:'ask', lvl:asks[i] });
+    }
+    desired.push({ key:'spread', type:'spread', spread:Math.max(0, snap.bestAsk - snap.bestBid), mid:(snap.bestAsk + snap.bestBid) / 2 });
+    for(i = 0; i < bids.length; i++){
+      desired.push({ key:'b' + bids[i].price, type:'bid', lvl:bids[i] });
+    }
+
+    var keys = '';
+    for(i = 0; i < desired.length; i++){
+      keys += (i ? '|' : '') + desired[i].key;
+    }
+    var rebuild = keys !== ladderKeys;
+
+    if(rebuild){
+      el.ladder.innerHTML = '';
+      ladderRows = [];
+      for(i = 0; i < desired.length; i++){
+        var d = desired[i];
+        var node = d.type === 'spread' ? makeSpreadRow() : makeRow(d.key, d.type, d.lvl.price);
+        el.ladder.appendChild(node);
+        ladderRows.push({ key:d.key, type:d.type, node:node, lastSize:null });
+      }
+      ladderKeys = keys;
+    }
+
+    for(i = 0; i < desired.length; i++){
+      var dd = desired[i];
+      var row = ladderRows[i];
+      if(!row) continue;
+      if(dd.type === 'spread'){
+        var sv = row.node.querySelector('.sv');
+        var si = row.node.querySelector('.si');
+        if(sv) sv.textContent = (dd.spread * TICK).toFixed(2);
+        if(si) si.textContent = dd.spread + 't · MID ' + (dd.mid * TICK).toFixed(2);
+        continue;
+      }
+      var lvl = dd.lvl;
+      var szEl = row.node.querySelector('.sz');
+      var barEl = row.node.querySelector('.bar');
+      if(szEl) szEl.textContent = formatSize(lvl.size);
+      var ratio = Math.pow(Math.min(1, lvl.cum / maxCum), 0.62);
+      var width = (5 + ratio * 95).toFixed(1);
+      if(barEl){
+        barEl.style.width = width + '%';
+        barEl.style.animationDelay = (-(i * 0.27) % 4.6).toFixed(2) + 's';
+      }
+      row.node.classList.toggle('mine', lvl.user > 0);
+      if(row.lastSize !== null && Math.abs(lvl.size - row.lastSize) >= 8){
+        row.node.classList.remove('pop');
+        void row.node.offsetWidth;
+        row.node.classList.add('pop');
+      }
+      row.lastSize = lvl.size;
+    }
+
+    var bidCum = 0;
+    var askCum = 0;
+    for(i = 0; i < bids.length; i++) bidCum += bids[i].size;
+    for(i = 0; i < asks.length; i++) askCum += asks[i].size;
+    var total = bidCum + askCum;
+    var share = total ? bidCum / total : 0.5;
+    if(el.imbFill) el.imbFill.style.width = (share * 100).toFixed(0) + '%';
+    if(el.imbText) el.imbText.textContent = 'IMB ' + Math.round(share * 100) + '% BID';
+    var depthEl = document.getElementById('footDepth');
+    if(depthEl) depthEl.textContent = formatSize(bidCum + askCum);
+  }
+
+  function flashLadder(priceTick, side){
+    if(!el.ladder) return;
+    var node = el.ladder.querySelector('.lvl[data-price="' + priceTick + '"]');
+    if(!node) return;
+    var line = document.createElement('div');
+    line.className = 'flashline ' + (side === 'buy' ? 'buy' : 'sell');
+    if(el.ladderFx){
+      var nr = node.getBoundingClientRect();
+      var wr = el.ladderFx.getBoundingClientRect();
+      var top = nr.top - wr.top + nr.height / 2;
+      line.style.top = Math.max(0, Math.min(wr.height - 1, top)).toFixed(1) + 'px';
+      el.ladderFx.appendChild(line);
+      window.setTimeout(function(){
+        if(line.parentNode) line.parentNode.removeChild(line);
+      }, 800);
+    }
+    node.classList.remove('hit');
+    void node.offsetWidth;
+    node.classList.add('hit');
+  }
+
+  function renderOrders(){
+    if(!el.ooList) return;
+    if(el.ooCount) el.ooCount.textContent = String(userOrders.length);
+    var sorted = userOrders.slice().sort(function(a, b){ return b.created - a.created; });
+    var sig = '';
+    for(var s = 0; s < sorted.length; s++){
+      var so = sorted[s];
+      sig += so.id + ':' + so.side + ':' + so.price + ':' + Math.round(so.size) + '|';
+    }
+    if(sig === ordersSig) return;
+    ordersSig = sig;
+    if(!sorted.length){
+      el.ooList.innerHTML = '<div class="oo-empty">No working orders</div>';
+      return;
+    }
+    var html = '';
+    for(var i = 0; i < sorted.length; i++){
+      var o = sorted[i];
+      html += '<div class="oo-item" data-id="' + o.id + '">'
+        + '<span class="oo-side ' + o.side + '">' + (o.side === 'buy' ? 'B' : 'S') + '</span>'
+        + '<span class="oo-px">' + fmtTick(o.price) + '</span>'
+        + '<span class="oo-sz">' + Math.round(o.size) + '</span>'
+        + '<button class="oo-x" type="button" data-cancel="' + o.id + '" aria-label="Cancel order">×</button>'
+        + '</div>';
+    }
+    el.ooList.innerHTML = html;
+  }
+
+  function renderTape(){
+    if(!el.tapeList) return;
+    var html = '';
+    var count = Math.min(tape.length, 9);
+    for(var i = 0; i < count; i++){
+      var it = tape[i];
+      html += '<span class="tape-item ' + it.side + (i === 0 ? ' new' : '') + '">'
+        + '<span class="t-time">' + it.time + '</span>'
+        + '<b>' + (it.side === 'buy' ? 'B' : 'S') + ' ' + it.size + '</b>'
+        + '<span>@' + fmtTick(it.price) + '</span>'
+        + '</span>';
+    }
+    el.tapeList.innerHTML = html;
+  }
+
+  function pushTape(priceTick, size, side){
+    tape.unshift({
+      price: priceTick,
+      size: Math.round(size),
+      side: side,
+      time: timeStr(new Date())
+    });
+    while(tape.length > 14) tape.pop();
+    renderTape();
+  }
+
+  function updateTickers(){
+    var last = lastPriceTick * TICK;
+    var chg = (lastPriceTick - sessionOpenTick) * TICK;
+    var pct = sessionOpenTick ? (chg / (sessionOpenTick * TICK)) * 100 : 0;
+    if(el.last) el.last.textContent = last.toFixed(2);
+    if(el.chg){
+      el.chg.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + ' (' + (chg >= 0 ? '+' : '') + pct.toFixed(2) + '%)';
+      el.chg.className = 'chg ' + (chg >= 0 ? 'up' : 'down');
+    }
+    if(el.last){
+      el.last.classList.toggle('up', lastDirection > 0);
+      el.last.classList.toggle('down', lastDirection < 0);
+    }
+    var snap = snapshot();
+    var spread = Math.max(0, snap.bestAsk - snap.bestBid);
+    if(el.spread) el.spread.textContent = (spread * TICK).toFixed(2);
+    if(el.bid) el.bid.textContent = (snap.bestBid * TICK).toFixed(2);
+    if(el.ask) el.ask.textContent = (snap.bestAsk * TICK).toFixed(2);
+    if(el.vol) el.vol.textContent = formatVol(cumVolume);
+    updateOHLC();
+  }
+
+  function updateOHLC(){
+    if(!el.ohlc) return;
+    var c = candles[candles.length - 1];
+    if(!c){ el.ohlc.textContent = ''; return; }
+    el.ohlc.innerHTML = '<span>O <b>' + c.o.toFixed(2) + '</b></span>'
+      + '<span>H <b>' + c.h.toFixed(2) + '</b></span>'
+      + '<span>L <b>' + c.l.toFixed(2) + '</b></span>'
+      + '<span>C <b>' + c.c.toFixed(2) + '</b></span>';
+  }
+
+  function advanceCandlesTo(bucket){
+    if(!candles.length) return;
+    var last = candles[candles.length - 1];
+    var guard = 0;
+    while(last && last.b < bucket && guard < 5){
+      var nb = { b:last.b + 1, o:last.c, h:last.c, l:last.c, c:last.c };
+      candles.push(nb);
+      last = nb;
+      guard++;
+    }
+    while(candles.length > MAX_CANDLES) candles.shift();
+  }
+
+  function updateCandle(priceFloat, nowMs){
+    var b = Math.floor(nowMs / CANDLE_MS);
+    if(!candles.length){
+      candles.push({ b:b, o:priceFloat, h:priceFloat, l:priceFloat, c:priceFloat });
+      return;
+    }
+    advanceCandlesTo(b);
+    var last = candles[candles.length - 1];
+    last.c = priceFloat;
+    if(priceFloat > last.h) last.h = priceFloat;
+    if(priceFloat < last.l) last.l = priceFloat;
+  }
+
+  function rollCandles(nowMs){
+    var b = Math.floor(nowMs / CANDLE_MS);
+    advanceCandlesTo(b);
+  }
+
+  function recordTrade(priceTick, size, side){
+    if(size <= 0.0001) return;
+    prevPriceTick = lastPriceTick;
+    lastPriceTick = priceTick;
+    if(priceTick > prevPriceTick) lastDirection = 1;
+    else if(priceTick < prevPriceTick) lastDirection = -1;
+    else lastDirection = side === 'buy' ? 1 : -1;
+    cumVolume += size;
+    var now = Date.now();
+    updateCandle(priceTick * TICK, now);
+    chartFlashes.push({ price: priceTick * TICK, t: performance.now(), side: side });
+    while(chartFlashes.length > 8) chartFlashes.shift();
+    flashLadder(priceTick, side);
+    pushTape(priceTick, size, side);
+    updateTickers();
+  }
+
+  function notifyFill(side, price){
+    flashHint((side === 'buy' ? 'BUY' : 'SELL') + ' @ ' + fmtTick(price) + ' filled by flow', 'ok');
+  }
+
+  function executeAt(priceTick, qty, takerSide){
+    var restingSide = takerSide === 'buy' ? 'sell' : 'buy';
+    var remaining = qty;
+    var i;
+    for(i = userOrders.length - 1; i >= 0 && remaining > 0.0001; i--){
+      var o = userOrders[i];
+      if(o.side === restingSide && o.price === priceTick){
+        var take = Math.min(o.size, remaining);
+        o.size -= take;
+        remaining -= take;
+        if(o.size <= 0.5){
+          userOrders.splice(i, 1);
+          notifyFill(o.side, o.price);
+        }
+      }
+    }
+    var sb = midTick - Math.floor(spreadTicks / 2);
+    var sa = sb + spreadTicks;
+    if(restingSide === 'sell'){
+      var ia = priceTick - sa;
+      if(ia >= 0 && ia < N){
+        baseAsk[ia] = Math.max(10, baseAsk[ia] - remaining);
+      }
+    } else {
+      var ib = sb - priceTick;
+      if(ib >= 0 && ib < N){
+        baseBid[ib] = Math.max(10, baseBid[ib] - remaining);
+      }
+    }
+    var filled = qty - remaining;
+    if(filled > 0.0001) recordTrade(priceTick, filled, takerSide);
+    return filled;
+  }
+
+  function resolveCrossed(){
+    var loops = 0;
+    while(loops < 5){
+      loops++;
+      var snap = snapshot();
+      if(snap.bestBid < snap.bestAsk) break;
+      var crossed = false;
+      for(var i = 0; i < userOrders.length; i++){
+        var o = userOrders[i];
+        var isCross = (o.side === 'buy' && o.price >= snap.bestAsk) || (o.side === 'sell' && o.price <= snap.bestBid);
+        if(isCross){
+          var qty = o.size;
+          userOrders.splice(i, 1);
+          recordTrade(o.price, qty, o.side);
+          notifyFill(o.side, o.price);
+          crossed = true;
+          break;
+        }
+      }
+      if(!crossed) break;
+    }
+  }
+
+  function shiftMid(delta){
+    midTick = clamp(midTick + delta, 9800, 10700);
+    resolveCrossed();
+  }
+
+  function rerollSpread(){
+    var r = Math.random();
+    var ns = r < 0.12 ? 1 : r < 0.6 ? 2 : r < 0.86 ? 3 : 4;
+    spreadTicks = ns;
+    resolveCrossed();
+  }
+
+  function simulateTrade(){
+    var snap = snapshot();
+    var buy = Math.random() < 0.5 + flowBias * 0.24;
+    var taker = buy ? 'buy' : 'sell';
+    var levels = buy ? snap.asks : snap.bids;
+    if(!levels.length) return;
+    var best = levels[0];
+    var avail = Math.max(1, best.size);
+    var size = Math.round(4 + Math.random() * 50 + Math.random() * Math.random() * 110);
+    size = Math.min(size, Math.max(1, Math.round(avail * 0.9)));
+    if(size < 1) size = 1;
+    executeAt(best.price, size, taker);
+    if(Math.random() < 0.45){
+      shiftMid(buy ? 1 : -1);
+    } else if(Math.random() < 0.16){
+      rerollSpread();
+    }
+  }
+
+  function simTick(){
+    flowBias = clamp(flowBias * 0.9 + (Math.random() - 0.5) * 0.34, -1, 1);
+    for(var i = 0; i < N; i++){
+      if(Math.random() < 0.08) targetBid[i] = clamp(targetBid[i] * rand(0.82, 1.22), 35, 950);
+      if(Math.random() < 0.08) targetAsk[i] = clamp(targetAsk[i] * rand(0.82, 1.22), 35, 950);
+      baseBid[i] = clamp(targetBid[i] * rand(0.84, 1.18) + (Math.random() < 0.07 ? rand(40, 180) : 0), 12, 1200);
+      baseAsk[i] = clamp(targetAsk[i] * rand(0.84, 1.18) + (Math.random() < 0.07 ? rand(40, 180) : 0), 12, 1200);
+    }
+    if(Math.random() < 0.12) rerollSpread();
+    var tradeCount = Math.random() < 0.4 ? 2 : 1;
+    for(var k = 0; k < tradeCount; k++){
+      if(Math.random() < 0.74) simulateTrade();
+    }
+    rollCandles(Date.now());
+    renderAll();
+  }
+
+  function renderAll(){
+    renderLadder();
+    renderOrders();
+    updateTickers();
+    updateEstimate();
+  }
+
+  function setPriceTick(t){
+    if(el.price) el.price.value = fmtTick(t);
+  }
+
+  function setType(t){
+    uiType = t;
+    syncTicket();
+  }
+
+  function setSide(s){
+    uiSide = s;
+    var snap = snapshot();
+    if(el.price) el.price.value = fmtTick(s === 'buy' ? snap.bestBid : snap.bestAsk);
+    syncTicket();
+  }
+
+  function syncTicket(){
+    var i;
+    var sideBtns = document.querySelectorAll('.side-btn');
+    for(i = 0; i < sideBtns.length; i++){
+      var isSide = sideBtns[i].getAttribute('data-side') === uiSide;
+      sideBtns[i].classList.toggle('active', isSide);
+      sideBtns[i].setAttribute('aria-pressed', isSide ? 'true' : 'false');
+    }
+    var typeBtns = document.querySelectorAll('.type-btn');
+    for(i = 0; i < typeBtns.length; i++){
+      var isType = typeBtns[i].getAttribute('data-type') === uiType;
+      typeBtns[i].classList.toggle('active', isType);
+      typeBtns[i].setAttribute('aria-pressed', isType ? 'true' : 'false');
+    }
+    if(el.price){
+      var market = uiType === 'market';
+      el.price.disabled = market;
+      if(el.price.parentNode) el.price.parentNode.classList.toggle('disabled', market);
+      var steps = el.price.parentNode ? el.price.parentNode.querySelectorAll('.step') : [];
+      for(i = 0; i < steps.length; i++) steps[i].disabled = market;
+    }
+    if(el.submit) el.submit.className = 'submit ' + uiSide;
+    updateEstimate();
+  }
+
+  function updateEstimate(){
+    if(!el.price || !el.size) return;
+    var qty = Math.floor(parseFloat(el.size.value));
+    if(!isFinite(qty) || qty < 1) qty = 1;
+    var snap = snapshot();
+    var px;
+    if(uiType === 'market'){
+      px = (uiSide === 'buy' ? snap.bestAsk : snap.bestBid) * TICK;
+      el.price.value = px.toFixed(2);
+    } else {
+      px = parseFloat(el.price.value);
+      if(!isFinite(px)) px = lastPriceTick * TICK;
+    }
+    var marketable = false;
+    if(uiType === 'limit'){
+      if(uiSide === 'buy' && px >= snap.bestAsk * TICK - 0.0001) marketable = true;
+      if(uiSide === 'sell' && px <= snap.bestBid * TICK + 0.0001) marketable = true;
+    }
+    if(el.estFill){
+      el.estFill.textContent = px.toFixed(2) + (uiType === 'market' ? ' · MKT' : (marketable ? ' · MKTBL' : ' · REST'));
+      el.estFill.classList.toggle('marketable', marketable || uiType === 'market');
+    }
+    if(el.notional) el.notional.textContent = money(px * qty);
+    if(el.submit){
+      el.submit.textContent = (uiSide === 'buy' ? 'BUY ' : 'SELL ') + qty + ' AXN · ' + (uiType === 'market' ? 'MARKET' : 'LIMIT');
+    }
+  }
+
+  function addUserOrder(side, priceTick, size){
+    userOrders.push({ id:orderSeq++, side:side, price:priceTick, size:size, created:Date.now() });
+    renderOrders();
+  }
+
+  function flashHint(msg, tone){
+    if(!el.hint) return;
+    el.hint.textContent = msg;
+    el.hint.className = 'hint ' + (tone || '');
+    if(hintTimer) window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(function(){
+      if(el.hint){
+        el.hint.textContent = hintDefault;
+        el.hint.className = 'hint';
+      }
+    }, 5400);
+  }
+
+  function marketOrder(side, qty){
+    var snap = snapshot();
+    var levels = side === 'buy' ? snap.asks : snap.bids;
+    var remaining = qty;
+    var filled = 0;
+    var cost = 0;
+    var i;
+    for(i = 0; i < levels.length && remaining > 0.0001; i++){
+      var lvl = levels[i];
+      var take = Math.min(remaining, lvl.size);
+      if(take <= 0.0001) continue;
+      var got = executeAt(lvl.price, take, side);
+      if(got <= 0) break;
+      filled += got;
+      cost += got * lvl.price * TICK;
+      remaining -= got;
+    }
+    if(filled > 0.0001){
+      shiftMid(side === 'buy' ? 1 : -1);
+      lastDirection = side === 'buy' ? 1 : -1;
+    }
+    var avg = filled ? cost / filled : 0;
+    if(filled <= 0.0001){
+      flashHint('Market order rejected · no liquidity', 'warn');
+    } else if(remaining > 0.0001){
+      flashHint((side === 'buy' ? 'BUY ' : 'SELL ') + Math.round(filled) + ' filled @ ' + avg.toFixed(2) + ' · ' + Math.round(remaining) + ' cancelled (IOC)', 'info');
+    } else {
+      flashHint((side === 'buy' ? 'BUY ' : 'SELL ') + Math.round(filled) + ' filled @ ' + avg.toFixed(2), 'ok');
+    }
+    renderAll();
+  }
+
+  function placeLimit(side, priceTick, qty){
+    var snap = snapshot();
+    var marketable = side === 'buy' ? priceTick >= snap.bestAsk : priceTick <= snap.bestBid;
+    if(marketable){
+      var levels = side === 'buy' ? snap.asks : snap.bids;
+      var remaining = qty;
+      var filled = 0;
+      var cost = 0;
+      var i;
+      for(i = 0; i < levels.length && remaining > 0.0001; i++){
+        var lvl = levels[i];
+        if(side === 'buy' && lvl.price > priceTick) break;
+        if(side === 'sell' && lvl.price < priceTick) break;
+        var take = Math.min(remaining, lvl.size);
+        if(take <= 0.0001) continue;
+        var got = executeAt(lvl.price, take, side);
+        if(got <= 0) break;
+        filled += got;
+        cost += got * lvl.price * TICK;
+        remaining -= got;
+      }
+      var avg = filled ? cost / filled : 0;
+      if(filled > 0.0001){
+        shiftMid(side === 'buy' ? 1 : -1);
+        lastDirection = side === 'buy' ? 1 : -1;
+      }
+      if(remaining > 0.0001) addUserOrder(side, priceTick, remaining);
+      if(filled > 0.0001 && remaining > 0.0001){
+        flashHint('Filled ' + Math.round(filled) + ' @ ' + avg.toFixed(2) + ' · ' + Math.round(remaining) + ' resting @ ' + fmtTick(priceTick), 'info');
+      } else if(filled > 0.0001){
+        flashHint((side === 'buy' ? 'BUY ' : 'SELL ') + Math.round(filled) + ' filled @ ' + avg.toFixed(2), 'ok');
+      } else {
+        flashHint('Order placed @ ' + fmtTick(priceTick), 'info');
+      }
+      renderAll();
+      return;
+    }
+    addUserOrder(side, priceTick, qty);
+    flashHint((side === 'buy' ? 'BUY ' : 'SELL ') + 'limit resting @ ' + fmtTick(priceTick), 'info');
+    renderAll();
+  }
+
+  function cancelOrder(id){
+    for(var i = 0; i < userOrders.length; i++){
+      if(userOrders[i].id === id){
+        var o = userOrders[i];
+        userOrders.splice(i, 1);
+        flashHint('Cancelled ' + (o.side === 'buy' ? 'BUY' : 'SELL') + ' @ ' + fmtTick(o.price), 'info');
+        renderAll();
+        return;
+      }
+    }
+  }
+
+  function normalizePrice(){
+    if(!el.price) return;
+    var v = parseFloat(el.price.value);
+    if(!isFinite(v)) v = lastPriceTick * TICK;
+    var t = Math.round(v / TICK);
+    t = clamp(t, lastPriceTick - 100, lastPriceTick + 100);
+    el.price.value = fmtTick(t);
+    updateEstimate();
+  }
+
+  function normalizeSize(){
+    if(!el.size) return;
+    var v = Math.floor(parseFloat(el.size.value));
+    if(!isFinite(v) || v < 1) v = 1;
+    v = clamp(v, 1, 5000);
+    el.size.value = v;
+    updateEstimate();
+  }
+
+  function handleSubmit(){
+    if(!el.size || !el.price) return;
+    var qty = Math.floor(parseFloat(el.size.value));
+    if(!isFinite(qty) || qty < 1){
+      flashHint('Enter a valid order size', 'warn');
+      return;
+    }
+    qty = clamp(qty, 1, 5000);
+    el.size.value = qty;
+    if(uiType === 'market'){
+      marketOrder(uiSide, qty);
+    } else {
+      var px = parseFloat(el.price.value);
+      if(!isFinite(px)) px = lastPriceTick * TICK;
+      var pt = Math.round(px / TICK);
+      pt = clamp(pt, lastPriceTick - 100, lastPriceTick + 100);
+      el.price.value = fmtTick(pt);
+      placeLimit(uiSide, pt, qty);
+    }
+    el.submit.classList.remove('press');
+    void el.submit.offsetWidth;
+    el.submit.classList.add('press');
+  }
+
+  function onFieldKey(e){
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      handleSubmit();
+    }
+  }
+
+  function initUI(){
+    var i, btn;
+    var sideBtns = document.querySelectorAll('.side-btn');
+    for(i = 0; i < sideBtns.length; i++){
+      btn = sideBtns[i];
+      (function(b){
+        b.addEventListener('click', function(){ setSide(b.getAttribute('data-side')); });
+      })(btn);
+    }
+    var typeBtns = document.querySelectorAll('.type-btn');
+    for(i = 0; i < typeBtns.length; i++){
+      btn = typeBtns[i];
+      (function(b){
+        b.addEventListener('click', function(){ setType(b.getAttribute('data-type')); });
+      })(btn);
+    }
+    var priceSteps = document.querySelectorAll('.price-input .step');
+    for(i = 0; i < priceSteps.length; i++){
+      btn = priceSteps[i];
+      (function(b){
+        b.addEventListener('click', function(){
+          if(el.price.disabled) return;
+          var v = parseFloat(el.price.value);
+          if(!isFinite(v)) v = lastPriceTick * TICK;
+          var t = Math.round(v / TICK) + parseInt(b.getAttribute('data-step'), 10);
+          t = clamp(t, lastPriceTick - 100, lastPriceTick + 100);
+          el.price.value = fmtTick(t);
+          updateEstimate();
+        });
+      })(btn);
+    }
+    var sizeSteps = document.querySelectorAll('.size-row .step');
+    for(i = 0; i < sizeSteps.length; i++){
+      btn = sizeSteps[i];
+      (function(b){
+        b.addEventListener('click', function(){
+          var v = Math.floor(parseFloat(el.size.value));
+          if(!isFinite(v)) v = 0;
+          v = clamp(v + parseInt(b.getAttribute('data-add'), 10), 1, 5000);
+          el.size.value = v;
+          updateEstimate();
+        });
+      })(btn);
+    }
+    var chips = document.querySelectorAll('.chips button');
+    for(i = 0; i < chips.length; i++){
+      btn = chips[i];
+      (function(b){
+        b.addEventListener('click', function(){
+          el.size.value = b.getAttribute('data-size');
+          updateEstimate();
+        });
+      })(btn);
+    }
+    el.price.addEventListener('input', updateEstimate);
+    el.price.addEventListener('change', normalizePrice);
+    el.price.addEventListener('keydown', onFieldKey);
+    el.size.addEventListener('input', updateEstimate);
+    el.size.addEventListener('change', normalizeSize);
+    el.size.addEventListener('keydown', onFieldKey);
+    el.submit.addEventListener('click', handleSubmit);
+    el.ooList.addEventListener('click', function(e){
+      var t = e.target;
+      var id = t && t.getAttribute ? t.getAttribute('data-cancel') : null;
+      if(id) cancelOrder(parseInt(id, 10));
+    });
+  }
+
+  var canvas = el.canvas;
+  var ctx = canvas ? canvas.getContext('2d') : null;
+  var chartW = 300;
+  var chartH = 240;
+  var dpr = 1;
+  var chartView = null;
+  var pointer = { x:0, y:0, inside:false };
+
+  function resizeChart(){
+    if(!canvas || !el.chartWrap) return;
+    var rect = el.chartWrap.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    chartW = Math.max(40, rect.width);
+    chartH = Math.max(40, rect.height);
+    canvas.width = Math.round(chartW * dpr);
+    canvas.height = Math.round(chartH * dpr);
+    canvas.style.width = chartW + 'px';
+    canvas.style.height = chartH + 'px';
+    if(ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawChart(ts){
+    if(!ctx) return;
+    ctx.clearRect(0, 0, chartW, chartH);
+    var padL = 10;
+    var padR = 62;
+    var padT = 14;
+    var padB = 22;
+    var plotW = Math.max(20, chartW - padL - padR);
+    var plotH = Math.max(20, chartH - padT - padB);
+    var data = candles.slice(-64);
+    if(!data.length) return;
+
+    var min = Infinity;
+    var max = -Infinity;
+    var i;
+    for(i = 0; i < data.length; i++){
+      if(data[i].l < min) min = data[i].l;
+      if(data[i].h > max) max = data[i].h;
+    }
+    var lp = lastPriceTick * TICK;
+    if(lp < min) min = lp;
+    if(lp > max) max = lp;
+    var span = max - min;
+    if(!isFinite(span) || span < 0.25) span = 0.25;
+    var center = (max + min) / 2;
+    min = center - span * 0.62;
+    max = center + span * 0.62;
+
+    function xAt(idx){ return padL + (idx + 0.5) * (plotW / data.length); }
+    function yAt(p){ return padT + (max - p) / (max - min) * plotH; }
+
+    chartView = {
+      padL:padL, padR:padR, padT:padT, padB:padB,
+      plotW:plotW, plotH:plotH, min:min, max:max
+    };
+
+    ctx.save();
+    ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'middle';
+
+    var rows = 5;
+    for(i = 0; i <= rows; i++){
+      var gp = min + (max - min) * (i / rows);
+      var gy = yAt(gp);
+      ctx.strokeStyle = 'rgba(201,209,217,0.055)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, Math.round(gy) + 0.5);
+      ctx.lineTo(padL + plotW, Math.round(gy) + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(125,133,144,0.72)';
+      ctx.textAlign = 'left';
+      ctx.fillText(gp.toFixed(2), padL + plotW + 8, gy);
+    }
+
+    var stepX = Math.max(4, Math.round(data.length / 6));
+    for(i = 0; i < data.length; i += stepX){
+      var gx = xAt(i);
+      ctx.strokeStyle = 'rgba(201,209,217,0.028)';
+      ctx.beginPath();
+      ctx.moveTo(Math.round(gx) + 0.5, padT);
+      ctx.lineTo(Math.round(gx) + 0.5, padT + plotH);
+      ctx.stroke();
+    }
+
+    var labelIdx = [0, data.length - 1];
+    if(plotW > 340 && data.length > 12){
+      labelIdx = [0, Math.floor((data.length - 1) / 2), data.length - 1];
+    }
+    ctx.font = '8px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(89,97,112,0.9)';
+    ctx.textAlign = 'center';
+    for(i = 0; i < labelIdx.length; i++){
+      var di = labelIdx[i];
+      var d = new Date(data[di].b * CANDLE_MS);
+      var tx = clamp(xAt(di), padL + 18, padL + plotW - 18);
+      ctx.fillText(pad2(d.getHours()) + ':' + pad2(d.getMinutes()), tx, padT + plotH + 12);
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT, plotW, plotH);
+    ctx.clip();
+
+    var k = 2 / 21;
+    var emaPrev = data[0].c;
+    var emaPts = [];
+    for(i = 0; i < data.length; i++){
+      emaPrev = i === 0 ? data[0].c : data[i].c * k + emaPrev * (1 - k);
+      emaPts.push(emaPrev);
+    }
+    ctx.beginPath();
+    for(i = 0; i < emaPts.length; i++){
+      var ex = xAt(i);
+      var ey = yAt(emaPts[i]);
+      if(i === 0) ctx.moveTo(ex, ey);
+      else ctx.lineTo(ex, ey);
+    }
+    ctx.strokeStyle = 'rgba(88,166,255,0.82)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(88,166,255,0.5)';
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    var cw = Math.max(1.5, Math.min(9, (plotW / data.length) * 0.62));
+    for(i = 0; i < data.length; i++){
+      var c = data[i];
+      var up = c.c >= c.o;
+      var cx = xAt(i);
+      ctx.strokeStyle = up ? 'rgba(63,185,80,0.78)' : 'rgba(248,81,73,0.78)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(cx) + 0.5, yAt(c.h));
+      ctx.lineTo(Math.round(cx) + 0.5, yAt(c.l));
+      ctx.stroke();
+      var yo = yAt(c.o);
+      var yc = yAt(c.c);
+      var top = Math.min(yo, yc);
+      var bh = Math.max(1, Math.abs(yc - yo));
+      ctx.fillStyle = up ? 'rgba(63,185,80,0.62)' : 'rgba(248,81,73,0.62)';
+      ctx.fillRect(cx - cw / 2, top, cw, bh);
+    }
+
+    var lastY = yAt(lp);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = lastDirection > 0 ? 'rgba(63,185,80,0.6)' : 'rgba(248,81,73,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, lastY);
+    ctx.lineTo(padL + plotW, lastY);
+    ctx.stroke();
+    ctx.restore();
+
+    for(i = chartFlashes.length - 1; i >= 0; i--){
+      var f = chartFlashes[i];
+      var age = (ts - f.t) / 850;
+      if(age >= 1){
+        chartFlashes.splice(i, 1);
+        continue;
+      }
+      var alpha = 1 - age;
+      var fy = yAt(f.price);
+      var col = f.side === 'buy' ? '63,185,80' : '248,81,73';
+      var grad = ctx.createLinearGradient(padL, 0, padL + plotW, 0);
+      grad.addColorStop(0, 'rgba(' + col + ',0)');
+      grad.addColorStop(0.12, 'rgba(' + col + ',' + (0.9 * alpha).toFixed(3) + ')');
+      grad.addColorStop(0.88, 'rgba(' + col + ',' + (0.9 * alpha).toFixed(3) + ')');
+      grad.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.save();
+      ctx.shadowColor = 'rgba(' + col + ',' + alpha.toFixed(3) + ')';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = grad;
+      ctx.fillRect(padL, fy - 0.6, plotW, 1.5);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(' + col + ',' + alpha.toFixed(3) + ')';
+      ctx.arc(padL + plotW - 3, fy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    var tag = lp.toFixed(2);
+    var tagW = 54;
+    var tagY = clamp(lastY - 8, padT, padT + plotH - 15);
+    ctx.save();
+    ctx.font = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = lastDirection > 0 ? 'rgba(20,52,30,0.96)' : 'rgba(58,22,24,0.96)';
+    ctx.fillRect(padL + plotW + 2, tagY, tagW, 15);
+    ctx.strokeStyle = lastDirection > 0 ? 'rgba(63,185,80,0.85)' : 'rgba(248,81,73,0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL + plotW + 2.5, tagY + 0.5, tagW - 1, 14);
+    ctx.fillStyle = lastDirection > 0 ? '#8ee39c' : '#ff9a95';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, padL + plotW + 2 + tagW / 2, tagY + 8);
+    ctx.restore();
+
+    if(pointer.inside && pointer.x > padL && pointer.x < padL + plotW && pointer.y > padT && pointer.y < padT + plotH){
+      var priceAt = max - ((pointer.y - padT) / plotH) * (max - min);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(201,209,217,0.26)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pointer.x, padT);
+      ctx.lineTo(pointer.x, padT + plotH);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(padL, pointer.y);
+      ctx.lineTo(padL + plotW, pointer.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(9,13,19,0.96)';
+      ctx.strokeStyle = 'rgba(88,166,255,0.6)';
+      ctx.fillRect(padL + plotW + 2, pointer.y - 8, 54, 15);
+      ctx.strokeRect(padL + plotW + 2.5, pointer.y - 7.5, 53, 14);
+      ctx.fillStyle = '#9fc9ff';
+      ctx.fillText(priceAt.toFixed(2), padL + plotW + 8, pointer.y);
+
+      var ratio = (pointer.x - padL) / plotW;
+      var idx = Math.round(ratio * (data.length - 1));
+      idx = clamp(idx, 0, data.length - 1);
+      var td = new Date(data[idx].b * CANDLE_MS);
+      var tt = pad2(td.getHours()) + ':' + pad2(td.getMinutes()) + ':' + pad2(td.getSeconds());
+      var ttW = 56;
+      var ttx = clamp(pointer.x - ttW / 2, padL + 2, padL + plotW - ttW - 2);
+      ctx.fillStyle = 'rgba(9,13,19,0.96)';
+      ctx.strokeStyle = 'rgba(88,166,255,0.4)';
+      ctx.fillRect(ttx, padT + plotH + 3, ttW, 14);
+      ctx.strokeRect(ttx + 0.5, padT + plotH + 3.5, ttW - 1, 13);
+      ctx.fillStyle = '#9fc9ff';
+      ctx.textAlign = 'center';
+      ctx.fillText(tt, ttx + ttW / 2, padT + plotH + 10);
+      ctx.restore();
+    }
+  }
+
+  function frame(ts){
+    drawChart(ts);
+    window.requestAnimationFrame(frame);
+  }
+
+  function initChart(){
+    if(!canvas) return;
+    canvas.addEventListener('pointermove', function(e){
+      var r = canvas.getBoundingClientRect();
+      pointer.x = e.clientX - r.left;
+      pointer.y = e.clientY - r.top;
+      pointer.inside = true;
+    });
+    canvas.addEventListener('pointerleave', function(){
+      pointer.inside = false;
+    });
+    canvas.addEventListener('click', function(e){
+      if(!chartView) return;
+      var r = canvas.getBoundingClientRect();
+      var x = e.clientX - r.left;
+      var y = e.clientY - r.top;
+      if(x < chartView.padL || x > chartView.padL + chartView.plotW) return;
+      if(y < chartView.padT || y > chartView.padT + chartView.plotH) return;
+      var price = chartView.max - ((y - chartView.padT) / chartView.plotH) * (chartView.max - chartView.min);
+      var t = Math.round(price / TICK);
+      t = clamp(t, lastPriceTick - 100, lastPriceTick + 100);
+      setPriceTick(t);
+      setType('limit');
+      flashHint('Limit price loaded from chart: ' + fmtTick(t), 'info');
+    });
+    if(window.ResizeObserver && el.chartWrap){
+      var ro = new ResizeObserver(function(){ resizeChart(); });
+      ro.observe(el.chartWrap);
+    }
+    window.addEventListener('resize', resizeChart);
+  }
+
+  function updateClock(){
+    if(!el.clock) return;
+    el.clock.textContent = timeStr(new Date());
+  }
+
+  function init(){
+    seedCandles();
+    seedBook();
+    seedTape();
+    el.price.value = fmtTick(snapshot().bestBid);
+    initUI();
+    initChart();
+    resizeChart();
+    renderAll();
+    syncTicket();
+    updateClock();
+    window.setInterval(updateClock, 1000);
+    window.setInterval(simTick, 620);
+    window.requestAnimationFrame(frame);
+    window.setTimeout(function(){ simTick(); }, 900);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

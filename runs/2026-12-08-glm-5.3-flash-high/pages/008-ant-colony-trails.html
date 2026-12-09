@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3B2F27">
+<title>Formica — a colony disturbed</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    overflow: hidden;
+    background: #3B2F27;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; -webkit-user-select: none;
+  }
+  #world {
+    position: fixed; inset: 0;
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* ---------- field-note card ---------- */
+  .note {
+    position: fixed; top: 16px; left: 16px; z-index: 5;
+    max-width: min(310px, 74vw);
+    padding: 14px 18px 11px;
+    background: linear-gradient(165deg, #DFCBA6 0%, #C9A66B 100%);
+    color: #3B2F27;
+    border-radius: 2px;
+    box-shadow: 0 8px 22px rgba(15,10,6,.5), inset 0 0 0 1px rgba(59,47,39,.28);
+    transform: rotate(-1.4deg);
+  }
+  .note::before {
+    content: "";
+    position: absolute; top: -9px; left: 50%;
+    width: 78px; height: 19px;
+    transform: translateX(-50%) rotate(2.5deg);
+    background: rgba(240,232,214,.5);
+    box-shadow: 0 1px 3px rgba(0,0,0,.18);
+  }
+  .note h1 {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    font-weight: 700; font-style: italic;
+    font-size: clamp(22px, 4.5vw, 30px);
+    letter-spacing: .5px;
+    color: #17110D;
+  }
+  .note .sub {
+    margin: 1px 0 0;
+    font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    font-size: 10px; letter-spacing: 2.2px; text-transform: uppercase;
+    opacity: .72;
+  }
+  .note dl {
+    display: flex; gap: 26px;
+    margin: 11px 0 2px;
+  }
+  .note dt {
+    font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    font-size: 9.5px; letter-spacing: 1.6px; text-transform: uppercase;
+    opacity: .65;
+  }
+  .note dd {
+    margin: 0;
+    font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    font-size: 22px; font-weight: 700;
+    color: #17110D;
+    font-variant-numeric: tabular-nums;
+  }
+  .note .legend {
+    margin: 7px 0 0;
+    font-family: Georgia, serif; font-style: italic;
+    font-size: 11px; opacity: .8;
+  }
+  .sw {
+    display: inline-block; width: 16px; height: 4px;
+    border-radius: 2px; vertical-align: middle; margin: 0 5px 2px 10px;
+  }
+  .sw:first-child { margin-left: 0; }
+  .sw.food { background: #7FB069; }
+  .sw.home { background: #D46A6A; }
+  .note .hint {
+    margin: 7px 0 0;
+    font-family: Georgia, serif; font-style: italic;
+    font-size: 11px; opacity: .6;
+  }
+
+  /* ---------- tools ---------- */
+  .tools {
+    position: fixed; right: 16px; bottom: 16px; z-index: 5;
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  .tool {
+    font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    font-size: 13px; letter-spacing: .4px;
+    min-height: 50px; padding: 12px 18px;
+    color: #3B2F27; background: #C9A66B;
+    border: 2px solid #3B2F27; border-radius: 999px;
+    box-shadow: 0 3px 0 #3B2F27, 0 8px 16px rgba(15,10,6,.4);
+    cursor: pointer;
+    transition: transform .1s ease, background .15s ease, box-shadow .1s ease;
+    touch-action: manipulation;
+  }
+  .tool:active { transform: translateY(2px); box-shadow: 0 1px 0 #3B2F27; }
+  .tool.active { background: #7FB069; color: #17110D; border-color: #2C3A24; box-shadow: 0 3px 0 #2C3A24, 0 8px 16px rgba(15,10,6,.4); }
+  #btnRock.active { background: #D46A6A; border-color: #4A2222; box-shadow: 0 3px 0 #4A2222, 0 8px 16px rgba(15,10,6,.4); }
+  @keyframes rainflash { 50% { background: #EADFC8; } }
+  .tool.raining { animation: rainflash .28s linear 5; }
+
+  @media (max-width: 520px) {
+    .tools { left: 16px; }
+    .tool { flex: 1 1 0; padding: 14px 6px; font-size: 14px; }
+    .note { max-width: calc(100vw - 32px); }
+    .note dd { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<aside class="note">
+  <h1>Formica</h1>
+  <p class="sub">field notes &middot; colony no. 8</p>
+  <dl>
+    <div><dt>ants</dt><dd id="antCount">120</dd></div>
+    <div><dt>food carried</dt><dd id="foodCount">0</dd></div>
+  </dl>
+  <p class="legend"><i class="sw food"></i>to food&ensp;<i class="sw home"></i>to home</p>
+  <p class="hint">tap the soil &mdash; sugar draws trails, rain washes memory.</p>
+</aside>
+
+<div class="tools">
+  <button id="btnSugar" class="tool active" type="button">drop sugar</button>
+  <button id="btnRock" class="tool" type="button">drop obstacle</button>
+  <button id="btnRain" class="tool" type="button">rain</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const canvas = document.getElementById('world');
+const ctx = canvas.getContext('2d');
+const elAnts = document.getElementById('antCount');
+const elFood = document.getElementById('foodCount');
+const btnSugar = document.getElementById('btnSugar');
+const btnRock  = document.getElementById('btnRock');
+const btnRain  = document.getElementById('btnRain');
+
+const SOIL = '#3B2F27', INK = '#17110D';
+const CELL = 6;                       // pheromone grid cell size (css px)
+const SENSE_DIST = 13, SENSE_ANGLE = 0.55;
+const TURN = 7.5, WANDER = 9;
+const FOOD_CAP = 70, HOME_CAP = 50;
+const EXPLORE = 0, RETURN = 1;
+
+let W = 0, H = 0, DPR = 1;
+let gw = 0, gh = 0, foodF = null, homeF = null;
+const pher = document.createElement('canvas');
+const pctx = pher.getContext('2d');
+let pherImg = null;
+let bg = null;
+
+const nest = { x: 0, y: 0, r: 13, speckles: [], seeds: [] };
+let ants = [], sugars = [], rocks = [], effects = [], rain = null;
+let stored = 0, mode = 'sugar';
+let shownFood = -1, shownAnts = -1;
+
+/* ---------- helpers ---------- */
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d >  Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+function sense(grid, a, ang) {
+  const x = a.x + Math.cos(a.h + ang) * SENSE_DIST;
+  const y = a.y + Math.sin(a.h + ang) * SENSE_DIST;
+  const gx = (x / CELL) | 0, gy = (y / CELL) | 0;
+  if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) return 0;
+  return grid[gy * gw + gx];
+}
+function deposit(grid, x, y, amt, cap) {
+  const gx = (x / CELL) | 0, gy = (y / CELL) | 0;
+  if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) return;
+  const i = gy * gw + gx;
+  grid[i] = Math.min(cap, grid[i] + amt);
+}
+
+/* ---------- world building ---------- */
+function makeBackground() {
+  bg = document.createElement('canvas');
+  bg.width = Math.ceil(W * DPR); bg.height = Math.ceil(H * DPR);
+  const b = bg.getContext('2d');
+  b.scale(DPR, DPR);
+  b.fillStyle = SOIL; b.fillRect(0, 0, W, H);
+
+  for (let i = 0; i < 12; i++) {         // soft organic blotches
+    const x = Math.random() * W, y = Math.random() * H, r = 90 + Math.random() * 200;
+    const g = b.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, Math.random() < 0.5 ? 'rgba(201,166,107,0.06)' : 'rgba(23,17,13,0.10)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g; b.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const n = Math.floor(W * H / 1500);    // sand grains
+  for (let i = 0; i < n; i++) {
+    const x = Math.random() * W, y = Math.random() * H, s = 0.6 + Math.random() * 1.6;
+    b.fillStyle = Math.random() < 0.72
+      ? 'rgba(201,166,107,' + (0.05 + Math.random() * 0.13).toFixed(3) + ')'
+      : 'rgba(23,17,13,'   + (0.08 + Math.random() * 0.14).toFixed(3) + ')';
+    b.fillRect(x, y, s, s);
+  }
+  const st = Math.max(4, Math.floor(W * H / 90000));  // tiny stones
+  for (let i = 0; i < st; i++) {
+    const x = Math.random() * W, y = Math.random() * H, r = 2 + Math.random() * 3.5;
+    b.fillStyle = 'rgba(23,17,13,0.35)';
+    b.beginPath(); b.ellipse(x, y, r, r * 0.75, Math.random() * 3, 0, 7); b.fill();
+    b.fillStyle = 'rgba(201,166,107,0.18)';
+    b.beginPath(); b.ellipse(x - r * 0.25, y - r * 0.3, r * 0.5, r * 0.35, 0, 0, 7); b.fill();
+  }
+  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,7,5,0.38)');
+  b.fillStyle = vg; b.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.ceil(W * DPR); canvas.height = Math.ceil(H * DPR);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  gw = Math.max(2, Math.ceil(W / CELL)); gh = Math.max(2, Math.ceil(H / CELL));
+  foodF = new Float32Array(gw * gh);
+  homeF = new Float32Array(gw * gh);
+  pher.width = gw; pher.height = gh;
+  pherImg = pctx.createImageData(gw, gh);
+
+  nest.x = W * 0.5; nest.y = H * 0.56;
+  nest.speckles = [];
+  for (let i = 0; i < 34; i++) {
+    const a = Math.random() * 6.283, r = 16 + Math.random() * 16;
+    nest.speckles.push({ dx: Math.cos(a) * r, dy: Math.sin(a) * r * 0.8, s: 0.8 + Math.random() * 1.4 });
+  }
+  nest.seeds = [];
+  for (let i = 0; i < 90; i++) {
+    const a = i * 2.39996, r = 3.1 * Math.sqrt(i + 1);
+    nest.seeds.push({ dx: Math.cos(a) * r + 21, dy: Math.sin(a) * r });
+  }
+  makeBackground();
+
+  const keep = o => { o.x = Math.min(Math.max(o.x, 10), W - 10); o.y = Math.min(Math.max(o.y, 10), H - 10); };
+  ants.forEach(keep); sugars.forEach(keep); rocks.forEach(keep);
+}
+
+function makeSugar(x, y) {
+  const grains = [], n = 42;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, rad = Math.sqrt(Math.random()) * 16;
+    grains.push({
+      dx: Math.cos(a) * rad, dy: Math.sin(a) * rad,
+      s: 1.4 + Math.random() * 1.8,
+      c: Math.random() < 0.6 ? '#F2E4C6' : '#D8B97E'
+    });
+  }
+  return { x, y, amount: n, grains };
+}
+function makeRock(x, y) {
+  const r = 15 + Math.random() * 11, poly = [], k = 9;
+  for (let i = 0; i < k; i++) {
+    const a = i / k * 6.283, rr = r * (0.72 + Math.random() * 0.38);
+    poly.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+  }
+  return { x, y, r, poly };
+}
+function spawnAnts() {
+  ants = [];
+  for (let i = 0; i < 120; i++) {
+    ants.push({
+      x: nest.x + (Math.random() - 0.5) * 10,
+      y: nest.y + (Math.random() - 0.5) * 10,
+      h: Math.random() * 6.283,
+      state: EXPLORE,
+      j: 0.85 + Math.random() * 0.35
+    });
+  }
+}
+
+/* ---------- rain ---------- */
+function startRain() {
+  if (rain) return;
+  rain = { t: 0, dur: 1.2, drops: [], rings: [] };
+  for (let i = 0; i < 80; i++) {
+    rain.drops.push({
+      x: Math.random() * W, y0: -Math.random() * H * 0.6,
+      v: H * (0.9 + Math.random() * 0.8) / 1.0,
+      len: 10 + Math.random() * 14, delay: Math.random() * 0.35
+    });
+  }
+  for (let i = 0; i < 24; i++) {
+    rain.rings.push({ x: Math.random() * W, y: Math.random() * H, t0: Math.random() * 0.7, dur: 0.5 });
+  }
+  foodF.fill(0); homeF.fill(0);                 // the wash: memory erased
+  for (const a of ants) a.h += (Math.random() - 0.5) * 2.5;
+  btnRain.classList.add('raining');
+}
+
+/* ---------- simulation ---------- */
+function tick(dt) {
+  const kf = Math.exp(-0.40 * dt), kh = Math.exp(-0.24 * dt);
+  for (let i = 0; i < foodF.length; i++) { foodF[i] *= kf; homeF[i] *= kh; }
+
+  for (const a of ants) {
+    let sp = (a.state === RETURN ? 40 : 46) * a.j;
+
+    if (a.state === EXPLORE) {
+      deposit(homeF, a.x, a.y, 2.4, HOME_CAP);
+      let picked = false;
+      for (const s of sugars) {
+        const dx = a.x - s.x, dy = a.y - s.y;
+        if (dx * dx + dy * dy < 64) { s.amount--; a.state = RETURN; a.h += Math.PI; picked = true; break; }
+      }
+      if (!picked) {
+        const l = sense(foodF, a, -SENSE_ANGLE), c = sense(foodF, a, 0), r = sense(foodF, a, SENSE_ANGLE);
+        if (Math.max(l, c, r) > 0.7) {
+          if (c >= l && c >= r) { /* hold course */ }
+          else if (l > r) a.h -= TURN * dt;
+          else            a.h += TURN * dt;
+          a.h += (Math.random() - 0.5) * 3 * dt;
+        } else {
+          a.h += (Math.random() - 0.5) * WANDER * dt;
+        }
+        const dxn = a.x - nest.x, dyn = a.y - nest.y;
+        if (dxn * dxn + dyn * dyn < (nest.r + 5) * (nest.r + 5)) {
+          a.h += angleDiff(Math.atan2(dyn, dxn), a.h) * 5 * dt;
+        }
+      }
+    } else { // RETURN
+      deposit(foodF, a.x, a.y, 3.2, FOOD_CAP);
+      const l = sense(homeF, a, -SENSE_ANGLE), c = sense(homeF, a, 0), r = sense(homeF, a, SENSE_ANGLE);
+      if (Math.max(l, c, r) > 0.25) {
+        if (c >= l && c >= r) { /* hold course */ }
+        else if (l > r) a.h -= TURN * dt;
+        else            a.h += TURN * dt;
+        a.h += (Math.random() - 0.5) * 2 * dt;
+      } else {
+        a.h += angleDiff(Math.atan2(nest.y - a.y, nest.x - a.x), a.h) * 0.9 * dt;
+        a.h += (Math.random() - 0.5) * WANDER * 0.5 * dt;
+      }
+      const dxn = a.x - nest.x, dyn = a.y - nest.y;
+      if (dxn * dxn + dyn * dyn < (nest.r + 3) * (nest.r + 3)) {
+        stored++;
+        a.state = EXPLORE;
+        a.h += Math.PI + (Math.random() - 0.5) * 0.8;
+      }
+    }
+
+    let nx = a.x + Math.cos(a.h) * sp * dt;
+    let ny = a.y + Math.sin(a.h) * sp * dt;
+
+    for (const rk of rocks) {                     // obstacle deflection
+      const dx = nx - rk.x, dy = ny - rk.y, rr = rk.r + 2.5, d2 = dx * dx + dy * dy;
+      if (d2 < rr * rr && d2 > 0.001) {
+        const d = Math.sqrt(d2), ux = dx / d, uy = dy / d;
+        nx = rk.x + ux * rr; ny = rk.y + uy * rr;
+        const vx = Math.cos(a.h), vy = Math.sin(a.h), dot = vx * ux + vy * uy;
+        a.h = Math.atan2(vy - 2 * dot * uy, vx - 2 * dot * ux) + (Math.random() - 0.5) * 0.5;
+      }
+    }
+
+    const M = 10;                                  // soft walls
+    if (nx < M || nx > W - M || ny < M || ny > H - M) {
+      a.h += angleDiff(Math.atan2(nest.y - ny, nest.x - nx), a.h) * 7 * dt;
+      nx = Math.min(Math.max(nx, M), W - M);
+      ny = Math.min(Math.max(ny, M), H - M);
+    }
+    a.x = nx; a.y = ny;
+  }
+
+  sugars = sugars.filter(s => s.amount > 0);
+  for (const e of effects) e.t += dt;
+  effects = effects.filter(e => e.t < e.dur);
+
+  if (rain) {
+    rain.t += dt;
+    if (rain.t > rain.dur + 0.4) { rain = null; btnRain.classList.remove('raining'); }
+  }
+
+  if (stored !== shownFood) { shownFood = stored; elFood.textContent = stored; }
+  if (ants.length !== shownAnts) { shownAnts = ants.length; elAnts.textContent = ants.length; }
+}
+
+/* ---------- rendering ---------- */
+function renderPheromones() {
+  const d = pherImg.data, n = gw * gh;
+  for (let i = 0; i < n; i++) {
+    const f = foodF[i], h = homeF[i], a = f + h, p = i * 4;
+    if (a < 0.05) { d[p + 3] = 0; continue; }
+    const inv = 1 / a;
+    d[p]     = (127 * f + 212 * h) * inv;
+    d[p + 1] = (176 * f + 106 * h) * inv;
+    d[p + 2] = (105 * f + 106 * h) * inv;
+    d[p + 3] = Math.min(200, a * 5.5) | 0;
+  }
+  pctx.putImageData(pherImg, 0, 0);
+}
+
+function render() {
+  ctx.drawImage(bg, 0, 0, W, H);
+
+  renderPheromones();
+  ctx.imageSmoothingEnabled = true;
+  try { ctx.filter = 'blur(4px)'; } catch (e) {}
+  ctx.globalAlpha = 0.95;
+  ctx.drawImage(pher, 0, 0, W, H);
+  try { ctx.filter = 'none'; } catch (e) {}
+  ctx.globalAlpha = 1;
+
+  // nest
+  ctx.fillStyle = 'rgba(201,166,107,0.16)';
+  ctx.beginPath(); ctx.arc(nest.x, nest.y, 27, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(23,17,13,0.5)';
+  ctx.beginPath(); ctx.arc(nest.x + 1.5, nest.y + 2, nest.r + 2, 0, 7); ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.beginPath(); ctx.arc(nest.x, nest.y, nest.r, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(201,166,107,0.55)';
+  for (const s of nest.speckles) ctx.fillRect(nest.x + s.dx, nest.y + s.dy, s.s, s.s);
+  const shown = Math.min(stored, nest.seeds.length);   // seed cache spiral
+  ctx.fillStyle = '#E8D3A8';
+  for (let i = 0; i < shown; i++) {
+    const s = nest.seeds[i];
+    ctx.fillRect(nest.x + s.dx - 1, nest.y + s.dy - 1, 2.2, 2.2);
+  }
+
+  // sugar piles
+  for (const s of sugars) {
+    const show = Math.min(s.amount, s.grains.length);
+    for (let i = 0; i < show; i++) {
+      const g = s.grains[i];
+      ctx.fillStyle = g.c;
+      ctx.fillRect(s.x + g.dx - g.s / 2, s.y + g.dy - g.s / 2, g.s, g.s);
+    }
+  }
+
+  // rocks
+  for (const rk of rocks) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(rk.x + 2, rk.y + 3, rk.r * 0.95, rk.r * 0.7, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#241B14';
+    ctx.beginPath();
+    rk.poly.forEach((p, i) => i ? ctx.lineTo(rk.x + p.x, rk.y + p.y) : ctx.moveTo(rk.x + p.x, rk.y + p.y));
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(201,166,107,0.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  // placement ripples
+  for (const e of effects) {
+    const t = e.t / e.dur;
+    ctx.strokeStyle = e.color; ctx.globalAlpha = (1 - t) * 0.8; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(e.x, e.y, 3 + t * 30, 0, 7); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // ants
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const a of ants) {
+    const c = Math.cos(a.h), s = Math.sin(a.h);
+    ctx.moveTo(a.x - c * 2.2, a.y - s * 2.2);
+    ctx.lineTo(a.x + c * 2.2, a.y + s * 2.2);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#F2E4C6';
+  for (const a of ants) {
+    if (a.state !== RETURN) continue;
+    ctx.beginPath();
+    ctx.arc(a.x + Math.cos(a.h) * 3.6, a.y + Math.sin(a.h) * 3.6, 1.7, 0, 7);
+    ctx.fill();
+  }
+
+  // rain
+  if (rain) {
+    const t = rain.t;
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(219,208,186,0.5)';
+    ctx.beginPath();
+    for (const dr of rain.drops) {
+      const y = dr.y0 + (t - dr.delay) * dr.v;
+      if (t < dr.delay || y > H + 24) continue;
+      const x = dr.x + t * 24;
+      ctx.moveTo(x, y - dr.len); ctx.lineTo(x + 2.5, y);
+    }
+    ctx.stroke();
+    for (const rg of rain.rings) {
+      const rt = (t - rg.t0) / rg.dur;
+      if (rt < 0 || rt > 1) continue;
+      ctx.strokeStyle = 'rgba(219,208,186,' + ((1 - rt) * 0.5).toFixed(3) + ')';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, 2 + rt * 20, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(12,10,8,' + (0.16 * Math.sin(Math.PI * Math.min(1, t / rain.dur))).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------- interaction ---------- */
+function setMode(m) {
+  mode = m;
+  btnSugar.classList.toggle('active', m === 'sugar');
+  btnRock.classList.toggle('active', m === 'rock');
+}
+btnSugar.addEventListener('click', () => setMode('sugar'));
+btnRock.addEventListener('click', () => setMode('rock'));
+btnRain.addEventListener('click', startRain);
+
+canvas.addEventListener('pointerdown', e => {
+  const x = e.clientX, y = e.clientY;
+  if (mode === 'sugar') {
+    sugars.push(makeSugar(x, y));
+    effects.push({ x, y, t: 0, dur: 0.5, color: '#F2E4C6' });
+  } else {
+    const dx = x - nest.x, dy = y - nest.y;
+    if (dx * dx + dy * dy > 55 * 55) {
+      rocks.push(makeRock(x, y));
+      effects.push({ x, y, t: 0, dur: 0.5, color: '#3B2F27' });
+    }
+  }
+});
+
+window.addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+/* ---------- loop ---------- */
+resize();
+spawnAnts();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  tick(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MurMuration</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: linear-gradient(180deg, #2E3A59 0%, #3E4260 38%, #6E5560 68%, #C97C5D 100%);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .sky-glow {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 45vh;
+    background: radial-gradient(120% 90% at 50% 108%, rgba(232,180,140,.38), rgba(232,180,140,0) 65%);
+    pointer-events: none;
+  }
+  .par { position: fixed; inset: 0; pointer-events: none; will-change: transform; }
+  .cloud { position: absolute; border-radius: 50%; filter: blur(64px); }
+  .cloud-a {
+    width: 78vw; height: 32vh; left: -14vw; top: 6vh;
+    background: radial-gradient(closest-side, rgba(235,190,160,.26), rgba(235,190,160,0) 72%);
+    animation: driftA 95s ease-in-out infinite alternate;
+  }
+  .cloud-b {
+    width: 90vw; height: 38vh; right: -22vw; bottom: -4vh;
+    background: radial-gradient(closest-side, rgba(126,146,190,.20), rgba(126,146,190,0) 72%);
+    animation: driftB 130s ease-in-out infinite alternate;
+  }
+  @keyframes driftA { from { transform: translate(-4vw, 1vh); } to { transform: translate(9vw, -2vh); } }
+  @keyframes driftB { from { transform: translate(5vw, 0); }    to { transform: translate(-8vw, -3vh); } }
+
+  canvas { position: fixed; inset: 0; display: block; }
+
+  #hint {
+    position: fixed; top: 16%; left: 0; right: 0;
+    text-align: center;
+    font-size: 12px; font-weight: 500;
+    letter-spacing: .28em; text-transform: uppercase;
+    color: rgba(232,228,220,.72);
+    text-shadow: 0 0 14px rgba(26,22,38,.5);
+    pointer-events: none;
+    transition: opacity 2.2s ease;
+    padding: 0 1em;
+  }
+  #hint.gone { opacity: 0; }
+
+  .controls {
+    position: fixed; right: 16px; bottom: 16px; z-index: 5;
+    display: flex; flex-direction: row; align-items: flex-end; gap: 18px;
+    padding: 13px 16px;
+    background: rgba(26,22,38,.55);
+    border: 1px solid rgba(232,228,220,.14);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(232,228,220,.85);
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .ctl { display: flex; flex-direction: column; gap: 6px; }
+  .ctl .lab b { color: #C97C5D; font-weight: 600; margin-left: 2px; }
+  input[type="range"] {
+    width: 112px; height: 18px;
+    accent-color: #C97C5D;
+    background: transparent; cursor: pointer;
+  }
+  #hawkBtn {
+    align-self: center;
+    font: inherit; letter-spacing: .2em; text-transform: uppercase;
+    color: rgba(232,228,220,.85);
+    background: transparent;
+    border: 1px solid rgba(232,228,220,.35);
+    border-radius: 999px;
+    padding: 7px 16px 6px;
+    cursor: pointer;
+    transition: background .25s, color .25s, box-shadow .25s, border-color .25s;
+  }
+  #hawkBtn.on {
+    background: #E8E4DC; color: #1A1626; border-color: #E8E4DC;
+    box-shadow: 0 0 18px rgba(232,228,220,.45);
+  }
+
+  @media (max-width: 520px) {
+    .controls { flex-direction: column; align-items: stretch; gap: 10px; right: 10px; bottom: 10px; padding: 11px 13px; }
+    input[type="range"] { width: 118px; }
+    #hawkBtn { align-self: stretch; padding: 8px 0 7px; }
+    #hint { top: 10%; font-size: 10px; letter-spacing: .2em; }
+  }
+</style>
+</head>
+<body>
+  <div class="sky-glow"></div>
+  <div class="par" data-depth="-34"><div class="cloud cloud-a"></div></div>
+  <div class="par" data-depth="-16"><div class="cloud cloud-b"></div></div>
+
+  <canvas id="cv"></canvas>
+
+  <div id="hint">hold to gather &middot; tap to scatter &middot; loose the hawk</div>
+
+  <div class="controls">
+    <div class="ctl">
+      <span class="lab">boids <b id="countVal">220</b></span>
+      <input type="range" id="countR" min="50" max="500" step="1" value="220" aria-label="boid count">
+    </div>
+    <div class="ctl">
+      <span class="lab">cohesion</span>
+      <input type="range" id="cohR" min="0" max="100" step="1" value="55" aria-label="cohesion">
+    </div>
+    <button id="hawkBtn" type="button" aria-pressed="false">hawk</button>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const hint = document.getElementById("hint");
+  const countR = document.getElementById("countR");
+  const countVal = document.getElementById("countVal");
+  const cohR = document.getElementById("cohR");
+  const hawkBtn = document.getElementById("hawkBtn");
+  const pars = Array.from(document.querySelectorAll(".par"));
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+
+  /* ---------------- boids ---------------- */
+
+  const R = 46, SEP = 20, CELL = 48;
+  const VMIN = 75, VMAX = 200, VPANIC = 275, MAXF = 950;
+
+  const boids = [];
+  function makeBoid(x, y) {
+    const a = rand(0, TAU), s = rand(90, 160);
+    return {
+      x: x !== undefined ? x : rand(0, W),
+      y: y !== undefined ? y : rand(0, H),
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      fx: 0, fy: 0,
+      a, turn: 0, ph: rand(0, TAU),
+      sc: rand(0.8, 1.3), al: rand(0.5, 0.95),
+      panic: 0
+    };
+  }
+  for (let i = 0; i < 220; i++) boids.push(makeBoid());
+
+  let cohW = 0.9;
+
+  function steerTo(b, dx, dy, speed, w) {
+    const m = Math.hypot(dx, dy) || 1;
+    let svx = dx / m * speed - b.vx;
+    let svy = dy / m * speed - b.vy;
+    const dm = Math.hypot(svx, svy), lim = MAXF * w;
+    if (dm > lim) { svx = svx / dm * lim; svy = svy / dm * lim; }
+    b.fx += svx; b.fy += svy;
+  }
+
+  const grid = new Map();
+  function buildGrid() {
+    grid.clear();
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      const cx = clamp((b.x / CELL) | 0, 0, 4095);
+      const cy = clamp((b.y / CELL) | 0, 0, 4095);
+      const k = cx * 4096 + cy;
+      let cell = grid.get(k);
+      if (!cell) { cell = []; grid.set(k, cell); }
+      cell.push(b);
+    }
+  }
+
+  function flockStep(dt, t) {
+    buildGrid();
+    const n = boids.length;
+    let sumX = 0, sumY = 0;
+    for (let i = 0; i < n; i++) { sumX += boids[i].x; sumY += boids[i].y; }
+    const centerX = sumX / n, centerY = sumY / n;
+
+    const attracting = ptr.down && (performance.now() - ptr.t0 > 220);
+    const hawkLive = hawk.alpha > 0.05;
+    const burstsLive = bursts.length > 0;
+
+    for (let i = 0; i < n; i++) {
+      const b = boids[i];
+      b.fx = 0; b.fy = 0; b.panic = 0;
+
+      let avx = 0, avy = 0, cxs = 0, cys = 0, cnt = 0;
+      let sxs = 0, sys = 0, ns = 0;
+
+      const gx = clamp((b.x / CELL) | 0, 0, 4095);
+      const gy = clamp((b.y / CELL) | 0, 0, 4095);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const cell = grid.get((gx + ox) * 4096 + (gy + oy));
+          if (!cell) continue;
+          for (let j = 0; j < cell.length; j++) {
+            const o = cell[j];
+            if (o === b) continue;
+            const dx = o.x - b.x, dy = o.y - b.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > R * R) continue;
+            cnt++; avx += o.vx; avy += o.vy; cxs += o.x; cys += o.y;
+            if (d2 < SEP * SEP) {
+              const d = Math.sqrt(d2) || 0.01;
+              const f = (SEP - d) / d;
+              sxs -= dx * f; sys -= dy * f; ns++;
+            }
+          }
+        }
+      }
+
+      if (ns) steerTo(b, sxs, sys, VMAX, 1.7);
+      if (cnt) {
+        steerTo(b, avx, avy, VMAX, 1.0);
+        steerTo(b, cxs / cnt - b.x, cys / cnt - b.y, VMAX * 0.85, cohW);
+      }
+
+      if (attracting && ptr.inside) steerTo(b, ptr.x - b.x, ptr.y - b.y, VMAX, 1.35);
+
+      if (hawkLive) {
+        const dx = b.x - hawk.x, dy = b.y - hawk.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 175) {
+          const w = (1 - d / 175) * 3.4 * hawk.alpha;
+          steerTo(b, dx, dy, VPANIC, w);
+          if (w > 0.25) b.panic = 1;
+        }
+      }
+
+      const M = 70, K = 6;
+      if (b.x < M) b.fx += (M - b.x) * K;
+      else if (b.x > W - M) b.fx -= (b.x - (W - M)) * K;
+      if (b.y < M) b.fy += (M - b.y) * K;
+      else if (b.y > H - M) b.fy -= (b.y - (H - M)) * K;
+
+      b.vx += b.fx * dt; b.vy += b.fy * dt;
+
+      if (burstsLive) {
+        for (let k = 0; k < bursts.length; k++) {
+          const bu = bursts[k];
+          const age = bu.t / 0.7;
+          const dx = b.x - bu.x, dy = b.y - bu.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 250 && d > 0.01) {
+            const imp = (1 - age) * (1 - d / 250) * 1500 * dt;
+            b.vx += dx / d * imp; b.vy += dy / d * imp;
+          }
+        }
+      }
+
+      let sp = Math.hypot(b.vx, b.vy);
+      const vmax = b.panic ? VPANIC : VMAX;
+      if (sp > vmax) { b.vx = b.vx / sp * vmax; b.vy = b.vy / sp * vmax; sp = vmax; }
+      else if (sp < VMIN && sp > 0.01) { b.vx = b.vx / sp * VMIN; b.vy = b.vy / sp * VMIN; sp = VMIN; }
+
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.x = clamp(b.x, -30, W + 30); b.y = clamp(b.y, -30, H + 30);
+
+      const na = Math.atan2(b.vy, b.vx);
+      const da = wrapA(na - b.a);
+      b.turn = b.turn * 0.82 + da * 0.18;
+      b.a = na;
+      b.ph += dt * (5 + sp / 38);
+    }
+
+    return { x: centerX, y: centerY };
+  }
+
+  /* ---------------- hawk ---------------- */
+
+  const hawk = { x: -200, y: -200, vx: 0, vy: 0, a: 0, alpha: 0, ph: 0, turn: 0 };
+  let hawkOn = false;
+
+  function hawkStep(dt, center) {
+    hawk.alpha += ((hawkOn ? 1 : 0) - hawk.alpha) * Math.min(1, dt * 2.2);
+    if (hawk.alpha < 0.02) return;
+    if (hawkOn && hawk.x < -100) {
+      const side = (Math.random() * 4) | 0;
+      if (side === 0) { hawk.x = -30; hawk.y = rand(H * .15, H * .6); }
+      else if (side === 1) { hawk.x = W + 30; hawk.y = rand(H * .15, H * .6); }
+      else if (side === 2) { hawk.x = rand(0, W); hawk.y = -30; }
+      else { hawk.x = rand(0, W); hawk.y = H + 30; }
+      const dx = center.x - hawk.x, dy = center.y - hawk.y;
+      const m = Math.hypot(dx, dy) || 1;
+      hawk.vx = dx / m * 210; hawk.vy = dy / m * 210;
+    }
+    const dx = center.x - hawk.x, dy = center.y - hawk.y;
+    const m = Math.hypot(dx, dy) || 1;
+    const wantVX = dx / m * 212, wantVY = dy / m * 212;
+    const maxA = 620;
+    let ax = wantVX - hawk.vx, ay = wantVY - hawk.vy;
+    const am = Math.hypot(ax, ay);
+    if (am > maxA) { ax = ax / am * maxA; ay = ay / am * maxA; }
+    hawk.vx += ax * dt; hawk.vy += ay * dt;
+    const sp = Math.hypot(hawk.vx, hawk.vy) || 1;
+    const lim = 225;
+    if (sp > lim) { hawk.vx = hawk.vx / sp * lim; hawk.vy = hawk.vy / sp * lim; }
+    hawk.x += hawk.vx * dt; hawk.y += hawk.vy * dt;
+    const na = Math.atan2(hawk.vy, hawk.vx);
+    hawk.turn = hawk.turn * 0.85 + wrapA(na - hawk.a) * 0.15;
+    hawk.a = na;
+    hawk.ph += dt * 7;
+  }
+
+  /* ---------------- pointer ---------------- */
+
+  const ptr = { x: 0, y: 0, down: false, t0: 0, inside: true };
+  const bursts = [];
+  let interacted = false;
+
+  cv.addEventListener("pointerdown", e => {
+    cv.setPointerCapture(e.pointerId);
+    ptr.down = true; ptr.t0 = performance.now();
+    ptr.x = e.clientX; ptr.y = e.clientY;
+    if (!interacted) { interacted = true; hint.classList.add("gone"); }
+  });
+  cv.addEventListener("pointermove", e => {
+    ptr.x = e.clientX; ptr.y = e.clientY;
+    tx = (e.clientX / W - 0.5); ty = (e.clientY / H - 0.5);
+  });
+  function release(e) {
+    if (ptr.down && performance.now() - ptr.t0 < 230) {
+      bursts.push({ x: ptr.x, y: ptr.y, t: 0 });
+      if (bursts.length > 4) bursts.shift();
+    }
+    ptr.down = false;
+  }
+  cv.addEventListener("pointerup", release);
+  cv.addEventListener("pointercancel", () => { ptr.down = false; });
+  window.addEventListener("contextmenu", e => e.preventDefault());
+
+  let tx = 0, ty = 0, px = 0, py = 0;
+
+  /* ---------------- controls ---------------- */
+
+  countR.addEventListener("input", () => {
+    const target = +countR.value;
+    countVal.textContent = target;
+    while (boids.length > target) boids.pop();
+    while (boids.length < target) boids.push(makeBoid());
+  });
+  cohR.addEventListener("input", () => { cohW = (+cohR.value / 100) * 1.6; });
+  hawkBtn.addEventListener("click", () => {
+    hawkOn = !hawkOn;
+    hawkBtn.classList.toggle("on", hawkOn);
+    hawkBtn.setAttribute("aria-pressed", String(hawkOn));
+    if (!interacted) { interacted = true; hint.classList.add("gone"); }
+  });
+
+  /* ---------------- render ---------------- */
+
+  function drawChevron(x, y, a, len, width, style, pinch, flap) {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const back = len * (0.5 + 0.35 * pinch);
+    const h = len * (0.62 - 0.38 * pinch) * flap;
+    const bx = x - ca * back, by = y - sa * back;
+    const nx = -sa, ny = ca;
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(bx + nx * h, by + ny * h);
+    ctx.lineTo(x + ca * len * 0.9, y + sa * len * 0.9);
+    ctx.lineTo(bx - nx * h, by - ny * h);
+    ctx.stroke();
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      const pinch = Math.min(1, Math.abs(b.turn) * 5.5);
+      const flap = 0.72 + 0.28 * Math.sin(b.ph);
+      drawChevron(b.x, b.y, b.a, 8 * b.sc, 1.35 * b.sc,
+        "rgba(26,22,38," + b.al.toFixed(2) + ")", pinch, flap);
+    }
+
+    if (hawk.alpha > 0.02) {
+      const a = hawk.alpha;
+      ctx.strokeStyle = "rgba(232,228,220," + (0.06 * a).toFixed(3) + ")";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(hawk.x, hawk.y, 175, 0, TAU);
+      ctx.stroke();
+      const pinch = Math.min(1, Math.abs(hawk.turn) * 4);
+      const flap = 0.7 + 0.3 * Math.sin(hawk.ph);
+      drawChevron(hawk.x, hawk.y, hawk.a, 19, 2.4,
+        "rgba(232,228,220," + (0.92 * a).toFixed(3) + ")", pinch, flap);
+    }
+
+    if (ptr.down && performance.now() - ptr.t0 > 220) {
+      const r = 13 + Math.sin(t * 7) * 3;
+      ctx.strokeStyle = "rgba(232,228,220,.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(ptr.x, ptr.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ptr.x, ptr.y, 2, 0, TAU);
+      ctx.stroke();
+    }
+
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const bu = bursts[i];
+      bu.t += 1 / 60;
+      const k = bu.t / 0.7;
+      if (k >= 1) { bursts.splice(i, 1); continue; }
+      const ease = 1 - Math.pow(1 - k, 2.4);
+      ctx.strokeStyle = "rgba(232,228,220," + (0.4 * (1 - k)).toFixed(3) + ")";
+      ctx.lineWidth = 1.5 * (1 - k) + 0.3;
+      ctx.beginPath();
+      ctx.arc(bu.x, bu.y, ease * 240, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  /* ---------------- loop ---------------- */
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000) || 0.016;
+    last = now;
+
+    px += (tx - px) * 0.045;
+    py += (ty - py) * 0.045;
+    for (let i = 0; i < pars.length; i++) {
+      const p = pars[i], d = +p.dataset.depth;
+      p.style.transform = "translate(" + (px * d).toFixed(1) + "px," + (py * d).toFixed(1) + "px)";
+    }
+
+    const center = flockStep(dt, now / 1000);
+    hawkStep(dt, center);
+    draw(now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

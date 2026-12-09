@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurora Study</title>
+<style>
+  :root{
+    --night:#050810;
+    --green:#35e0a0;
+    --violet:#8a5ce0;
+    --horizon:#0a1220;
+    --reflection:#14202e;
+    --star:#e8ecf7;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--night)}
+  canvas{position:fixed;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
+
+  #caption{
+    position:fixed;top:14px;left:16px;z-index:5;
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--star);pointer-events:none;user-select:none;
+    transition:opacity .5s ease;
+  }
+  #caption h1{font-size:13px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;opacity:.85}
+  #caption p{font-size:11px;font-weight:400;letter-spacing:.08em;opacity:.45;margin-top:3px}
+
+  #bar{
+    position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 22px;
+    padding:10px 18px;max-width:min(94vw,860px);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:rgba(10,18,32,.55);
+    border:1px solid rgba(232,236,247,.09);
+    border-radius:14px;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:opacity .5s ease,transform .5s ease;
+  }
+  .ctl{display:flex;flex-direction:column;gap:4px;min-width:118px}
+  .ctl label{
+    font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--star);opacity:.55;display:flex;justify-content:space-between;
+  }
+  .ctl label output{font-weight:400;opacity:.8;font-variant-numeric:tabular-nums}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--green),var(--violet));
+    opacity:.8;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:13px;height:13px;border-radius:50%;
+    background:var(--star);margin-top:-5px;border:none;
+    box-shadow:0 0 8px rgba(53,224,160,.7);
+  }
+  input[type=range]::-moz-range-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--green),var(--violet));
+    opacity:.8;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:var(--star);border:none;
+    box-shadow:0 0 8px rgba(53,224,160,.7);
+  }
+  button{
+    font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--star);background:rgba(232,236,247,.07);
+    border:1px solid rgba(232,236,247,.18);border-radius:9px;
+    padding:8px 14px;cursor:pointer;transition:background .25s,border-color .25s;
+  }
+  button:hover{background:rgba(53,224,160,.14);border-color:rgba(53,224,160,.45)}
+  .btns{display:flex;gap:10px;align-items:center}
+
+  #peek{
+    position:fixed;top:14px;right:16px;z-index:7;opacity:0;pointer-events:none;
+    transition:opacity .5s ease;padding:7px 11px;border-radius:8px;
+  }
+  body.naked #bar,body.naked #caption{opacity:0;pointer-events:none}
+  body.naked #bar{transform:translateX(-50%) translateY(20px)}
+  body.naked #peek{opacity:.7;pointer-events:auto}
+  body.naked canvas{cursor:default}
+
+  @media (max-width:420px){
+    #bar{gap:10px 14px;padding:9px 12px;bottom:10px}
+    .ctl{min-width:96px}
+    #caption h1{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="caption">
+  <h1>Aurora Study</h1>
+  <p>095 &middot; polar night &mdash; click the sky</p>
+</div>
+
+<div id="bar">
+  <div class="ctl">
+    <label for="wind">Solar wind <output id="windOut">0.50</output></label>
+    <input type="range" id="wind" min="0" max="1" step="0.01" value="0.5">
+  </div>
+  <div class="ctl">
+    <label for="curtains">Curtains <output id="curtainsOut">5</output></label>
+    <input type="range" id="curtains" min="2" max="10" step="1" value="5">
+  </div>
+  <div class="ctl">
+    <label for="hue">Hue shift <output id="hueOut">+0&deg;</output></label>
+    <input type="range" id="hue" min="-60" max="60" step="1" value="0">
+  </div>
+  <div class="btns">
+    <button id="pause" aria-pressed="false">Pause</button>
+    <button id="hide">Hide UI</button>
+  </div>
+</div>
+
+<button id="peek" title="Show controls">&#9679; controls</button>
+
+<script>
+(function(){
+  "use strict";
+
+  var canvas = document.getElementById('scene');
+  var ctx = canvas.getContext('2d');
+
+  var windEl = document.getElementById('wind'),
+      curEl  = document.getElementById('curtains'),
+      hueEl  = document.getElementById('hue'),
+      windOut= document.getElementById('windOut'),
+      curOut = document.getElementById('curtainsOut'),
+      hueOut = document.getElementById('hueOut'),
+      pauseBtn = document.getElementById('pause'),
+      hideBtn  = document.getElementById('hide'),
+      peekBtn  = document.getElementById('peek');
+
+  var W = 0, H = 0, dpr = 1, horizonY = 0;
+  var offA, offB, offActx, offBctx; // two scratch canvases for one-frame-lagged reflection
+
+  var wind = 0.5, count = 5, hueShift = 0;
+  var paused = false;
+  var t = 0, last = 0;
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) { paused = true; pauseBtn.textContent = 'Play'; pauseBtn.setAttribute('aria-pressed','true'); }
+
+  /* ---------- noise ---------- */
+  function hash(n){
+    var s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+  function n1(x){
+    var i = Math.floor(x), f = x - i;
+    var u = f * f * (3 - 2 * f);
+    var a = hash(i), b = hash(i + 1);
+    return a + (b - a) * u;
+  }
+  function fbm(x){
+    var s = 0, a = 0.5, f = 1;
+    for (var o = 0; o < 4; o++){ s += a * n1(x * f); f *= 2; a *= 0.5; }
+    return s; // ~0..1
+  }
+  function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
+  function lerp(a, b, u){ return a + (b - a) * u; }
+
+  /* ---------- stars ---------- */
+  var stars = [];
+  function makeStars(){
+    stars.length = 0;
+    var n = Math.round((W * horizonY) / 5200);
+    for (var i = 0; i < n; i++){
+      stars.push({
+        x: hash(i * 3.7) * W,
+        y: hash(i * 9.13 + 5) * horizonY * 0.94,
+        r: 0.4 + hash(i * 5.31 + 11) * 1.1,
+        ph: hash(i * 2.77 + 3) * Math.PI * 2,
+        sp: 0.4 + hash(i * 8.41 + 7) * 1.6,
+        base: 0.3 + hash(i * 4.19 + 13) * 0.7
+      });
+    }
+  }
+
+  /* ---------- ripples ---------- */
+  var ripples = [];
+  function addRipple(x){
+    ripples.push({ x: x, t0: t });
+    if (ripples.length > 6) ripples.shift();
+  }
+  function rippleBoost(x){
+    var b = 0;
+    for (var i = 0; i < ripples.length; i++){
+      var r = ripples[i];
+      var age = t - r.t0;
+      if (age < 0 || age > 4.5) continue;
+      var front = age * W * 0.45;
+      var d = Math.abs(x - r.x) - front;
+      b += Math.exp(-(d * d) / 5200) * Math.exp(-age * 0.9);
+    }
+    return b;
+  }
+
+  /* ---------- ridgeline ---------- */
+  var ridge = null;
+  function makeRidge(){
+    ridge = new Float32Array(220);
+    for (var i = 0; i < 220; i++){
+      var u = i / 219;
+      ridge[i] = (fbm(u * 5.5 + 40) - 0.5) * horizonY * 0.09
+               + (fbm(u * 14 + 90) - 0.5) * horizonY * 0.025;
+    }
+  }
+
+  /* ---------- sizing ---------- */
+  function resize(){
+    W = window.innerWidth;
+    H = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    horizonY = Math.round(H * 0.72);
+
+    function mk(){
+      var c = document.createElement('canvas');
+      c.width = canvas.width;
+      c.height = Math.max(1, Math.round(horizonY * dpr));
+      return c;
+    }
+    offA = mk(); offB = mk();
+    offActx = offA.getContext('2d');
+    offBctx = offB.getContext('2d');
+    offActx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    offBctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    makeStars();
+    makeRidge();
+  }
+
+  /* ---------- scene render (into offscreen) ---------- */
+  function drawScene(g){
+    // night sky
+    var sky = g.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, '#050810');
+    sky.addColorStop(0.62, '#070d18');
+    sky.addColorStop(1, '#0a1220');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, horizonY);
+
+    // stars
+    g.save();
+    for (var i = 0; i < stars.length; i++){
+      var s = stars[i];
+      var tw = 0.55 + 0.45 * Math.sin(t * s.sp + s.ph);
+      var flick = hash(i * 1.3 + Math.floor(t * 2)) > 0.985 ? 0.5 : 0;
+      var a = s.base * clamp(tw + flick, 0.05, 1.4);
+      g.globalAlpha = a * 0.9;
+      g.fillStyle = '#e8ecf7';
+      g.beginPath();
+      g.arc(s.x, s.y, s.r, 0, 6.2832);
+      g.fill();
+    }
+    g.restore();
+
+    // aurora curtains, additive
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+
+    var stripCount = clamp(Math.round(W / 13), 42, 120);
+    var windSpeed = 0.12 + wind * 0.75;
+
+    for (var c = 0; c < count; c++){
+      var seed = c * 137.31 + 12.7;
+      var span = (W / count) * 1.9;
+      var sway = (fbm(seed + t * 0.045 * (0.3 + wind)) - 0.5) * W * 0.10;
+      var startX = W * (c + 0.5) / count - span / 2 + sway;
+      var step = span / stripCount;
+      var stripW = step * 2.4;
+      var lean = (fbm(seed * 2.3 + t * 0.03) - 0.5) * 0.35; // whole-curtain tilt
+
+      for (var j = 0; j <= stripCount; j++){
+        var fx = j / stripCount;
+        var x = startX + fx * span
+              + (fbm(seed + fx * 3.2 + t * windSpeed * 0.35) - 0.5) * span * 0.55;
+
+        var energy = fbm(seed * 1.7 + fx * 4.1 + t * windSpeed);
+        var shape  = Math.sin(fx * Math.PI);              // fade at curtain edges
+        var vE     = fbm(seed + fx * 2.1 + t * 0.07 * windSpeed);
+        var rb     = rippleBoost(x);
+
+        var bright = clamp((energy * 1.7 - 0.42) * shape + rb * 1.1, 0, 1.6);
+        if (bright < 0.025) continue;
+
+        var hue = 160 + hueShift + (fbm(seed + fx * 6.3 + t * 0.05) - 0.5) * 70
+                  + vE * 25;
+        hue = ((hue % 360) + 360) % 360;
+
+        var topY = horizonY * (0.04 + vE * 0.34);
+        var botY = horizonY - horizonY * (0.02 + fbm(seed * 3.1 + fx * 5 + t * 0.06) * 0.22);
+        if (botY <= topY + 8) continue;
+
+        var a = clamp(bright, 0, 1) * 0.34;
+        var grad = g.createLinearGradient(0, topY, 0, botY);
+        grad.addColorStop(0.00, 'hsla(' + hue + ',85%,62%,0)');
+        grad.addColorStop(0.22, 'hsla(' + hue + ',85%,64%,' + (a * 0.85).toFixed(3) + ')');
+        grad.addColorStop(0.60, 'hsla(' + hue + ',80%,58%,' + (a * 0.45).toFixed(3) + ')');
+        grad.addColorStop(1.00, 'hsla(' + hue + ',75%,55%,0)');
+
+        g.fillStyle = grad;
+        var wobble = lean * (botY - topY) * 0.12;
+        g.beginPath();
+        g.moveTo(x - stripW / 2, topY);
+        g.lineTo(x + stripW / 2, topY);
+        g.lineTo(x + stripW / 2 + wobble, botY);
+        g.lineTo(x - stripW / 2 + wobble, botY);
+        g.closePath();
+        g.fill();
+
+        // bright hem near the lower edge
+        if (bright > 0.55){
+          g.globalAlpha = (bright - 0.55) * 0.22;
+          g.fillStyle = 'hsla(' + hue + ',90%,72%,1)';
+          g.fillRect(x - stripW / 2 + wobble, botY - horizonY * 0.03, stripW, horizonY * 0.03);
+          g.globalAlpha = 1;
+        }
+      }
+    }
+    g.restore();
+
+    // ridge silhouette on the horizon
+    g.save();
+    g.fillStyle = '#04070d';
+    g.beginPath();
+    g.moveTo(0, horizonY);
+    for (var k = 0; k < ridge.length; k++){
+      g.lineTo(k / (ridge.length - 1) * W, horizonY - ridge[k] - 2);
+    }
+    g.lineTo(W, horizonY);
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    // faint horizon glow line
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    var hg = g.createLinearGradient(0, horizonY - 14, 0, horizonY);
+    hg.addColorStop(0, 'rgba(53,224,160,0)');
+    hg.addColorStop(1, 'rgba(53,224,160,' + (0.04 + wind * 0.05).toFixed(3) + ')');
+    g.fillStyle = hg;
+    g.fillRect(0, horizonY - 14, W, 14);
+    g.restore();
+  }
+
+  /* ---------- frame ---------- */
+  function frame(now){
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    var dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (!paused) t += dt;
+
+    // render sky scene into active scratch canvas
+    offActx.clearRect(0, 0, W, horizonY);
+    drawScene(offActx);
+
+    // main canvas: sky straight from current frame
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(offA, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // lake base
+    var lake = ctx.createLinearGradient(0, horizonY, 0, H);
+    lake.addColorStop(0, '#0a1220');
+    lake.addColorStop(0.5, '#14202e');
+    lake.addColorStop(1, '#070d16');
+    ctx.fillStyle = lake;
+    ctx.fillRect(0, horizonY, W, H - horizonY);
+
+    // reflection: vertically flipped, blurred, rippled copy of the PREVIOUS frame
+    var lakeH = H - horizonY;
+    var squash = 0.9;
+    var stepPx = 5;
+    var src = offB;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY, W, lakeH);
+    ctx.clip();
+    ctx.filter = 'blur(2.5px)';
+    ctx.globalAlpha = 0.72;
+    for (var y = 0; y < lakeH; y += stepPx){
+      var syDev = horizonY * dpr - (y + stepPx) * squash * dpr;
+      if (syDev < 0) break;
+      var shDev = Math.min(stepPx * squash * dpr + dpr, horizonY * dpr - syDev);
+      if (shDev <= 0) break;
+      var wob = Math.sin(y * 0.055 + t * 1.3) * (1.2 + y * 0.02)
+              + Math.sin(y * 0.018 - t * 0.7) * (0.8 + y * 0.014);
+      ctx.drawImage(
+        src,
+        0, syDev - shDev, src.width, shDev,
+        wob, horizonY + y, W, stepPx + 0.5
+      );
+    }
+    ctx.restore();
+
+    // depth darkening over the reflection
+    ctx.save();
+    var fade = ctx.createLinearGradient(0, horizonY, 0, H);
+    fade.addColorStop(0, 'rgba(5,8,16,0.10)');
+    fade.addColorStop(0.6, 'rgba(5,8,16,0.45)');
+    fade.addColorStop(1, 'rgba(5,8,16,0.82)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, horizonY, W, lakeH);
+
+    // still water sheen
+    ctx.globalCompositeOperation = 'lighter';
+    for (var m = 0; m < 7; m++){
+      var ly = horizonY + lakeH * (0.08 + m * 0.13);
+      var la = 0.015 + 0.012 * Math.sin(t * 0.5 + m * 2.1) + wind * 0.008;
+      ctx.fillStyle = 'rgba(120,180,220,' + la.toFixed(3) + ')';
+      ctx.fillRect(0, ly, W, 1);
+    }
+    ctx.restore();
+
+    // swap scratch canvases so next frame's reflection uses this one
+    var tmp = offA; offA = offB; offB = tmp;
+    var tmpC = offActx; offActx = offBctx; offBctx = tmpC;
+  }
+
+  /* ---------- UI ---------- */
+  windEl.addEventListener('input', function(){
+    wind = parseFloat(windEl.value);
+    windOut.textContent = wind.toFixed(2);
+  });
+  curEl.addEventListener('input', function(){
+    count = parseInt(curEl.value, 10);
+    curOut.textContent = count;
+  });
+  hueEl.addEventListener('input', function(){
+    hueShift = parseInt(hueEl.value, 10);
+    hueOut.textContent = (hueShift >= 0 ? '+' : '') + hueShift + '\u00B0';
+  });
+  pauseBtn.addEventListener('click', function(){
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Play' : 'Pause';
+    pauseBtn.setAttribute('aria-pressed', String(paused));
+  });
+  hideBtn.addEventListener('click', function(){
+    document.body.classList.add('naked');
+  });
+  peekBtn.addEventListener('click', function(){
+    document.body.classList.remove('naked');
+  });
+
+  canvas.addEventListener('pointerdown', function(e){
+    addRipple(e.clientX);
+  });
+
+  window.addEventListener('keydown', function(e){
+    if (e.code === 'Space'){ e.preventDefault(); pauseBtn.click(); }
+    if (e.key === 'h' || e.key === 'H'){
+      document.body.classList.toggle('naked');
+    }
+  });
+
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function(){ last = 0; });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

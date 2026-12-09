@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Fidget</title>
+<style>
+  :root{
+    --mat:#23262b;
+    --body:#b08d3f;
+    --bearing:#565c66;
+    --blur:#8a94a3;
+    --accent:#6fe3d4;
+    --line:#3a3f47;
+    --ink:#c9ced6;
+    --dim:#8a94a3;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(120% 90% at 50% 28%, rgba(255,255,255,.045), rgba(0,0,0,0) 55%),
+      radial-gradient(40rem 40rem at 84% 90%, rgba(0,0,0,.24), rgba(0,0,0,0) 60%),
+      radial-gradient(26rem 26rem at 10% 114%, rgba(138,148,163,.06), rgba(0,0,0,0) 62%),
+      var(--mat);
+    color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overflow:hidden;
+    user-select:none;
+    -webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* faint coffee rings: desk drawer lore */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background:
+      radial-gradient(circle at 85% 13%, rgba(0,0,0,0) 3.5rem, rgba(0,0,0,.17) 3.8rem, rgba(0,0,0,0) 4.25rem),
+      radial-gradient(circle at 8% 80%, rgba(0,0,0,0) 2.3rem, rgba(0,0,0,.12) 2.5rem, rgba(0,0,0,0) 2.95rem);
+  }
+  #pad{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    touch-action:none;
+    cursor:grab;
+  }
+  #pad.grabbing{cursor:grabbing}
+  .hud{
+    position:fixed;
+    top:max(14px, env(safe-area-inset-top));
+    left:max(14px, env(safe-area-inset-left));
+    background:linear-gradient(180deg, rgba(27,30,35,.93), rgba(22,25,29,.88));
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:10px 15px 11px;
+    box-shadow:0 8px 22px rgba(0,0,0,.38);
+    min-width:10.5rem;
+  }
+  .hud .label{
+    font-size:.62rem;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--dim);
+  }
+  .hud .num{
+    font-size:clamp(1.7rem, 6vw, 2.5rem);
+    font-weight:700;
+    line-height:1.15;
+    color:#e8ebef;
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum";
+  }
+  .hud .sub{
+    font-size:.72rem;
+    color:var(--dim);
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum";
+    margin-top:2px;
+  }
+  .hud .sub b{
+    color:var(--accent);
+    font-weight:600;
+  }
+  .hint{
+    position:fixed;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:calc(max(16px, env(safe-area-inset-bottom)) + 4rem);
+    color:var(--dim);
+    font-size:.8rem;
+    letter-spacing:.05em;
+    text-align:center;
+    padding:0 1rem;
+    transition:opacity .7s ease;
+    pointer-events:none;
+    width:100%;
+  }
+  .hint.hide{opacity:0}
+  .controls{
+    position:fixed;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:max(16px, env(safe-area-inset-bottom));
+    display:flex;
+    gap:.6rem;
+  }
+  .btn{
+    font:inherit;
+    font-size:.85rem;
+    font-weight:700;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    padding:.7rem 1.5rem;
+    border-radius:999px;
+    border:1px solid var(--bearing);
+    background:rgba(27,30,35,.88);
+    color:var(--ink);
+    cursor:pointer;
+    touch-action:manipulation;
+    transition:transform .08s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover{border-color:var(--dim); background:rgba(42,46,53,.92)}
+  .btn:active{transform:scale(.96)}
+  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .btn-accent{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#12332f;
+    box-shadow:0 4px 18px rgba(111,227,212,.28);
+  }
+  .btn-accent:hover{background:#8beade; border-color:#8beade}
+  @media (max-width:400px){
+    .hud{min-width:9rem; padding:8px 11px 9px}
+    .btn{padding:.62rem 1.15rem; font-size:.78rem}
+  }
+</style>
+</head>
+<body>
+<canvas id="pad" role="img" aria-label="A fidget spinner on a desk mat. Drag it in a circle to flick it into a spin."></canvas>
+
+<div class="hud">
+  <div class="label">Revolutions</div>
+  <div class="num" id="revs">0</div>
+  <div class="sub"><b id="rpm">0</b> rpm</div>
+</div>
+
+<div class="hint" id="hint">drag the spinner in a circle &mdash; flick it hard</div>
+
+<div class="controls">
+  <button class="btn btn-accent" id="whirl" type="button">Whirl</button>
+  <button class="btn" id="reset" type="button">Reset</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var TAU = Math.PI * 2;
+  var canvas = document.getElementById('pad');
+  var ctx = canvas.getContext('2d');
+  var revsEl = document.getElementById('revs');
+  var rpmEl = document.getElementById('rpm');
+  var hintEl = document.getElementById('hint');
+  var whirlBtn = document.getElementById('whirl');
+  var resetBtn = document.getElementById('reset');
+
+  var OMEGA_MAX = 52;   // rad/s, roughly 496 rpm
+  var VISC = 0.055;     // viscous bearing drag, per second
+  var COUL = 0.16;      // constant friction, rad/s^2, so it always settles
+
+  var W = 0, H = 0, DPR = 1, CX = 0, CY = 0, RMAX = 0;
+  var L = 0, RLOBE = 0, HUB = 0, ARM = 0;
+  var bodyPath = null, bodyGrad = null, shadeGrad = null, shadowGrad = null;
+
+  var theta = 0;        // spinner angle
+  var omega = 0;        // angular velocity, rad/s
+  var totalAngle = 0;   // absolute angle swept, for the revolution log
+  var grabbing = false;
+  var lastAng = 0;
+  var samples = [];
+  var lastRevs = -1;
+  var hinted = false;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    CX = W / 2;
+    CY = H * 0.48;
+    RMAX = Math.max(Math.min(W, H) * 0.36, 70);
+    L = RMAX * 0.62;
+    RLOBE = RMAX * 0.38;
+    HUB = RMAX * 0.24;
+    ARM = RLOBE * 0.8;
+    buildGeometry();
+  }
+
+  function buildGeometry(){
+    bodyPath = new Path2D();
+    for(var k = 0; k < 3; k++){
+      var a = k * TAU / 3 - Math.PI / 2;
+      var ux = Math.cos(a), uy = Math.sin(a);
+      var px = -uy, py = ux;
+      var ex = L * ux, ey = L * uy;
+      // capsule arm from centre to lobe
+      bodyPath.moveTo(px * ARM, py * ARM);
+      bodyPath.lineTo(ex + px * ARM, ey + py * ARM);
+      bodyPath.arc(ex, ey, ARM, a + Math.PI / 2, a + Math.PI * 1.5, false);
+      bodyPath.lineTo(-px * ARM, -py * ARM);
+      bodyPath.closePath();
+      // lobe disc
+      bodyPath.moveTo(ex + RLOBE, ey);
+      bodyPath.arc(ex, ey, RLOBE, 0, TAU, false);
+    }
+    bodyGrad = ctx.createLinearGradient(0, -RMAX, 0, RMAX);
+    bodyGrad.addColorStop(0, '#c8a556');
+    bodyGrad.addColorStop(0.5, '#b08d3f');
+    bodyGrad.addColorStop(1, '#84682c');
+    shadeGrad = ctx.createRadialGradient(0, 0, RMAX * 0.15, 0, 0, RMAX * 1.02);
+    shadeGrad.addColorStop(0, 'rgba(255,255,255,0.10)');
+    shadeGrad.addColorStop(0.45, 'rgba(255,255,255,0)');
+    shadeGrad.addColorStop(1, 'rgba(0,0,0,0.30)');
+    shadowGrad = ctx.createRadialGradient(0, RMAX * 0.07, RMAX * 0.3, 0, RMAX * 0.07, RMAX * 1.24);
+    shadowGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+    shadowGrad.addColorStop(0.72, 'rgba(0,0,0,0.16)');
+    shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  }
+
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    var sp = Math.min(Math.abs(omega) / OMEGA_MAX, 1);
+    var dir = omega >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(CX, CY);
+
+    // resting shadow on the desk mat
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.arc(0, RMAX * 0.07, RMAX * 1.24, 0, TAU);
+    ctx.fill();
+
+    // motion ghosts trailing behind the lobes
+    if(sp > 0.05){
+      var n = 2 + Math.round(sp * 5);
+      var step = dir * (0.045 + 0.30 * sp);
+      for(var i = n; i >= 1; i--){
+        ctx.save();
+        ctx.rotate(theta - dir * step * i);
+        ctx.globalAlpha = 0.16 * (1 - i / (n + 1)) * Math.min(1, sp * 1.6);
+        ctx.fillStyle = '#b08d3f';
+        ctx.fill(bodyPath);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // blur rings: lobes smear into translucent arcs behind them
+    if(sp > 0.04){
+      var span = 0.35 + 2.1 * sp;
+      ctx.lineCap = 'round';
+      for(var k = 0; k < 3; k++){
+        var phi = theta + k * TAU / 3 - Math.PI / 2;
+        var s = dir > 0 ? phi - span : phi;
+        var e = dir > 0 ? phi : phi + span;
+        ctx.strokeStyle = 'rgba(138,148,163,' + (0.10 + 0.16 * sp).toFixed(3) + ')';
+        ctx.lineWidth = RLOBE * 1.85;
+        ctx.beginPath();
+        ctx.arc(0, 0, L, s, e);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(138,148,163,' + (0.05 + 0.10 * sp).toFixed(3) + ')';
+        ctx.lineWidth = RLOBE * 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, L, s, e);
+        ctx.stroke();
+      }
+      if(sp > 0.55){
+        ctx.strokeStyle = 'rgba(138,148,163,' + (0.05 * (sp - 0.55) / 0.45).toFixed(3) + ')';
+        ctx.lineWidth = RLOBE * 1.9;
+        ctx.beginPath();
+        ctx.arc(0, 0, L, 0, TAU);
+        ctx.stroke();
+      }
+    }
+
+    // spinner body
+    ctx.save();
+    ctx.rotate(theta);
+    ctx.fillStyle = bodyGrad;
+    ctx.fill(bodyPath);
+    ctx.save();
+    ctx.clip(bodyPath);
+    ctx.fillStyle = shadeGrad;
+    ctx.fillRect(-RMAX * 1.1, -RMAX * 1.1, RMAX * 2.2, RMAX * 2.2);
+    ctx.restore();
+
+    // lobe bearings
+    for(var m = 0; m < 3; m++){
+      var a2 = m * TAU / 3 - Math.PI / 2;
+      var x = L * Math.cos(a2), y = L * Math.sin(a2);
+      ctx.beginPath();
+      ctx.arc(x, y, RLOBE * 0.60, 0, TAU);
+      ctx.fillStyle = '#565c66';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, RLOBE * 0.38, 0, TAU);
+      ctx.fillStyle = '#31353d';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x - RLOBE * 0.16, y - RLOBE * 0.20, RLOBE * 0.10, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fill();
+    }
+
+    // centre hub
+    ctx.beginPath();
+    ctx.arc(0, 0, HUB, 0, TAU);
+    ctx.fillStyle = '#565c66';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, HUB * 0.62, 0, TAU);
+    ctx.fillStyle = '#2b2f36';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(111,227,212,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, HUB * 0.18, 0, TAU);
+    ctx.fillStyle = '#6fe3d4';
+    ctx.fill();
+    ctx.restore();
+
+    if(grabbing){
+      ctx.strokeStyle = 'rgba(111,227,212,0.4)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, RMAX + 10, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  function updateHUD(){
+    var revs = Math.floor(totalAngle / TAU);
+    if(revs !== lastRevs){
+      lastRevs = revs;
+      revsEl.textContent = revs.toLocaleString('en-US');
+    }
+    rpmEl.textContent = Math.round(Math.abs(omega) / TAU * 60).toLocaleString('en-US');
+  }
+
+  // ---- audio: faint bearing hum that rises in pitch with the spin ----
+  var ac = null, aGain = null, oscA = null, oscB = null, filt = null, lastAudioT = 0;
+
+  function ensureAudio(){
+    if(ac){
+      if(ac.state === 'suspended') ac.resume();
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    try{
+      ac = new AC();
+      aGain = ac.createGain();
+      aGain.gain.value = 0;
+      filt = ac.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 300;
+      filt.Q.value = 0.8;
+      oscA = ac.createOscillator();
+      oscA.type = 'sawtooth';
+      oscA.frequency.value = 26;
+      oscB = ac.createOscillator();
+      oscB.type = 'triangle';
+      oscB.frequency.value = 52;
+      var gb = ac.createGain();
+      gb.gain.value = 0.5;
+      oscA.connect(filt);
+      oscB.connect(gb);
+      gb.connect(filt);
+      filt.connect(aGain);
+      aGain.connect(ac.destination);
+      oscA.start();
+      oscB.start();
+    }catch(err){
+      ac = null;
+    }
+  }
+
+  function updateAudio(now){
+    if(!ac || ac.state !== 'running') return;
+    if(now - lastAudioT < 0.05) return;
+    lastAudioT = now;
+    var t = ac.currentTime;
+    var w = Math.abs(omega);
+    var sp = Math.min(w / OMEGA_MAX, 1);
+    var f = 24 + w * 3.0;
+    oscA.frequency.setTargetAtTime(f, t, 0.04);
+    oscB.frequency.setTargetAtTime(f * 2.02, t, 0.04);
+    filt.frequency.setTargetAtTime(160 + w * 8, t, 0.05);
+    var g = sp <= 0.004 ? 0 : 0.05 * Math.pow(sp, 1.35);
+    aGain.gain.setTargetAtTime(g, t, 0.07);
+  }
+
+  // ---- flick physics: drag in a circle, release with angular velocity ----
+  function angleAt(e){
+    var r = canvas.getBoundingClientRect();
+    return Math.atan2(e.clientY - r.top - CY, e.clientX - r.left - CX);
+  }
+
+  function flickVelocity(now){
+    if(samples.length < 2) return 0;
+    var cutoff = now - 110;
+    var first = null;
+    for(var i = samples.length - 1; i >= 0; i--){
+      if(samples[i].t <= cutoff) break;
+      first = samples[i];
+    }
+    if(!first) return 0;
+    var lastS = samples[samples.length - 1];
+    var dt = (lastS.t - first.t) / 1000;
+    if(dt < 0.008) return 0;
+    return (lastS.a - first.a) / dt;
+  }
+
+  canvas.addEventListener('pointerdown', function(e){
+    ensureAudio();
+    grabbing = true;
+    canvas.classList.add('grabbing');
+    if(canvas.setPointerCapture){
+      try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    }
+    lastAng = angleAt(e);
+    samples = [{ t: performance.now(), a: theta }];
+    omega = 0;
+    if(!hinted){
+      hinted = true;
+      hintEl.classList.add('hide');
+    }
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', function(e){
+    if(!grabbing) return;
+    var a = angleAt(e);
+    var d = a - lastAng;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    theta += d;
+    totalAngle += Math.abs(d);
+    lastAng = a;
+    samples.push({ t: performance.now(), a: theta });
+    if(samples.length > 40) samples.shift();
+    e.preventDefault();
+  });
+
+  function release(){
+    if(!grabbing) return;
+    grabbing = false;
+    canvas.classList.remove('grabbing');
+    var v = flickVelocity(performance.now());
+    omega = Math.max(-OMEGA_MAX, Math.min(OMEGA_MAX, v));
+    if(Math.abs(omega) < 0.08) omega = 0;
+  }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+  whirlBtn.addEventListener('click', function(){
+    ensureAudio();
+    var dir = Math.abs(omega) > 1 ? (omega > 0 ? 1 : -1) : 1;
+    omega = dir * OMEGA_MAX;
+    if(!hinted){
+      hinted = true;
+      hintEl.classList.add('hide');
+    }
+  });
+
+  resetBtn.addEventListener('click', function(){
+    ensureAudio();
+    omega = 0;
+    theta = 0;
+    totalAngle = 0;
+    lastRevs = -1;
+  });
+
+  window.addEventListener('keydown', function(e){
+    if(e.target && e.target.tagName === 'BUTTON') return;
+    if(e.code === 'Space'){
+      e.preventDefault();
+      whirlBtn.click();
+    }else if(e.key === 'r' || e.key === 'R'){
+      resetBtn.click();
+    }
+  });
+
+  // ---- main loop ----
+  var last = performance.now();
+  function frame(now){
+    var dt = (now - last) / 1000;
+    last = now;
+    if(dt > 0.05) dt = 0.05;
+    if(dt > 0 && !grabbing){
+      omega *= Math.exp(-VISC * dt);
+      var s = omega >= 0 ? 1 : -1;
+      omega -= s * Math.min(Math.abs(omega), COUL * dt);
+      if(Math.abs(omega) < 0.015) omega = 0;
+      var d = omega * dt;
+      theta += d;
+      totalAngle += Math.abs(d);
+    }
+    draw();
+    updateHUD();
+    updateAudio(now);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

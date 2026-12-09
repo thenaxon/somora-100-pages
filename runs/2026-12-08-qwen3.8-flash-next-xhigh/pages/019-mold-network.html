@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mold Network — Physarum Transport Lab</title>
+<style>
+  :root{
+    --agar:#f0f2e9;
+    --mold:#d9b13b;
+    --rim:#2f3229;
+    --nutrient:#7a4a8f;
+    --surface:#e7e9dd;
+    --surface-2:#eef0e6;
+    --ink:#2f3229;
+    --ink-soft:rgba(47,50,41,.62);
+    --hair:rgba(47,50,41,.16);
+    --mono:ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--mono);
+    color:var(--ink);
+    background-color:var(--surface);
+    background-image:
+      radial-gradient(rgba(47,50,41,.06) 1px, transparent 1px),
+      linear-gradient(180deg,#edeee3,#e3e5d8);
+    background-size:22px 22px,100% 100%;
+    background-position:-11px -11px,0 0;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    letter-spacing:.02em;
+  }
+  .app{
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+  }
+  header{
+    display:flex;
+    align-items:center;
+    gap:16px;
+    flex-wrap:wrap;
+    padding:14px clamp(14px,3vw,28px);
+    border-bottom:1px solid var(--hair);
+  }
+  .brand{display:flex;flex-direction:column;line-height:1.15;margin-right:auto}
+  .brand b{
+    font-size:clamp(15px,2.4vw,19px);
+    font-weight:700;
+    letter-spacing:.24em;
+  }
+  .brand span{
+    font-size:10px;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin-top:3px;
+  }
+  .brand b i{color:var(--mold);font-style:normal}
+  .readout{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    display:flex;flex-direction:column;gap:2px;
+    padding:5px 9px;
+    border:1px solid var(--hair);
+    background:rgba(240,242,233,.65);
+    min-width:64px;
+  }
+  .chip em{font-style:normal;font-size:8.5px;letter-spacing:.2em;color:var(--ink-soft);text-transform:uppercase}
+  .chip b{font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+  .chip b.live{color:var(--nutrient)}
+  .chip b.run{color:#5c7a2e}
+
+  main{
+    flex:1;
+    display:flex;
+    align-items:stretch;
+    gap:clamp(14px,2vw,26px);
+    padding:clamp(14px,2.4vw,26px);
+  }
+  .stage{
+    position:relative;
+    flex:1 1 auto;
+    min-width:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .dish-wrap{
+    position:relative;
+    width:min(100%, calc(100dvh - 210px));
+    aspect-ratio:1/1;
+    filter:drop-shadow(0 22px 42px rgba(47,50,41,.22));
+  }
+  canvas{
+    display:block;
+    width:100%;
+    height:100%;
+    cursor:crosshair;
+    touch-action:none;
+    border-radius:50%;
+  }
+  .hint{
+    position:absolute;
+    left:50%;
+    bottom:-6px;
+    transform:translate(-50%,100%);
+    font-size:9.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    white-space:nowrap;
+    pointer-events:none;
+  }
+  .hint b{color:var(--nutrient);font-weight:600}
+  .hint i{color:var(--mold);font-style:normal}
+
+  .rail{
+    flex:0 0 316px;
+    width:316px;
+    display:flex;
+    flex-direction:column;
+    background:var(--surface-2);
+    border:1px solid var(--hair);
+    border-radius:4px;
+    overflow:hidden;
+  }
+  .rail-head{
+    display:flex;align-items:center;gap:10px;
+    padding:12px 14px;
+    border-bottom:1px solid var(--hair);
+    background:linear-gradient(180deg,#f3f4ec,#eceee2);
+  }
+  .rail-head h2{
+    font-size:10px;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--ink-soft);font-weight:600;margin-right:auto;
+  }
+  .sheet-toggle{
+    display:none;
+    font-family:var(--mono);
+    font-size:14px;line-height:1;
+    background:transparent;border:1px solid var(--hair);
+    color:var(--ink);width:30px;height:26px;border-radius:3px;cursor:pointer;
+  }
+  .rail-body{
+    padding:14px;
+    display:flex;flex-direction:column;gap:16px;
+    overflow-y:auto;
+  }
+  .group{display:flex;flex-direction:column;gap:11px}
+  .group > .glab{
+    font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft);
+    display:flex;justify-content:space-between;align-items:baseline;
+    padding-bottom:2px;border-bottom:1px dashed var(--hair);
+  }
+  .control{display:flex;flex-direction:column;gap:6px}
+  .control .top{display:flex;justify-content:space-between;align-items:baseline}
+  .control label{font-size:11px;letter-spacing:.06em}
+  .control .val{
+    font-size:11px;font-variant-numeric:tabular-nums;
+    color:var(--mold);letter-spacing:.04em;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:18px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;background:var(--hair);border-radius:2px;
+  }
+  input[type=range]::-moz-range-track{height:2px;background:var(--hair);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:12px;height:16px;margin-top:-7px;
+    background:var(--mold);border:1px solid var(--rim);border-radius:1px;
+    box-shadow:0 1px 0 rgba(47,50,41,.3);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:16px;
+    background:var(--mold);border:1px solid var(--rim);border-radius:1px;
+  }
+  input[type=range]:focus-visible{outline:2px solid var(--nutrient);outline-offset:4px}
+
+  .buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button.act{
+    font-family:var(--mono);
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+    padding:11px 8px;
+    background:transparent;color:var(--ink);
+    border:1px solid var(--rim);border-radius:3px;cursor:pointer;
+    transition:background .12s,color .12s,transform .05s;
+  }
+  button.act:hover{background:rgba(47,50,41,.07)}
+  button.act:active{transform:translateY(1px)}
+  button.act.on{background:var(--mold);border-color:var(--rim);color:#241f0c;font-weight:700}
+  button.act.wide{grid-column:1 / -1}
+  button.act .k{color:var(--ink-soft);font-size:9px;margin-left:4px;letter-spacing:.08em}
+  button.act.on .k{color:rgba(36,31,12,.7)}
+
+  .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tools .glab{grid-column:1 / -1}
+  .seg{display:flex;border:1px solid var(--rim);border-radius:3px;overflow:hidden}
+  .seg button{
+    flex:1;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    padding:9px 4px;background:transparent;color:var(--ink);border:0;cursor:pointer;
+  }
+  .seg button+button{border-left:1px solid var(--rim)}
+  .seg button.on{background:var(--rim);color:var(--agar)}
+  .foot{font-size:9px;letter-spacing:.12em;color:var(--ink-soft);line-height:1.7;text-transform:uppercase}
+  .swatch{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle;margin-right:5px}
+
+  @media (max-width:840px){
+    main{flex-direction:column;padding-bottom:96px}
+    .dish-wrap{width:min(100%,calc(100vw - 30px));max-width:520px}
+    .rail{
+      position:fixed;left:0;right:0;bottom:0;top:auto;
+      width:auto;flex:none;
+      border-radius:14px 14px 0 0;
+      border-left:0;border-right:0;border-bottom:0;
+      box-shadow:0 -14px 34px rgba(47,50,41,.24);
+      max-height:80dvh;
+      transform:translateY(calc(100% - 51px));
+      transition:transform .28s cubic-bezier(.2,.8,.2,1);
+      z-index:20;
+    }
+    .rail.open{transform:translateY(0)}
+    .rail-head{cursor:pointer;position:sticky;top:0}
+    .sheet-toggle{display:block}
+    .hint{position:static;transform:none;margin-top:14px;white-space:normal;text-align:center;line-height:1.7}
+  }
+  @media (max-width:360px){
+    .chip{min-width:56px}
+    .brand b{letter-spacing:.16em}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <b>MOLD <i>NET</i>WORK</b>
+      <span>Physarum&nbsp;·&nbsp;transport lab&nbsp;·&nbsp;019</span>
+    </div>
+    <div class="readout">
+      <div class="chip"><em>state</em><b id="rState" class="run">RUN</b></div>
+      <div class="chip"><em>fps</em><b id="rFps">–</b></div>
+      <div class="chip"><em>frame</em><b id="rFrame">0</b></div>
+      <div class="chip"><em>agents</em><b id="rAgents">0</b></div>
+      <div class="chip"><em>seeds</em><b id="rSeeds" class="live">0</b></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage">
+      <div class="dish-wrap">
+        <canvas id="dish"></canvas>
+      </div>
+      <div class="hint"><b>CLICK</b> drop seed&nbsp;&nbsp;·&nbsp;&nbsp;<i>DRAG</i> wipe trail&nbsp;&nbsp;·&nbsp;&nbsp;space run/pause&nbsp;·&nbsp;s step&nbsp;·&nbsp;r reset</div>
+    </div>
+
+    <aside class="rail" id="rail">
+      <div class="rail-head" id="railHead">
+        <h2>Instrument</h2>
+        <button class="sheet-toggle" id="sheetToggle" aria-label="Toggle controls">▴</button>
+      </div>
+      <div class="rail-body">
+        <div class="group">
+          <div class="glab"><span>Transport model</span></div>
+          <div class="control">
+            <div class="top"><label for="sAttr">Attraction</label><span class="val" id="vAttr">62</span></div>
+            <input type="range" id="sAttr" min="0" max="100" value="62">
+          </div>
+          <div class="control">
+            <div class="top"><label for="sNoise">Turn noise</label><span class="val" id="vNoise">18</span></div>
+            <input type="range" id="sNoise" min="0" max="100" value="18">
+          </div>
+          <div class="control">
+            <div class="top"><label for="sSpeed">Speed</label><span class="val" id="vSpeed">42</span></div>
+            <input type="range" id="sSpeed" min="0" max="100" value="42">
+          </div>
+          <div class="control">
+            <div class="top"><label for="sDecay">Decay</label><span class="val" id="vDecay">68</span></div>
+            <input type="range" id="sDecay" min="0" max="100" value="68">
+          </div>
+          <div class="control">
+            <div class="top"><label for="sAgents">Agent count</label><span class="val" id="vAgents">3000</span></div>
+            <input type="range" id="sAgents" min="400" max="6000" step="100" value="3000">
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="glab"><span>Run control</span></div>
+          <div class="buttons">
+            <button class="act on" id="bRun">Run<span class="k">spc</span></button>
+            <button class="act" id="bPause">Pause</button>
+            <button class="act" id="bStep">Step</button>
+            <button class="act" id="bReset">Reset</button>
+          </div>
+        </div>
+
+        <div class="group tools">
+          <div class="glab"><span>Dish tools</span></div>
+          <div class="seg">
+            <button id="mSeed" class="on">Seed</button>
+            <button id="mWipe">Wipe</button>
+          </div>
+          <div class="seg">
+            <button id="mAgents" class="on">Agents</button>
+            <button id="mBloom" class="on">Bloom</button>
+          </div>
+          <div class="buttons" style="margin-top:2px">
+            <button class="act wide" id="bClear">Clear seeds &amp; trails</button>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span class="swatch" style="background:var(--mold)"></span>trail flow &nbsp;
+          <span class="swatch" style="background:var(--nutrient)"></span>nutrient seed
+          <br>Agents climb the chemical gradient and reinforce the paths they walk. Unused veins dissolve.
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var canvas=document.getElementById('dish');
+  var ctx=canvas.getContext('2d');
+
+  var GRID=216;
+  var field=new Float32Array(GRID*GRID);
+  var next=new Float32Array(GRID*GRID);
+
+  var off=document.createElement('canvas');
+  off.width=GRID; off.height=GRID;
+  var offctx=off.getContext('2d');
+  var img=offctx.createImageData(GRID,GRID);
+  var data=img.data;
+
+  var LUT=new Uint8ClampedArray(256*4);
+  (function buildLUT(){
+    var M=[217,177,59], H=[255,246,214];
+    for(var i=0;i<256;i++){
+      var t=i/255;
+      var core=t*t*(3-2*t);
+      var cf=t>0.55?((t-0.55)/0.45):0; cf=cf*cf*(3-2*cf);
+      var r=M[0]+(H[0]-M[0])*cf;
+      var g=M[1]+(H[1]-M[1])*cf;
+      var b=M[2]+(H[2]-M[2])*cf;
+      var a=Math.pow(core,0.82)*255;
+      LUT[i*4]=r; LUT[i*4+1]=g; LUT[i*4+2]=b; LUT[i*4+3]=a;
+    }
+  })();
+
+  var P={attr:0.62,noise:0.18,speed:0.42,decay:0.68,agents:3000};
+  var mode='seed', showAgents=true, bloom=true, running=true;
+  var frame=0, dispMax=4;
+
+  var S=600, dpr=1, scale=1, cx=0, cy=0, R=0, Rg=0;
+  var AX,AY,AA;
+  var nutrients=[];
+
+  function newAgent(i){
+    var a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*Rg;
+    AX[i]=cxg()+Math.cos(a)*r;
+    AY[i]=cyg()+Math.sin(a)*r;
+    AA[i]=Math.random()*Math.PI*2;
+  }
+  function cxg(){return GRID/2;}
+  function cyg(){return GRID/2;}
+  function buildAgents(){
+    var n=P.agents|0;
+    AX=new Float32Array(n); AY=new Float32Array(n); AA=new Float32Array(n);
+    for(var i=0;i<n;i++) newAgent(i);
+  }
+
+  function seedNutrients(count){
+    nutrients.length=0;
+    for(var k=0;k<count;k++){
+      var a=(k/count)*Math.PI*2+Math.random()*0.5;
+      var r=Rg*(0.35+Math.random()*0.55);
+      nutrients.push({x:cxg()+Math.cos(a)*r,y:cyg()+Math.sin(a)*r,s:1});
+    }
+  }
+
+  function reset(full){
+    field.fill(0); next.fill(0); frame=0; dispMax=4;
+    buildAgents();
+    seedNutrients(full?(5+((Math.random()*3)|0)):nutrients.length||6);
+  }
+
+  function resize(){
+    var wrap=canvas.parentElement;
+    var rect=wrap.getBoundingClientRect();
+    S=Math.max(160,Math.floor(Math.min(rect.width,rect.height)));
+    dpr=Math.min(2,window.devicePixelRatio||1);
+    canvas.width=Math.floor(S*dpr);
+    canvas.height=Math.floor(S*dpr);
+    scale=S/GRID;
+    cx=S/2; cy=S/2;
+    var rimPad=S*0.045;
+    R=S/2-rimPad;
+    Rg=R/scale;
+  }
+
+  function sample(gx,gy){
+    var x=gx|0, y=gy|0;
+    if(x<1||y<1||x>=GRID-1||y>=GRID-1) return 0;
+    return field[y*GRID+x];
+  }
+
+  function step(){
+    var n=P.agents|0;
+    var sens=9, sensAng=0.62;
+    var maxTurn=P.attr*0.72;
+    var noise=P.noise*0.9;
+    var spd=0.4+P.speed*2.2;
+    var decay=0.90+P.decay*0.099;
+    var diff=0.22;
+    var deposit=0.7;
+    var infR=Rg*0.95, infR2=infR*infR;
+    var nn=nutrients.length, cxg0=cxg(), cyg0=cyg();
+    var respawnP=0.0016;
+
+    for(var i=0;i<n;i++){
+      var x=AX[i],y=AY[i],a=AA[i];
+      var la=a-sensAng, ra=a+sensAng;
+      var sl=sample(x+Math.cos(la)*sens, y+Math.sin(la)*sens);
+      var sc=sample(x+Math.cos(a)*sens*0.6, y+Math.sin(a)*sens*0.6);
+      var sr=sample(x+Math.cos(ra)*sens, y+Math.sin(ra)*sens);
+      var turn=0;
+      if(sc>=sl&&sc>=sr) turn=0;
+      else turn=(sl>sr)?-1:1;
+      a+=turn*maxTurn;
+      a+=(Math.random()-0.5)*noise;
+
+      var best=-1,bd=infR2,hs=false;
+      for(var k=0;k<nn;k++){
+        var nu=nutrients[k];
+        var dx=nu.x-x,dy=nu.y-y,d2=dx*dx+dy*dy;
+        if(d2<bd){bd=d2;best=k;}
+        if(d2<4) hs=true;
+      }
+      if(best>=0){
+        var nu2=nutrients[best];
+        var des=Math.atan2(nu2.y-y,nu2.x-x);
+        var da=des-a;
+        while(da>Math.PI)da-=6.283185; while(da<-Math.PI)da+=6.283185;
+        a+=da*(0.05+P.attr*0.12)*(1-Math.sqrt(bd)/infR);
+      }
+      var vax=Math.cos(a), vay=Math.sin(a);
+      x+=vax*spd; y+=vay*spd;
+
+      var ox=x-cxg0, oy=y-cyg0, d=Math.sqrt(ox*ox+oy*oy);
+      if(d>Rg){
+        var nx=ox/d, ny=oy/d;
+        var dot=vax*nx+vay*ny;
+        vax-=2*dot*nx; vay-=2*dot*ny;
+        a=Math.atan2(vay,vax);
+        x=cxg0+nx*Rg; y=cyg0+ny*Rg;
+      }
+      AX[i]=x; AY[i]=y; AA[i]=a;
+
+      var gx=x|0, gy=y|0;
+      if(gx>=1&&gy>=1&&gx<GRID-1&&gy<GRID-1){
+        var idx=gy*GRID+gx;
+        var dep=hs?deposit*2.3:deposit;
+        field[idx]+=dep;
+        field[idx+1]+=dep*0.4; field[idx-1]+=dep*0.4;
+        field[idx+GRID]+=dep*0.4; field[idx-GRID]+=dep*0.4;
+      }
+      if(Math.random()<respawnP){ newAgent(i); }
+    }
+
+    for(var yy=1;yy<GRID-1;yy++){
+      var row=yy*GRID;
+      for(var xx=1;xx<GRID-1;xx++){
+        var j=row+xx;
+        var lap=field[j-1]+field[j+1]+field[j-GRID]+field[j+GRID]-4*field[j];
+        next[j]=field[j]*decay+diff*lap;
+      }
+    }
+    var t=field; field=next; next=t;
+    frame++;
+  }
+
+  function renderField(){
+    var cmax=1e-4, inv=255/dispMax;
+    for(var i=0;i<field.length;i++){
+      var v=field[i];
+      if(v>cmax) cmax=v;
+      var tt=v*inv;
+      if(tt>1)tt=1; else if(tt<=0){var p=i*4;data[p+3]=0;continue;}
+      tt=tt*tt*(3-2*tt);
+      var li=(tt*255)|0, l=li*4, q=i*4;
+      data[q]=LUT[l]; data[q+1]=LUT[l+1]; data[q+2]=LUT[l+2]; data[q+3]=LUT[l+3];
+    }
+    offctx.putImageData(img,0,0);
+    var target=cmax; if(target<1.5)target=1.5;
+    dispMax+=(target-dispMax)*0.12;
+  }
+
+  function render(){
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,S,S);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx,cy,R,0,6.283185);
+    ctx.clip();
+
+    var g=ctx.createRadialGradient(cx-R*0.28,cy-R*0.34,R*0.15,cx,cy,R);
+    g.addColorStop(0,'#f6f7ee');
+    g.addColorStop(1,'#e6e9db');
+    ctx.fillStyle=g;
+    ctx.fillRect(cx-R,cy-R,2*R,2*R);
+
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(off,cx-R,cy-R,2*R,2*R);
+
+    if(bloom){
+      ctx.globalCompositeOperation='lighter';
+      ctx.globalAlpha=0.6;
+      ctx.filter='blur(4px)';
+      ctx.drawImage(off,cx-R,cy-R,2*R,2*R);
+      ctx.filter='blur(12px)';
+      ctx.globalAlpha=0.4;
+      ctx.drawImage(off,cx-R,cy-R,2*R,2*R);
+      ctx.filter='none';
+      ctx.globalAlpha=1;
+      ctx.globalCompositeOperation='source-over';
+    }
+
+    if(showAgents){
+      var n=P.agents|0;
+      ctx.fillStyle='rgba(190,148,34,0.55)';
+      ctx.beginPath();
+      var px=cx-R, py=cy-R;
+      for(var i=0;i<n;i++){
+        ctx.rect(px+AX[i]*scale,py+AY[i]*scale,1.1,1.1);
+      }
+      ctx.fill();
+    }
+
+    var nn=nutrients.length;
+    for(var k=0;k<nn;k++){
+      var nu2=nutrients[k];
+      var ax=cx-R+nu2.x*scale, ay=cy-R+nu2.y*scale;
+      var rg=ctx.createRadialGradient(ax,ay,0,ax,ay,R*0.055);
+      rg.addColorStop(0,'rgba(122,74,143,0.9)');
+      rg.addColorStop(0.5,'rgba(122,74,143,0.35)');
+      rg.addColorStop(1,'rgba(122,74,143,0)');
+      ctx.fillStyle=rg;
+      ctx.beginPath(); ctx.arc(ax,ay,R*0.055,0,6.283185); ctx.fill();
+      ctx.fillStyle='#4d2a5f';
+      ctx.beginPath(); ctx.arc(ax,ay,Math.max(1.6,R*0.011),0,6.283185); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.beginPath(); ctx.arc(cx,cy,R+1,0,6.283185);
+    ctx.lineWidth=Math.max(2,R*0.02); ctx.strokeStyle='#2f3229'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx,cy,R+Math.max(4,R*0.03),0,6.283185);
+    ctx.lineWidth=1; ctx.strokeStyle='rgba(47,50,41,.4)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx,cy,R-Math.max(2,R*0.016),0,6.283185);
+    ctx.lineWidth=1; ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.stroke();
+
+    var ticks=48;
+    ctx.strokeStyle='rgba(47,50,41,.5)';
+    for(var t2=0;t2<ticks;t2++){
+      var an=(t2/ticks)*6.283185;
+      var long=(t2%6===0);
+      var r1=R+Math.max(4,R*0.03)+2;
+      var r2=r1+(long?Math.max(5,R*0.03):Math.max(3,R*0.014));
+      ctx.lineWidth=long?1.4:1;
+      ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(an)*r1,cy+Math.sin(an)*r1);
+      ctx.lineTo(cx+Math.cos(an)*r2,cy+Math.sin(an)*r2);
+      ctx.stroke();
+    }
+  }
+
+  function fpsUpdate(now){
+    if(fps.last){
+      var dt=now-fps.last;
+      fps.acc+=dt; fps.n++;
+      if(fps.acc>=480){ fps.val=Math.round(1000/(fps.acc/fps.n)); fps.acc=0; fps.n=0; }
+    }
+    fps.last=now;
+  }
+  var fps={last:0,acc:0,n:0,val:0};
+
+  function updateReadout(){
+    rFps.textContent=fps.val||'–';
+    rFrame.textContent=frame;
+    rAgents.textContent=(P.agents|0);
+    rSeeds.textContent=nutrients.length;
+  }
+
+  var rState=document.getElementById('rState'),
+      rFps=document.getElementById('rFps'),
+      rFrame=document.getElementById('rFrame'),
+      rAgents=document.getElementById('rAgents'),
+      rSeeds=document.getElementById('rSeeds');
+
+  function loop(now){
+    if(running){ step(); }
+    renderField();
+    render();
+    fpsUpdate(now);
+    updateReadout();
+    requestAnimationFrame(loop);
+  }
+
+  function toGrid(e){
+    var rect=canvas.getBoundingClientRect();
+    var px=(e.clientX-rect.left)*(S/rect.width);
+    var py=(e.clientY-rect.top)*(S/rect.height);
+    var gx=(px-(cx-R))/scale;
+    var gy=(py-(cy-R))/scale;
+    var dx=gx-cxg(),dy=gy-cyg();
+    var inside=(dx*dx+dy*dy)<=(Rg*Rg);
+    return {gx:gx,gy:gy,inside:inside};
+  }
+  function wipe(gx,gy){
+    var rad=11;
+    for(var y=(gy-rad)|0;y<=(gy+rad);y++){
+      if(y<1||y>=GRID-1)continue;
+      for(var x=(gx-rad)|0;x<=(gx+rad);x++){
+        if(x<1||x>=GRID-1)continue;
+        var dx=x-gx,dy=y-gy,d=Math.sqrt(dx*dx+dy*dy);
+        if(d<rad){ var f=1-d/rad; field[y*GRID+x]*= (1-f); }
+      }
+    }
+  }
+  function dropSeed(gx,gy){
+    if(nutrients.length>40) nutrients.shift();
+    nutrients.push({x:gx,y:gy,s:1});
+  }
+
+  var down=false,dragging=false,sx0=0,sy0=0,moved=0;
+  canvas.addEventListener('pointerdown',function(e){
+    canvas.setPointerCapture(e.pointerId);
+    down=true;dragging=false;moved=0;sx0=e.clientX;sy0=e.clientY;
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(!down)return;
+    moved+=Math.abs(e.clientX-sx0)+Math.abs(e.clientY-sy0);
+    sx0=e.clientX;sy0=e.clientY;
+    if(moved>8)dragging=true;
+    if(dragging){
+      var g=toGrid(e);
+      if(g.inside) wipe(g.gx,g.gy);
+    }
+  });
+  canvas.addEventListener('pointerup',function(e){
+    if(down&&!dragging){
+      var g=toGrid(e);
+      if(g.inside){
+        if(mode==='seed') dropSeed(g.gx,g.gy);
+        else wipe(g.gx,g.gy);
+      }
+    }
+    down=false;dragging=false;
+  });
+  canvas.addEventListener('pointercancel',function(){down=false;dragging=false;});
+
+  function bindSlider(id,valId,key,fmt,map){
+    var el=document.getElementById(id),vl=document.getElementById(valId);
+    function upd(){
+      var v=+el.value;
+      P[key]=map?map(v):v;
+      vl.textContent=fmt?fmt(v):v;
+    }
+    el.addEventListener('input',function(){upd();if(key==='agents')buildAgents();});
+    upd();
+  }
+  bindSlider('sAttr','vAttr','attr',function(v){return v;},function(v){return v/100;});
+  bindSlider('sNoise','vNoise','noise',function(v){return v;},function(v){return v/100;});
+  bindSlider('sSpeed','vSpeed','speed',function(v){return v;},function(v){return v/100;});
+  bindSlider('sDecay','vDecay','decay',function(v){return v;},function(v){return v/100;});
+  bindSlider('sAgents','vAgents','agents',function(v){return v;},function(v){return v;});
+
+  var bRun=document.getElementById('bRun'),bPause=document.getElementById('bPause'),
+      bStep=document.getElementById('bStep'),bReset=document.getElementById('bReset'),
+      bClear=document.getElementById('bClear');
+  function setRun(r){
+    running=r;
+    bRun.classList.toggle('on',r);
+    bPause.classList.toggle('on',!r);
+    rState.textContent=r?'RUN':'HOLD';
+    rState.className=r?'run':'';
+  }
+  bRun.addEventListener('click',function(){setRun(true);});
+  bPause.addEventListener('click',function(){setRun(false);});
+  bStep.addEventListener('click',function(){setRun(false);step();renderField();render();updateReadout();});
+  bReset.addEventListener('click',function(){reset(true);});
+  bClear.addEventListener('click',function(){field.fill(0);next.fill(0);dispMax=4;nutrients.length=0;});
+
+  var mSeed=document.getElementById('mSeed'),mWipe=document.getElementById('mWipe'),
+      mAgents=document.getElementById('mAgents'),mBloom=document.getElementById('mBloom');
+  mSeed.addEventListener('click',function(){mode='seed';mSeed.classList.add('on');mWipe.classList.remove('on');});
+  mWipe.addEventListener('click',function(){mode='wipe';mWipe.classList.add('on');mSeed.classList.remove('on');});
+  mAgents.addEventListener('click',function(){showAgents=!showAgents;mAgents.classList.toggle('on',showAgents);});
+  mBloom.addEventListener('click',function(){bloom=!bloom;mBloom.classList.toggle('on',bloom);});
+
+  window.addEventListener('keydown',function(e){
+    if(e.target&&/INPUT|BUTTON|TEXTAREA/.test(e.target.tagName))return;
+    if(e.code==='Space'){e.preventDefault();setRun(!running);}
+    else if(e.key==='s'||e.key==='S'){setRun(false);step();renderField();render();}
+    else if(e.key==='r'||e.key==='R'){reset(true);}
+  });
+
+  var rail=document.getElementById('rail'),sheetToggle=document.getElementById('sheetToggle'),
+      railHead=document.getElementById('railHead');
+  function toggleSheet(){
+    var open=rail.classList.toggle('open');
+    sheetToggle.textContent=open?'▾':'▴';
+  }
+  sheetToggle.addEventListener('click',function(e){e.stopPropagation();toggleSheet();});
+  railHead.addEventListener('click',function(){if(window.matchMedia('(max-width:840px)').matches)toggleSheet();});
+  if(window.matchMedia('(max-width:840px)').matches){rail.classList.remove('open');sheetToggle.textContent='▴';}
+  else{rail.classList.add('open');}
+
+  var ro=new ResizeObserver(function(){resize();});
+  ro.observe(canvas.parentElement);
+  window.addEventListener('resize',resize);
+
+  resize();
+  reset(true);
+  setRun(true);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

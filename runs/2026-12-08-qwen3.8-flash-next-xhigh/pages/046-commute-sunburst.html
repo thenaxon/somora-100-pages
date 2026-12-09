@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Commute Sunburst — Civitics Data Lab Nº 046</title>
+<style>
+  :root{
+    --charcoal:#1e1e24;
+    --ink:#e9e9f1;
+    --dim:#8b8b9c;
+    --faint:#55555f;
+    --panel:#17171d;
+    --line:#2c2c36;
+    --walk:#63c7a4;
+    --bike:#f4a259;
+    --metro:#6d8dff;
+    --car:#e56b6f;
+    --ferry:#4cc9f0;
+    --narrow:"Arial Narrow","Helvetica Neue",Helvetica,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--charcoal);
+    color:var(--ink);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed;inset:0;
+    background:
+      radial-gradient(1100px 700px at 62% 38%, rgba(109,141,255,.07), transparent 60%),
+      radial-gradient(700px 500px at 12% 88%, rgba(76,201,240,.05), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 4px);
+    pointer-events:none;
+    z-index:0;
+  }
+  .poster{
+    position:relative;z-index:1;
+    max-width:1180px;
+    margin:0 auto;
+    padding:28px clamp(14px,3.4vw,40px) 40px;
+  }
+  header{border-bottom:2px solid var(--line);padding-bottom:18px;margin-bottom:22px}
+  .kicker{
+    font-family:var(--narrow);
+    font-size:12px;letter-spacing:.32em;text-transform:uppercase;
+    color:var(--ferry);
+    display:flex;align-items:center;gap:10px;
+  }
+  .kicker::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  h1{
+    font-size:clamp(30px,5.4vw,56px);
+    font-weight:800;letter-spacing:-.015em;line-height:1.02;
+    margin-top:8px;
+  }
+  h1 em{font-style:normal;color:var(--faint)}
+  .sub{
+    margin-top:10px;max-width:60ch;
+    color:var(--dim);font-size:clamp(12px,1.5vw,14.5px);line-height:1.5;
+  }
+  .stage{
+    display:flex;gap:clamp(18px,3vw,42px);
+    align-items:stretch;
+  }
+  .chartcol{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+  .crumbs{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    min-height:40px;margin-bottom:6px;
+  }
+  #backBtn{
+    font-family:var(--narrow);
+    font-size:14px;letter-spacing:.14em;text-transform:uppercase;
+    background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);border-radius:999px;
+    padding:7px 14px;cursor:pointer;
+    transition:transform .15s ease,border-color .15s ease,color .15s ease;
+  }
+  #backBtn:hover:not(:disabled){border-color:var(--ferry);color:var(--ferry);transform:translateX(-2px)}
+  #backBtn:disabled{opacity:.35;cursor:default}
+  .crumb{
+    font-family:var(--narrow);
+    font-size:15px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--dim);background:none;border:none;cursor:pointer;padding:4px 2px;
+  }
+  .crumb:hover{color:var(--ink)}
+  .crumb.active{color:var(--ink);font-weight:700;cursor:default}
+  .crumb-sep{color:var(--faint);font-size:14px}
+  .chartwrap{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    position:relative;
+  }
+  svg#chart{width:min(100%,600px);height:auto;display:block}
+  .arc{cursor:pointer;stroke:var(--charcoal);stroke-width:1.2;transition:filter .15s ease,opacity .35s ease}
+  .arc:hover{filter:brightness(1.22) saturate(1.1)}
+  .arc.sel{filter:brightness(1.3)}
+  text{user-select:none;pointer-events:none}
+  .hint{
+    margin-top:14px;text-align:center;
+    font-family:var(--narrow);
+    font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint);
+  }
+  .hint b{color:var(--dim);font-weight:400}
+  .legend{
+    flex:0 0 268px;
+    background:linear-gradient(180deg,var(--panel),#141419);
+    border:1px solid var(--line);border-radius:16px;
+    padding:20px 18px;
+    display:flex;flex-direction:column;gap:4px;
+    align-self:center;
+    width:100%;max-width:300px;
+  }
+  .legend h2{
+    font-family:var(--narrow);
+    font-size:12px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;
+    color:var(--dim);margin-bottom:12px;
+    display:flex;justify-content:space-between;align-items:baseline;
+  }
+  .legend h2 span{color:var(--faint);font-weight:400;letter-spacing:.12em;font-size:11px}
+  .lrow{
+    display:grid;grid-template-columns:14px 1fr auto;
+    gap:10px;align-items:center;
+    padding:9px 8px;border-radius:10px;cursor:default;
+    transition:background .15s ease;
+  }
+  .lrow:hover{background:#20202a}
+  .chip{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+  .lname{font-family:var(--narrow);font-size:15px;letter-spacing:.14em;text-transform:uppercase}
+  .lcount{font-variant-numeric:tabular-nums;font-weight:800;font-size:14.5px}
+  .lbar{grid-column:1 / -1;height:6px;border-radius:3px;background:#26262f;overflow:hidden;margin-top:2px}
+  .lbar i{display:block;height:100%;border-radius:3px;width:0;transition:width .9s cubic-bezier(.16,1,.3,1)}
+  .lshare{grid-column:1 / -1;font-family:var(--narrow);font-size:11px;letter-spacing:.16em;color:var(--faint);text-transform:uppercase;margin-top:3px}
+  .legend .foot{
+    margin-top:auto;padding-top:14px;border-top:1px dashed var(--line);
+    font-family:var(--narrow);font-size:11px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--faint);line-height:1.8;
+  }
+  #callout{
+    position:fixed;left:0;top:0;z-index:50;
+    pointer-events:none;opacity:0;transform:translateY(4px);
+    transition:opacity .12s ease,transform .12s ease;
+    background:rgba(14,14,19,.94);
+    border:1px solid var(--line);border-radius:12px;
+    padding:10px 13px;min-width:150px;
+    box-shadow:0 12px 30px rgba(0,0,0,.5);
+    backdrop-filter:blur(4px);
+  }
+  #callout.show{opacity:1;transform:translateY(0)}
+  #coName{font-family:var(--narrow);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+  #coVal{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0 1px}
+  #coVal small{font-size:11px;font-weight:400;color:var(--faint);letter-spacing:.1em;margin-left:4px;font-family:var(--narrow);text-transform:uppercase}
+  #coShare{font-family:var(--narrow);font-size:12px;letter-spacing:.12em;color:var(--ink)}
+  #coShare b{font-variant-numeric:tabular-nums}
+  @media (max-width:860px){
+    .stage{flex-direction:column;align-items:center}
+    .legend{flex:1 1 auto;max-width:none;order:2}
+    .legend .rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 14px}
+    .legend .foot{display:none}
+    svg#chart{width:min(100%,480px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="poster">
+  <header>
+    <div class="kicker">Civitics Data Lab · Nº 046 · Transit Desk</div>
+    <h1>COMMUTE <em>SUNBURST</em></h1>
+    <p class="sub">Daily work trips across five districts, broken down by how people get there. Click any slice to zoom into a district — the whole chart re-tweens, the center counter clicks up like a turnstile. Escape or ‹ back pops one level.</p>
+  </header>
+
+  <div class="stage">
+    <div class="chartcol">
+      <div class="crumbs">
+        <button id="backBtn" aria-label="Go back one level">‹ BACK</button>
+        <nav id="crumbNav" aria-label="Breadcrumb"></nav>
+      </div>
+      <div class="chartwrap">
+        <svg id="chart" viewBox="0 0 640 640" role="img" aria-label="Drill-down sunburst of daily commutes by district and transport mode">
+          <g id="gTicks"></g>
+          <circle cx="320" cy="320" r="104" fill="#16161b" stroke="#2a2a34"></circle>
+          <circle cx="320" cy="320" r="96" fill="none" stroke="#6d8dff" stroke-opacity=".28" stroke-dasharray="2 7"></circle>
+          <g id="gArcs"></g>
+          <g id="gLabels"></g>
+          <g id="gCenter">
+            <text id="total" x="320" y="322" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-weight="800" font-size="50" fill="#f2f2f7" font-variant-numeric="tabular-nums">0</text>
+            <text x="320" y="352" text-anchor="middle" font-family="Arial Narrow,Helvetica,sans-serif" font-size="11.5" letter-spacing="3.2" fill="#8b8b9c">DAILY COMMUTES</text>
+          </g>
+        </svg>
+      </div>
+      <div class="hint"><b>CLICK</b> A SLICE TO ZOOM · <b>HOVER</b> FOR SHARE · <b>ESC</b> GOES BACK</div>
+    </div>
+
+    <aside class="legend" aria-label="Mode legend">
+      <h2>MODE SHARE <span id="scopeTag">ALL CITIES</span></h2>
+      <div class="rows" id="legendRows"></div>
+      <div class="foot">FIG. 046 · RIDE-COUNT SURVEY<br>SYNTHETIC DATA · N = 916,500</div>
+    </aside>
+  </div>
+</div>
+
+<div id="callout" role="status">
+  <div id="coName"></div>
+  <div id="coVal"></div>
+  <div id="coShare"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TAU = Math.PI*2, CX = 320, CY = 320;
+  var RING = { in:112, midA:190, midB:198, out:262, big:252 };
+  var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var DUR = RM ? 1 : 980;
+  var nf = new Intl.NumberFormat("en-US");
+
+  var MODES = [
+    { key:"walk",  label:"Walk",  color:"#63c7a4" },
+    { key:"bike",  label:"Bike",  color:"#f4a259" },
+    { key:"metro", label:"Metro", color:"#6d8dff" },
+    { key:"car",   label:"Car",   color:"#e56b6f" },
+    { key:"ferry", label:"Ferry", color:"#4cc9f0" }
+  ];
+  var CITY_COLORS = ["#8d99ae","#a9b6cc","#6c7a94","#c3cede","#5d6a83"];
+  var CITIES = [
+    { name:"Harborview", counts:{ metro:98200, car:76400, walk:41800, bike:23600, ferry:12900 } },
+    { name:"Millbrook",  counts:{ car:88700, metro:31200, walk:26400, bike:18900, ferry:2100 } },
+    { name:"Cedar Park", counts:{ car:61800, bike:52300, walk:33700, metro:14600, ferry:900 } },
+    { name:"Lakeside",   counts:{ walk:47600, car:44100, metro:39900, bike:28800, ferry:6400 } },
+    { name:"Old Quarter",counts:{ walk:61200, metro:48700, car:35400, bike:12300, ferry:8600 } }
+  ];
+  var MODE = {}; MODES.forEach(function(m){ MODE[m.key]=m; });
+
+  var nodes = {};
+  var root = { id:"root", label:"All cities", children:[], depth:0 };
+  nodes.root = root;
+  CITIES.forEach(function(c,i){
+    var city = { id:"c:"+c.name, label:c.name, color:CITY_COLORS[i], children:[], depth:1, value:0, parent:root };
+    MODES.forEach(function(m){
+      var v = c.counts[m.key] || 0;
+      if(!v) return;
+      var mode = { id:"m:"+c.name+":"+m.key, label:m.label, full:c.name+" · "+m.label,
+                   color:m.color, modeKey:m.key, value:v, depth:2, parent:city };
+      city.children.push(mode);
+      city.value += v;
+      nodes[mode.id] = mode;
+    });
+    city.parent = root;
+    root.children.push(city);
+    nodes[city.id] = city;
+  });
+  root.value = root.children.reduce(function(s,c){ return s+c.value; },0);
+
+  var stack = [root];
+  var gArcs = document.getElementById("gArcs");
+  var gLabels = document.getElementById("gLabels");
+  var totalEl = document.getElementById("total");
+  var arcEls = new Map();
+  var tweens = [];
+  var labelToken = 0;
+  var displayedTotal = 0;
+  var firstRender = true;
+
+  function easeOutElastic(t){
+    if(t<=0) return 0; if(t>=1) return 1;
+    var p = 0.62;
+    return Math.pow(2,-10*t)*Math.sin((t-p/4)*(TAU/p))+1;
+  }
+  function easeOutCubic(t){ return 1-Math.pow(1-t,3); }
+  function lerpG(a,b,t){
+    return { a0:a.a0+(b.a0-a.a0)*t, a1:a.a1+(b.a1-a.a1)*t,
+             r0:a.r0+(b.r0-a.r0)*t, r1:a.r1+(b.r1-a.r1)*t };
+  }
+  function pt(r,a){ return [(CX+r*Math.sin(a)).toFixed(2),(CY-r*Math.cos(a)).toFixed(2)]; }
+  function dPath(g){
+    var w = g.a1-g.a0;
+    if(w<=0.002 || g.r1-g.r0<=0.6) return "";
+    var rm=(g.r0+g.r1)/2, h=Math.min(w/3,1.6/rm);
+    var a0=g.a0+h, a1=g.a1-h, la=(a1-a0)>Math.PI?1:0;
+    var p1=pt(g.r1,a0),p2=pt(g.r1,a1),p3=pt(g.r0,a1),p4=pt(g.r0,a0);
+    return "M"+p1[0]+" "+p1[1]+"A"+g.r1.toFixed(2)+" "+g.r1.toFixed(2)+" 0 "+la+" 1 "+p2[0]+" "+p2[1]+
+           "L"+p3[0]+" "+p3[1]+"A"+g.r0.toFixed(2)+" "+g.r0.toFixed(2)+" 0 "+la+" 0 "+p4[0]+" "+p4[1]+"Z";
+  }
+  function collapseMid(g){
+    var mid=(g.a0+g.a1)/2;
+    return { a0:mid-0.0005, a1:mid+0.0005, r0:g.r0, r1:g.r1 };
+  }
+
+  function computeTargets(){
+    var scope = stack[stack.length-1];
+    var targets = new Map(), parents = new Map(), a=0, total=scope.value;
+    if(scope===root){
+      scope.children.forEach(function(city){
+        var span = city.value/total*TAU;
+        targets.set(city.id,{a0:a,a1:a+span,r0:RING.in,r1:RING.midA});
+        parents.set(city.id,"root");
+        var b=a;
+        city.children.forEach(function(mode){
+          var ms = span*mode.value/city.value;
+          targets.set(mode.id,{a0:b,a1:b+ms,r0:RING.midB,r1:RING.out});
+          parents.set(mode.id,city.id);
+          b+=ms;
+        });
+        a+=span;
+      });
+    } else {
+      scope.children.forEach(function(mode){
+        var span = mode.value/total*TAU;
+        targets.set(mode.id,{a0:a,a1:a+span,r0:RING.in,r1:RING.big});
+        parents.set(mode.id,scope.id);
+        a+=span;
+      });
+    }
+    return { targets:targets, parents:parents, scope:scope };
+  }
+
+  function startGeom(id,parents,targets,focus){
+    var p = parents.get(id);
+    if(p && p!=="root"){
+      var el = arcEls.get(p);
+      if(el && el.__geom && !el.__exiting) return el.__geom;
+      if(targets.has(p)) return targets.get(p);
+    }
+    return focus;
+  }
+
+  function render(focus){
+    var lay = computeTargets();
+    var targets = lay.targets, parents = lay.parents, scope = lay.scope;
+    var i, id, el;
+
+    function addTween(el,from,to,delay,remove){
+      el.__geom = from;
+      tweens.push({ el:el, from:from, to:to, t0:performance.now()+delay,
+                    dur:DUR, ease:RM?function(t){return t;}:easeOutElastic, remove:!!remove });
+    }
+
+    var order=[];
+    targets.forEach(function(g,id){ order.push(id); });
+    order.sort(function(x,y){ return targets.get(x).a0-targets.get(y).a0; });
+
+    order.forEach(function(id,i){
+      var to = targets.get(id);
+      el = arcEls.get(id);
+      if(el){
+        el.__exiting = false;
+        addTween(el, el.__geom || to, to, i*26);
+      } else {
+        el = document.createElementNS("http://www.w3.org/2000/svg","path");
+        el.setAttribute("class","arc");
+        el.setAttribute("fill", nodes[id].color);
+        el.dataset.id = id;
+        el.dataset.mode = nodes[id].modeKey || "";
+        var start = collapseMid(startGeom(id,parents,targets,focus));
+        arcEls.set(id, el);
+        gArcs.appendChild(el);
+        addTween(el, start, to, i*26);
+      }
+    });
+
+    var exitList=[];
+    arcEls.forEach(function(el,id){ if(!targets.has(id) && !el.__exiting) exitList.push(id); });
+    exitList.forEach(function(id,j){
+      el = arcEls.get(id);
+      el.__exiting = true;
+      var p = parents.get(id);
+      var col = (p && p!=="root" && targets.has(p)) ? targets.get(p) : focus;
+      addTween(el, el.__geom || focus, collapseMid(col), j*16, true);
+    });
+    var allCount = order.length + exitList.length;
+    exitList.forEach(function(id,j){
+      el = arcEls.get(id);
+      tweens[tweens.length-exitList.length+j].t0 = performance.now() + allCount*26 + j*16;
+    });
+
+    updateCrumbs(scope);
+    updateLegend(scope);
+    animateTotal(scope.value);
+    scheduleLabels(scope, labelToken=++labelToken);
+  }
+
+  var rafOn=false;
+  function tick(){
+    var now = performance.now(), live=false;
+    for(var i=tweens.length-1;i>=0;i--){
+      var tw=tweens[i];
+      if(now<tw.t0){ live=true; continue; }
+      var p=Math.min(1,(now-tw.t0)/tw.dur), e=tw.ease(p);
+      var g=lerpG(tw.from,tw.to,e);
+      g.a1=Math.max(g.a1,g.a0+0.0002);
+      tw.el.__geom=g;
+      tw.el.setAttribute("d",dPath(g));
+      if(p>=1){
+        if(tw.remove){ tw.el.remove(); arcEls.delete(tw.el.dataset.id); }
+        else tw.el.__geom=tw.to;
+        tweens.splice(i,1);
+      } else live=true;
+    }
+    rafOn = live;
+    if(live) requestAnimationFrame(tick);
+  }
+  function kick(){ if(!rafOn){ rafOn=true; requestAnimationFrame(tick); } }
+
+  function scheduleLabels(scope,token){
+    setTimeout(function(){
+      if(token!==labelToken) return;
+      while(gLabels.firstChild) gLabels.removeChild(gLabels.firstChild);
+      var targets = computeTargets().targets;
+      targets.forEach(function(g,id){
+        var w=g.a1-g.a0, n=nodes[id];
+        var need = n.depth===1 ? 0.30 : 0.34;
+        if(w<need) return;
+        var mid=(g.a0+g.a1)/2, rm=(g.r0+g.r1)/2;
+        var x=CX+rm*Math.sin(mid), y=CY-rm*Math.cos(mid);
+        var deg=mid*180/Math.PI; if(mid>Math.PI) deg+=180;
+        var t=document.createElementNS("http://www.w3.org/2000/svg","text");
+        t.setAttribute("x",x.toFixed(1)); t.setAttribute("y",y.toFixed(1));
+        t.setAttribute("text-anchor","middle"); t.setAttribute("dominant-baseline","middle");
+        t.setAttribute("transform","rotate("+deg.toFixed(1)+" "+x.toFixed(1)+" "+y.toFixed(1)+")");
+        t.setAttribute("fill","#14141a");
+        t.setAttribute("font-weight","700");
+        if(n.depth===1){
+          t.setAttribute("font-size","15");
+          t.setAttribute("font-family","Arial Narrow,Helvetica,sans-serif");
+          t.setAttribute("letter-spacing","1.4");
+          t.textContent=n.label.toUpperCase();
+        } else {
+          t.setAttribute("font-size","11");
+          t.setAttribute("font-family","Arial Narrow,Helvetica,sans-serif");
+          t.setAttribute("letter-spacing","0.8");
+          var share=(n.value/stack[stack.length-1].value*100);
+          t.textContent=n.label.toUpperCase()+" · "+share.toFixed(0)+"%";
+        }
+        gLabels.appendChild(t);
+      });
+    }, RM?10:DUR*0.55);
+  }
+
+  function animateTotal(to){
+    var from=displayedTotal, delta=to-from, t0=performance.now(), dur=RM?1:1150;
+    function step(now){
+      var p=Math.min(1,(now-t0)/dur), e=easeOutCubic(p);
+      var v=from+delta*e;
+      var stepQ=Math.max(1,Math.round(Math.abs(delta)/600/10)*10||1);
+      var shown=Math.round(v/stepQ)*stepQ;
+      if(p>=1) shown=to;
+      totalEl.textContent=nf.format(shown);
+      var dv=Math.abs(delta)*(1-p)*(p<1?1:0)/dur*16;
+      var s=1+Math.min(0.10, dv/Math.max(1,Math.abs(delta))*3);
+      totalEl.setAttribute("transform","translate("+CX+" 315) scale("+s.toFixed(4)+") translate("+(-CX)+" -315)");
+      if(p<1) requestAnimationFrame(step);
+      else { displayedTotal=to; totalEl.removeAttribute("transform"); }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function updateCrumbs(scope){
+    var nav=document.getElementById("crumbNav");
+    nav.innerHTML="";
+    stack.forEach(function(n,i){
+      if(i>0){
+        var sep=document.createElement("span");
+        sep.className="crumb-sep"; sep.textContent="›";
+        nav.appendChild(sep);
+      }
+      var b=document.createElement("button");
+      b.className="crumb"+(i===stack.length-1?" active":"");
+      b.textContent=n.label.toUpperCase();
+      if(i<stack.length-1) b.addEventListener("click",function(){ popTo(i); });
+      nav.appendChild(b);
+    });
+    document.getElementById("backBtn").disabled = stack.length<2;
+    document.getElementById("scopeTag").textContent=scope.label.toUpperCase();
+  }
+
+  var legendRows=document.getElementById("legendRows");
+  var legendEls={};
+  MODES.forEach(function(m){
+    var row=document.createElement("div");
+    row.className="lrow"; row.dataset.mode=m.key;
+    row.innerHTML='<span class="chip" style="background:'+m.color+'"></span>'+
+      '<span class="lname">'+m.label+'</span>'+
+      '<span class="lcount">0</span>'+
+      '<span class="lbar"><i style="background:'+m.color+'"></i></span>'+
+      '<span class="lshare"></span>';
+    legendRows.appendChild(row);
+    legendEls[m.key]={ count:row.querySelector(".lcount"), bar:row.querySelector(".lbar i"),
+                       share:row.querySelector(".lshare"), row:row };
+    row.addEventListener("mouseenter",function(){ highlightMode(m.key); });
+    row.addEventListener("mouseleave",function(){ highlightMode(null); });
+  });
+  function highlightMode(k){
+    arcEls.forEach(function(el){
+      if(!el.__exiting){
+        el.style.opacity = (!k || el.dataset.mode===k || el.dataset.mode==="") ? "" : "0.15";
+      }
+    });
+  }
+  function updateLegend(scope){
+    var total=scope.value, max=1;
+    var sums={};
+    MODES.forEach(function(m){ sums[m.key]=0; });
+    if(scope===root){
+      root.children.forEach(function(c){ c.children.forEach(function(mo){ sums[mo.modeKey]+=mo.value; }); });
+    } else {
+      scope.children.forEach(function(mo){ sums[mo.modeKey]=mo.value; });
+    }
+    MODES.forEach(function(m){ max=Math.max(max,sums[m.key]); });
+    MODES.forEach(function(m){
+      var v=sums[m.key], e=legendEls[m.key];
+      animateNumber(e.count, parseInt(e.count.textContent.replace(/,/g,""),10)||0, v);
+      e.bar.style.width=(v/max*100).toFixed(1)+"%";
+      e.share.textContent=(v/total*100).toFixed(1)+"% of "+scope.label;
+    });
+  }
+  function animateNumber(el,from,to){
+    var t0=performance.now(), dur=RM?1:900;
+    function step(now){
+      var p=Math.min(1,(now-t0)/dur);
+      el.textContent=nf.format(Math.round(from+(to-from)*easeOutCubic(p)));
+      if(p<1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  var callout=document.getElementById("callout"),
+      coName=document.getElementById("coName"),
+      coVal=document.getElementById("coVal"),
+      coShare=document.getElementById("coShare");
+  function showCallout(n,ev){
+    var scope=stack[stack.length-1];
+    coName.textContent=(n.depth===2? n.parent.label+" — " : "")+n.label;
+    coVal.innerHTML=nf.format(n.value)+' <small>trips</small>';
+    coShare.innerHTML='<b>'+(n.value/scope.value*100).toFixed(1)+'%</b> of '+scope.label;
+    callout.classList.add("show");
+    moveCallout(ev);
+  }
+  function moveCallout(ev){
+    var w=callout.offsetWidth||170, h=callout.offsetHeight||80;
+    var x=ev.clientX+16, y=ev.clientY+16;
+    if(x+w>window.innerWidth-8) x=ev.clientX-w-16;
+    if(y+h>window.innerHeight-8) y=ev.clientY-h-16;
+    callout.style.left=Math.max(8,x)+"px";
+    callout.style.top=Math.max(8,y)+"px";
+  }
+  gArcs.addEventListener("pointerover",function(ev){
+    var el=ev.target.closest("path.arc");
+    if(!el||el.__exiting) return;
+    showCallout(nodes[el.dataset.id],ev);
+  });
+  gArcs.addEventListener("pointermove",function(ev){
+    if(callout.classList.contains("show")) moveCallout(ev);
+  });
+  gArcs.addEventListener("pointerout",function(ev){
+    if(!ev.relatedTarget||!ev.relatedTarget.closest||!ev.relatedTarget.closest("path.arc"))
+      callout.classList.remove("show");
+  });
+
+  gArcs.addEventListener("click",function(ev){
+    var el=ev.target.closest("path.arc");
+    if(!el||el.__exiting) return;
+    var n=nodes[el.dataset.id];
+    var city = n.depth===1 ? n : n.parent;
+    if(stack[stack.length-1]!==city) drill(city);
+  });
+  function drill(city){
+    callout.classList.remove("show");
+    stack.push(city);
+    var el=arcEls.get(city.id);
+    var focus = el && el.__geom && !el.__exiting ? el.__geom
+             : arcEls.get(city.children[0].id) && arcEls.get(city.children[0].id).__geom
+             || {a0:0,a1:TAU-0.001,r0:RING.in,r1:RING.out};
+    render(focus); kick();
+  }
+  function pop(){ if(stack.length>1){ callout.classList.remove("show"); stack.pop();
+      render({a0:0,a1:TAU-0.001,r0:RING.in,r1:RING.big}); kick(); } }
+  function popTo(i){
+    callout.classList.remove("show");
+    stack.length=i+1;
+    render({a0:0,a1:TAU-0.001,r0:RING.in,r1:RING.big}); kick();
+  }
+  document.getElementById("backBtn").addEventListener("click",pop);
+  document.addEventListener("keydown",function(ev){ if(ev.key==="Escape") pop(); });
+
+  var tk=document.getElementById("gTicks"), d="";
+  for(var i=0;i<72;i++){
+    var a=i/72*TAU, r1=268, r2=(i%6===0)?280:273;
+    var x1=CX+r1*Math.sin(a), y1=CY-r1*Math.cos(a), x2=CX+r2*Math.sin(a), y2=CY-r2*Math.cos(a);
+    d+="M"+x1.toFixed(1)+" "+y1.toFixed(1)+"L"+x2.toFixed(1)+" "+y2.toFixed(1);
+  }
+  var tickPath=document.createElementNS("http://www.w3.org/2000/svg","path");
+  tickPath.setAttribute("d",d);
+  tickPath.setAttribute("stroke","#3a3a46");
+  tickPath.setAttribute("stroke-width","1.4");
+  tk.appendChild(tickPath);
+  [ {r:RING.in},{r:RING.midA+4},{r:RING.out} ].forEach(function(o){
+    var c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",CX); c.setAttribute("cy",CY); c.setAttribute("r",o.r);
+    c.setAttribute("fill","none"); c.setAttribute("stroke","#26262f"); c.setAttribute("stroke-width","1");
+    tk.appendChild(c);
+  });
+
+  render({a0:0,a1:TAU-0.001,r0:RING.in,r1:RING.out});
+  if(firstRender){
+    tweens.forEach(function(tw){
+      var mid=(tw.to.a0+tw.to.a1)/2;
+      tw.from={a0:0,a1:0.0005,r0:tw.to.r0,r1:tw.to.r1};
+      tw.t0 = performance.now() + (tw.to.a0/TAU)*650;
+    });
+    firstRender=false;
+  }
+  kick();
+})();
+</script>
+</body>
+</html>

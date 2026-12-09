@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subdivision</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100svh;
+  background:#f7f4ec;
+  color:#191919;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  display:flex;
+  justify-content:center;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{width:min(92vw,680px);display:flex;flex-direction:column;align-items:center;padding:22px 0 36px}
+header{width:100%;display:flex;justify-content:space-between;align-items:baseline;padding-bottom:12px}
+h1{margin:0;font-size:12px;font-weight:650;letter-spacing:.44em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+h1::before{content:"";width:7px;height:7px;background:#d93a2b;flex:none}
+.no{font-size:10px;letter-spacing:.22em;text-transform:uppercase;opacity:.5}
+.stage{
+  width:min(100%,calc(100svh - 195px));
+  aspect-ratio:1;
+  border:1px solid #191919;
+  background:#f7f4ec;
+  box-shadow:0 22px 44px -34px rgba(25,25,25,.55);
+}
+svg{display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.cell{transition:fill .45s ease}
+.lockmode .cell{cursor:pointer}
+.lockmode .cell:hover{stroke:rgba(25,25,25,.5);stroke-width:1.4}
+.mark{fill:#f7f4ec;stroke:#191919;stroke-width:1.4;pointer-events:none;transform-box:fill-box;transform-origin:center}
+.split{stroke:#191919;stroke-width:var(--lw,4)}
+.split.hot{stroke:#d93a2b}
+.hit{fill:none;stroke:transparent;stroke-width:22;pointer-events:stroke;touch-action:none}
+.hit.v{cursor:col-resize}
+.hit.h{cursor:row-resize}
+svg.dragging .hit{cursor:grabbing}
+.controls{width:100%;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:center;padding-top:18px;font-size:11px}
+.btn,.chip{
+  appearance:none;-webkit-appearance:none;
+  border:1px solid #191919;background:transparent;color:#191919;
+  font:inherit;font-size:10px;letter-spacing:.22em;text-transform:uppercase;
+  padding:8px 14px;cursor:pointer;
+  transition:background .18s ease,color .18s ease;
+}
+.btn:hover,.chip:hover{background:#191919;color:#f7f4ec}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.chip:focus-visible{outline:2px solid #2456a4;outline-offset:2px}
+.pals{display:flex;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:7px 10px}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:7px;height:7px;border-radius:50%;display:block}
+.chip.on{background:#191919;color:#f7f4ec}
+.ctl{display:inline-flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.2em;text-transform:uppercase}
+input[type=range]{accent-color:#191919;width:86px;cursor:pointer}
+.lock{cursor:pointer}
+.lock input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.sw{width:30px;height:16px;border:1px solid #191919;border-radius:99px;position:relative;display:inline-block;transition:background .18s ease;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#191919;transition:transform .18s ease,background .18s ease}
+.lock input:checked+.sw{background:#191919}
+.lock input:checked+.sw::after{transform:translateX(14px);background:#f7f4ec}
+.lock input:focus-visible+.sw{outline:2px solid #2456a4;outline-offset:2px}
+.hint{width:100%;text-align:center;margin:6px 0 0;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;opacity:.45;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Subdivision</h1>
+    <span class="no">study no. 057</span>
+  </header>
+  <div class="stage">
+    <svg id="board" viewBox="0 0 1000 1000" role="img" aria-label="Mondrian-style recursive subdivision"></svg>
+  </div>
+  <footer class="controls">
+    <button class="btn" id="regen" type="button">Regenerate</button>
+    <div class="pals" role="group" aria-label="Palette">
+      <button class="chip on" type="button" data-pal="classic"><span class="dots"><i style="background:#d93a2b"></i><i style="background:#2456a4"></i><i style="background:#e8b02b"></i></span>classic</button>
+      <button class="chip" type="button" data-pal="earth"><span class="dots"><i style="background:#b3552d"></i><i style="background:#6f6a3c"></i><i style="background:#d8c69e"></i></span>earth</button>
+      <button class="chip" type="button" data-pal="dusk"><span class="dots"><i style="background:#31406e"></i><i style="background:#8a6a86"></i><i style="background:#c96f4a"></i></span>dusk</button>
+    </div>
+    <label class="ctl">lines<input id="lw" type="range" min="1" max="9" step="1" value="4"></label>
+    <label class="lock"><span>lock</span><input id="lockmode" type="checkbox" checked><span class="sw" aria-hidden="true"></span></label>
+    <p class="hint">click a cell to lock it &middot; drag a line to resize &middot; double-click a line to nudge</p>
+  </footer>
+</div>
+<script>
+(() => {
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('board');
+const regenBtn = document.getElementById('regen');
+const lwEl = document.getElementById('lw');
+const lockEl = document.getElementById('lockmode');
+const chips = Array.from(document.querySelectorAll('.chip'));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const PAL = {
+  classic: [['#efe9dc',34],['#f7f4ec',20],['#d93a2b',12],['#2456a4',12],['#e8b02b',12],['#191919',4]],
+  earth:   [['#e9dfc8',30],['#d8c69e',16],['#b3552d',15],['#6f6a3c',13],['#7a4a2b',11],['#7d7a54',9]],
+  dusk:    [['#ece5da',28],['#31406e',16],['#55617a',14],['#8a6a86',12],['#c96f4a',11],['#1f2437',9]]
+};
+let pal = 'classic';
+const S = 1000, MAXD = 6, MINA = 4200;
+let uid = 0, root = null, dragN = null;
+let gC, gL, gH;
+
+function pick(ents){
+  let s = 0;
+  for (const e of ents) s += e[1];
+  let r = Math.random() * s;
+  for (let i = 0; i < ents.length; i++){ r -= ents[i][1]; if (r <= 0) return i; }
+  return ents.length - 1;
+}
+function pickTone(area){
+  if (area > 130000 && Math.random() < 0.62) return pick(PAL[pal].slice(0, 2));
+  return pick(PAL[pal]);
+}
+function ratio(){
+  const k = Math.pow(Math.random(), 1.6) * 0.4;
+  const t = 0.5 + (Math.random() < 0.5 ? -k : k);
+  return Math.min(0.9, Math.max(0.1, t));
+}
+function genSub(area, d, po){
+  if (d >= MAXD || area < MINA || Math.random() > Math.max(0.3, 0.94 - d * 0.11)){
+    return { type:'l', id:++uid, tone:pickTone(area), locked:false };
+  }
+  const o = po ? (Math.random() < 0.72 ? (po === 'v' ? 'h' : 'v') : po)
+               : (Math.random() < 0.5 ? 'v' : 'h');
+  const t = ratio();
+  return { type:'b', id:++uid, o, t, a:genSub(area*t, d+1, o), b:genSub(area*(1-t), d+1, o) };
+}
+function lockedIn(n){ return n.type === 'l' ? n.locked : (lockedIn(n.a) || lockedIn(n.b)); }
+
+function stamp(n, d, area){
+  n._new = true;
+  n._d = Math.min(d, 1600);
+  if (n.type !== 'b') return;
+  const kids = [[n.a, area*n.t], [n.b, area*(1-n.t)]];
+  kids.sort((x, y) => y[1] - x[1]);
+  let off = n._d + 130;
+  for (const k of kids){ stamp(k[0], off, k[1]); off += 55; }
+}
+function regenNode(n, d, area, base){
+  if (n && n.type === 'l' && n.locked) return n;
+  if (n && n.type === 'b' && lockedIn(n)){
+    n.a = regenNode(n.a, d+1, area*n.t, base);
+    n.b = regenNode(n.b, d+1, area*(1-n.t), base);
+    return n;
+  }
+  const f = genSub(area, d, n && n.type === 'b' ? n.o : null);
+  stamp(f, base + 50, area);
+  return f;
+}
+
+function mk(t){ return document.createElementNS(NS, t); }
+function setA(e, x, y, w, h){
+  e.setAttribute('x', x); e.setAttribute('y', y);
+  e.setAttribute('width', w); e.setAttribute('height', h);
+}
+function setL(e, x1, y1, x2, y2){
+  e.setAttribute('x1', x1); e.setAttribute('y1', y1);
+  e.setAttribute('x2', x2); e.setAttribute('y2', y2);
+}
+function geom(n){
+  if (n.type === 'l'){
+    setA(n._rect, n._x, n._y, n._w, n._h);
+    if (n._mark) setA(n._mark, n._x + 7, n._y + 7, 8, 8);
+  } else if (n.o === 'v'){
+    const lx = n._x + n._w * n.t;
+    setL(n._line, lx, n._y, lx, n._y + n._h);
+    setL(n._hit, lx, n._y, lx, n._y + n._h);
+  } else {
+    const ly = n._y + n._h * n.t;
+    setL(n._line, n._x, ly, n._x + n._w, ly);
+    setL(n._hit, n._x, ly, n._x + n._w, ly);
+  }
+}
+function addMark(n){
+  if (n._mark) return;
+  const m = mk('rect');
+  m.setAttribute('class', 'mark');
+  n._mark = m;
+  n._rect.after(m);
+  geom(n);
+  if (!RM) m.animate(
+    [{opacity:0, transform:'scale(.4)'}, {opacity:1, transform:'scale(1)'}],
+    {duration:220, easing:'cubic-bezier(.2,.7,.3,1.35)', fill:'both'}
+  );
+}
+function syncMark(n){
+  if (n.locked) addMark(n);
+  else if (n._mark){ n._mark.remove(); n._mark = null; }
+}
+function animLine(n){
+  if (RM) return;
+  const ln = n._line;
+  const L = n.o === 'v' ? n._h : n._w;
+  ln.style.strokeDasharray = L;
+  ln.animate([{strokeDashoffset:L}, {strokeDashoffset:0}],
+    {delay:n._d, duration:230, easing:'cubic-bezier(.3,.6,.2,1)', fill:'both'});
+}
+function animLeaf(n){
+  if (RM) return;
+  const r = n._rect;
+  r.style.transformBox = 'fill-box';
+  r.style.transformOrigin = '50% 50%';
+  r.animate([{opacity:0, transform:'scale(.88)'}, {opacity:1, transform:'scale(1)'}],
+    {delay:n._d, duration:300, easing:'cubic-bezier(.2,.7,.2,1)', fill:'both'});
+}
+function toLocal(e){
+  const r = svg.getBoundingClientRect();
+  return { x:(e.clientX - r.left) * S / r.width, y:(e.clientY - r.top) * S / r.height };
+}
+function wireHit(n){
+  const hit = n._hit, ln = n._line;
+  hit.addEventListener('pointerenter', () => { if (!dragN) ln.classList.add('hot'); });
+  hit.addEventListener('pointerleave', () => { if (dragN !== n) ln.classList.remove('hot'); });
+  hit.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    dragN = n;
+    try { hit.setPointerCapture(e.pointerId); } catch (_) {}
+    svg.classList.add('dragging');
+    ln.classList.add('hot');
+  });
+  hit.addEventListener('pointermove', e => {
+    if (dragN !== n) return;
+    const p = toLocal(e);
+    const t = n.o === 'v' ? (p.x - n._x) / n._w : (p.y - n._y) / n._h;
+    n.t = Math.min(0.92, Math.max(0.08, t));
+    updateG(root, 0, 0, S, S);
+  });
+  const end = () => {
+    if (dragN === n){ dragN = null; svg.classList.remove('dragging'); ln.classList.remove('hot'); }
+  };
+  hit.addEventListener('pointerup', end);
+  hit.addEventListener('pointercancel', end);
+  hit.addEventListener('dblclick', () => nudge(n));
+}
+function nudge(n){
+  const from = n.t;
+  const to = Math.min(0.9, Math.max(0.1, 0.5 + (Math.random() * 2 - 1) * 0.32));
+  if (RM){ n.t = to; updateG(root, 0, 0, S, S); return; }
+  const t0 = performance.now(), D = 280;
+  const f = now => {
+    const k = Math.min(1, (now - t0) / D);
+    const e = 1 - Math.pow(1 - k, 3);
+    n.t = from + (to - from) * e;
+    updateG(root, 0, 0, S, S);
+    if (k < 1) requestAnimationFrame(f);
+  };
+  requestAnimationFrame(f);
+}
+function updateG(n, x, y, w, h){
+  n._x = x; n._y = y; n._w = w; n._h = h;
+  if (n.type === 'b'){
+    const t = n.t;
+    if (n.o === 'v'){
+      updateG(n.a, x, y, w*t, h);
+      updateG(n.b, x + w*t, y, w*(1-t), h);
+    } else {
+      updateG(n.a, x, y, w, h*t);
+      updateG(n.b, x, y + h*t, w, h*(1-t));
+    }
+  }
+  geom(n);
+}
+function buildNode(n, x, y, w, h){
+  n._x = x; n._y = y; n._w = w; n._h = h;
+  if (n.type === 'l'){
+    const r = mk('rect');
+    r.setAttribute('class', 'cell');
+    r.setAttribute('fill', PAL[pal][n.tone][0]);
+    n._rect = r;
+    gC.appendChild(r);
+    r.addEventListener('click', () => {
+      if (!lockEl.checked) return;
+      n.locked = !n.locked;
+      syncMark(n);
+    });
+    if (n.locked) addMark(n);
+    if (n._new) animLeaf(n);
+  } else {
+    const t = n.t;
+    if (n.o === 'v'){
+      buildNode(n.a, x, y, w*t, h);
+      buildNode(n.b, x + w*t, y, w*(1-t), h);
+    } else {
+      buildNode(n.a, x, y, w, h*t);
+      buildNode(n.b, x, y + h*t, w, h*(1-t));
+    }
+    const ln = mk('line'); ln.setAttribute('class', 'split');
+    const hit = mk('line'); hit.setAttribute('class', 'hit ' + (n.o === 'v' ? 'v' : 'h'));
+    n._line = ln; n._hit = hit;
+    gL.appendChild(ln); gH.appendChild(hit);
+    wireHit(n);
+    if (n._new) animLine(n);
+  }
+  geom(n);
+}
+function clearFlags(n){
+  delete n._new; delete n._d;
+  if (n.type === 'b'){ clearFlags(n.a); clearFlags(n.b); }
+}
+function build(){
+  dragN = null;
+  svg.textContent = '';
+  gC = mk('g'); gL = mk('g'); gH = mk('g');
+  svg.append(gC, gL, gH);
+  buildNode(root, 0, 0, S, S);
+  clearFlags(root);
+}
+function fresh(){ root = genSub(S*S, 0, null); stamp(root, 0, S*S); build(); }
+function regen(){ root = regenNode(root, 0, S*S, 0); build(); }
+function recolor(n){
+  if (n.type === 'l'){ if (n._rect) n._rect.setAttribute('fill', PAL[pal][n.tone][0]); }
+  else { recolor(n.a); recolor(n.b); }
+}
+
+regenBtn.addEventListener('click', regen);
+lwEl.addEventListener('input', () => svg.style.setProperty('--lw', lwEl.value));
+lockEl.addEventListener('change', () => svg.classList.toggle('lockmode', lockEl.checked));
+chips.forEach(ch => ch.addEventListener('click', () => {
+  pal = ch.dataset.pal;
+  chips.forEach(c => c.classList.toggle('on', c === ch));
+  recolor(root);
+}));
+
+svg.style.setProperty('--lw', lwEl.value);
+svg.classList.add('lockmode');
+fresh();
+})();
+</script>
+</body>
+</html>

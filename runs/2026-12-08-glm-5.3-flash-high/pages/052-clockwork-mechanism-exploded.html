@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>052 · Escapement</title>
+<style>
+:root{
+  --felt:#1E1B18; --brass:#C9A24B; --steel:#AEB4BA; --blued:#3E5C8A;
+  --cream:#EDE6D5; --ruby:#B3223E;
+  --mono:ui-monospace,'Cascadia Mono','JetBrains Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  --serif:Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--felt); color:var(--cream); font-family:var(--mono);
+  display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+  -webkit-user-select:none; user-select:none;
+}
+header{
+  flex:none; display:flex; justify-content:space-between; align-items:flex-end;
+  padding:12px 20px 10px; border-bottom:1px solid rgba(237,230,213,.16);
+}
+.kicker{font-size:10px; letter-spacing:.32em; color:var(--brass)}
+h1{margin:3px 0 0; font-family:var(--serif); font-weight:400; font-style:italic; font-size:24px; letter-spacing:.04em; color:var(--cream)}
+.spec{font-size:10px; letter-spacing:.22em; color:rgba(237,230,213,.55); text-align:right; line-height:1.8}
+#stage{flex:1; min-height:0; position:relative; display:flex; flex-direction:column;
+  background:radial-gradient(120% 90% at 50% 42%, #2b2620 0%, #1E1B18 55%, #131009 100%);}
+#can{position:absolute; inset:0}
+#scene{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:manipulation}
+#status{
+  position:absolute; top:10px; left:16px; font-size:10px; letter-spacing:.18em;
+  color:rgba(237,230,213,.66); line-height:2; pointer-events:none;
+}
+#status .dot{color:var(--brass)}
+#status .held{display:block; color:#e05a72; opacity:0; transition:opacity .3s}
+#status.on .held{opacity:1}
+#note{
+  position:absolute; right:16px; bottom:14px; width:min(370px,44%);
+  background:rgba(18,15,12,.87); border:1px solid rgba(237,230,213,.2);
+  padding:12px 15px 13px; pointer-events:none;
+}
+#noteHead{font-size:9.5px; letter-spacing:.26em; color:var(--brass); margin-bottom:7px}
+#noteBody{margin:0; font-family:var(--serif); font-size:14px; line-height:1.55; color:var(--cream)}
+footer{
+  flex:none; display:flex; align-items:center; gap:22px; flex-wrap:wrap;
+  padding:11px 20px; border-top:1px solid rgba(237,230,213,.16);
+}
+.ctl{flex:1 1 200px; min-width:170px}
+.ctl label{display:flex; justify-content:space-between; font-size:9.5px; letter-spacing:.24em; color:rgba(237,230,213,.6); margin-bottom:5px}
+.ctl label b{color:var(--brass); font-weight:400; letter-spacing:.08em}
+input[type=range]{width:100%; -webkit-appearance:none; appearance:none; height:18px; background:transparent; cursor:ew-resize; margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:2px; background:rgba(237,230,213,.28)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:15px; height:15px; border-radius:50%; background:var(--brass); border:1px solid #141109; margin-top:-6.5px; box-shadow:0 0 0 3px rgba(201,162,75,.18)}
+input[type=range]::-moz-range-track{height:2px; background:rgba(237,230,213,.28)}
+input[type=range]::-moz-range-thumb{width:14px; height:14px; border-radius:50%; background:var(--brass); border:1px solid #141109}
+button{
+  font-family:var(--mono); font-size:10px; letter-spacing:.22em; color:var(--cream);
+  background:transparent; border:1px solid rgba(201,162,75,.55); padding:9px 15px; cursor:pointer;
+}
+button:hover{background:rgba(201,162,75,.14)}
+button.active{background:var(--brass); color:#141109}
+
+#axis{stroke:rgba(237,230,213,.35); stroke-width:1; stroke-dasharray:3 8}
+.part{transition:opacity .28s}
+#scene.hovering .part{opacity:.14}
+#scene.hovering .part.lit{opacity:1; filter:drop-shadow(0 0 12px rgba(237,230,213,.3))}
+#parts g.part[data-id=fork]{cursor:pointer}
+#parts g.part.held .fbody{stroke:#d24b64; stroke-width:1.6}
+.callout{pointer-events:none}
+.callout .badge{pointer-events:auto; cursor:pointer}
+.callout text{font-family:var(--mono); fill:var(--cream)}
+.cname{font-size:13px; letter-spacing:.18em}
+.cnum{fill:var(--brass); font-size:10.5px}
+.crule{stroke:rgba(237,230,213,.28); stroke-width:1}
+.lead{fill:none; stroke:rgba(237,230,213,.34); stroke-width:1}
+.dot{fill:var(--brass)}
+.badge{fill:#221d17; stroke:var(--brass); stroke-width:1; display:none}
+.bnum{font-size:11px; text-anchor:middle; display:none}
+.callout.lit .cname,.callout.lit .bnum{fill:var(--brass)}
+.callout.lit .lead{stroke:rgba(201,162,75,.75)}
+#frame text{font-family:var(--mono)}
+
+@media (max-width:719px){
+  h1{font-size:19px}
+  .spec{display:none}
+  header{padding:10px 14px 8px}
+  footer{gap:12px; padding:9px 12px}
+  .ctl{flex:1 1 130px; min-width:130px}
+  #can{position:relative; flex:1; min-height:0}
+  #note{position:relative; right:auto; bottom:auto; width:auto; border-left:0; border-right:0; border-bottom:0; padding:10px 14px}
+  #noteBody{font-size:13px}
+  #status{top:6px; left:10px; font-size:9px}
+  .cname,.crule{display:none}
+  .badge,.bnum{display:block}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker">100 HTML FILES · PIECE 052</div>
+    <h1>Escapement</h1>
+  </div>
+  <div class="spec">SWISS LEVER ESCAPEMENT · 15 TEETH · 5 BEATS / SECOND<br>BRASS ON BLACK FELT · HOROLOGICAL WORKBENCH</div>
+</header>
+
+<main id="stage">
+  <div id="can">
+    <svg id="scene" viewBox="0 0 1000 1040" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <radialGradient id="brassG" cx="38%" cy="34%" r="78%">
+          <stop offset="0" stop-color="#e3c16f"/><stop offset=".55" stop-color="#C9A24B"/><stop offset="1" stop-color="#87672b"/>
+        </radialGradient>
+        <radialGradient id="steelG" cx="40%" cy="35%" r="78%">
+          <stop offset="0" stop-color="#d8dce0"/><stop offset=".6" stop-color="#AEB4BA"/><stop offset="1" stop-color="#71777f"/>
+        </radialGradient>
+        <radialGradient id="plateG" cx="50%" cy="42%" r="74%">
+          <stop offset="0" stop-color="#514026"/><stop offset=".7" stop-color="#3a2d1b"/><stop offset="1" stop-color="#231a0f"/>
+        </radialGradient>
+        <radialGradient id="glowG">
+          <stop offset="0" stop-color="#ffd9e0" stop-opacity=".95"/><stop offset="1" stop-color="#B3223E" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="softSh" x="-40%" y="-40%" width="180%" height="180%">
+          <feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#000000" flood-opacity=".5"/>
+        </filter>
+        <filter id="grainF">
+          <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/>
+          <feColorMatrix type="matrix" values="0 0 0 0 .93  0 0 0 0 .89  0 0 0 0 .82  .06 .06 .06 0 0"/>
+        </filter>
+        <path id="engArc" d="M 345.5 667.2 A 152 152 0 0 0 594.5 667.2" fill="none"/>
+      </defs>
+      <g id="frame"></g>
+      <line id="axis" x1="470" y1="26" x2="470" y2="1014"/>
+      <g id="parts"></g>
+      <g id="callouts"></g>
+      <rect x="0" y="0" width="1000" height="1040" filter="url(#grainF)" opacity=".5" pointer-events="none"/>
+    </svg>
+    <div id="status"><span class="dot">&#9670;</span> <span id="statusLine">BEAT 00000 · ×1.00 · AMP 150°</span><span class="held">&#8212; TRAIN HELD · CLICK FORK TO RELEASE &#8212;</span></div>
+  </div>
+  <div id="note">
+    <div id="noteHead">HOROLOGIST'S NOTE</div>
+    <p id="noteBody"></p>
+  </div>
+</main>
+
+<footer>
+  <div class="ctl">
+    <label><span>SPEED</span><b id="spdV">&times;1.00</b></label>
+    <input type="range" id="spd" min="0" max="100" value="100">
+  </div>
+  <div class="ctl">
+    <label><span>EXPLODE</span><b id="expV">0%</b></label>
+    <input type="range" id="exp" min="0" max="100" value="0">
+  </div>
+  <button id="pauseBtn">PAUSE</button>
+  <button id="soundBtn">TICK · OFF</button>
+</footer>
+
+<script>
+(function(){
+'use strict';
+var NS='http://www.w3.org/2000/svg';
+var svg=document.getElementById('scene');
+var partsRoot=document.getElementById('parts');
+var calloutsG=document.getElementById('callouts');
+var frameG=document.getElementById('frame');
+var axis=document.getElementById('axis');
+var noteHead=document.getElementById('noteHead');
+var noteBody=document.getElementById('noteBody');
+var statusEl=document.getElementById('status');
+var statusLine=document.getElementById('statusLine');
+var statusDot=statusEl.querySelector('.dot');
+
+function el(tag,attrs,parent){
+  var n=document.createElementNS(NS,tag);
+  for(var k in attrs) n.setAttribute(k,attrs[k]);
+  parent.appendChild(n);
+  return n;
+}
+function txt(parent,x,y,str,attrs){
+  var t=el('text',attrs||{},parent);
+  t.setAttribute('x',x); t.setAttribute('y',y);
+  t.textContent=str;
+  return t;
+}
+function pt(cx,cy,r,a){
+  return (cx+r*Math.sin(a)).toFixed(1)+' '+(cy-r*Math.cos(a)).toFixed(1);
+}
+
+var CX=470;
+var BASE={plate:580,wheel:535,fork:405,bal:300,spring:300,cock:300};
+var EXPD={plate:215,wheel:140,fork:55,bal:-55,spring:-140,cock:-225};
+
+function teethPath(cx,cy,R,r,n){
+  var d='',s=2*Math.PI/n,i,a,P;
+  for(i=0;i<n;i++){
+    a=i*s;
+    P=function(rad,da){ return pt(cx,cy,rad,a+da); };
+    d+='M '+P(r,-0.34*s)+' L '+P(R,-0.15*s)+' L '+P(R,-0.045*s)+' L '+P(r,0.03*s)+' Z ';
+  }
+  return d;
+}
+function spiralPath(turns,r0,r1){
+  var d='',n=turns*44,i,t,a,r,x,y;
+  for(i=0;i<=n;i++){
+    t=i/n; a=t*turns*2*Math.PI; r=r0+(r1-r0)*t;
+    x=(r*Math.sin(a)).toFixed(1); y=(-r*Math.cos(a)).toFixed(1);
+    d+=(i?'L ':'M ')+x+' '+y+' ';
+  }
+  return d;
+}
+
+/* ---------- frame decoration ---------- */
+el('path',{d:'M 16 42 L 16 16 L 42 16',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+el('path',{d:'M 984 42 L 984 16 L 958 16',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+el('path',{d:'M 16 998 L 16 1024 L 42 1024',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+el('path',{d:'M 984 998 L 984 1024 L 958 1024',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+txt(frameG,28,1018,'FIG. 052 — SWISS LEVER ESCAPEMENT, EXPLODED ELEVATION',{'font-size':10,'letter-spacing':2,fill:'rgba(237,230,213,.45)'});
+txt(frameG,972,1018,'SCALE 6 : 1',{'font-size':10,'letter-spacing':2,fill:'rgba(237,230,213,.45)','text-anchor':'end'});
+el('path',{d:'M 462 26 L 478 26 M 470 18 L 470 34',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+el('path',{d:'M 462 1014 L 478 1014 M 470 1006 L 470 1022',stroke:'rgba(237,230,213,.4)',fill:'none'},frameG);
+
+/* ---------- 01 mainplate ---------- */
+var gPlate=el('g',{'class':'part','data-id':'plate',filter:'url(#softSh)'},partsRoot);
+el('circle',{cx:CX,cy:580,r:190,fill:'url(#plateG)',stroke:'#191209','stroke-width':3},gPlate);
+el('circle',{cx:CX,cy:580,r:151,fill:'none',stroke:'rgba(201,162,75,.22)','stroke-width':1},gPlate);
+var eng=el('text',{'font-size':10.5,'letter-spacing':3.5,fill:'rgba(201,162,75,.5)'},gPlate);
+var engP=el('textPath',{href:'#engArc',startOffset:'9%'},eng);
+engP.textContent='CAL. 052 · QUINZE RUBIS · ADJUSTED TO THREE POSITIONS';
+[[CX,535],[CX,405]].forEach(function(p){
+  el('circle',{cx:p[0],cy:p[1],r:10,fill:'#C9A24B',stroke:'#6b5220','stroke-width':1},gPlate);
+  el('circle',{cx:p[0],cy:p[1],r:4.5,fill:'#B3223E'},gPlate);
+  el('circle',{cx:p[0]-1.3,cy:p[1]-1.3,r:1.1,fill:'#ffb9c6'},gPlate);
+});
+[15,62,108,155,200,248,295,342].forEach(function(deg){
+  var a=deg*Math.PI/180, x=CX+168*Math.sin(a), y=580-168*Math.cos(a);
+  el('circle',{cx:x,cy:y,r:6.5,fill:'#3E5C8A',stroke:'#1d2637','stroke-width':1},gPlate);
+  el('line',{x1:x-4,y1:y,x2:x+4,y2:y,stroke:'#141b2b','stroke-width':1.3,transform:'rotate('+deg+' '+x+' '+y+')'},gPlate);
+});
+
+/* ---------- 02 escape wheel ---------- */
+var gWheelO=el('g',{'class':'part','data-id':'wheel',filter:'url(#softSh)'},partsRoot);
+var gWheel=el('g',{},gWheelO);
+el('circle',{cx:CX,cy:535,r:80,fill:'none',stroke:'url(#steelG)','stroke-width':9},gWheel);
+el('path',{d:teethPath(CX,535,105,80,15),fill:'url(#steelG)',stroke:'#6d737b','stroke-width':.8},gWheel);
+for(var k=0;k<5;k++){
+  var a=k*2*Math.PI/5+0.3;
+  el('path',{d:'M '+pt(CX,535,20,a)+' Q '+pt(CX,535,50,a+0.24)+' '+pt(CX,535,78,a+0.05),
+    stroke:'url(#steelG)','stroke-width':9,fill:'none','stroke-linecap':'round'},gWheel);
+}
+el('circle',{cx:CX,cy:535,r:17,fill:'url(#steelG)',stroke:'#6d737b','stroke-width':1},gWheel);
+el('rect',{x:CX-4.5,y:535-4.5,width:9,height:9,fill:'#171310',transform:'rotate(45 '+CX+' 535)'},gWheel);
+
+/* ---------- 03 pallet fork ---------- */
+var gForkO=el('g',{'class':'part','data-id':'fork',filter:'url(#softSh)'},partsRoot);
+var gFork=el('g',{transform:'translate('+CX+' 405)'},gForkO);
+el('path',{'class':'fbody',d:'M -7 12 L -7 -46 L -15 -52 L -15 -66 L -4 -66 L -3 -54 L 3 -54 L 4 -66 L 15 -66 L 15 -52 L 7 -46 L 7 12 Z',
+  fill:'url(#steelG)',stroke:'#6d737b','stroke-width':1},gFork);
+el('path',{d:'M -6 10 L -50 32 L -45 43 L -3 20 Z',fill:'url(#steelG)',stroke:'#6d737b','stroke-width':1},gFork);
+el('path',{d:'M 6 10 L 50 32 L 45 43 L 3 20 Z',fill:'url(#steelG)',stroke:'#6d737b','stroke-width':1},gFork);
+el('rect',{x:-61,y:33,width:10,height:23,rx:2,fill:'#B3223E',stroke:'#7d1830','stroke-width':1,transform:'rotate(-38 -56 44.5)'},gFork);
+el('rect',{x:51,y:33,width:10,height:23,rx:2,fill:'#B3223E',stroke:'#7d1830','stroke-width':1,transform:'rotate(38 56 44.5)'},gFork);
+el('circle',{cx:0,cy:2,r:10,fill:'url(#steelG)',stroke:'#6d737b','stroke-width':1},gFork);
+el('circle',{cx:0,cy:2,r:4.5,fill:'#3E5C8A',stroke:'#1d2637','stroke-width':1},gFork);
+el('line',{x1:-3.4,y1:2,x2:3.4,y2:2,stroke:'#141b2b','stroke-width':1.3},gFork);
+el('rect',{x:-18,y:-72,width:36,height:92,fill:'#000','fill-opacity':0,'pointer-events':'all'},gFork);
+el('circle',{cx:-52,cy:42,r:16,fill:'#000','fill-opacity':0,'pointer-events':'all'},gFork);
+el('circle',{cx:52,cy:42,r:16,fill:'#000','fill-opacity':0,'pointer-events':'all'},gFork);
+
+/* ---------- 04 balance wheel ---------- */
+var gBalO=el('g',{'class':'part','data-id':'bal',filter:'url(#softSh)'},partsRoot);
+var gBal=el('g',{},gBalO);
+el('path',{d:'M -95 0 L 95 0',stroke:'url(#brassG)','stroke-width':12,'stroke-linecap':'round'},gBal);
+el('circle',{cx:0,cy:0,r:96,fill:'none',stroke:'url(#brassG)','stroke-width':13},gBal);
+for(var s=0;s<16;s++){
+  var sa=s*Math.PI/8;
+  el('circle',{cx:(103.5*Math.sin(sa)).toFixed(1),cy:(-103.5*Math.cos(sa)).toFixed(1),r:3.2,
+    fill:'#d9b567',stroke:'#6b5220','stroke-width':.8},gBal);
+}
+el('circle',{cx:0,cy:0,r:40,fill:'url(#steelG)','fill-opacity':.95,stroke:'#6d737b','stroke-width':1},gBal);
+el('rect',{x:-3,y:28,width:6,height:12,fill:'#3a3f45'},gBal);
+el('circle',{cx:0,cy:0,r:5,fill:'#3E5C8A',stroke:'#1d2637','stroke-width':1},gBal);
+
+/* ---------- 07 impulse jewel ---------- */
+var gJewO=el('g',{'class':'part','data-id':'jewel'},partsRoot);
+var gJew=el('g',{},gJewO);
+var jglow=el('circle',{cx:0,cy:38,r:17,fill:'url(#glowG)',opacity:0},gJew);
+var jbody=el('ellipse',{cx:0,cy:38,rx:4.6,ry:6.4,fill:'#B3223E',stroke:'#7d1830','stroke-width':1},gJew);
+el('circle',{cx:-1.2,cy:35.6,r:1.3,fill:'#ffb9c6'},gJew);
+el('circle',{cx:0,cy:38,r:13,fill:'#000','fill-opacity':0,'pointer-events':'all'},gJew);
+
+/* ---------- 05 hairspring ---------- */
+var gSprO=el('g',{'class':'part','data-id':'spring'},partsRoot);
+var gSpr=el('g',{},gSprO);
+el('path',{d:spiralPath(5,7,46),fill:'none',stroke:'#3E5C8A','stroke-width':2.2},gSpr);
+el('rect',{x:-4.5,y:-56,width:9,height:11,rx:1.5,fill:'#3E5C8A',stroke:'#1d2637','stroke-width':1},gSpr);
+el('circle',{cx:0,cy:0,r:50,fill:'#000','fill-opacity':0,'pointer-events':'all'},gSpr);
+
+/* ---------- 06 balance cock ---------- */
+var gCockO=el('g',{'class':'part','data-id':'cock',filter:'url(#softSh)'},partsRoot);
+el('path',{d:'M 492 276 Q 580 290 650 305 L 656 345 Q 578 328 492 326 Z',fill:'url(#brassG)',stroke:'#6b5220','stroke-width':1},gCockO);
+el('rect',{x:638,y:300,width:48,height:44,rx:7,fill:'url(#brassG)',stroke:'#6b5220','stroke-width':1},gCockO);
+el('circle',{cx:662,cy:322,r:8,fill:'#3E5C8A',stroke:'#1d2637','stroke-width':1},gCockO);
+el('line',{x1:655,y1:322,x2:669,y2:322,stroke:'#141b2b','stroke-width':1.5,transform:'rotate(30 662 322)'},gCockO);
+el('circle',{cx:CX,cy:300,r:30,fill:'url(#brassG)',stroke:'#6b5220','stroke-width':1},gCockO);
+el('line',{x1:CX,y1:300,x2:CX+25,y2:300-15,stroke:'rgba(237,230,213,.75)','stroke-width':1.4},gCockO);
+el('circle',{cx:CX,cy:300,r:10.5,fill:'#C9A24B',stroke:'#6b5220','stroke-width':1},gCockO);
+el('circle',{cx:CX,cy:300,r:4.5,fill:'#B3223E'},gCockO);
+el('circle',{cx:CX,cy:300,r:36,fill:'#000','fill-opacity':0,'pointer-events':'all'},gCockO);
+
+/* ---------- callouts ---------- */
+var jewelPos=[CX,338];
+var CAL=[
+  {id:'plate', num:'01', name:'MAINPLATE',     side:'L', get:function(){return [358, off.plate+40];}},
+  {id:'wheel', num:'02', name:'ESCAPE WHEEL',  side:'R', get:function(){return [558, off.wheel-50];}},
+  {id:'fork',  num:'03', name:'PALLET FORK',   side:'L', get:function(){return [418, off.fork+44];}},
+  {id:'bal',   num:'04', name:'BALANCE WHEEL', side:'R', get:function(){return [562, off.bal-62];}},
+  {id:'spring',num:'05', name:'HAIRSPRING',    side:'L', get:function(){return [436, off.spring-28];}},
+  {id:'cock',  num:'06', name:'BALANCE COCK',  side:'R', get:function(){return [650, off.cock+22];}},
+  {id:'jewel', num:'07', name:'IMPULSE JEWEL', side:'L', get:function(){return jewelPos;}}
+];
+CAL.forEach(function(c){
+  var g=el('g',{'class':'callout','data-id':c.id},calloutsG);
+  c.lead=el('polyline',{'class':'lead'},g);
+  c.dot=el('circle',{'class':'dot',r:2.6},g);
+  c.badge=el('circle',{'class':'badge',r:12.5},g);
+  c.bnum=txt(g,0,0,c.num,{'class':'bnum'});
+  var name=el('text',{'class':'cname'},g);
+  var t1=el('tspan',{'class':'cnum'},name); t1.textContent=c.num;
+  var t2=el('tspan',{dx:8},name); t2.textContent=c.name;
+  c.nameEl=name; c.rule=el('line',{'class':'crule'},g);
+  c.ly=c.get()[1];
+  c.badge.addEventListener('click',function(ev){
+    ev.stopPropagation();
+    if(c.id==='fork'){ toggleHold(); setNote('fork'); return; }
+    flashLit(c.id);
+  });
+});
+function renderCallout(c){
+  var a=c.get(), ax=a[0], ay=a[1];
+  var lx=isPhone?(c.side==='L'?262:676):(c.side==='L'?246:754);
+  var tx=isPhone?lx:(c.side==='L'?238:762);
+  var y=c.ly, L=c.side==='L';
+  c.lead.setAttribute('points',lx+','+y.toFixed(1)+' '+(lx+(L?16:-16))+','+y.toFixed(1)+' '+ax.toFixed(1)+','+ay.toFixed(1));
+  c.dot.setAttribute('cx',ax); c.dot.setAttribute('cy',ay);
+  if(isPhone){
+    c.badge.setAttribute('cx',lx); c.badge.setAttribute('cy',y);
+    c.badge.setAttribute('r',24); c.badge.setAttribute('stroke-width',1.8);
+    c.bnum.setAttribute('x',lx); c.bnum.setAttribute('y',y+7);
+    c.bnum.setAttribute('font-size',19);
+  }else{
+    c.badge.setAttribute('r',12.5); c.badge.setAttribute('stroke-width',1);
+    c.nameEl.setAttribute('x',tx); c.nameEl.setAttribute('y',y-4);
+    c.nameEl.setAttribute('text-anchor',L?'end':'start');
+    c.rule.setAttribute('x1',L?tx-70:tx); c.rule.setAttribute('x2',L?tx:tx+70);
+    c.rule.setAttribute('y1',y+4); c.rule.setAttribute('y2',y+4);
+  }
+}
+function layoutCallouts(dt){
+  var gap=isPhone?58:46;
+  ['L','R'].forEach(function(side){
+    var list=CAL.filter(function(c){return c.side===side;})
+      .map(function(c){return {c:c,y:c.get()[1]};})
+      .sort(function(a,b){return a.y-b.y;});
+    var prev=-1e9;
+    list.forEach(function(it){
+      var y=Math.max(it.y,prev+gap,42);
+      it.ly=y; prev=y;
+    });
+    list.forEach(function(it){
+      it.c.ly+=(it.ly-it.c.ly)*Math.min(1,dt*7);
+      renderCallout(it.c);
+    });
+  });
+}
+
+/* ---------- notes ---------- */
+var ROLES={
+  plate:{num:'01',name:'MAINPLATE',text:'Every journey needs ground. The mainplate carries the calibre\u2019s pillars, jewels and screws; every axis above it is measured from this machined face, and nothing in the movement escapes its geometry.'},
+  wheel:{num:'02',name:'ESCAPE WHEEL',text:'The last wheel of the train. Fifteen club-shaped teeth lock and release against the pallet stones, so steady mainspring torque leaves in measured bites \u2014 one bite per beat, one beat per tick.'},
+  fork:{num:'03',name:'PALLET FORK',text:'The anchor and the referee. Its ruby stones alternately block and free the escape wheel while the horns pass impulse to the balance. Click it to hold the train; click again to let go.'},
+  bal:{num:'04',name:'BALANCE WHEEL',text:'The heart. A weighted rim swings through near-equal arcs each second, storing and returning energy at the hairspring\u2019s fixed period; its steadiness, more than its speed, is what keeps time honest.'},
+  spring:{num:'05',name:'HAIRSPRING',text:'A breath of blued steel. Coiled nearly flat, it returns the balance through every swing and fixes the beat of the whole watch; breathe on it and the day runs early or late.'},
+  cock:{num:'06',name:'BALANCE COCK',text:'The bridge that holds the heart. Its jewelled bearing carries the balance pivot, while the regulator riding on top trims the spring\u2019s working length \u2014 minutes gained or lost by a whisper.'},
+  jewel:{num:'07',name:'IMPULSE JEWEL',text:'A ruby the size of a grain. Set in the roller, it dips between the fork horns each swing to receive the escape wheel\u2019s push \u2014 and flashes, once, every time it delivers it.'}
+};
+var DEFAULT_NOTE='The escapement is a watch\u2019s heartbeat: it meters the mainspring\u2019s torque into identical beats and lets the balance keep them equal. Hover a part to read its role, drag EXPLODE to lift the calibre apart, slide SPEED for slow motion, and click the pallet fork to hold the train.';
+function setNote(id){
+  var r=ROLES[id];
+  noteHead.textContent='HOROLOGIST\u2019S NOTE \u2014 '+r.num+' \u00b7 '+r.name;
+  noteBody.textContent=r.text;
+}
+function setDefaultNote(){
+  noteHead.textContent='HOROLOGIST\u2019S NOTE';
+  noteBody.textContent=DEFAULT_NOTE;
+}
+setDefaultNote();
+
+/* ---------- hover / hold ---------- */
+var PARTG={plate:gPlate,wheel:gWheelO,fork:gForkO,bal:gBalO,spring:gSprO,cock:gCockO,jewel:gJewO};
+
+function setLit(id){
+  svg.classList.add('hovering');
+  for(var k in PARTG) PARTG[k].classList.toggle('lit',k===id);
+  CAL.forEach(function(c){
+    if(!c.g) c.g=c.badge.parentNode;
+    c.g.classList.toggle('lit',c.id===id);
+  });
+  setNote(id);
+}
+function clearLit(){
+  svg.classList.remove('hovering');
+  for(var k in PARTG) PARTG[k].classList.remove('lit');
+  CAL.forEach(function(c){c.g.classList.remove('lit');});
+}
+var litTimer=null;
+function flashLit(id){
+  setLit(id);
+  if(litTimer) clearTimeout(litTimer);
+  litTimer=setTimeout(clearLit,1600);
+}
+Object.keys(PARTG).forEach(function(id){
+  PARTG[id].addEventListener('pointerenter',function(){ setLit(id); });
+  PARTG[id].addEventListener('pointerleave',clearLit);
+});
+gForkO.addEventListener('click',function(){ toggleHold(); });
+
+var held=false;
+function toggleHold(){
+  held=!held;
+  gForkO.classList.toggle('held',held);
+  statusEl.classList.toggle('on',held);
+  if(held){
+    noteHead.textContent='HOROLOGIST\u2019S NOTE \u2014 TRAIN HELD';
+    noteBody.textContent='The fork is held against its banking: the escape wheel is locked, no impulse reaches the balance, and the amplitude slowly dies away. Click the pallet fork again to let the train go.';
+  }else{
+    setNote('fork');
+  }
+}
+
+/* ---------- sound ---------- */
+var AC=null,noiseBuf=null,soundOn=false;
+function ensureAudio(){
+  if(AC) return;
+  var Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx) return;
+  AC=new Ctx();
+  var n=Math.floor(AC.sampleRate*0.09);
+  noiseBuf=AC.createBuffer(1,n,AC.sampleRate);
+  var d=noiseBuf.getChannelData(0);
+  for(var i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+}
+function tickSound(k){
+  if(!AC) return;
+  if(AC.state==='suspended') AC.resume();
+  var t=AC.currentTime;
+  var src=AC.createBufferSource(); src.buffer=noiseBuf;
+  var bp=AC.createBiquadFilter(); bp.type='bandpass';
+  bp.frequency.value=(k%2)?3300:2400; bp.Q.value=8.5;
+  var g=AC.createGain();
+  g.gain.setValueAtTime(0.55,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.07);
+  src.connect(bp); bp.connect(g); g.connect(AC.destination);
+  src.start(t); src.stop(t+0.09);
+  var o=AC.createOscillator(); o.type='triangle';
+  o.frequency.value=(k%2)?4400:3800;
+  var g2=AC.createGain();
+  g2.gain.setValueAtTime(0.06,t);
+  g2.gain.exponentialRampToValueAtTime(0.0005,t+0.03);
+  o.connect(g2); g2.connect(AC.destination);
+  o.start(t); o.stop(t+0.04);
+}
+
+/* ---------- state & loop ---------- */
+var BEAT=0.4, STEP=12, MAXF=8, AMPL=150;
+var phase=0, prevBeat=0, wheelBeats=0, forkSign=1, forkA=0;
+var disp=0, vel=0, flash=0, recoil=0, amp=1;
+var speed=1, eTgt=0, eCur=0, paused=false;
+var off={plate:580,wheel:535,fork:405,bal:300,spring:300,cock:300};
+var isPhone=false;
+
+function onBeat(b){
+  if(!held){
+    wheelBeats++;
+    forkSign*=-1;
+    flash=1;
+    recoil=1;
+    if(soundOn) tickSound(wheelBeats);
+  }
+}
+function lerpC(a,b,t){
+  return 'rgb('+Math.round(a[0]+(b[0]-a[0])*t)+','+Math.round(a[1]+(b[1]-a[1])*t)+','+Math.round(a[2]+(b[2]-a[2])*t)+')';
+}
+var RUBY=[179,34,62], HOT=[255,142,168];
+var lastT=performance.now();
+
+function frame(now){
+  var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  eCur+=(eTgt-eCur)*Math.min(1,dt*6);
+  if(!paused){
+    phase+=dt*speed/BEAT;
+    var b=Math.floor(phase);
+    if(b>prevBeat){ prevBeat=b; onBeat(b); }
+    if(!held) amp+=(1-amp)*Math.min(1,dt*1.4);
+    else amp=Math.max(0.3,amp*Math.exp(-dt/2.6));
+    flash*=Math.exp(-dt*9);
+  }
+  recoil*=Math.exp(-dt*20);
+
+  var th=amp*AMPL*Math.sin(Math.PI*phase);
+  var thR=th*Math.PI/180;
+  jewelPos=[CX+38*Math.sin(thR)+0, (BASE.bal+EXPD.bal*eCur)+38*Math.cos(thR)];
+
+  if(!held){
+    var f=MAXF*Math.tanh(6*Math.sin(Math.PI*phase))*forkSign;
+    forkA+=(f-forkA)*Math.min(1,dt*14);
+    var tgt=wheelBeats*STEP;
+    for(var i=0;i<2;i++){
+      var h=dt/2;
+      vel+=((tgt-disp)*300-vel*19)*h;
+      disp+=vel*h;
+    }
+  }
+
+  off.plate=BASE.plate+EXPD.plate*eCur;
+  off.wheel=BASE.wheel+EXPD.wheel*eCur;
+  off.fork =BASE.fork +EXPD.fork *eCur;
+  off.bal  =BASE.bal  +EXPD.bal  *eCur;
+  off.spring=BASE.spring+EXPD.spring*eCur;
+  off.cock =BASE.cock +EXPD.cock *eCur;
+
+  partsRoot.setAttribute('transform','translate(0 '+(-1.7*recoil).toFixed(2)+')');
+  gWheelO.setAttribute('transform','translate(0 '+off.wheel.toFixed(1)+')');
+  gWheel.setAttribute('transform','translate('+CX+' 535) rotate('+disp.toFixed(2)+')');
+  gForkO.setAttribute('transform','translate(0 '+off.fork.toFixed(1)+')');
+  gFork.setAttribute('transform','translate('+CX+' 405) rotate('+forkA.toFixed(2)+')');
+  gBalO.setAttribute('transform','translate(0 '+off.bal.toFixed(1)+')');
+  gBal.setAttribute('transform','translate('+CX+' 300) rotate('+th.toFixed(1)+')');
+  gJewO.setAttribute('transform','translate(0 '+off.bal.toFixed(1)+')');
+  gJew.setAttribute('transform','translate('+CX+' 300) rotate('+th.toFixed(1)+')');
+  gSprO.setAttribute('transform','translate(0 '+off.spring.toFixed(1)+')');
+  gSpr.setAttribute('transform','translate('+CX+' 300) rotate('+(th*0.12).toFixed(1)+')');
+  gCockO.setAttribute('transform','translate(0 '+off.cock.toFixed(1)+')');
+
+  var fl=held?0:flash;
+  jglow.setAttribute('opacity',(fl*0.9).toFixed(2));
+  jbody.setAttribute('fill',lerpC(RUBY,HOT,fl));
+  axis.setAttribute('opacity',(0.07+0.25*eCur).toFixed(2));
+  statusDot.style.opacity=(0.25+0.75*fl).toFixed(2);
+
+  layoutCallouts(dt);
+  statusLine.textContent='BEAT '+String(beatsCount()).padStart(5,'0')+' \u00b7 \u00d7'+speed.toFixed(2)+' \u00b7 AMP '+Math.round(amp*AMPL)+'\u00b0';
+  requestAnimationFrame(frame);
+}
+var beatCounter=0;
+function beatsCount(){ return Math.max(beatCounter,prevBeat); }
+
+/* ---------- controls ---------- */
+var spd=document.getElementById('spd'), exp=document.getElementById('exp');
+var spdV=document.getElementById('spdV'), expV=document.getElementById('expV');
+var pauseBtn=document.getElementById('pauseBtn'), soundBtn=document.getElementById('soundBtn');
+spd.addEventListener('input',function(){
+  speed=0.05*Math.pow(20,spd.value/100);
+  spdV.textContent='\u00d7'+speed.toFixed(2);
+});
+exp.addEventListener('input',function(){
+  eTgt=exp.value/100;
+  expV.textContent=(exp.value*3)+'%';
+});
+function togglePause(){
+  paused=!paused;
+  pauseBtn.textContent=paused?'RUN':'PAUSE';
+  pauseBtn.classList.toggle('active',paused);
+}
+pauseBtn.addEventListener('click',togglePause);
+soundBtn.addEventListener('click',function(){
+  soundOn=!soundOn;
+  if(soundOn) ensureAudio();
+  if(AC&&AC.state==='suspended') AC.resume();
+  soundBtn.textContent=soundOn?'TICK \u00b7 ON':'TICK \u00b7 OFF';
+  soundBtn.classList.toggle('active',soundOn);
+});
+window.addEventListener('keydown',function(e){
+  if(e.code==='Space'&&e.target===document.body){ e.preventDefault(); togglePause(); }
+});
+
+/* ---------- responsive ---------- */
+var mq=window.matchMedia('(max-width:719px)');
+function applyVP(){
+  isPhone=mq.matches;
+  svg.setAttribute('viewBox',isPhone?'246 0 448 1040':'0 0 1000 1040');
+  CAL.forEach(renderCallout);
+}
+if(mq.addEventListener) mq.addEventListener('change',applyVP);
+else mq.addListener(applyVP);
+applyVP();
+
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendulum Wave — Plate No. 002</title>
+<style>
+  :root{
+    --case:#101418;
+    --brass:#c8963e;
+    --brass-hi:#e8c073;
+    --brass-lo:#6d4d1d;
+    --ivory:#f2ead9;
+    --steel:#46626f;
+    --steel-hi:#8fb0bf;
+    --panel:#141a1f;
+    --label-font: Futura, "Century Gothic", Avenir, "Avenir Next", "Segoe UI", sans-serif;
+    --mono-font: ui-monospace, Menlo, Consolas, monospace;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{
+    background:#0a0d10;
+    color:var(--ivory);
+    font-family:var(--label-font);
+    padding:clamp(6px, 1.8vw, 26px);
+    display:flex;
+    justify-content:center;
+  }
+  #app{
+    width:100%;
+    max-width:1280px;
+    display:flex;
+    flex-direction:column;
+    min-height:calc(100dvh - 2*clamp(6px, 1.8vw, 26px));
+    background:var(--case);
+    border:1px solid #262d34;
+    border-radius:6px;
+    box-shadow:
+      0 0 0 1px rgba(0,0,0,.7),
+      0 24px 60px rgba(0,0,0,.6),
+      inset 0 1px 0 rgba(242,234,217,.07);
+    overflow:hidden;
+  }
+  /* ---------- stage ---------- */
+  #stage{
+    position:relative;
+    flex:1 1 auto;
+    min-height:250px;
+    background:var(--case);
+  }
+  #scene{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    display:block;
+    touch-action:none;
+    cursor:grab;
+  }
+  #scene.dragging{ cursor:grabbing; }
+  #glass{
+    position:absolute; inset:0;
+    pointer-events:none;
+    background:
+      linear-gradient(115deg,
+        rgba(242,234,217,.055) 0%,
+        rgba(242,234,217,.015) 14%,
+        transparent 30%,
+        transparent 68%,
+        rgba(242,234,217,.03) 84%,
+        transparent 100%),
+      radial-gradient(120% 90% at 50% 42%, transparent 55%, rgba(0,0,0,.42) 100%);
+    box-shadow:
+      inset 0 0 90px rgba(0,0,0,.55),
+      inset 0 1px 0 rgba(242,234,217,.08);
+  }
+  #hud{
+    position:absolute;
+    top:10px; left:14px;
+    display:flex; gap:16px; flex-wrap:wrap;
+    font-family:var(--mono-font);
+    font-size:11px;
+    letter-spacing:.08em;
+    color:var(--steel-hi);
+    text-shadow:0 1px 2px #000;
+    pointer-events:none;
+    user-select:none;
+  }
+  #hud b{ color:var(--brass-hi); font-weight:400; }
+  #paused{
+    position:absolute;
+    top:10px; left:50%;
+    transform:translateX(-50%);
+    font-family:var(--mono-font);
+    font-size:11px; letter-spacing:.35em;
+    color:var(--case);
+    background:var(--brass);
+    padding:3px 12px 3px 15px;
+    border-radius:2px;
+    box-shadow:0 2px 8px rgba(0,0,0,.6);
+    opacity:0;
+    transition:opacity .18s;
+    pointer-events:none;
+  }
+  #paused.on{ opacity:1; }
+  #presets{
+    position:absolute;
+    top:8px; right:10px;
+    display:flex; gap:6px; flex-wrap:wrap;
+    justify-content:flex-end;
+    max-width:70%;
+  }
+  .preset{
+    font-family:var(--label-font);
+    font-size:10.5px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ivory);
+    background:linear-gradient(#1a2127,#131920);
+    border:1px solid rgba(200,150,62,.5);
+    border-radius:2px;
+    padding:7px 11px;
+    cursor:pointer;
+    transition:border-color .15s, background .15s, color .15s, transform .06s;
+  }
+  .preset:hover{ border-color:var(--brass-hi); }
+  .preset:active{ transform:translateY(1px); }
+  .preset.on{
+    background:linear-gradient(var(--brass-hi), var(--brass) 55%, #a3762e);
+    color:var(--case);
+    border-color:var(--brass-hi);
+    box-shadow:0 0 14px rgba(200,150,62,.35), inset 0 1px 0 rgba(255,255,255,.4);
+    font-weight:bold;
+  }
+  /* ---------- slider rail ---------- */
+  #rail{
+    flex:0 0 auto;
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));
+    gap:10px 26px;
+    padding:16px 22px 14px;
+    background:linear-gradient(#171d23,#12171c);
+    border-top:1px solid rgba(200,150,62,.28);
+    box-shadow:
+      inset 0 1px 0 rgba(242,234,217,.06),
+      inset 0 12px 18px -12px rgba(0,0,0,.7);
+  }
+  .ctl label{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    font-size:10.5px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--ivory);
+    margin-bottom:6px;
+    user-select:none;
+  }
+  .ctl label output{
+    font-family:var(--mono-font);
+    font-size:11px;
+    letter-spacing:.04em;
+    color:var(--brass-hi);
+  }
+  input[type=range]{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    height:22px;
+    background:transparent;
+    cursor:pointer;
+  }
+  input[type=range]:focus{ outline:none; }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px;
+    border-radius:2px;
+    background:
+      repeating-linear-gradient(90deg, rgba(10,13,16,.8) 0 1px, transparent 1px 12.5%),
+      linear-gradient(#e6bd6e, #96692a);
+    box-shadow:0 1px 2px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:17px; height:17px;
+    margin-top:-6.5px;
+    border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #f6dc9d, var(--brass) 52%, var(--brass-lo));
+    border:1px solid #33260f;
+    box-shadow:0 2px 5px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.18);
+  }
+  input[type=range]::-moz-range-track{
+    height:4px;
+    border-radius:2px;
+    background:
+      repeating-linear-gradient(90deg, rgba(10,13,16,.8) 0 1px, transparent 1px 12.5%),
+      linear-gradient(#e6bd6e, #96692a);
+    box-shadow:0 1px 2px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:15px; height:15px;
+    border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #f6dc9d, var(--brass) 52%, var(--brass-lo));
+    border:1px solid #33260f;
+    box-shadow:0 2px 5px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.18);
+  }
+  input[type=range]:focus-visible::-webkit-slider-thumb{
+    box-shadow:0 2px 5px rgba(0,0,0,.7), 0 0 0 3px rgba(143,176,191,.45);
+  }
+  input[type=range]:focus-visible::-moz-range-thumb{
+    box-shadow:0 2px 5px rgba(0,0,0,.7), 0 0 0 3px rgba(143,176,191,.45);
+  }
+  /* ---------- engraved plate ---------- */
+  #plate{
+    flex:0 0 auto;
+    text-align:center;
+    padding:12px 18px 14px;
+    background:
+      radial-gradient(circle at 12px 50%, rgba(0,0,0,.35) 0 1.5px, transparent 2.5px),
+      radial-gradient(circle at calc(100% - 12px) 50%, rgba(0,0,0,.35) 0 1.5px, transparent 2.5px),
+      linear-gradient(180deg, #d9ab55, var(--brass) 40%, #9c712c 85%, #7c5820);
+    border-top:1px solid #e8c073;
+    color:#241a09;
+    box-shadow:inset 0 -2px 6px rgba(0,0,0,.35);
+  }
+  #plate h1{
+    font-size:clamp(12px, 2.4vw, 15px);
+    font-weight:400;
+    letter-spacing:.34em;
+    text-transform:uppercase;
+    text-shadow:0 1px 0 rgba(255,240,200,.5), 0 -1px 1px rgba(0,0,0,.45);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #plate p{
+    margin-top:4px;
+    font-family:var(--mono-font);
+    font-size:10px;
+    letter-spacing:.06em;
+    color:#3a2a0e;
+    text-shadow:0 1px 0 rgba(255,240,200,.4);
+  }
+  #plate p kbd{
+    font-family:var(--mono-font);
+    border:1px solid rgba(36,26,9,.5);
+    border-radius:2px;
+    padding:0 4px;
+    background:rgba(255,240,200,.25);
+  }
+  @media (max-width:640px){
+    #rail{ gap:8px 16px; padding:12px 14px 10px; }
+    .preset{ padding:6px 8px; font-size:9.5px; letter-spacing:.1em; }
+    #hud{ gap:10px; font-size:10px; }
+  }
+  @media (max-width:400px){
+    #presets{ max-width:58%; }
+    #plate h1{ letter-spacing:.2em; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="scene"></canvas>
+    <div id="hud">
+      <span>T+<b id="rdT">0.00</b>s</span>
+      <span>UNISON <b id="rdU">0%</b></span>
+      <span>MODE <b id="rdM">SINE SNAKE</b></span>
+      <span id="rdN"></span>
+    </div>
+    <div id="paused">PAUSED</div>
+    <div id="presets">
+      <button class="preset on" data-mode="snake">Sine Snake</button>
+      <button class="preset" data-mode="clusters">Split Clusters</button>
+      <button class="preset" data-mode="unison">Perfect Unison</button>
+    </div>
+    <div id="glass"></div>
+  </div>
+
+  <div id="rail">
+    <div class="ctl">
+      <label for="rCount">Count <output id="vCount">24</output></label>
+      <input type="range" id="rCount" min="6" max="32" step="1" value="24">
+    </div>
+    <div class="ctl">
+      <label for="rSpread">Length spread <output id="vSpread">60%</output></label>
+      <input type="range" id="rSpread" min="0" max="100" step="1" value="60">
+    </div>
+    <div class="ctl">
+      <label for="rGrav">Gravity <output id="vGrav">9.8 m/s²</output></label>
+      <input type="range" id="rGrav" min="20" max="250" step="5" value="100">
+    </div>
+    <div class="ctl">
+      <label for="rDamp">Damping <output id="vDamp">0.00</output></label>
+      <input type="range" id="rDamp" min="0" max="100" step="1" value="0">
+    </div>
+    <div class="ctl">
+      <label for="rTime">Time scale <output id="vTime">1.00×</output></label>
+      <input type="range" id="rTime" min="10" max="200" step="5" value="100">
+    </div>
+  </div>
+
+  <div id="plate">
+    <h1>Pendulum Wave &middot; Plate XVII</h1>
+    <p>Harmonic escapement apparatus, no. 002 &mdash; drag a bob to deflect the row, release to launch &mdash; <kbd>Space</kbd> pause &middot; <kbd>R</kbd> reset</p>
+  </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), cv = $('scene'), ctx = cv.getContext('2d');
+  const rdT = $('rdT'), rdU = $('rdU'), rdM = $('rdM'), rdN = $('rdN');
+  const pausedBadge = $('paused');
+
+  const params = { count:24, spread:0.60, gravity:1.00, damping:0.00, time:1.00 };
+  const L_MIN = 0.42, L_SPAN = 0.88, THETA0 = 0.52, G0 = 9.81;
+  const TRAIL_MAX = 42;
+
+  const state = {
+    mode:'snake', paused:false, t:0, R:0, glow:0,
+    drag:null, hover:-1, px:null, py:null, pointer:null
+  };
+
+  let theta = [], omega = [], trail = [], len = [];
+  let W = 0, H = 0, DPR = 1;
+
+  /* ---------- model ---------- */
+  function buildLengths(){
+    const n = params.count;
+    len = new Array(n);
+    const maxL = L_MIN + params.spread * L_SPAN;
+    for(let i=0;i<n;i++){
+      len[i] = n === 1 ? maxL : maxL - params.spread * L_SPAN * i/(n-1);
+    }
+  }
+  function rebuildState(oldN, oldTh, oldOm, oldTr){
+    const n = params.count;
+    theta = new Array(n); omega = new Array(n); trail = new Array(n);
+    for(let i=0;i<n;i++){
+      let j = oldN ? Math.round(i*(oldN-1)/Math.max(1,n-1)) : 0;
+      theta[i] = oldTh[j] ?? 0;
+      omega[i] = oldOm[j] ?? 0;
+      trail[i] = oldTr[j] ? oldTr[j].slice() : [];
+    }
+  }
+  function setCount(n){
+    const oldN = theta.length, oT = theta, oO = omega, oR = trail;
+    params.count = n;
+    buildLengths();
+    rebuildState(oldN, oT, oO, oR);
+  }
+  function applyInitial(mode){
+    state.mode = mode;
+    state.t = 0;
+    const n = params.count;
+    trail = new Array(n).fill(null).map(()=>[]);
+    for(let i=0;i<n;i++){
+      omega[i] = 0;
+      if(mode === 'clusters') theta[i] = (i < n/2 ? 1 : -1) * THETA0;
+      else theta[i] = THETA0;
+    }
+    const names = { snake:'SINE SNAKE', clusters:'SPLIT CLUSTERS', unison:'PERFECT UNISON', free:'FREE SWING' };
+    rdM.textContent = names[mode] || 'FREE SWING';
+  }
+  function setPreset(mode){
+    const spreadFor = { snake:60, clusters:60, unison:0 }[mode];
+    if(spreadFor !== undefined){
+      const rs = $('rSpread');
+      rs.value = spreadFor;
+      params.spread = spreadFor/100;
+      $('vSpread').textContent = spreadFor + '%';
+      buildLengths();
+    }
+    applyInitial(mode);
+    state.paused = false;
+    pausedBadge.classList.remove('on');
+    document.querySelectorAll('.preset').forEach(b =>
+      b.classList.toggle('on', b.dataset.mode === mode));
+  }
+
+  /* ---------- layout ---------- */
+  let beamY = 44, plinthH = 24, margin = 24, spacing = 20, ppm = 300, rBob = 10;
+  function layout(){
+    const n = params.count;
+    margin = Math.max(16, Math.min(48, W*0.05));
+    beamY = Math.max(34, Math.min(52, H*0.08));
+    plinthH = Math.max(16, Math.min(28, H*0.05));
+    spacing = n > 1 ? (W - 2*margin)/(n-1) : 0;
+    rBob = Math.max(5.5, Math.min(15, spacing*0.34));
+    const maxL = L_MIN + params.spread*L_SPAN;
+    const maxDrop = H - beamY - plinthH - rBob - 12;
+    ppm = maxDrop / maxL;
+  }
+  function pivotX(i){ return margin + i*spacing; }
+  function bobPos(i){
+    const L = len[i]*ppm;
+    return [ pivotX(i) + Math.sin(theta[i])*L, beamY + 5 + Math.cos(theta[i])*L ];
+  }
+
+  /* ---------- physics ---------- */
+  function step(dt){
+    const g = G0*params.gravity;
+    const c = params.damping*1.1;
+    const SUB = 6, h = dt/SUB;
+    for(let s=0;s<SUB;s++){
+      for(let i=0;i<params.count;i++){
+        const a = -(g/len[i])*Math.sin(theta[i]) - c*omega[i];
+        omega[i] += a*h;
+        theta[i] += omega[i]*h;
+      }
+    }
+    state.t += dt;
+  }
+  function coherence(){
+    const g = G0*params.gravity;
+    let cs=0, sn=0, n=params.count;
+    for(let i=0;i<n;i++){
+      const w0 = Math.sqrt(g/len[i]);
+      const phi = Math.atan2(omega[i]/w0, theta[i]/THETA0);
+      cs += Math.cos(phi); sn += Math.sin(phi);
+    }
+    return Math.hypot(cs,sn)/n;
+  }
+
+  /* ---------- render ---------- */
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+
+    /* case interior */
+    const bg = ctx.createRadialGradient(W/2, H*0.42, H*0.15, W/2, H*0.5, Math.max(W,H)*0.75);
+    bg.addColorStop(0,'#171e24');
+    bg.addColorStop(1,'#0b0e11');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,W,H);
+
+    /* plinth */
+    ctx.fillStyle = '#0d1114';
+    ctx.fillRect(0, H-plinthH, W, plinthH);
+    ctx.strokeStyle = 'rgba(200,150,62,.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, H-plinthH+.5); ctx.lineTo(W, H-plinthH+.5); ctx.stroke();
+    ctx.strokeStyle = 'rgba(70,98,111,.5)';
+    ctx.beginPath(); ctx.moveTo(0, H-plinthH+4.5); ctx.lineTo(W, H-plinthH+4.5); ctx.stroke();
+
+    const glow = state.glow;
+
+    /* strings + trails */
+    ctx.lineCap = 'round';
+    for(let i=0;i<params.count;i++){
+      const [x,y] = bobPos(i);
+      ctx.strokeStyle = 'rgba(120,152,168,.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pivotX(i), beamY+4);
+      ctx.lineTo(x,y);
+      ctx.stroke();
+    }
+
+    ctx.globalCompositeOperation = 'lighter';
+    const trailA = 0.38*(1 + glow*0.9);
+    for(let i=0;i<params.count;i++){
+      const tr = trail[i], m = tr.length;
+      for(let j=1;j<m;j++){
+        const t = j/m;
+        ctx.strokeStyle = 'rgba(226,178,96,' + (t*t*trailA).toFixed(3) + ')';
+        ctx.lineWidth = 0.6 + t*rBob*0.55;
+        ctx.beginPath();
+        ctx.moveTo(tr[j-1][0], tr[j-1][1]);
+        ctx.lineTo(tr[j][0], tr[j][1]);
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* beam */
+    const bx = margin-16, bw = W - 2*(margin-16);
+    const beamG = ctx.createLinearGradient(0, beamY-5, 0, beamY+5);
+    beamG.addColorStop(0,'#eec479');
+    beamG.addColorStop(.5,'#c8963e');
+    beamG.addColorStop(1,'#7c5820');
+    ctx.fillStyle = beamG;
+    ctx.strokeStyle = '#241a09';
+    ctx.lineWidth = 1;
+    roundRect(bx, beamY-5, bw, 10, 3);
+    ctx.fill(); ctx.stroke();
+    /* beam rivets */
+    ctx.fillStyle = 'rgba(36,26,9,.6)';
+    for(let i=0;i<params.count;i++){
+      ctx.beginPath();
+      ctx.arc(pivotX(i), beamY, 1.4, 0, 7);
+      ctx.fill();
+    }
+    /* pivot mounts */
+    for(let i=0;i<params.count;i++){
+      ctx.beginPath();
+      ctx.arc(pivotX(i), beamY+4, 3.2, 0, 7);
+      ctx.fillStyle = '#e0b264';
+      ctx.fill();
+      ctx.strokeStyle = '#241a09';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(pivotX(i), beamY+4, 1.1, 0, 7);
+      ctx.fillStyle = '#241a09';
+      ctx.fill();
+    }
+
+    /* bobs */
+    for(let i=0;i<params.count;i++){
+      const [x,y] = bobPos(i);
+      ctx.save();
+      if(glow > 0.02){
+        ctx.shadowColor = 'rgba(232,192,115,' + (0.55+0.4*glow) + ')';
+        ctx.shadowBlur = 5 + glow*26;
+      }
+      const gr = ctx.createRadialGradient(x-rBob*0.35, y-rBob*0.42, rBob*0.12, x, y, rBob);
+      gr.addColorStop(0,'#f7e2ab');
+      gr.addColorStop(0.35,'#d9a850');
+      gr.addColorStop(0.75,'#b07f2c');
+      gr.addColorStop(1,'#5f421a');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(x, y, rBob, 0, 7);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(20,14,4,.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, rBob, 0, 7); ctx.stroke();
+      /* specular */
+      ctx.fillStyle = 'rgba(255,250,235,.65)';
+      ctx.beginPath();
+      ctx.ellipse(x-rBob*0.36, y-rBob*0.44, rBob*0.28, rBob*0.17, -0.7, 0, 7);
+      ctx.fill();
+
+      if(i === state.hover && state.drag === null){
+        ctx.strokeStyle = 'rgba(143,176,191,.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y, rBob+4, 0, 7); ctx.stroke();
+      }
+    }
+  }
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+
+  /* ---------- frame ---------- */
+  let last = performance.now(), hudSkip = 0;
+  function frame(now){
+    let dt = Math.min(0.05, (now-last)/1000);
+    last = now;
+    if(!state.paused && state.drag === null) step(dt*params.time);
+
+    /* trails follow */
+    for(let i=0;i<params.count;i++){
+      const [x,y] = bobPos(i);
+      const tr = trail[i];
+      tr.push([x,y]);
+      if(tr.length > TRAIL_MAX) tr.shift();
+    }
+
+    const R = coherence();
+    state.R += (R - state.R)*0.15;
+    state.glow = Math.max(0, (state.R-0.72)/0.28);
+
+    draw();
+
+    if((hudSkip = (hudSkip+1)%4) === 0){
+      rdT.textContent = state.t.toFixed(2);
+      rdU.textContent = Math.round(state.R*100) + '%';
+      rdN.textContent = 'n=' + params.count + ' g=' + (G0*params.gravity).toFixed(1) +
+        ' \u00d7' + params.time.toFixed(2);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- resize ---------- */
+  function resize(){
+    DPR = window.devicePixelRatio || 1;
+    W = stage.clientWidth;
+    H = stage.clientHeight;
+    cv.width = Math.round(W*DPR);
+    cv.height = Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    layout();
+  }
+  new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+
+  /* ---------- drag ---------- */
+  function pointerPos(e){
+    const rc = cv.getBoundingClientRect();
+    return [ e.clientX-rc.left, e.clientY-rc.top ];
+  }
+  function nearestBob(x,y){
+    let best=-1, bd=1e9;
+    for(let i=0;i<params.count;i++){
+      const [bx,by] = bobPos(i);
+      const d = Math.hypot(x-bx, y-by);
+      if(d<bd){ bd=d; best=i; }
+    }
+    return bd <= rBob*2.4 + 8 ? best : -1;
+  }
+  cv.addEventListener('pointerdown', e=>{
+    const [x,y] = pointerPos(e);
+    const i = nearestBob(x,y);
+    if(i < 0) return;
+    cv.setPointerCapture(e.pointerId);
+    cv.classList.add('dragging');
+    state.drag = i;
+    setAngleFromPointer(x,y);
+    e.preventDefault();
+  });
+  cv.addEventListener('pointermove', e=>{
+    const [x,y] = pointerPos(e);
+    state.pointer = [x,y];
+    if(state.drag !== null){
+      setAngleFromPointer(x,y);
+    }else{
+      state.hover = nearestBob(x,y);
+    }
+  });
+  function setAngleFromPointer(x,y){
+    /* deflect the whole row to one common angle */
+    const px = pivotX(typeof state.drag === 'number' ? state.drag : 0);
+    const py = beamY + 4;
+    let th = Math.atan2(x-px, Math.max(24, y-py));
+    th = Math.max(-1.15, Math.min(1.15, th));
+    for(let i=0;i<params.count;i++){ theta[i]=th; omega[i]=0; }
+  }
+  function endDrag(e){
+    if(state.drag === null) return;
+    state.drag = null;
+    cv.classList.remove('dragging');
+    state.mode = 'free';
+    state.t = 0;
+    rdM.textContent = 'FREE SWING';
+    document.querySelectorAll('.preset').forEach(b=>b.classList.remove('on'));
+    state.paused = false;
+    pausedBadge.classList.remove('on');
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('pointerleave', ()=>{ if(!state.drag) state.hover=-1; });
+
+  /* ---------- controls ---------- */
+  function bind(id, out, fn){
+    const el = $(id);
+    el.addEventListener('input', ()=>fn(parseFloat(el.value), el));
+  }
+  bind('rCount','vCount',(v)=>{
+    setCount(v|0);
+    layout();
+    $('vCount').textContent = v|0;
+  });
+  bind('rSpread','vSpread',(v)=>{
+    params.spread = v/100;
+    buildLengths();
+    layout();
+    $('vSpread').textContent = v + '%';
+  });
+  bind('rGrav','vGrav',(v)=>{
+    params.gravity = v/100;
+    $('vGrav').textContent = (G0*v/100).toFixed(1) + ' m/s²';
+  });
+  bind('rDamp','vDamp',(v)=>{
+    params.damping = v/100;
+    $('vDamp').textContent = (v/100).toFixed(2);
+  });
+  bind('rTime','vTime',(v)=>{
+    params.time = v/100;
+    $('vTime').textContent = (v/100).toFixed(2) + '×';
+  });
+  document.querySelectorAll('.preset').forEach(b=>{
+    b.addEventListener('click', ()=>{ setPreset(b.dataset.mode); b.blur(); });
+  });
+
+  /* ---------- keyboard ---------- */
+  window.addEventListener('keydown', e=>{
+    if(e.code === 'Space'){
+      e.preventDefault();
+      state.paused = !state.paused;
+      pausedBadge.classList.toggle('on', state.paused);
+    }else if(e.code === 'KeyR'){
+      applyInitial(state.mode === 'free' ? 'snake' : state.mode);
+      state.paused = false;
+      pausedBadge.classList.remove('on');
+    }else if(e.code === 'Digit1'){ setPreset('snake'); }
+    else if(e.code === 'Digit2'){ setPreset('clusters'); }
+    else if(e.code === 'Digit3'){ setPreset('unison'); }
+  });
+
+  /* ---------- boot ---------- */
+  buildLengths();
+  theta = []; omega = [];
+  resize();
+  applyInitial('snake');
+  requestAnimationFrame(t=>{ last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B111B">
+<title>Night Lines — Harrowmere Transit Diagram</title>
+<style>
+:root{
+  --bg:#0B111B; --navy:#131A26; --panel:#0D1420; --panel2:#0A0F19;
+  --ink:#F2EFE6; --mut:#8FA1BC; --faint:#5B7396; --edge:#22304A;
+  --gold:#E8C547; --water:#1B2C42;
+  --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;
+  -webkit-font-smoothing:antialiased}
+#app{display:flex;height:100%;width:100%}
+#stage{position:relative;flex:1;min-width:0;height:100%}
+#map{width:100%;height:100%;display:block;background:var(--bg)}
+#vig{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(125% 95% at 50% 42%,transparent 52%,rgba(3,7,13,.6) 100%)}
+#hud{position:absolute;top:14px;left:18px;pointer-events:none;z-index:3}
+#hud h1{font-size:21px;font-weight:800;letter-spacing:.26em;color:var(--ink);
+  text-shadow:0 2px 12px rgba(0,0,0,.7)}
+#hud .sub{font-size:9px;letter-spacing:.22em;color:var(--mut);margin-top:3px}
+#hint{position:absolute;left:18px;bottom:14px;z-index:3;pointer-events:none;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--gold);
+  background:rgba(10,15,25,.82);border:1px solid var(--edge);border-radius:6px;
+  padding:7px 11px;max-width:min(64ch,80%);backdrop-filter:blur(3px)}
+#clearBtn{position:absolute;top:14px;right:16px;z-index:4;display:none;
+  font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink);
+  background:rgba(13,20,32,.9);border:1px solid var(--edge);border-radius:6px;
+  padding:7px 12px;cursor:pointer}
+#clearBtn.on{display:block}
+#clearBtn:hover{border-color:var(--gold);color:var(--gold)}
+
+#panel{width:342px;flex:none;background:var(--panel);border-left:1px solid var(--edge);
+  display:flex;flex-direction:column;z-index:6;position:relative}
+#grab{display:none}
+.pHead{padding:16px 18px 12px;border-bottom:1px solid var(--edge);background:var(--panel2)}
+.pTop{display:flex;justify-content:space-between;align-items:flex-end}
+.pTitle{font-size:15px;font-weight:800;letter-spacing:.3em}
+.pSub{font-size:8.5px;letter-spacing:.2em;color:var(--mut);margin-top:4px}
+#clock{font-family:var(--mono);font-size:19px;color:var(--gold);letter-spacing:.1em;
+  text-shadow:0 0 12px rgba(232,197,71,.35)}
+.pTag{margin-top:9px;font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.12em}
+#board{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px 16px 20px;position:relative;
+  font-family:var(--mono);scrollbar-width:thin;scrollbar-color:#22304A transparent}
+#board::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(242,239,230,.02) 0 1px,transparent 1px 3px)}
+.bH{font-size:10px;letter-spacing:.24em;color:var(--mut);margin:14px 0 6px;padding-bottom:5px;
+  border-bottom:1px solid var(--edge);display:flex;justify-content:space-between;align-items:center}
+.bH:first-child{margin-top:2px}
+.bH .lc{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;
+  vertical-align:-1px}
+.bNote{font-size:10px;color:var(--faint);letter-spacing:.05em;line-height:1.6;margin:8px 0}
+.row{display:flex;gap:9px;align-items:center;padding:5.5px 2px;font-size:11.5px;
+  border-bottom:1px dashed rgba(120,140,170,.13);white-space:nowrap}
+.row .tm{color:var(--gold);width:52px;flex:none}
+.row .dst{color:var(--ink);flex:1;overflow:hidden;text-overflow:ellipsis}
+.row .why{color:var(--mut);font-size:10px;flex:none}
+.sw{width:17px;height:4px;border-radius:2px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.chip{font-size:9.5px;letter-spacing:.06em;padding:3px 8px 3px 6px;border-radius:20px;
+  border:1px solid var(--edge);color:var(--ink);display:inline-flex;align-items:center;gap:6px;
+  background:var(--panel2)}
+.chip i{width:12px;height:3px;border-radius:2px;display:block}
+.lrow{cursor:pointer}
+.lrow:hover{background:rgba(242,239,230,.045)}
+.lrow.active{background:rgba(232,197,71,.09);outline:1px solid rgba(232,197,71,.25)}
+.lrow .nm{flex:1;font-family:var(--sans);font-size:12px;font-weight:500;letter-spacing:.02em}
+.lrow .ct{font-size:9.5px;color:var(--faint)}
+.lrow .ar{color:var(--faint);font-size:10px}
+.leg{display:flex;gap:9px;align-items:baseline;padding:6px 2px;font-size:11px;
+  border-bottom:1px dashed rgba(120,140,170,.13)}
+.leg .ln{width:34px;flex:none;color:var(--gold)}
+.leg .pth{flex:1;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg .mn{color:var(--mut);flex:none}
+.xfer{padding:3px 2px 3px 43px;font-size:10px;color:var(--faint);letter-spacing:.06em}
+.total{margin-top:12px;padding:10px 12px;border:1px solid rgba(232,197,71,.4);border-radius:6px;
+  display:flex;justify-content:space-between;align-items:center;background:rgba(232,197,71,.06)}
+.total b{font-size:14px;color:var(--gold);letter-spacing:.08em}
+.total span{font-size:9.5px;color:var(--mut);letter-spacing:.1em}
+.big{font-size:12px;color:var(--ink);letter-spacing:.04em;margin:6px 0}
+.big small{color:var(--faint)}
+
+svg text{user-select:none}
+.lineG,.tickG{transition:opacity .45s ease}
+.ring,.lbl{transition:opacity .45s ease}
+.dim{opacity:.14}
+.hit{cursor:pointer}
+.trainCore{fill:var(--c)}
+.trainHalo{fill:var(--c);opacity:.22}
+.glowing .trainCore{filter:drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 12px var(--c))}
+.legGlow{filter:drop-shadow(0 0 6px currentColor)}
+.pulse{fill:none;stroke:#F2EFE6;stroke-width:3;animation:pu 1.05s ease-out forwards}
+.pulse.d2{animation-delay:.5s}
+@keyframes pu{0%{r:7px;opacity:.95}100%{r:30px;opacity:0}}
+
+@media (max-width:760px){
+  #app{display:block}
+  #stage{height:100%}
+  #hud h1{font-size:16px}
+  #hint{top:58px;bottom:auto;left:12px;right:12px;max-width:none;font-size:9.5px}
+  #clearBtn{top:auto;bottom:14px;right:12px}
+  #panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:58vh;
+    border-left:0;border-top:1px solid var(--edge);border-radius:16px 16px 0 0;
+    box-shadow:0 -18px 50px rgba(0,0,0,.55);
+    transform:translateY(calc(100% - 48px));transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+  #panel.open{transform:translateY(0)}
+  #grab{display:flex;align-items:center;justify-content:center;gap:10px;height:48px;
+    cursor:pointer;color:var(--mut);font-family:var(--mono);font-size:10px;letter-spacing:.22em;
+    border-bottom:1px solid var(--edge);background:var(--panel2);border-radius:16px 16px 0 0}
+  #grab .bar{width:38px;height:4px;border-radius:2px;background:#2A3A57;display:inline-block}
+  .pHead{padding:10px 16px 9px}
+  #clock{font-size:16px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <svg id="map" viewBox="0 0 1140 790" preserveAspectRatio="xMidYMid meet" aria-label="Harrowmere night transit diagram">
+      <g id="gBg"></g>
+      <g id="gLines" stroke-linecap="round" stroke-linejoin="round" fill="none"></g>
+      <g id="gRoute"></g>
+      <g id="gTicks"></g>
+      <g id="gRings"></g>
+      <g id="gLabels"></g>
+      <g id="gTrains"></g>
+      <g id="gDeco"></g>
+    </svg>
+    <div id="vig"></div>
+    <div id="hud">
+      <h1>NIGHT LINES</h1>
+      <div class="sub">HARROWMERE TRANSIT AUTHORITY &middot; SERVICE DIAGRAM 03:00&ndash;05:30</div>
+    </div>
+    <div id="hint"></div>
+    <button id="clearBtn">CLEAR &#10005;</button>
+  </div>
+  <aside id="panel" class="open">
+    <div id="grab" role="button" aria-label="Toggle service board"><span class="bar"></span>SERVICE BOARD<span class="bar"></span></div>
+    <div class="pHead">
+      <div class="pTop">
+        <div>
+          <div class="pTitle">NIGHT LINES</div>
+          <div class="pSub">HARROWMERE TRANSIT AUTHORITY</div>
+        </div>
+        <div id="clock">03:07</div>
+      </div>
+      <div class="pTag">12 LINES &middot; 28 TRAINS RUNNING &middot; ALL NIGHT SERVICE</div>
+    </div>
+    <div id="board"></div>
+  </aside>
+</div>
+<script>
+(function(){
+'use strict';
+var SPEED=46, MINPERPX=1.5/SPEED, CHANGE=3.5, ANIMPXS=135, CLOCK0=187, MINPERSEC=0.5;
+var NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function h(tag,cls,txt,parent){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(parent)parent.appendChild(e);return e;}
+
+var LINES=[
+{id:'M1',name:'Northern Sleep',color:'#E85D75',loop:false,n:3,
+ pts:[[130,40],[130,336],[228,336],[228,650]],
+ st:[['Bexley North',130,40,'br'],['Chimney Rise',130,106,'al',1],['Ossuary Lane',130,172,'br',1],['Cold Bath',130,236,'r'],['Cathedral Steps',228,362,'br',1],['Rag Fair',228,428,'r'],['Old Gasworks',228,470,'br',1],['Crooked Stair',228,526,'br',1],['Herring Point',228,578,'bl',1],['Tar Wharf',228,650,'b']]},
+{id:'M2',name:'Larkspur Line',color:'#5CC8D7',loop:false,n:3,
+ pts:[[32,172],[294,172],[360,236],[360,394],[426,458],[818,458]],
+ st:[['Larkspur Vale',32,172,'br'],['Coldharbour',98,172,'bl',1],['Almshouses',164,172,'a'],['Fox Lantern',260,172,'ar',1],['Giltspur',360,296,'r'],['Registry',360,362,'ar',1],['Nine Elms',492,458,'bl',1],['Winepress',558,458,'a'],['Wren Cross',690,458,'br',1],['Eight Bells',756,458,'br',1],['Larchmoor',818,458,'b']]},
+{id:'M3',name:'Meridian',color:'#E8C547',loop:false,n:3,
+ pts:[[98,362],[558,362],[624,426],[1030,426]],
+ st:[['Hospital Queue',98,362,'br',1],['Lantern Yard',196,362,'al',1],['Gilt Row',260,362,'a'],['Clockmakers',426,362,'a'],['Loam Hill',492,362,'ar',1],['Mima Halt',690,426,'a'],['Bellrock',818,426,'a'],['Saltcross',948,426,'r',1],['Seamouth Pavilion',1030,426,'b']]},
+{id:'M4',name:'Ivygreen Line',color:'#8FD18C',loop:false,n:2,
+ pts:[[65,578],[756,578],[756,458]],
+ st:[['Ivygreen Basin',98,578,'br',1],['Slipway',316,578,'b'],['Herring Point',228,578,'bl',1],['Cinder Lane',534,578,'bl',1],['Bracken Row',624,578,'b'],['Eight Bells',756,458,'br',1]]},
+{id:'M5',name:'Night Orbital',color:'#B18CD9',loop:true,n:4,
+ pts:[[294,106],[492,106],[624,236],[624,394],[690,458],[690,526],[196,526],[196,236],[294,138],[294,106]],
+ st:[['Terminus of Small Things',294,106,'a',1],['Mulberry Yard',394,106,'a'],['Night Market',492,106,'r',1],['Verge Park',624,236,'r',1],['Vault Gardens',624,296,'br',1],['Orchid Row',624,336,'r'],['Wren Cross',690,458,'br',1],['Cray Fields',690,526,'r'],['Mima Park',558,526,'a'],['Crooked Stair',228,526,'br',1],['Loom Street',196,470,'bl',1],['Tannery Row',196,296,'l'],['Lantern Yard',196,362,'al',1],['Fox Lantern',260,172,'ar',1]]},
+{id:'M6',name:'Ember Line',color:'#F0954F',loop:false,n:2,
+ pts:[[32,470],[426,470],[558,602],[818,602],[818,650]],
+ st:[['Cinder Gate',32,470,'br'],["Weaver's Halt",98,470,'br',1],['Loom Street',196,470,'bl',1],['Old Gasworks',228,470,'br',1],['Cinder Lane',534,578,'bl',1],['The Shallows',690,602,'b'],['Cinder Reach',818,650,'b']]},
+{id:'M7',name:'Dawn Spine',color:'#B18CD9',loop:false,n:2,
+ pts:[[98,40],[98,650]],
+ st:[['North Gate',98,40,'l'],['Wormwood Gate',98,106,'bl',1],['Coldharbour',98,172,'bl',1],['Hospital Queue',98,362,'br',1],["Weaver's Halt",98,470,'br',1],['Ivygreen Basin',98,578,'br',1],['West Ferry',98,650,'b']]},
+{id:'M8',name:'Salt Line',color:'#5CC8D7',loop:false,n:2,
+ pts:[[948,40],[948,650]],
+ st:[['Beacon Point',948,40,'l'],['Marram Bay',948,172,'r'],['Long Reach',948,296,'br',1],['Saltcross',948,426,'r',1],['Oyster Steps',948,526,'r'],['Ferrous Dock',948,650,'b']]},
+{id:'M9',name:'Print Run',color:'#8FD18C',loop:false,n:2,
+ pts:[[492,40],[492,458]],
+ st:[['Ferrous North',492,40,'br',1],['Night Market',492,106,'r',1],['Aviary',492,170,'r'],['Printworks',492,236,'r'],['Bellfoundry',492,296,'r'],['Loam Hill',492,362,'ar',1],['Nine Elms',492,458,'bl',1]]},
+{id:'M10',name:'Kiln Line',color:'#E8C547',loop:false,n:2,
+ pts:[[360,40],[624,40],[624,236]],
+ st:[['Aurora Depot',360,40,'b'],['Ferrous North',492,40,'br',1],['Tenter Fields',558,40,'a'],['Kiln Yard',624,40,'r'],['Verge Park',624,236,'r',1]]},
+{id:'M11',name:'Air Line',color:'#E85D75',loop:false,n:2,
+ pts:[[624,296],[1096,296]],
+ st:[['Vault Gardens',624,296,'br',1],['Wireless Park',786,296,'a'],['Long Reach',948,296,'br',1],['Nightrise Airport',1096,296,'al']]},
+{id:'M12',name:'Small Things Shuttle',color:'#F0954F',loop:false,n:1,
+ pts:[[32,106],[294,106]],
+ st:[['Old Ferry Step',32,106,'br'],['Wormwood Gate',98,106,'bl',1],['Chimney Rise',130,106,'al',1],['Terminus of Small Things',294,106,'a',1]]}
+];
+
+var stations={}, stationList=[];
+LINES.forEach(function(L){
+  L.segs=[];var cum=0;
+  for(var i=0;i<L.pts.length-1;i++){
+    var a=L.pts[i],b=L.pts[i+1];
+    var dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+    L.segs.push({x1:a[0],y1:a[1],x2:b[0],y2:b[1],len:len,cum:cum,ang:Math.atan2(dy,dx)*180/Math.PI});
+    cum+=len;
+  }
+  L.len=cum;
+  L.sts=[];
+  L.st.forEach(function(s){
+    var d=distOnLine(L,s[1],s[2]);
+    L.sts.push({name:s[0],x:s[1],y:s[2],side:s[3],ix:!!s[4],d:d});
+    var key=s[1]+','+s[2];
+    if(!stations[key]){stations[key]={key:key,x:s[1],y:s[2],name:s[0],ix:!!s[4],side:s[3],lines:[]};stationList.push(stations[key]);}
+    if(stations[key].lines.indexOf(L)<0)stations[key].lines.push(L);
+  });
+  L.sts.sort(function(a,b){return a.d-b.d;});
+});
+function distOnLine(L,x,y){
+  for(var i=0;i<L.segs.length;i++){var g=L.segs[i];
+    var dx=g.x2-g.x1,dy=g.y2-g.y1;
+    var t=((x-g.x1)*dx+(y-g.y1)*dy)/(g.len*g.len);
+    if(t<-0.02||t>1.02)continue;
+    var px=g.x1+t*dx,py=g.y1+t*dy;
+    if(Math.abs(px-x)<0.6&&Math.abs(py-y)<0.6)return g.cum+t*g.len;
+  }
+  return 0;
+}
+function pointAt(L,d){
+  d=((d%L.len)+L.len)%L.len;
+  for(var i=0;i<L.segs.length;i++){var g=L.segs[i];
+    if(d<=g.cum+g.len+0.0001){var t=(d-g.cum)/g.len;
+      return{x:g.x1+(g.x2-g.x1)*Math.max(0,Math.min(1,t)),y:g.y1+(g.y2-g.y1)*Math.max(0,Math.min(1,t)),ang:g.ang};}
+  }
+  var g2=L.segs[L.segs.length-1];return{x:g2.x2,y:g2.y2,ang:g2.ang};
+}
+function slice(L,d1,d2){
+  var out=[],n=L.segs.length;
+  function part(a,b){
+    if(b-a<0.5)return;
+    out.push(pointAt(L,a));
+    for(var i=0;i<n;i++){var g=L.segs[i],s0=g.cum,s1=g.cum+g.len;
+      if(s1<=a+0.01||s0>=b-0.01)continue;
+      if(s1<b-0.01)out.push(pointAt(L,s1));
+    }
+    out.push(pointAt(L,b));
+  }
+  if(d2>=d1)part(d1,d2);
+  else{part(d1,L.len);part(0,d2);}
+  return out.map(function(p){return[Math.round(p.x*10)/10,Math.round(p.y*10)/10];});
+}
+
+var gBg=document.getElementById('gBg'),gLines=document.getElementById('gLines'),
+    gRoute=document.getElementById('gRoute'),gTicks=document.getElementById('gTicks'),
+    gRings=document.getElementById('gRings'),gLabels=document.getElementById('gLabels'),
+    gTrains=document.getElementById('gTrains'),gDeco=document.getElementById('gDeco');
+
+el('rect',{x:0,y:0,width:1140,height:790,fill:'#131A26'},gBg);
+var blocks=[[60,60,40,26],[150,62,30,38],[252,70,46,24],[342,60,30,30],[432,70,40,26],[542,60,58,30],[662,72,30,40],[762,60,50,26],[862,80,40,30],[1002,62,50,30],[62,150,30,40],[252,152,40,30],[432,142,30,40],[562,150,50,30],[702,150,40,26],[822,132,50,30],[1002,150,58,26],[82,262,40,30],[282,252,30,40],[422,262,50,26],[562,262,30,40],[762,262,40,30],[902,252,58,26],[1022,242,40,40],[82,420,40,30],[282,402,40,26],[432,520,30,40],[642,560,40,26],[862,562,50,30],[302,530,36,26],[942,330,36,44],[162,330,30,40],[522,560,36,26],[742,350,30,40]];
+blocks.forEach(function(b){el('rect',{x:b[0],y:b[1],width:b[2],height:b[3],rx:1.5,fill:'#1A2334'},gBg);});
+[[704,64,88,48],[440,180,58,58],[60,322,48,70]].forEach(function(p){
+  el('rect',{x:p[0],y:p[1],width:p[2],height:p[3],rx:5,fill:'#14283A'},gBg);});
+el('path',{d:'M0,620 C140,612 260,628 420,620 S760,610 900,622 S1080,616 1140,620 L1140,790 L0,790 Z',fill:'#1B2C42'},gBg);
+[[180,668,120],[420,700,160],[700,668,110],[920,712,140]].forEach(function(w){
+  el('path',{d:'M'+w[0]+','+w[1]+' q30,-6 60,0 t60,0',fill:'none',stroke:'#223852','stroke-width':2,'stroke-linecap':'round'},gBg);});
+[[222,616,12,40],[92,616,12,40],[942,616,12,40],[812,616,12,40]].forEach(function(p){
+  el('rect',{x:p[0],y:p[1],width:p[2],height:p[3],fill:'#22334D'},gBg);});
+var wm=el('text',{x:1112,y:766,'text-anchor':'end',fill:'#23405E','font-size':'44','font-weight':'800','letter-spacing':'10','font-family':'var(--sans)'},gBg);
+wm.textContent='HARROWMERE';
+el('circle',{cx:64,cy:750,r:13,fill:'none',stroke:'#31465F','stroke-width':1.4},gDeco);
+var cn=el('text',{x:64,y:754,'text-anchor':'middle',fill:'#5B7396','font-size':'11','font-weight':'700','font-family':'var(--sans)'},gDeco);cn.textContent='N';
+el('path',{d:'M64,737 L64,744 M60,741 L64,737 L68,741',fill:'none',stroke:'#5B7396','stroke-width':1.4},gDeco);
+el('path',{d:'M104,760 L190,760 M104,755 L104,765 M190,755 L190,765',stroke:'#31465F','stroke-width':1.4,fill:'none'},gDeco);
+var sc=el('text',{x:147,y:749,'text-anchor':'middle',fill:'#5B7396','font-size':'9','font-family':'var(--mono)','letter-spacing':'2'},gDeco);sc.textContent='1 KM';
+
+LINES.forEach(function(L){
+  var g=el('g',{'class':'lineG','data-line':L.id},gLines);
+  g.style.setProperty('--c',L.color);
+  var d='M'+L.pts.map(function(p){return p[0]+' '+p[1];}).join(' L ');
+  if(L.loop)d+=' Z';
+  el('path',{d:d,stroke:L.color,'stroke-width':5},g);
+  el('path',{d:d,stroke:'rgba(0,0,0,0)','stroke-width':16,'class':'hit','data-line':L.id,fill:'none'},g);
+  L.g=g;
+  var tg=el('g',{'class':'tickG'},gTicks);
+  tg.dataset.line=L.id;L.tg=tg;
+  L.sts.forEach(function(s){
+    if(s.ix)return;
+    el('rect',{x:-3.6,y:-1.6,width:7.2,height:3.2,rx:1,transform:'translate('+s.x+' '+s.y+') rotate('+(pointAt(L,s.d).ang)+')',fill:L.color,stroke:'#131A26','stroke-width':0.8},tg);
+  });
+});
+var seen={};
+stationList.forEach(function(st){
+  if(st.ix&&!seen[st.key]){seen[st.key]=1;
+    var g=el('g',{'class':'ring','data-st':st.key},gRings);
+    el('circle',{cx:st.x,cy:st.y,r:11,fill:'rgba(0,0,0,0)','class':'hit','data-st':st.key},g);
+    el('circle',{cx:st.x,cy:st.y,r:5.6,fill:'#131A26',stroke:'#F2EFE6','stroke-width':2.2},g);
+    el('circle',{cx:st.x,cy:st.y,r:1.9,fill:'#F2EFE6'},g);
+    st.g=g;
+  }
+});
+stationList.forEach(function(st){
+  var side=st.side,anchor='middle',dx=0,dy=0;
+  if(side==='r'){anchor='start';dx=9;dy=0;}
+  else if(side==='l'){anchor='end';dx=-9;dy=0;}
+  else if(side==='a'){anchor='middle';dx=0;dy=-8;}
+  else if(side==='b'){anchor='middle';dx=0;dy=17;}
+  else if(side==='ar'){anchor='start';dx=8;dy=-8;}
+  else if(side==='al'){anchor='end';dx=-8;dy=-8;}
+  else if(side==='br'){anchor='start';dx=8;dy=16;}
+  else if(side==='bl'){anchor='end';dx=-8;dy=16;}
+  var t=el('text',{x:st.x+dx,y:st.y+dy,'text-anchor':anchor,'dominant-baseline':(side==='r'||side==='l')?'central':'auto',
+    'font-size':st.ix?'10':'9.5','font-weight':st.ix?'600':'500',fill:st.ix?'#F2EFE6':'#AEBDD4',
+    stroke:'#131A26','stroke-width':'3','paint-order':'stroke','stroke-linejoin':'round',
+    'class':'lbl','data-st':st.key,'letter-spacing':'0.2'},gLabels);
+  t.textContent=st.name;
+  st.lbl=t;
+});
+
+var trains=[];
+LINES.forEach(function(L){
+  var g=el('g',{'class':'trainG'},gTrains);
+  g.style.setProperty('--c',L.color);g.dataset.line=L.id;L.trainG=g;
+  for(var i=0;i<L.n;i++){
+    var s=L.len*(i+0.5)/L.n;
+    var tr={L:L,s:s,dir:(i%2?-1:1),dwell:0,next:null,g:g,
+      halo:el('circle',{r:6.4,'class':'trainHalo'},g),
+      core:el('circle',{r:3.4,'class':'trainCore',stroke:'#0B111B','stroke-width':1},g),
+      dot:el('circle',{r:1.3,fill:'#F2EFE6'},g)};
+    trains.push(tr);
+  }
+});
+function nextIdx(L,s,dir){
+  var best=-1,bd=1e9;
+  for(var i=0;i<L.sts.length;i++){var d=L.sts[i].d;
+    var f=dir>0?((d-s)%L.len+L.len)%L.len:((s-d)%L.len+L.len)%L.len;
+    if(f>0.5&&f<bd){bd=f;best=i;}
+  }
+  return best;
+}
+function stepTrain(tr,dt){
+  var L=tr.L;
+  if(tr.dwell>0){tr.dwell-=dt;return;}
+  var prev=tr.s;
+  tr.s+=tr.dir*SPEED*dt;
+  if(L.loop){tr.s=((tr.s%L.len)+L.len)%L.len;}
+  else{
+    if(tr.s>=L.len){tr.s=L.len;tr.dir=-1;tr.dwell=5;return;}
+    if(tr.s<=0){tr.s=0;tr.dir=1;tr.dwell=5;return;}
+  }
+  var step=SPEED*dt+2,st=null;
+  for(var i=0;i<L.sts.length;i++){var sd=L.sts[i].d,crossed=false;
+    if(L.loop){
+      var a=tr.dir>0?((sd-prev)%L.len+L.len)%L.len:((prev-sd)%L.len+L.len)%L.len;
+      var b=tr.dir>0?((sd-tr.s)%L.len+L.len)%L.len:((tr.s-sd)%L.len+L.len)%L.len;
+      crossed=(a>0.1&&a<step&&b>a);
+    }else if(tr.dir>0){crossed=(prev<sd-0.4&&tr.s>=sd-0.4);}
+    else{crossed=(prev>sd+0.4&&tr.s<=sd+0.4);}
+    if(crossed){st=L.sts[i];break;}
+  }
+  if(st){
+    tr.s=st.d;
+    var isTerm=!L.loop&&((tr.dir>0&&st===L.sts[L.sts.length-1])||(tr.dir<0&&st===L.sts[0]));
+    tr.dwell=isTerm?5:(st.ix?3.4:1.7);
+  }
+}
+function drawTrain(tr){
+  var p=pointAt(tr.L,tr.s);
+  var tf='translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+')';
+  tr.core.setAttribute('transform',tf);tr.halo.setAttribute('transform',tf);tr.dot.setAttribute('transform',tf);
+}
+
+var board=document.getElementById('board'),hint=document.getElementById('hint'),
+    clockEl=document.getElementById('clock'),clearBtn=document.getElementById('clearBtn'),
+    panel=document.getElementById('panel');
+document.getElementById('grab').addEventListener('click',function(){panel.classList.toggle('open');});
+if(window.matchMedia('(max-width:760px)').matches)panel.classList.remove('open');
+
+var mode='overview',selLine=null,selStation=null,origin=null,route=null,routeTimer=null,
+    pulseTimers=[],clockMin=CLOCK0,t0=performance.now();
+
+function fmtClock(m){m=Math.floor(m)%(24*60);var hh=Math.floor(m/60),mm=m%60;
+  return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;}
+function minStr(m){if(m<0.9)return'due';return Math.round(m)+' min';}
+function sw(color){var s=h('span','sw');s.style.background=color;return s;}
+
+function setHint(t){hint.textContent=t;}
+function applyFocus(set,glow){
+  LINES.forEach(function(L){
+    var on=!set||set.has(L.id);
+    L.g.classList.toggle('dim',!on);
+    L.tg.classList.toggle('dim',!on);
+    L.trainG.classList.toggle('dim',!on);
+    L.trainG.classList.toggle('glowing',!!(glow&&glow.has(L.id)));
+  });
+  stationList.forEach(function(st){
+    var on=!set;
+    st.lines.forEach(function(L){if(set&&set.has(L.id))on=true;});
+    if(st.g)st.g.classList.toggle('dim',!on);
+    st.lbl.classList.toggle('dim',!on);
+  });
+  clearBtn.classList.toggle('on',!!set||!!origin);
+}
+function clearAll(silent){
+  if(routeTimer)cancelAnimationFrame(routeTimer),routeTimer=null;
+  pulseTimers.forEach(clearTimeout);pulseTimers=[];
+  gRoute.innerHTML='';
+  mode='overview';selLine=null;selStation=null;origin=null;route=null;
+  applyFocus(null);
+  renderBoard();
+  if(!silent)setHint('Tap a line to follow it \u2014 or tap any two stations to trace a journey.');
+}
+clearBtn.addEventListener('click',function(){clearAll();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')clearAll();});
+
+function focusLine(id){
+  if(routeTimer)cancelAnimationFrame(routeTimer),routeTimer=null;
+  pulseTimers.forEach(clearTimeout);pulseTimers=[];
+  gRoute.innerHTML='';
+  mode='line';selLine=LINES.find(function(L){return L.id===id;});
+  selStation=null;origin=null;route=null;
+  applyFocus(new Set([id]));
+  renderBoard();
+  setHint('Following the '+selLine.name+' \u2014 tap a station for departures, or two stations to trace a journey.');
+}
+function focusStation(key){
+  var st=stations[key];
+  if(mode==='station'&&selStation&&selStation.key===key){clearAll();return;}
+  if(origin&&origin.key!==key){computeRoute(origin,st);return;}
+  if(origin&&origin.key===key){origin=null;mode='overview';applyFocus(null);renderBoard();
+    setHint('Journey cancelled. Tap two stations to trace a journey.');return;}
+  mode='station';selStation=st;origin=st;route=null;
+  if(routeTimer)cancelAnimationFrame(routeTimer),routeTimer=null;
+  pulseTimers.forEach(clearTimeout);pulseTimers=[];gRoute.innerHTML='';
+  applyFocus(new Set(st.lines.map(function(L){return L.id;})));
+  renderBoard();
+  setHint(st.name+(st.ix?' \u2014 interchange.':'')+' Tap another station to trace a journey from here, or tap it again to clear.');
+}
+
+var graph={};
+stationList.forEach(function(st){graph[st.key]={};});
+LINES.forEach(function(L){
+  for(var i=0;i<L.sts.length-1;i++)addEdge(L,L.sts[i],L.sts[i+1]);
+  if(L.loop)addEdge(L,L.sts[L.sts.length-1],L.sts[0],L.len-(L.sts[L.sts.length-1].d-L.sts[0].d));
+});
+function addEdge(L,a,b,pxOv){
+  var px=pxOv!=null?pxOv:Math.abs(b.d-a.d);
+  [[a.key,b.key],[b.key,a.key]].forEach(function(pr){
+    if(!graph[pr[0]])graph[pr[0]]={};
+    graph[pr[0]][pr[1]]={line:L.id,px:px,a:a.key,b:b.key};
+  });
+}
+function computeRoute(A,B){
+  var states={},pq=[];
+  A.lines.forEach(function(L){
+    var k=A.key+'|'+L.id;states[k]={cost:0,prev:null,edge:null,node:A.key,line:L.id};
+    pq.push({k:k,cost:0});
+  });
+  var visited={},goal=null;
+  while(pq.length){
+    pq.sort(function(x,y){return x.cost-y.cost;});
+    var cur=pq.shift();
+    if(visited[cur.k])continue;visited[cur.k]=1;
+    var parts=cur.k.split('|'),nodeKey=parts[0],lineId=parts[1];
+    if(nodeKey===B.key){goal=cur.k;break;}
+    var adj=graph[nodeKey]||{};
+    Object.keys(adj).forEach(function(nk){
+      var e=adj[nk];
+      var sameLine=(e.line===lineId);
+      var cost=cur.cost+e.px*MINPERPX+(sameLine?0:CHANGE);
+      var nk2=nk+'|'+e.line;
+      if(!states[nk2]||states[nk2].cost>cost){
+        states[nk2]={cost:cost,prev:cur.k,edge:e,node:nk,line:e.line};
+        pq.push({k:nk2,cost:cost});
+      }
+    });
+  }
+  if(!goal){setHint('No night route found \u2014 the city sleeps between these points.');return;}
+  var path=[],k=goal;
+  while(k){path.unshift(states[k]);k=states[k].prev;}
+  var legs=[];
+  for(var i=1;i<path.length;i++){
+    var e=path[i].edge,prev=path[i-1];
+    var last=legs[legs.length-1];
+    if(last&&last.lineId===e.line){
+      last.toKey=e.b;last.px+=e.px;
+    }else{
+      legs.push({lineId:e.line,fromKey:e.a,toKey:e.b,px:e.px});
+    }
+  }
+  legs.forEach(function(leg){
+    var L=LINES.find(function(x){return x.id===leg.lineId;});
+    leg.L=L;
+    leg.from=stations[leg.fromKey];leg.to=stations[leg.toKey];
+    leg.d1=distOf(L,leg.from);
+    leg.d2=distOf(L,leg.to);
+    leg.pts=slice(L,leg.d1,leg.d2);
+    leg.min=leg.px*MINPERPX;
+  });
+  var total=0;legs.forEach(function(l){total+=l.min;});total+=(legs.length-1)*CHANGE;
+  var set=new Set();legs.forEach(function(l){set.add(l.lineId);});
+  route={legs:legs,total:total,lines:set,from:A,to:B};
+  mode='journey';selLine=null;selStation=null;origin=null;
+  applyFocus(set,set);
+  renderBoard();
+  setHint('Tracing your journey \u2014 '+A.name+' \u2192 '+B.name+'. Interchanges pulse as you change lines.');
+  playRoute();
+}
+function distOf(L,st){for(var i=0;i<L.sts.length;i++){var s=L.sts[i];if(s.x===st.x&&s.y===st.y)return s.d;}return 0;}
+function playRoute(){
+  if(routeTimer)cancelAnimationFrame(routeTimer),routeTimer=null;
+  pulseTimers.forEach(clearTimeout);pulseTimers=[];
+  gRoute.innerHTML='';
+  var token={},i=0;
+  function nextLeg(){
+    if(token!==playRoute.token)return;
+    if(i>=route.legs.length){routeTimer=null;return;}
+    var leg=route.legs[i++];
+    var pts=leg.pts;
+    if(!pts||pts.length<2){nextLeg();return;}
+    var d='M'+pts.map(function(p){return p[0]+' '+p[1];}).join(' L ');
+    var glow=el('path',{d:d,stroke:leg.L.color,'stroke-width':12,opacity:.18,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none','class':'legGlow'},gRoute);
+    glow.style.color=leg.L.color;
+    var core=el('path',{d:d,stroke:leg.L.color,'stroke-width':5,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'},gRoute);
+    var len=0;
+    for(var j=1;j<pts.length;j++)len+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);
+    core.setAttribute('stroke-dasharray',len);
+    core.setAttribute('stroke-dashoffset',len);
+    var dur=Math.max(450,len/ANIMPXS*1000),start=null;
+    function anim(ts){
+      if(token!==playRoute.token)return;
+      if(!start)start=ts;
+      var t=Math.min(1,(ts-start)/dur);
+      core.setAttribute('stroke-dashoffset',len*(1-t));
+      if(t<1){routeTimer=requestAnimationFrame(anim);}
+      else{
+        if(i<route.legs.length){
+          var cx=leg.to.x,cy=leg.to.y;
+          var p1=el('circle',{cx:cx,cy:cy,r:7,'class':'pulse'},gRoute);
+          var p2=el('circle',{cx:cx,cy:cy,r:7,'class':'pulse d2'},gRoute);
+          pulseTimers.push(setTimeout(function(){p1.remove();p2.remove();},2300));
+        }
+        renderBoard();
+        nextLeg();
+      }
+    }
+    routeTimer=requestAnimationFrame(anim);
+  }
+  playRoute.token=token;
+  nextLeg();
+}
+
+function renderBoard(){
+  board.innerHTML='';
+  if(mode==='line'&&selLine){renderLine(selLine);}
+  else if(mode==='station'&&selStation){renderStation(selStation);}
+  else if(mode==='journey'&&route){renderJourney(route);}
+  else{renderOverview();}
+}
+function renderOverview(){
+  h('div','bH',null,board).innerHTML='<span>LINES</span><span>TRAINS</span>';
+  LINES.forEach(function(L){
+    var r=h('div','row lrow'+(selLine===L?' active':''),null,board);
+    r.dataset.line=L.id;
+    r.appendChild(sw(L.color));
+    h('span','nm',L.id+' \u2002'+L.name,r);
+    h('span','ct',L.n+' trains',r);
+    h('span','ar','\u203A',r);
+  });
+  var n=h('div','bNote',null,board);
+  n.textContent='Night network runs 03:00\u201305:30. Trains dwell longer at interchanges. Tap a line to follow it; tap two stations to plan a journey.';
+}
+function renderLine(L){
+  var hd=h('div','bH',null,board);
+  hd.innerHTML='<span><span class="lc" style="background:'+L.color+'"></span>'+L.id+' \u2014 '+L.name.toUpperCase()+'</span><span>LIVE</span>';
+  var termA=L.sts[0].name,termB=L.sts[L.sts.length-1].name;
+  trains.filter(function(t){return t.L===L;}).forEach(function(tr){
+    var r=h('div','row',null,board);
+    h('span','tm',fmtClock(clockMin+etaToTerminus(tr)),r);
+    var dest=L.loop?(tr.dir>0?'Clockwise':'Anticlockwise'):(tr.dir>0?termB:termA);
+    h('span','dst','\u2192 '+dest,r);
+    var ni=nextStopOf(tr);
+    h('span','why',ni?('next '+ni.name+' \u00B7 '+minStr(etaTo(tr,ni))):'at plat.',r);
+  });
+  var n=h('div','bNote',null,board);
+  n.textContent='Departures board for the '+L.name+'. Times are Harrowmere night time.';
+}
+function etaToTerminus(tr){
+  var L=tr.L;
+  if(L.loop)return 6;
+  var target=tr.dir>0?L.sts[L.sts.length-1].d:L.sts[0].d;
+  return Math.abs(target-tr.s)*MINPERPX;
+}
+function nextStopOf(tr){
+  var L=tr.L,idx=nextIdx(L,tr.dwell>0?tr.s:tr.s,tr.dir);
+  return idx>=0?L.sts[idx]:null;
+}
+function etaTo(tr,st){
+  var L=tr.L;
+  var f=tr.dir>0?((st.d-tr.s)%L.len+L.len)%L.len:((tr.s-st.d)%L.len+L.len)%L.len;
+  return f*MINPERPX;
+}
+function renderStation(st){
+  var hd=h('div','bH',null,board);
+  hd.innerHTML='<span>'+(st.ix?'\u25C9 ':'\u25CF ')+st.name.toUpperCase()+'</span><span>'+(st.ix?'INTERCHANGE':'STATION')+'</span>';
+  var ch=h('div','chips',null,board);
+  st.lines.forEach(function(L){
+    var c=h('span','chip',null,ch);var i=h('i');i.style.background=L.color;c.appendChild(i);
+    c.appendChild(document.createTextNode(L.id+' '+L.name));
+  });
+  h('div','bH',null,board).innerHTML='<span>NEXT TRAINS</span><span>'+fmtClock(clockMin)+'</span>';
+  var arr=[];
+  st.lines.forEach(function(L){
+    trains.filter(function(t){return t.L===L;}).forEach(function(tr){
+      var eta=null,dest;
+      if(L.loop){var fwd=tr.dir>0?((st.d-tr.s)%L.len+L.len)%L.len:((tr.s-st.d)%L.len+L.len)%L.len;eta=fwd*MINPERPX;dest=tr.dir>0?'Clockwise':'Anticlockwise';}
+      else{
+        var ok=tr.dir>0?st.d>=tr.s-0.5:st.d<=tr.s+0.5;
+        if(ok){eta=Math.abs(st.d-tr.s)*MINPERPX;
+          dest=tr.dir>0?L.sts[L.sts.length-1].name:L.sts[0].name;}
+      }
+      if(eta!=null&&eta<45)arr.push({L:L,eta:eta,dest:dest});
+    });
+  });
+  arr.sort(function(a,b){return a.eta-b.eta;});
+  if(!arr.length){h('div','bNote','No trains approaching \u2014 the next are turning around at termini.',board);}
+  arr.slice(0,7).forEach(function(a){
+    var r=h('div','row',null,board);
+    h('span','tm',minStr(a.eta),r);
+    var swp=h('span','sw');swp.style.background=a.L.color;r.appendChild(swp);
+    h('span','dst',a.L.id+' \u2192 '+a.dest,r);
+  });
+  var n=h('div','bNote',null,board);
+  n.textContent='Tap this station again to clear, or tap any other station to trace a journey from '+st.name+'.';
+}
+function renderJourney(rt){
+  var hd=h('div','bH',null,board);
+  hd.innerHTML='<span>JOURNEY</span><span>'+fmtClock(clockMin)+'</span>';
+  h('div','big',rt.from.name+' \u2192 '+rt.to.name,board);
+  rt.legs.forEach(function(leg,i){
+    var r=h('div','leg',null,board);
+    h('span','ln',leg.L.id,r);
+    var swp=h('span','sw');swp.style.background=leg.L.color;swp.style.alignSelf='center';r.appendChild(swp);
+    h('span','pth',leg.from.name+' \u2192 '+leg.to.name,r);
+    h('span','mn',Math.max(1,Math.round(leg.min))+' min',r);
+    var nx=rt.legs[i+1];
+    if(nx&&nx.L!==leg.L)h('div','xfer','\u25C7 change at '+leg.to.name+' \u00B7 +'+CHANGE+' min',board);
+  });
+  var t=h('div','total',null,board);
+  h('span',null,'TOTAL JOURNEY',t);
+  var b=h('b',null,'\u2248 '+Math.round(rt.total)+' MIN',t);
+  var n=h('div','bNote',null,board);
+  n.textContent='Trains on your lines glow. Tap any two new stations to re-plan, or Clear.';
+}
+
+var mapSvg=document.getElementById('map');
+mapSvg.addEventListener('click',function(e){
+  var t=e.target;
+  var stT=t.closest?t.closest('[data-st]'):null;
+  var lnT=t.closest?t.closest('[data-line]'):null;
+  if(stT){focusStation(stT.dataset.st);return;}
+  if(lnT){focusLine(lnT.dataset.line);return;}
+  if(mode!=='overview')clearAll();
+});
+board.addEventListener('click',function(e){
+  var r=e.target.closest('.lrow');
+  if(r)focusLine(r.dataset.line);
+});
+
+function frame(now){
+  var dt=Math.min(0.05,(now-t0)/1000);t0=now;
+  clockMin+=dt*MINPERSEC;
+  clockEl.textContent=fmtClock(clockMin);
+  trains.forEach(function(tr){stepTrain(tr,dt);drawTrain(tr);});
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(function(){
+  if(mode==='station'&&selStation)renderStation(selStation);
+  else if(mode==='line'&&selLine)renderLine(selLine);
+},1000);
+renderBoard();
+setHint('Tap a line to follow it \u2014 or tap any two stations to trace a journey.');
+})();
+</script>
+</body>
+</html>

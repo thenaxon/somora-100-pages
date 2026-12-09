@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Last Light</title>
+<style>
+  :root{
+    --dusk:#1A1423;
+    --cream:#F4E4BA;
+    --coral:#E07A5F;
+    --indigo:#3D405B;
+    --sage:#81B29A;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--dusk);
+    color:var(--cream);
+    font-family:Georgia, 'Times New Roman', serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  #scene{
+    position:fixed;
+    inset:0;
+    overflow:hidden;
+  }
+
+  /* ---- SKY ---- */
+  #sky{
+    position:absolute;
+    inset:0;
+    background:linear-gradient(to bottom, var(--s-top) 0%, var(--s-mid) 46%, var(--s-low) 78%, var(--s-glow) 100%);
+    transition:background 0.4s linear;
+  }
+  /* sun bloom haze */
+  #haze{
+    position:absolute;
+    inset:0;
+    background:radial-gradient(ellipse 55% 70% at var(--sun-x) var(--sun-y),
+      rgba(244,228,186,0.55) 0%,
+      rgba(224,122,95,0.30) 24%,
+      rgba(224,122,95,0.0) 58%);
+    pointer-events:none;
+    mix-blend-mode:screen;
+    opacity:var(--haze-o,1);
+  }
+
+  /* ---- STARS ---- */
+  #stars{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity 1.2s ease;
+  }
+  #stars.on{opacity:1}
+  .star{
+    position:absolute;
+    width:2px;height:2px;
+    border-radius:50%;
+    background:var(--cream);
+    opacity:0;
+    box-shadow:0 0 4px rgba(244,228,186,0.8);
+    animation:twinkle var(--tw,4s) ease-in-out infinite;
+    transition:opacity 0.9s ease;
+  }
+  @keyframes twinkle{
+    0%,100%{transform:scale(0.6)}
+    50%{transform:scale(1.25)}
+  }
+
+  /* ---- SUN ---- */
+  #sun{
+    position:absolute;
+    width:var(--sun-size,120px);
+    height:var(--sun-size,120px);
+    left:var(--sun-x);
+    top:var(--sun-y);
+    transform:translate(-50%,-50%);
+    border-radius:50%;
+    background:radial-gradient(circle at 50% 45%,
+      #FFF6DC 0%, #FBE9B4 28%, #F2C879 55%, #E07A5F 88%);
+    box-shadow:
+      0 0 40px 8px rgba(244,228,186,0.55),
+      0 0 120px 40px rgba(224,122,95,0.30),
+      0 0 240px 90px rgba(224,122,95,0.12);
+    cursor:grab;
+    z-index:2;
+    will-change:top,left;
+  }
+  #sun.dragging{cursor:grabbing}
+  #sun::after{
+    content:"";
+    position:absolute;
+    inset:-6px;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(255,246,220,0.5), transparent 65%);
+    animation:pulse 6s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes pulse{
+    0%,100%{transform:scale(1);opacity:0.5}
+    50%{transform:scale(1.18);opacity:0.9}
+  }
+  body.muted #sun::after,
+  body.muted #haze{animation:none}
+  body.muted #sun::after{opacity:0.3}
+  body.muted #haze{opacity:0.4}
+
+  /* ---- HORIZON SILHOUETTES ---- */
+  .layer{
+    position:absolute;
+    left:-5%;right:-5%;
+    bottom:0;
+    width:110%;
+    display:block;
+    pointer-events:none;
+  }
+  .l-far{  z-index:1; height:34%;  color:#2b2540; opacity:0.85; }
+  .l-mid{  z-index:3; height:30%;  color:#211c30; }
+  .l-near{ z-index:4; height:26%;  color:#141020; }
+  .l-front{z-index:5; height:20%;  color:#0b0912; }
+
+  /* ground reflection strip */
+  #ground{
+    position:absolute;
+    left:0;right:0;bottom:0;
+    height:11%;
+    background:linear-gradient(to top, #07060c 0%, rgba(20,16,32,0.85) 60%, transparent 100%);
+    z-index:6;
+    pointer-events:none;
+  }
+
+  /* ---- BIRDS ---- */
+  .bird{
+    position:absolute;
+    z-index:4;
+    width:14px;height:6px;
+    pointer-events:none;
+    opacity:0.6;
+  }
+  .bird::before,.bird::after{
+    content:"";
+    position:absolute;
+    width:10px;height:2px;
+    background:#2a2238;
+    border-radius:2px;
+    top:2px;
+  }
+  .bird::before{left:-1px;transform:rotate(18deg);transform-origin:right}
+  .bird::after{right:-1px;transform:rotate(-18deg);transform-origin:left}
+  .bird.fly{
+    animation:fly var(--dur,26s) linear infinite;
+    animation-delay:var(--delay,0s);
+  }
+  @keyframes fly{
+    0%{transform:translate(0,0) scaleX(1);opacity:0}
+    8%{opacity:0.55}
+    95%{opacity:0.4}
+    100%{transform:translate(var(--dx,60vw),-6vh) scaleX(1);opacity:0}
+  }
+
+  /* ---- UI ---- */
+  .ui{
+    position:fixed;
+    z-index:20;
+    font-family:ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+
+  /* countdown top-left */
+  #clockwrap{
+    top:clamp(18px,3.2vh,40px);
+    left:clamp(18px,3.4vw,46px);
+    pointer-events:none;
+    max-width:min(90vw,520px);
+    isolation:isolate;
+  }
+  #clockwrap::before{
+    content:"";
+    position:absolute;
+    inset:-24px -38px -20px -32px;
+    z-index:-1;
+    border-radius:26px;
+    pointer-events:none;
+    background:radial-gradient(ellipse at 24% 42%, rgba(18,13,26,0.62), rgba(18,13,26,0) 72%);
+  }
+  #eyebrow{
+    font-size:clamp(9px,1.15vw,12px);
+    letter-spacing:0.34em;
+    text-transform:uppercase;
+    color:var(--coral);
+    opacity:0.92;
+    margin-bottom:0.55em;
+    display:flex;
+    align-items:center;
+    gap:0.8em;
+  }
+  #eyebrow .dot{
+    width:7px;height:7px;border-radius:50%;
+    background:var(--coral);
+    box-shadow:0 0 10px var(--coral);
+    animation:blip 2.4s ease-in-out infinite;
+    flex:none;
+  }
+  @keyframes blip{0%,100%{opacity:0.35;transform:scale(0.8)}50%{opacity:1;transform:scale(1.1)}}
+  body.muted #eyebrow .dot{animation:none;opacity:0.7}
+
+  #countdown{
+    font-size:clamp(2.35rem,8.2vw,5.4rem);
+    line-height:0.96;
+    letter-spacing:-0.02em;
+    font-variant-numeric:tabular-nums;
+    color:var(--cream);
+    text-shadow:0 2px 30px rgba(26,20,35,0.55);
+    display:flex;
+    align-items:baseline;
+    gap:0.08em;
+    white-space:nowrap;
+  }
+  #countdown .unit{
+    font-size:0.33em;
+    letter-spacing:0.14em;
+    color:var(--cream);
+    opacity:0.62;
+    margin-left:0.18em;
+    align-self:flex-end;
+    padding-bottom:0.35em;
+  }
+  #countdown .sep{
+    color:var(--coral);
+    opacity:0.6;
+    animation:sepblink 1s steps(1) infinite;
+  }
+  body.muted #countdown .sep{animation:none;opacity:0.35}
+  @keyframes sepblink{50%{opacity:0.12}}
+
+  #state{
+    margin-top:clamp(8px,1.4vh,16px);
+    font-size:clamp(9.5px,1.35vw,12.5px);
+    letter-spacing:0.22em;
+    text-transform:uppercase;
+    color:var(--sage);
+    opacity:0.9;
+    min-height:1.2em;
+  }
+
+  /* top-right time readout */
+  #readout{
+    top:clamp(18px,3.2vh,40px);
+    right:clamp(18px,3.4vw,46px);
+    text-align:right;
+    pointer-events:none;
+    isolation:isolate;
+  }
+  #readout::before{
+    content:"";
+    position:absolute;
+    inset:-18px -24px -16px -28px;
+    z-index:-1;
+    border-radius:22px;
+    pointer-events:none;
+    background:radial-gradient(ellipse at 72% 42%, rgba(18,13,26,0.5), rgba(18,13,26,0) 72%);
+  }
+  #readout .rlabel{
+    font-size:clamp(8px,1vw,10px);
+    letter-spacing:0.3em;
+    text-transform:uppercase;
+    color:var(--cream);
+    opacity:0.45;
+    margin-bottom:0.5em;
+  }
+  #readout .rval{
+    font-size:clamp(0.95rem,2.6vw,1.5rem);
+    letter-spacing:0.04em;
+    color:var(--cream);
+    font-variant-numeric:tabular-nums;
+    opacity:0.85;
+  }
+  #readout .rsub{
+    font-size:clamp(8px,1vw,10px);
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    color:var(--coral);
+    opacity:0.75;
+    margin-top:0.5em;
+  }
+
+  /* ---- CONTROL DOCK ---- */
+  #dock{
+    left:50%;
+    bottom:clamp(14px,2.6vh,32px);
+    transform:translateX(-50%);
+    width:min(94vw,720px);
+    z-index:25;
+    background:rgba(26,20,35,0.55);
+    border:1px solid rgba(244,228,186,0.16);
+    border-radius:16px;
+    backdrop-filter:blur(14px) saturate(1.1);
+    -webkit-backdrop-filter:blur(14px) saturate(1.1);
+    box-shadow:0 18px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(244,228,186,0.08);
+    padding:clamp(10px,1.6vh,16px) clamp(12px,2vw,20px);
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:10px 14px;
+    transition:transform 0.45s cubic-bezier(.2,.8,.2,1), opacity 0.4s ease;
+  }
+  #dock.hidden{
+    transform:translate(-50%,120%);
+    opacity:0;
+    pointer-events:none;
+  }
+  .dock-group{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    flex-wrap:wrap;
+  }
+  .dock-group.grow{flex:1 1 200px;min-width:0}
+  .lbl{
+    font-size:10px;
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    color:var(--cream);
+    opacity:0.5;
+    white-space:nowrap;
+  }
+  input[type="time"]{
+    font-family:inherit;
+    font-size:clamp(12px,1.6vw,15px);
+    color:var(--cream);
+    background:rgba(61,64,91,0.5);
+    border:1px solid rgba(244,228,186,0.2);
+    border-radius:9px;
+    padding:7px 10px;
+    letter-spacing:0.06em;
+    color-scheme:dark;
+    outline:none;
+    transition:border-color 0.2s, background 0.2s;
+    min-width:0;
+  }
+  input[type="time"]:focus{border-color:var(--coral);background:rgba(61,64,91,0.8)}
+  input[type="time"]::-webkit-calendar-picker-indicator{
+    filter:invert(0.85) sepia(0.3) saturate(2) hue-rotate(-10deg);
+    cursor:pointer;
+  }
+
+  .btn{
+    font-family:inherit;
+    font-size:clamp(10.5px,1.35vw,12px);
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--cream);
+    background:rgba(61,64,91,0.45);
+    border:1px solid rgba(244,228,186,0.2);
+    border-radius:9px;
+    padding:9px 13px;
+    cursor:pointer;
+    transition:all 0.2s ease;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    white-space:nowrap;
+    -webkit-user-select:none;user-select:none;
+  }
+  .btn:hover{background:rgba(224,122,95,0.25);border-color:rgba(224,122,95,0.6);color:#fff}
+  .btn:active{transform:translateY(1px)}
+  .btn .ico{
+    width:12px;height:12px;flex:none;
+    display:inline-block;
+  }
+  .btn[aria-pressed="true"]{
+    background:rgba(129,178,154,0.22);
+    border-color:rgba(129,178,154,0.7);
+    color:var(--sage);
+  }
+
+  .spacer{flex:1 1 auto}
+
+  /* hints */
+  #hint{
+    font-size:9.5px;
+    letter-spacing:0.16em;
+    text-transform:uppercase;
+    color:var(--cream);
+    opacity:0.4;
+    white-space:nowrap;
+  }
+  @media (max-width:620px){
+    #hint{display:none}
+    #readout{display:none}
+    .lbl{font-size:9px}
+  }
+  @media (max-width:400px){
+    #dock{gap:8px 10px;border-radius:13px}
+    .btn{padding:8px 10px;letter-spacing:0.1em}
+    #eyebrow{letter-spacing:0.24em}
+  }
+  @media (max-height:520px){
+    #eyebrow{display:none}
+    #countdown{font-size:clamp(1.9rem,9vh,3.2rem)}
+    #state{margin-top:4px}
+    #clockwrap{top:14px;left:16px}
+    #readout{top:14px;right:16px}
+  }
+
+  /* dock toggle (reopen) */
+  #showdock{
+    position:fixed;
+    right:clamp(16px,3vw,32px);
+    bottom:clamp(14px,2.6vh,32px);
+    z-index:26;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.4s ease;
+  }
+  #showdock.visible{opacity:1;pointer-events:auto}
+
+  /* vignette */
+  #vignette{
+    position:absolute;
+    inset:0;
+    z-index:9;
+    pointer-events:none;
+    background:radial-gradient(ellipse 120% 90% at 50% 45%, transparent 45%, rgba(10,8,16,0.55) 100%);
+  }
+
+  /* intro fade */
+  #scene, .ui{opacity:0;animation:fadein 1.3s ease 0.1s forwards}
+  .ui{animation-delay:0.5s}
+  @keyframes fadein{to{opacity:1}}
+  .ui{animation-name:fadein-ui}
+  @keyframes fadein-ui{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  #clockwrap,#readout{animation:fadein 1.4s ease 0.6s forwards}
+  #dock{animation:fadein 1.4s ease 0.9s forwards}
+
+  @media (prefers-reduced-motion: reduce){
+    .bird.fly{animation-duration:0s !important}
+    #sun::after{animation:none}
+    #eyebrow .dot{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<div id="scene" aria-hidden="false">
+  <div id="sky"></div>
+  <div id="haze"></div>
+  <div id="stars"></div>
+
+  <!-- birds -->
+  <div class="bird fly" style="top:24%;left:8%;--dx:78vw;--dur:34s;--delay:2s;transform:scale(0.8)"></div>
+  <div class="bird fly" style="top:20%;left:24%;--dx:70vw;--dur:40s;--delay:9s;transform:scale(1.05)"></div>
+  <div class="bird fly" style="top:29%;left:48%;--dx:64vw;--dur:30s;--delay:16s;transform:scale(0.65)"></div>
+  <div class="bird fly" style="top:16%;left:62%;--dx:58vw;--dur:46s;--delay:5s;transform:scale(0.9)"></div>
+
+  <!-- sun -->
+  <div id="sun" role="slider" tabindex="0" aria-label="Sun position — drag or use arrow keys to scrub the sky"
+       aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+
+  <!-- horizon layers -->
+  <svg class="layer l-far" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="currentColor" d="M0,300 L0,190 C90,168 150,188 220,176 C300,162 330,190 410,198 C500,208 540,176 620,164 C700,152 760,180 850,196 C940,212 990,182 1070,170 C1160,156 1210,186 1300,192 C1360,196 1400,184 1440,176 L1440,300 Z"/>
+  </svg>
+  <svg class="layer l-mid" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="currentColor" d="M0,300 L0,210 C80,196 130,218 200,212 C280,204 320,176 400,182 C470,188 500,224 580,226 C660,228 700,190 790,196 C870,202 910,236 1000,232 C1080,228 1120,198 1200,204 C1280,210 1320,236 1400,230 L1440,224 L1440,300 Z"/>
+  </svg>
+  <!-- pine-like silhouette with jagged top -->
+  <svg class="layer l-near" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="currentColor" d="M0,300 L0,232 L14,214 L22,232 L40,198 L52,230 L70,206 L86,234 L104,212 L118,238 L136,216 L150,240 L166,218 L182,244 L200,224 L214,246 L230,226 L246,248 L262,228 L280,250 L296,232 L312,252 L330,234 L346,254 L362,236 L380,256 L396,240 L412,258 L430,242 L446,260 L462,244 L480,262 L496,248 L514,264 L530,250 L548,266 L564,252 L582,268 L600,254 L616,270 L634,256 L652,272 L668,258 L686,274 L704,260 L720,276 L738,262 L756,278 L772,264 L790,280 L808,266 L826,282 L844,268 L862,284 L880,270 L898,286 L916,272 L934,288 L952,274 L970,290 L988,276 L1006,292 L1024,278 L1042,294 L1060,280 L1078,296 L1096,282 L1114,298 L1132,284 L1150,300 L1168,286 L1186,300 L1440,300 Z"/>
+  </svg>
+  <svg class="layer l-front" viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="currentColor" d="M0,220 L0,150 C120,168 210,140 320,120 C430,100 520,130 630,150 C740,170 820,138 930,120 C1040,102 1130,132 1240,148 C1330,161 1390,148 1440,140 L1440,220 Z"/>
+  </svg>
+
+  <div id="ground"></div>
+  <div id="vignette"></div>
+</div>
+
+<!-- countdown -->
+<div class="ui" id="clockwrap">
+  <div id="eyebrow"><span class="dot"></span><span id="eyebrow-txt">Time until last light</span></div>
+  <div id="countdown" aria-live="off">
+    <span id="cd-hh">00</span><span class="sep">:</span><span id="cd-mm">00</span><span class="sep">:</span><span id="cd-ss">00</span>
+    <span class="unit" id="cd-unit">until dusk</span>
+  </div>
+  <div id="state">The light is holding</div>
+</div>
+
+<!-- readout -->
+<div class="ui" id="readout">
+  <div class="rlabel">Sunset</div>
+  <div class="rval" id="r-sunset">—:—</div>
+  <div class="rsub" id="r-sub">scrub the sun</div>
+</div>
+
+<!-- dock -->
+<form class="ui" id="dock" autocomplete="off" onsubmit="return false">
+  <div class="dock-group">
+    <span class="lbl">Sunset</span>
+    <input type="time" id="timeinput" aria-label="Target sunset time">
+    <button type="button" class="btn" id="btn-now" title="Use current time + 1 minute">Now</button>
+  </div>
+  <div class="dock-group grow">
+    <button type="button" class="btn" id="btn-stars" aria-pressed="false" title="Toggle stars">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3l2.2 5.6L20 10l-5.8 1.4L12 17l-2.2-5.6L4 10l5.8-1.4z"/></svg>
+      Stars
+    </button>
+    <button type="button" class="btn" id="btn-mute" aria-pressed="false" title="Toggle the pulsing glow">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+      Glow
+    </button>
+    <button type="button" class="btn" id="btn-hide" title="Hide controls">Hide</button>
+  </div>
+  <span id="hint">drag the sun · arrows to scrub</span>
+</form>
+
+<button type="button" class="ui btn" id="showdock" style="display:none">Controls</button>
+
+<script>
+(function(){
+  "use strict";
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  var sky      = $('sky');
+  var haze     = $('haze');
+  var starsEl  = $('stars');
+  var sun      = $('sun');
+  var scene    = $('scene');
+  var cdHH     = $('cd-hh');
+  var cdMM     = $('cd-mm');
+  var cdSS     = $('cd-ss');
+  var cdUnit   = $('cd-unit');
+  var stateEl  = $('state');
+  var timeIn   = $('timeinput');
+  var rSunset  = $('r-sunset');
+  var rSub     = $('r-sub');
+  var dock     = $('dock');
+  var showDock = $('showdock');
+  var eyebrowTxt = $('eyebrow-txt');
+
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- STATE ---------- */
+  var target = null;        // Date of sunset target
+  var progress = 0.5;       // 0 = high daylight, 1 = night (derived from sun height / countdown)
+  var alt = 0.5;            // sun altitude 0..1 (1 = high, 0 = at/below horizon)
+  var starsOn = null;       // null = auto by countdown, true = forced on, false = forced off
+  var muted = false;
+  var dragging = false;
+  var scrubbed = false;     // true once the sun is dragged; pauses target-driven sky
+  var lastTick = Date.now();
+
+  /* ---------- STARS BUILD ---------- */
+  var STAR_COUNT = 150;
+  (function buildStars(){
+    var frag = document.createDocumentFragment();
+    for(var i=0;i<STAR_COUNT;i++){
+      var s = document.createElement('div');
+      s.className = 'star';
+      // denser near top, fade toward horizon
+      var top = Math.pow(Math.random(), 1.5) * 72; // 0..72%
+      var left = Math.random()*100;
+      var size = Math.random() < 0.82 ? 1 : (Math.random()<0.7?2:3);
+      s.style.top = top.toFixed(2)+'%';
+      s.style.left = left.toFixed(2)+'%';
+      s.style.width = size+'px';
+      s.style.height = size+'px';
+      s.style.setProperty('--tw', (3 + Math.random()*5).toFixed(2)+'s');
+      s.style.animationDelay = (Math.random()*5).toFixed(2)+'s';
+      // individual reveal threshold stored
+      s.dataset.th = (0.20 + (Math.random()*0.62)).toFixed(3);
+      s.dataset.ph = (Math.random()*Math.PI*2).toFixed(3);
+      frag.appendChild(s);
+    }
+    starsEl.appendChild(frag);
+  })();
+  var starEls = Array.prototype.slice.call(starsEl.children);
+
+  /* ---------- COLOR HELPERS ---------- */
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function mix(c1,c2,t){
+    return [
+      Math.round(lerp(c1[0],c2[0],t)),
+      Math.round(lerp(c1[1],c2[1],t)),
+      Math.round(lerp(c1[2],c2[2],t))
+    ];
+  }
+  function rgb(a){ return 'rgb('+a[0]+','+a[1]+','+a[2]+')'; }
+
+  // Named palette
+  var P = {
+    skyGoldTop : [ 62, 74,108],
+    cream      : [244,228,186],
+    coral      : [224,122, 95],
+    indigo     : [ 61, 64, 91],
+    dusk       : [ 26, 20, 35],
+    sage       : [129,178,154]
+  };
+
+  /* Sky keyframes across altitude (alt 1 high -> 0 sun gone)
+     We'll define 4 stops: day, gold, coral, dusk. Each with 4 bands. */
+  var SKY = [
+    { // t=0 : warm gold day (alt 1)
+      top:[176,178,150], mid:[224,208,166], low:[240,214,152], glow:[250,236,196],
+      haze:0.85
+    },
+    { // t=0.30 : golden hour
+      top:[150,142,150], mid:[206,172,144], low:[238,180,120], glow:[249,220,160],
+      haze:1.0
+    },
+    { // t=0.62 : coral sunset
+      top:[ 74, 64,106], mid:[168,112,110], low:[224,122, 95], glow:[244,160,110],
+      haze:0.95
+    },
+    { // t=0.84 : afterglow
+      top:[ 46, 38, 72], mid:[ 92, 66, 92], low:[140, 74, 82], glow:[168, 96, 88],
+      haze:0.6
+    },
+    { // t=1 : dusk / night
+      top:[ 26, 20, 35], mid:[ 38, 30, 52], low:[ 52, 40, 62], glow:[ 40, 34, 58],
+      haze:0.35
+    }
+  ];
+
+  function sampleSky(t){
+    t = clamp(t,0,1);
+    var i=0;
+    while(i < SKY.length-2 && t > SKY[i+1]._t){ i++; }
+    var a = SKY[i], b = SKY[i+1];
+    var span = b._t - a._t;
+    var lt = span>0 ? (t - a._t)/span : 0;
+    lt = clamp(lt,0,1);
+    // smooth
+    lt = lt*lt*(3-2*lt);
+    return {
+      top: mix(a.top,b.top,lt),
+      mid: mix(a.mid,b.mid,lt),
+      low: mix(a.low,b.low,lt),
+      glow: mix(a.glow,b.glow,lt),
+      haze: lerp(a.haze,b.haze,lt)
+    };
+  }
+  // precompute _t normalized for the stops
+  SKY[0]._t=0; SKY[1]._t=0.30; SKY[2]._t=0.62; SKY[3]._t=0.84; SKY[4]._t=1;
+
+  /* ---------- SUNGEOMETRY ---------- */
+  // Sun travels an arc: high near center-left at alt 1, sinks to horizon center as alt->0.
+  function sunPosition(a){
+    // a: 1 (noon) -> 0 (set). A gentle leftward drift as the sun sinks.
+    var xv = 50 - Math.sin((1-a)*Math.PI*0.9) * 24;
+    // vertical: from 31% down to 84% (behind the near ridge)
+    var yv = 31 + (1-a)*53;
+    return { x: xv, y: yv };
+  }
+
+  /* ---------- APPLY VISUALS ---------- */
+  function applySky(){
+    var t = clamp(progress,0,1);
+    var s = sampleSky(t);
+    // horizon glow should track sun height a bit tighter
+    sky.style.setProperty('--s-top', rgb(s.top));
+    sky.style.setProperty('--s-mid', rgb(s.mid));
+    sky.style.setProperty('--s-low', rgb(s.low));
+    sky.style.setProperty('--s-glow', rgb(s.glow));
+
+    var pos = sunPosition(alt);
+    document.documentElement.style.setProperty('--sun-x', pos.x+'%');
+    document.documentElement.style.setProperty('--sun-y', pos.y+'%');
+    haze.style.setProperty('--sun-x', pos.x+'%');
+    haze.style.setProperty('--sun-y', pos.y+'%');
+    haze.style.setProperty('--haze-o', muted ? 0.35 : s.haze.toFixed(2));
+
+    // sun size & visibility: shrink and dim as it nears the horizon
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+    var maxSun = Math.min(vw*0.15, vh*0.20);
+    var size = Math.min(lerp(56, 132, alt), maxSun);
+    sun.style.setProperty('--sun-size', size.toFixed(1)+'px');
+    var sunOpacity = clamp(alt/0.10, 0, 1);
+    sun.style.opacity = sunOpacity.toFixed(3);
+    // warm the sun edge as it drops
+    sun.style.filter = 'saturate(' + (1 + (1-alt)*0.18).toFixed(3) + ') brightness(' + (0.92 + alt*0.14).toFixed(3) + ')';
+
+    // stars: reveal individually as progress advances
+    starsEl.style.opacity = '1';
+    starEls.forEach(function(s){
+      var th = parseFloat(s.dataset.th);
+      var b;
+      if(starsOn === true){
+        b = clamp(0.5 + (1-th)*0.6, 0.3, 1);   // forced on, staggered brightness
+      } else if(starsOn === false){
+        b = 0;                                  // forced off
+      } else {
+        b = clamp((t - th)/0.10, 0, 1);         // auto reveal by countdown
+      }
+      s.style.opacity = b.toFixed(3);
+    });
+  }
+
+  /* ---------- TIME FORMATTING ---------- */
+  function pad(n){ return (n<10?'0':'')+n; }
+
+  function parseTimeToDate(str){
+    if(!str) return null;
+    var m = /^(\d{1,2}):(\d{2})/.exec(str);
+    if(!m) return null;
+    var d = new Date();
+    d.setHours(parseInt(m[1],10), parseInt(m[2],10), 0, 0);
+    return d;
+  }
+
+  function fmtClock(d){
+    return pad(d.getHours())+':'+pad(d.getMinutes());
+  }
+  function fmtReadout(d){
+    var h = d.getHours();
+    var ap = h<12?'AM':'PM';
+    var hh = h%12; if(hh===0) hh=12;
+    return hh+':'+pad(d.getMinutes())+' '+ap;
+  }
+
+  /* ---------- PROGRESS FROM TARGET ---------- */
+  // progress reflects how much time remains until sunset, over an adaptive "approach" window.
+  // Before the window => day high alt; within window => sinking; after => night.
+  var approachMs = 90*60*1000; // default: watch the last 90 minutes
+
+  function recomputeProgress(){
+    if(!target) return;
+    var now = Date.now();
+    var remain = target.getTime() - now;
+    var A = approachMs;
+
+    // Once the user scrubs by hand, keep their sky; only the clock keeps ticking.
+    if(scrubbed){
+      setCountdownNumbers(remain);
+      return;
+    }
+
+    if(remain > A){
+      alt = 1.0;
+      progress = 0;
+    } else if(remain > 0){
+      var f = remain / A;                 // 1 -> 0
+      alt = clamp(f*0.98 + 0.02, 0, 1);
+      progress = clamp(1 - Math.pow(f, 0.85), 0, 1);
+    } else {
+      // past sunset -> night
+      alt = 0;
+      progress = 1;
+    }
+
+    if(!dragging){
+      applySky();
+      updateClockDisplay(remain);
+    } else {
+      updateClockDisplay(remain);
+    }
+  }
+
+  function setCountdownNumbers(remainMs){
+    var r = Math.max(0, remainMs);
+    var totalSec = Math.floor(r/1000);
+    var hh = Math.floor(totalSec/3600);
+    var mm = Math.floor((totalSec%3600)/60);
+    var ss = totalSec%60;
+    var sep0 = document.querySelectorAll('#countdown .sep')[0];
+
+    if(hh > 0){
+      cdHH.textContent = pad(hh);
+      cdMM.textContent = pad(mm);
+      cdSS.textContent = pad(ss);
+      cdHH.style.display='';
+      sep0.style.display='';
+    } else {
+      cdHH.style.display='none';
+      sep0.style.display='none';
+      cdMM.textContent = pad(mm);
+      cdSS.textContent = pad(ss);
+    }
+    if(remainMs <= 0){ cdMM.textContent='00'; cdSS.textContent='00'; }
+  }
+
+  function updateClockDisplay(remainMs){
+    setCountdownNumbers(remainMs);
+
+    if(remainMs <= 0){
+      cdUnit.textContent = 'dusk';
+      stateEl.textContent = 'Last light has passed';
+      eyebrowTxt.textContent = 'The night has come';
+      rSub.textContent = 'past sunset';
+    } else if(remainMs <= approachMs){
+      cdUnit.textContent = 'until dusk';
+      stateEl.textContent = 'The light is falling';
+      rSub.textContent = 'sun is sinking';
+    } else {
+      cdUnit.textContent = 'until dusk';
+      stateEl.textContent = 'The light is holding';
+      rSub.textContent = 'sun is up';
+    }
+  }
+
+  /* ---------- TICK ---------- */
+  function tick(){
+    recomputeProgress();
+  }
+
+  /* ---------- DRAG TO SCRUB ---------- */
+  var dragStart = null;
+
+  function screenToAlt(clientX, clientY){
+    var r = scene.getBoundingClientRect();
+    var y = (clientY - r.top) / r.height; // 0 top .. 1 bottom
+    // map y: top ~ alt 1, horizon ~ alt 0. Sun visual y at alt: 26%..84%. We invert roughly.
+    // alt = 1 at y=0.20, alt=0 at y=0.88
+    var a = 1 - clamp((y - 0.18) / 0.70, 0, 1);
+    return a;
+  }
+
+  function onDragStart(e){
+    if(e.type === 'mousedown' && e.button !== 0) return;
+    dragging = true;
+    sun.classList.add('dragging');
+    e.preventDefault();
+    if(e.pointerId !== undefined && sun.setPointerCapture){
+      try{ sun.setPointerCapture(e.pointerId); }catch(_){}
+    }
+    onDragMove(e);
+  }
+  function onDragMove(e){
+    if(!dragging) return;
+    var a = screenToAlt(e.clientX, e.clientY);
+    alt = a;
+    draggingValue(a);
+  }
+  function onDragEnd(){
+    if(!dragging) return;
+    dragging = false;
+    sun.classList.remove('dragging');
+    // derive a pseudo progress from alt for the sky, but do not change target time
+    progress = clamp(1 - alt, 0, 1);
+    // tweak: make low sun show coral strongly
+    progress = Math.pow(progress, 0.92);
+    applySky();
+    updateScrubLabel();
+  }
+
+  // while dragging, set sky based on altitude and show a "scrubbing" readout
+  function draggingValue(a){
+    scrubbed = true;
+    alt = clamp(a,0,1);
+    progress = clamp(1 - alt, 0, 1);
+    // shape so horizon hits dusk
+    progress = Math.pow(progress, 0.92);
+    sun.setAttribute('aria-valuenow', Math.round(alt*100));
+    applySky();
+    updateScrubLabel();
+  }
+
+  function updateScrubLabel(){
+    if(alt > 0.62) rSub.textContent = 'midday glow · scrubbing';
+    else if(alt > 0.30) rSub.textContent = 'golden hour · scrubbing';
+    else if(alt > 0.06) rSub.textContent = 'coral dusk · scrubbing';
+    else rSub.textContent = 'last light · scrubbing';
+    stateEl.textContent = 'Sky scrubbed by hand';
+    // reflect sun altitude in readout value label? keep sunset time but show alt %
+    rSunset.textContent = Math.round(alt*100) + '% high';
+  }
+
+  // Pointer events
+  sun.addEventListener('pointerdown', onDragStart);
+  window.addEventListener('pointermove', function(e){
+    if(dragging){ e.preventDefault(); onDragMove(e); }
+  }, {passive:false});
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', onDragEnd);
+
+  // keyboard on sun
+  sun.addEventListener('keydown', function(e){
+    var step = e.shiftKey ? 0.08 : 0.03;
+    var handled = true;
+    if(e.key==='ArrowUp' || e.key==='ArrowRight'){ draggingValue(clamp(alt+step,0,1)); }
+    else if(e.key==='ArrowDown' || e.key==='ArrowLeft'){ draggingValue(clamp(alt-step,0,1)); }
+    else if(e.key==='Home'){ draggingValue(1); }
+    else if(e.key==='End'){ draggingValue(0); }
+    else handled = false;
+    if(handled){
+      e.preventDefault();
+      sun.setAttribute('aria-valuenow', Math.round(alt*100));
+      // settle label after a beat
+      clearTimeout(sun._kbT);
+      sun._kbT = setTimeout(onDragEnd, 500);
+    }
+  });
+
+  /* ---------- CONTROLS ---------- */
+  function calibrateApproach(remain){
+    // spread the visible sunset over up to 4 hours, but never shorter than 90 min
+    approachMs = Math.max(90*60*1000, Math.min(remain, 4*60*60*1000));
+  }
+
+  function setTargetFromInput(){
+    var d = parseTimeToDate(timeIn.value);
+    if(!d) return;
+    target = d;
+    // if the given time is already well in the past by > 12h, aim for tomorrow
+    var now = new Date();
+    if(target.getTime() < now.getTime() - 12*60*60*1000){
+      target.setDate(target.getDate()+1);
+    }
+    scrubbed = false;
+    calibrateApproach(target.getTime() - Date.now());
+    eyebrowTxt.textContent = 'Time until last light';
+    rSunset.textContent = fmtReadout(target);
+    recomputeProgress();
+    applySky();
+  }
+
+  timeIn.addEventListener('input', setTargetFromInput);
+  timeIn.addEventListener('change', setTargetFromInput);
+
+  $('btn-now').addEventListener('click', function(){
+    // "Now" gives a one-minute arc so the sun visibly sinks and stars emerge.
+    var now = new Date();
+    var d = new Date(now.getTime() + 60*1000);
+    target = d;
+    scrubbed = false;
+    approachMs = 60*1000;
+    timeIn.value = pad(d.getHours())+':'+pad(d.getMinutes());
+    eyebrowTxt.textContent = 'Time until last light';
+    rSunset.textContent = fmtReadout(target);
+    recomputeProgress();
+    applySky();
+  });
+
+  $('btn-stars').addEventListener('click', function(){
+    starsOn = (starsOn === true) ? false : true;
+    this.setAttribute('aria-pressed', starsOn ? 'true':'false');
+    applySky();
+    if(starsOn){
+      rSub.textContent = 'stars coaxed out';
+      stateEl.textContent = 'Stars, one by one';
+    } else {
+      rSub.textContent = 'stars hidden';
+      stateEl.textContent = 'Only the fading light';
+    }
+  });
+
+  $('btn-mute').addEventListener('click', function(){
+    muted = !muted;
+    document.body.classList.toggle('muted', muted);
+    this.setAttribute('aria-pressed', muted ? 'true':'false');
+    applySky();
+  });
+
+  $('btn-hide').addEventListener('click', function(){
+    dock.classList.add('hidden');
+    showDock.style.display='inline-flex';
+    requestAnimationFrame(function(){ showDock.classList.add('visible'); });
+  });
+  showDock.addEventListener('click', function(){
+    dock.classList.remove('hidden');
+    showDock.classList.remove('visible');
+    setTimeout(function(){ showDock.style.display='none'; }, 400);
+  });
+
+  /* ---------- SCENE CLICK = move sun toward pointer (scrub) ---------- */
+  scene.addEventListener('pointerdown', function(e){
+    if(e.target === sun) return;
+    // only if not on a UI element (dock has higher z & is outside scene)
+    var a = screenToAlt(e.clientX, e.clientY);
+    draggingValue(a);
+  });
+
+  /* ---------- INIT ---------- */
+  function init(){
+    // Default target: next 18:30 today, or tomorrow if passed
+    var now = new Date();
+    var t = new Date();
+    t.setHours(18,30,0,0);
+    if(t.getTime() <= now.getTime()){
+      t.setDate(t.getDate()+1);
+    }
+    target = t;
+    timeIn.value = pad(t.getHours())+':'+pad(t.getMinutes());
+    rSunset.textContent = fmtReadout(t);
+    calibrateApproach(t.getTime() - now.getTime());
+
+    recomputeProgress();
+
+    // if remaining > approach, we're at full day; nudge artistic default to golden if it's "night-ish" clock,
+    // but trust the real target for the countdown. We'll also seed stars manual off.
+    setInterval(tick, 1000);
+    tick();
+  }
+
+  init();
+
+  // Pause heavy work when tab hidden
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden){ tick(); }
+  });
+
+})();
+</script>
+</body>
+</html>

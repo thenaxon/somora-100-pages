@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tap Tempo</title>
+<style>
+  :root{
+    --stage:#14181d;
+    --brass:#c9a24b;
+    --flash:#e0432b;
+    --sub:#6fe3d4;
+    --label:#9aa3ad;
+    --panel:#1b2129;
+    --line:#2a313a;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 90% at 50% 0%,#1a2028 0%,var(--stage) 55%,#0e1116 100%);
+    color:#e8e2d4;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;flex-direction:column;
+    min-height:100vh;min-height:100dvh;
+    overflow-x:hidden;
+  }
+  .topbar{
+    display:flex;align-items:flex-end;justify-content:space-between;
+    gap:12px;padding:14px clamp(14px,4vw,32px) 10px;
+    border-bottom:1px solid var(--line);
+  }
+  .stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .stat .label{
+    font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--label);
+  }
+  .stat .value{font-family:var(--mono);line-height:1}
+  #bpm{font-size:clamp(30px,9vw,46px);color:var(--brass);text-shadow:0 0 18px rgba(201,162,75,.25)}
+  #tapcount{font-size:clamp(18px,5vw,24px);color:var(--sub)}
+  .topbtns{display:flex;gap:8px}
+  .tbtn{
+    font-family:var(--mono);font-size:11px;letter-spacing:.12em;
+    color:var(--label);background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;padding:8px 12px;cursor:pointer;touch-action:manipulation;
+    transition:color .15s,border-color .15s;
+  }
+  .tbtn:hover{color:#e8e2d4;border-color:#3a434e}
+  .tbtn[aria-pressed="true"]{color:var(--flash);border-color:var(--flash)}
+
+  .stage{
+    position:relative;width:100%;max-width:920px;margin:0 auto;
+    height:clamp(240px,42vh,440px);flex:0 0 auto;
+  }
+  #pend{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  .controls{
+    width:100%;max-width:680px;margin:0 auto;
+    padding:6px clamp(12px,4vw,24px) 0;
+    display:flex;flex-direction:column;gap:14px;align-items:center;
+  }
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chip{
+    font-family:var(--mono);font-size:clamp(11px,3.4vw,13px);letter-spacing:.08em;
+    color:var(--label);background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:7px 16px;cursor:pointer;touch-action:manipulation;
+    transition:all .15s;
+  }
+  .chip:hover{border-color:#3a434e;color:#e8e2d4}
+  .chip.on{
+    color:#0d1116;background:var(--sub);border-color:var(--sub);
+    box-shadow:0 0 16px rgba(111,227,212,.35);
+  }
+  .accents{
+    display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;width:100%;
+  }
+  .acc{
+    font-family:var(--mono);font-size:clamp(11px,3.2vw,13px);
+    color:var(--label);background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;padding:8px 0;cursor:pointer;touch-action:manipulation;
+    transition:all .12s;min-width:0;
+  }
+  .acc:hover{border-color:#3a434e}
+  .acc.on{
+    color:#fff;background:var(--flash);border-color:var(--flash);
+    box-shadow:0 0 12px rgba(224,67,43,.4);
+  }
+  .acc.na{opacity:.15;cursor:default}
+  .accnote{
+    font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--label);
+    align-self:flex-start;
+  }
+
+  .padzone{
+    width:100%;max-width:680px;margin:14px auto 0;
+    padding:0 clamp(12px,4vw,24px) calc(18px + env(safe-area-inset-bottom,0px));
+  }
+  .padwrap{position:relative}
+  #pad{
+    width:100%;min-height:clamp(96px,18vh,140px);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    background:linear-gradient(180deg,#232b35 0%,#181e26 100%);
+    border:1px solid var(--line);border-radius:18px;
+    color:#e8e2d4;cursor:pointer;touch-action:manipulation;
+    font-family:var(--mono);letter-spacing:.3em;font-size:clamp(18px,5vw,24px);
+    transition:transform .06s,border-color .1s,box-shadow .1s;
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  #pad .hint{font-size:10px;letter-spacing:.22em;color:var(--label)}
+  #pad.pressed{
+    transform:scale(.985);
+    border-color:var(--brass);
+    box-shadow:inset 0 0 30px rgba(201,162,75,.12),0 0 22px rgba(201,162,75,.18);
+  }
+  .ring{
+    position:absolute;inset:0;border-radius:18px;pointer-events:none;
+    border:2px solid var(--flash);
+    animation:ring .55s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  @keyframes ring{
+    from{transform:scale(1);opacity:.9}
+    to{transform:scale(1.18);opacity:0}
+  }
+  .foot{
+    text-align:center;font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+    color:#5b6570;padding:12px 0 16px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="stat">
+    <span class="label">BPM</span>
+    <span class="value" id="bpm">--</span>
+  </div>
+  <div class="topbtns">
+    <button class="tbtn" id="stopbtn" aria-pressed="false">STOP</button>
+    <button class="tbtn" id="mutebtn" aria-pressed="false">SOUND</button>
+  </div>
+  <div class="stat" style="text-align:right">
+    <span class="label">Taps</span>
+    <span class="value" id="tapcount">0</span>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="pend"></canvas>
+</div>
+
+<section class="controls">
+  <div class="chips" id="chips">
+    <button class="chip on" data-subdiv="1">&#189; QUARTER</button>
+    <button class="chip" data-subdiv="2">&#189; EIGHTH</button>
+    <button class="chip" data-subdiv="4">&#189; 16TH</button>
+  </div>
+  <div class="accents" id="accents"></div>
+  <span class="accnote">Accent pattern &mdash; 16th grid</span>
+</section>
+
+<div class="padzone">
+  <div class="padwrap" id="padwrap">
+    <button id="pad" aria-label="Tap tempo pad">
+      TAP
+      <span class="hint">TAP OR PRESS SPACE</span>
+    </button>
+  </div>
+</div>
+
+<div class="foot">Rehearsal room no. 4 &mdash; the pendulum remembers</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var stage = $('stage'), canvas = $('pend'), g = canvas.getContext('2d');
+  var bpmEl = $('bpm'), tapsEl = $('tapcount'), pad = $('pad'), padwrap = $('padwrap');
+  var stopbtn = $('stopbtn'), mutebtn = $('mutebtn');
+
+  var W = 0, H = 0;
+  function resize(){
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = stage.clientWidth; H = stage.clientHeight;
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  var COL = { brass:'#c9a24b', flash:'#e0432b', sub:'#6fe3d4', label:'#9aa3ad' };
+
+  var audioCtx = null, master = null;
+  var running = false, muted = false;
+  var bpm = 0, beatDur = 0.5, pulseDur = 0.25, subdiv = 1;
+  var anchor = 0, nextPulse = 0, pulseIndex = 0, schedTimer = null;
+  var vq = [];
+  var tapTimes = [];
+  var flash = 0, beatPulse = 0;
+  var trail = [];
+  var TRAIL_LIFE = 0.55;
+
+  var accents = new Array(16);
+  for (var i = 0; i < 16; i++) accents[i] = (i === 0);
+
+  var accWrap = $('accents');
+  var GLYPHS = ['1','e','&','a'];
+  var accBtns = [];
+  (function buildAccents(){
+    for (var i = 0; i < 16; i++){
+      var b = document.createElement('button');
+      b.className = 'acc';
+      b.type = 'button';
+      b.textContent = GLYPHS[i % 4];
+      b.title = 'Sixteenth ' + (i + 1) + ' (beat ' + (Math.floor(i / 4) + 1) + ')';
+      (function(idx){
+        b.addEventListener('click', function(){
+          accents[idx] = !accents[idx];
+          refreshAccents();
+        });
+      })(i);
+      accWrap.appendChild(b);
+      accBtns.push(b);
+    }
+  })();
+
+  function activeAt(pos){
+    if (subdiv === 1) return pos % 4 === 0;
+    if (subdiv === 2) return pos % 2 === 0;
+    return true;
+  }
+  function refreshAccents(){
+    for (var i = 0; i < 16; i++){
+      var on = accents[i], act = activeAt(i);
+      accBtns[i].classList.toggle('on', on && act);
+      accBtns[i].classList.toggle('na', !act);
+      accBtns[i].disabled = !act;
+    }
+  }
+  refreshAccents();
+
+  function ensureAudio(){
+    if (audioCtx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    master = audioCtx.createGain();
+    master.gain.value = muted ? 0 : 0.85;
+    master.connect(audioCtx.destination);
+  }
+
+  function now(){
+    return audioCtx ? audioCtx.currentTime : performance.now() / 1000;
+  }
+
+  function scheduleClick(t, accent){
+    if (!audioCtx) return;
+    var o = audioCtx.createOscillator();
+    var o2 = audioCtx.createOscillator();
+    var gn = audioCtx.createGain();
+    o.type = 'sine';
+    o2.type = 'triangle';
+    o.frequency.value = accent ? 1567.98 : 1046.5;
+    o2.frequency.value = accent ? 783.99 : 523.25;
+    var peak = accent ? 0.9 : 0.45;
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + (accent ? 0.10 : 0.055));
+    o.connect(gn); o2.connect(gn); gn.connect(master);
+    o.start(t); o2.start(t);
+    o.stop(t + 0.13); o2.stop(t + 0.13);
+  }
+
+  function scheduler(){
+    if (!running || !audioCtx) return;
+    var ct = audioCtx.currentTime;
+    if (nextPulse < ct - 0.3){
+      nextPulse = ct + 0.05;
+      vq.length = 0;
+    }
+    var ahead = ct + 0.18;
+    while (nextPulse < ahead){
+      var pos = pulseIndex % (4 * subdiv);
+      var accent = accents[pos];
+      scheduleClick(nextPulse, accent);
+      vq.push({ t: nextPulse, accent: accent });
+      if (vq.length > 64) vq.shift();
+      pulseIndex++;
+      nextPulse += pulseDur;
+    }
+  }
+
+  function startScheduler(){
+    if (schedTimer) clearInterval(schedTimer);
+    schedTimer = setInterval(scheduler, 28);
+    scheduler();
+  }
+
+  function setTempo(newBpm, refT){
+    bpm = Math.min(300, Math.max(30, newBpm));
+    bpmEl.textContent = Math.round(bpm);
+    beatDur = 60 / bpm;
+    pulseDur = beatDur / subdiv;
+    var t0 = Math.max(refT, now() + 0.06);
+    anchor = t0;
+    nextPulse = t0;
+    pulseIndex = 0;
+    vq.length = 0;
+    if (!running){
+      running = true;
+      stopbtn.setAttribute('aria-pressed', 'false');
+      startScheduler();
+    }
+  }
+
+  function ring(){
+    var s = document.createElement('i');
+    s.className = 'ring';
+    padwrap.appendChild(s);
+    s.addEventListener('animationend', function(){ s.remove(); });
+  }
+
+  function tap(){
+    ensureAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    var t = now();
+    var last = tapTimes.length ? tapTimes[tapTimes.length - 1] : null;
+    if (last !== null && t - last > 2.2) tapTimes = [];
+    tapTimes.push(t);
+    if (tapTimes.length > 9) tapTimes.shift();
+    tapsEl.textContent = tapTimes.length;
+    pad.classList.add('pressed');
+    clearTimeout(pad._pt);
+    pad._pt = setTimeout(function(){ pad.classList.remove('pressed'); }, 110);
+    if (tapTimes.length >= 2){
+      var n = tapTimes.length, sum = 0;
+      for (var i = 1; i < n; i++) sum += tapTimes[i] - tapTimes[i - 1];
+      var avg = sum / (n - 1);
+      if (avg > 0.05) setTempo(60 / avg, t);
+    }
+  }
+
+  pad.addEventListener('pointerdown', function(e){ e.preventDefault(); tap(); });
+  window.addEventListener('keydown', function(e){
+    if (e.code === 'Space' || e.key === ' '){
+      e.preventDefault();
+      if (!e.repeat) tap();
+    }
+  });
+
+  var chips = $('chips').querySelectorAll('.chip');
+  for (var c = 0; c < chips.length; c++){
+    (function(btn){
+      btn.addEventListener('click', function(){
+        for (var k = 0; k < chips.length; k++) chips[k].classList.remove('on');
+        btn.classList.add('on');
+        subdiv = parseInt(btn.getAttribute('data-subdiv'), 10);
+        pulseDur = beatDur / subdiv;
+        refreshAccents();
+        if (bpm && running) setTempo(bpm, now() + 0.02);
+      });
+    })(chips[c]);
+  }
+
+  stopbtn.addEventListener('click', function(){
+    running = !running;
+    stopbtn.setAttribute('aria-pressed', running ? 'false' : 'true');
+    vq.length = 0;
+    if (running && audioCtx){
+      nextPulse = audioCtx.currentTime + 0.06;
+      anchor = nextPulse;
+      pulseIndex = 0;
+      scheduler();
+    }
+  });
+
+  mutebtn.addEventListener('click', function(){
+    muted = !muted;
+    mutebtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    mutebtn.textContent = muted ? 'MUTED' : 'SOUND';
+    if (master) master.gain.value = muted ? 0 : 0.85;
+  });
+
+  function draw(t){
+    g.clearRect(0, 0, W, H);
+    var px = W / 2, py = H * 0.10;
+    var len = Math.min(H * 0.80, W * 0.62);
+    var A = 0.52;
+    var angle;
+    if (running && bpm){
+      var phase = (t - anchor) / beatDur;
+      angle = A * Math.cos(Math.PI * phase);
+    } else {
+      angle = 0.10 * Math.sin(t * 0.9);
+    }
+    var bx = px + Math.sin(angle) * len;
+    var by = py + Math.cos(angle) * len;
+
+    g.strokeStyle = 'rgba(154,163,173,0.14)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(px, py, len, Math.PI / 2 - A, Math.PI / 2 + A);
+    g.stroke();
+
+    trail.push({ x: bx, y: by, t: t });
+    var cut = t - TRAIL_LIFE;
+    while (trail.length && trail[0].t < cut) trail.shift();
+    if (trail.length > 120) trail.splice(0, trail.length - 120);
+
+    g.save();
+    if (flash > 0.02) g.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < trail.length; i++){
+      var p = trail[i];
+      var age = t - p.t;
+      var k = 1 - age / TRAIL_LIFE;
+      if (k <= 0) continue;
+      var a = k * k * (0.45 + 0.55 * flash);
+      var r = 1.5 + 3.5 * k * (1 + flash);
+      if (flash > 0.02){
+        g.shadowColor = COL.flash;
+        g.shadowBlur = 14 * flash;
+        g.fillStyle = 'rgba(224,67,43,' + (a * (0.4 + 0.6 * flash)).toFixed(3) + ')';
+      } else {
+        g.shadowBlur = 0;
+        g.fillStyle = 'rgba(201,162,75,' + (a * 0.55).toFixed(3) + ')';
+      }
+      g.beginPath();
+      g.arc(p.x, p.y, r, 0, 6.2832);
+      g.fill();
+    }
+    g.restore();
+    g.shadowBlur = 0;
+
+    g.strokeStyle = '#3a434e';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(px, py);
+    g.lineTo(bx, by);
+    g.stroke();
+
+    g.fillStyle = '#2a313a';
+    g.fillRect(px - 26, py - 14, 52, 10);
+    var pg = g.createRadialGradient(px - 2, py - 2, 1, px, py, 8);
+    pg.addColorStop(0, '#e8cf8f');
+    pg.addColorStop(1, '#8a6c2c');
+    g.fillStyle = pg;
+    g.beginPath();
+    g.arc(px, py, 6, 0, 6.2832);
+    g.fill();
+
+    var br = Math.max(10, Math.min(24, len * 0.085));
+    if (beatPulse > 0.02){
+      g.shadowColor = COL.brass;
+      g.shadowBlur = 26 * beatPulse;
+    }
+    var bg = g.createRadialGradient(bx - br * 0.35, by - br * 0.35, br * 0.15, bx, by, br);
+    bg.addColorStop(0, '#f0dc9e');
+    bg.addColorStop(0.55, COL.brass);
+    bg.addColorStop(1, '#7a5d24');
+    g.fillStyle = bg;
+    g.beginPath();
+    g.arc(bx, by, br, 0, 6.2832);
+    g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(20,24,29,0.6)';
+    g.lineWidth = 1.5;
+    g.stroke();
+
+    if (subdiv > 1){
+      g.fillStyle = 'rgba(111,227,212,' + (0.25 + 0.5 * beatPulse).toFixed(3) + ')';
+      for (var s = 1; s < subdiv; s++){
+        var sa = A * Math.cos(Math.PI * s / subdiv);
+        var sx = px + Math.sin(sa) * (len * 0.55);
+        var sy = py + Math.cos(sa) * (len * 0.55);
+        g.beginPath();
+        g.arc(sx, sy, 2.5, 0, 6.2832);
+        g.fill();
+      }
+    }
+  }
+
+  function frame(){
+    requestAnimationFrame(frame);
+    var t = now();
+    if (audioCtx){
+      while (vq.length && vq[0].t <= t + 0.015){
+        var e = vq.shift();
+        beatPulse = 1;
+        if (e.accent){
+          flash = 1;
+          ring();
+        }
+      }
+    }
+    flash *= 0.90;
+    if (flash < 0.01) flash = 0;
+    beatPulse *= 0.88;
+    if (beatPulse < 0.01) beatPulse = 0;
+    draw(t);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

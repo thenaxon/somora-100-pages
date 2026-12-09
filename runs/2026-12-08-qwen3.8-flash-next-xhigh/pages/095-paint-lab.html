@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paint Lab — Subtractive Mixing Simulator</title>
+<style>
+  :root{
+    --cyan:#009fb7;
+    --magenta:#d6336c;
+    --yellow:#ffca3a;
+    --paper:#fbf8ef;
+    --ink:#1d1d1d;
+    --sans:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono:ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--sans);
+    background:var(--ink);
+    background-image:
+      radial-gradient(120% 90% at 50% -10%, rgba(255,255,255,.06), transparent 60%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,.022) 0 2px, transparent 2px 7px);
+    color:var(--paper);
+    display:flex;flex-direction:column;
+    height:100dvh;overflow:hidden;
+    user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:12px;
+    padding:14px 18px 10px;flex-wrap:wrap;
+  }
+  .logo{
+    font-size:clamp(22px,4.4vw,34px);font-weight:800;letter-spacing:-.02em;line-height:1;
+    color:var(--paper);
+    text-shadow:
+      2px 2px 0 rgba(214,51,108,.85),
+      -2px -1px 0 rgba(0,159,183,.85);
+  }
+  .logo em{font-style:normal;color:var(--yellow);text-shadow:none}
+  .tag{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.55;margin-top:6px}
+  .readout{
+    display:flex;align-items:center;gap:10px;
+    background:var(--paper);color:var(--ink);
+    border:2px solid var(--ink);border-radius:12px;
+    padding:8px 10px 8px 14px;
+    box-shadow:4px 4px 0 rgba(0,0,0,.45);
+  }
+  .rd-label{font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;opacity:.55}
+  .rd-chip{
+    width:26px;height:26px;border-radius:50%;
+    border:2px solid var(--ink);background:var(--paper);
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);
+    transition:background .25s;
+  }
+  .rd-hex{font-family:var(--mono);font-size:19px;font-weight:700;letter-spacing:.02em}
+  .copy{
+    font-family:var(--sans);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    background:var(--ink);color:var(--paper);border:2px solid var(--ink);border-radius:8px;
+    padding:7px 11px;cursor:pointer;transition:transform .12s, background .12s;
+  }
+  .copy:hover{background:#333}
+  .copy:active{transform:translateY(1px) scale(.96)}
+
+  /* ---------- stage ---------- */
+  .stage-wrap{flex:1;min-height:170px;padding:2px 18px 12px;display:flex}
+  .sheet{
+    position:relative;flex:1;border-radius:12px;overflow:hidden;
+    box-shadow:0 26px 60px -18px rgba(0,0,0,.75), inset 0 0 0 1px rgba(29,29,29,.25);
+  }
+  .paper{
+    position:absolute;inset:0;z-index:0;overflow:hidden;
+    background:
+      radial-gradient(130% 110% at 50% -8%, #fffdf6 0%, var(--paper) 46%, #efe7d3 100%);
+  }
+  .paper.invert{filter:invert(1)}
+  .grain{
+    position:absolute;inset:0;z-index:40;pointer-events:none;
+    background-image:var(--noise);background-repeat:repeat;
+    opacity:.5;mix-blend-mode:multiply;transition:opacity .3s;
+  }
+  .grain.off{opacity:0}
+
+  .disc{
+    position:absolute;border-radius:50%;cursor:grab;z-index:auto;
+    box-shadow:
+      0 16px 34px -8px rgba(29,29,29,.38),
+      0 3px 7px rgba(29,29,29,.20);
+    outline:2px dashed rgba(29,29,29,0);outline-offset:5px;
+    touch-action:none;
+  }
+  .disc.drag{cursor:grabbing}
+  .disc.sel{outline-color:rgba(29,29,29,.65)}
+  .disc:focus-visible{outline-color:rgba(29,29,29,.85)}
+  .disc .ink{
+    position:absolute;inset:0;border-radius:50%;
+    mix-blend-mode:multiply;
+  }
+  .disc.enter .ink{animation:plop .55s cubic-bezier(.3,1.6,.5,1) backwards;animation-delay:var(--delay,0s)}
+  @keyframes plop{
+    from{transform:scale(.2);opacity:0}
+    60%{opacity:1}
+    to{transform:scale(1)}
+  }
+  .disc.anim{transition:left .55s cubic-bezier(.3,.9,.3,1), top .55s cubic-bezier(.3,.9,.3,1), width .55s cubic-bezier(.3,.9,.3,1), height .55s cubic-bezier(.3,.9,.3,1)}
+
+  /* the design-teacher label card */
+  .card{
+    position:absolute;z-index:70;left:0;top:0;pointer-events:none;
+    display:flex;align-items:center;gap:8px;
+    background:var(--paper);color:var(--ink);
+    border:2px solid var(--ink);border-radius:10px;
+    padding:6px 11px 6px 9px;
+    box-shadow:3px 5px 0 rgba(29,29,29,.35), 0 14px 24px -10px rgba(29,29,29,.5);
+    transform:translate(-50%, calc(-100% - 16px)) rotate(-2deg) scale(.85);
+    opacity:0;visibility:hidden;
+    transition:left .14s linear, top .14s linear, opacity .2s, transform .24s cubic-bezier(.3,1.5,.5,1), visibility .2s;
+  }
+  .card.show{opacity:1;visibility:visible;transform:translate(-50%, calc(-100% - 16px)) rotate(-2deg) scale(1)}
+  .card-dot{
+    width:17px;height:17px;border-radius:50%;flex:none;
+    border:2px solid var(--ink);background:#fff;
+  }
+  .card-name{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .card-hex{font-family:var(--mono);font-size:13px;font-weight:700;white-space:nowrap}
+  .card::after{
+    content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;
+    background:var(--paper);border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);
+    transform:translateX(-50%) rotate(45deg);
+  }
+
+  /* ---------- dock ---------- */
+  footer{padding:0 18px 14px}
+  .dock{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:10px}
+  .chip{
+    display:flex;align-items:center;gap:9px;
+    background:var(--paper);color:var(--ink);
+    border:2px solid var(--ink);border-radius:11px;
+    padding:8px 12px;
+    box-shadow:3px 3px 0 rgba(0,0,0,.45);
+  }
+  .chip .dot{
+    width:16px;height:16px;border-radius:50%;flex:none;
+    background:var(--kc);border:2px solid var(--ink);
+  }
+  .chip .cname{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .sl{display:flex;align-items:center;gap:4px}
+  .sl span{font-size:10px;font-weight:800;opacity:.55;letter-spacing:.05em}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:72px;height:20px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(29,29,29,.22)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:15px;height:15px;border-radius:50%;margin-top:-5.5px;
+    background:var(--kc,var(--ink));border:2px solid var(--ink);
+  }
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(29,29,29,.22)}
+  input[type=range]::-moz-range-thumb{
+    width:11px;height:11px;border-radius:50%;background:var(--kc,var(--ink));border:2px solid var(--ink);
+  }
+  .toggle{
+    font-family:var(--sans);font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+    background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:11px;
+    padding:10px 15px;cursor:pointer;
+    box-shadow:3px 3px 0 rgba(0,0,0,.45);
+    transition:background .15s, color .15s, transform .1s;
+  }
+  .toggle:active{transform:translate(1px,1px);box-shadow:2px 2px 0 rgba(0,0,0,.45)}
+  .toggle.on{background:var(--ink);color:var(--paper)}
+  .toggle.on::before{content:"● ";color:var(--yellow)}
+  .toggle:not(.on)::before{content:"○ ";opacity:.5}
+
+  /* ---------- shelf ---------- */
+  .shelf{display:flex;align-items:stretch;gap:10px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin;scrollbar-color:rgba(251,248,239,.35) transparent}
+  .shelf::-webkit-scrollbar{height:6px}
+  .shelf::-webkit-scrollbar-thumb{background:rgba(251,248,239,.3);border-radius:3px}
+  .save{
+    flex:none;font-family:var(--sans);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--paper);background:transparent;
+    border:2px dashed rgba(251,248,239,.5);border-radius:11px;
+    padding:10px 14px;cursor:pointer;transition:border-color .15s, color .15s, transform .12s;
+  }
+  .save:hover{border-color:var(--yellow);color:var(--yellow)}
+  .save:active{transform:scale(.96)}
+  .hint{
+    flex:none;display:flex;align-items:center;font-size:12px;letter-spacing:.08em;
+    color:rgba(251,248,239,.35);padding:0 6px;font-style:italic;
+  }
+  .sw{
+    position:relative;flex:none;width:128px;cursor:pointer;
+    background:var(--paper);color:var(--ink);
+    border:2px solid var(--ink);border-radius:11px;padding:9px 10px 8px;
+    box-shadow:3px 3px 0 rgba(0,0,0,.45);
+    transition:transform .14s;
+    animation:swpop .3s cubic-bezier(.3,1.5,.5,1) backwards;
+  }
+  .sw:nth-child(odd){transform:rotate(-1deg)}
+  .sw:nth-child(even){transform:rotate(.8deg)}
+  .sw:hover{transform:translateY(-3px) rotate(0deg)}
+  .sw.active{outline:3px solid var(--yellow);outline-offset:2px}
+  @keyframes swpop{from{transform:scale(.7);opacity:0}}
+  .sw .band{display:block;height:14px;border-radius:7px;border:2px solid var(--ink);margin-bottom:7px;background:#fff}
+  .sw .nm{
+    display:block;font-size:12px;font-weight:700;line-height:1.2;min-height:15px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;cursor:text;
+  }
+  .sw .nm[contenteditable=true]{background:rgba(255,202,58,.4);border-radius:4px;padding:0 3px;text-overflow:clip;user-select:text;-webkit-user-select:text}
+  .sw .hx{display:block;font-family:var(--mono);font-size:11px;font-weight:600;opacity:.7;margin-top:3px}
+  .sw .x{
+    position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;
+    background:var(--magenta);color:#fff;border:2px solid var(--ink);
+    font-size:12px;line-height:1;font-weight:800;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    opacity:0;transition:opacity .15s, transform .12s;
+  }
+  .sw:hover .x, .sw:focus-within .x{opacity:1}
+  .sw .x:hover{transform:scale(1.15)}
+  @media (pointer:coarse){ .sw .x{opacity:.9} }
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);
+    background:var(--ink);color:var(--paper);
+    border:2px solid var(--paper);border-radius:10px;
+    font-family:var(--mono);font-size:13px;font-weight:700;
+    padding:9px 15px;opacity:0;pointer-events:none;
+    transition:opacity .22s, transform .22s;z-index:99;
+    box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:88vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:640px){
+    header{padding:10px 12px 8px}
+    .stage-wrap{padding:2px 12px 10px}
+    footer{padding:0 12px 10px}
+    input[type=range]{width:56px}
+    .chip{padding:7px 9px;gap:6px}
+    .chip .cname{font-size:10px;letter-spacing:.1em}
+    .rd-hex{font-size:16px}
+    .tag{display:none}
+  }
+  @media (max-height:520px){
+    .dock{margin-bottom:6px}
+    .chip{padding:5px 8px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1 class="logo">Paint <em>Lab</em></h1>
+    <p class="tag">subtractive ink simulator · cyan · magenta · yellow</p>
+  </div>
+  <div class="readout">
+    <span class="rd-label">mix</span>
+    <span class="rd-chip" id="rdChip" aria-hidden="true"></span>
+    <span class="rd-hex" id="rdHex">#------</span>
+    <button class="copy" id="copyBtn" title="Copy hex to clipboard">copy</button>
+  </div>
+</header>
+
+<main class="stage-wrap">
+  <section class="sheet" id="sheet" aria-label="Mixing sheet">
+    <div class="paper" id="paper">
+      <div class="grain" id="grain"></div>
+    </div>
+    <div class="card" id="mixCard" aria-hidden="true">
+      <span class="card-dot" id="cardDot"></span>
+      <span class="card-name" id="cardName"></span>
+      <span class="card-hex" id="cardHex"></span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="dock" id="dock">
+    <div class="chip" style="--kc:#009fb7">
+      <i class="dot" aria-hidden="true"></i><span class="cname">Cyan</span>
+      <label class="sl" title="ink opacity"><span>O</span><input id="o-c" type="range" min="15" max="100" value="85" aria-label="cyan opacity"></label>
+      <label class="sl" title="disc size"><span>S</span><input id="s-c" type="range" min="60" max="420" value="220" aria-label="cyan size"></label>
+    </div>
+    <div class="chip" style="--kc:#d6336c">
+      <i class="dot" aria-hidden="true"></i><span class="cname">Magenta</span>
+      <label class="sl" title="ink opacity"><span>O</span><input id="o-m" type="range" min="15" max="100" value="85" aria-label="magenta opacity"></label>
+      <label class="sl" title="disc size"><span>S</span><input id="s-m" type="range" min="60" max="420" value="220" aria-label="magenta size"></label>
+    </div>
+    <div class="chip" style="--kc:#ffca3a">
+      <i class="dot" aria-hidden="true"></i><span class="cname">Yellow</span>
+      <label class="sl" title="ink opacity"><span>O</span><input id="o-y" type="range" min="15" max="100" value="85" aria-label="yellow opacity"></label>
+      <label class="sl" title="disc size"><span>S</span><input id="s-y" type="range" min="60" max="420" value="220" aria-label="yellow size"></label>
+    </div>
+    <button class="toggle" id="invertBtn" aria-pressed="false">invert</button>
+    <button class="toggle on" id="grainBtn" aria-pressed="true">grain</button>
+  </div>
+  <div class="shelf" id="shelf">
+    <button class="save" id="saveBtn" title="Save the current mix to the shelf">+ save mix</button>
+    <div id="swatchRow" style="display:contents"></div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var INKS = {
+    c:{name:"cyan",    rgb:[0,159,183],   bit:1},
+    m:{name:"magenta", rgb:[214,51,108],  bit:2},
+    y:{name:"yellow",  rgb:[255,202,58],  bit:4}
+  };
+  var ORDER = ["c","m","y"];
+  var PAPER = [251,248,239];
+  var STORE_KEY = "paintla…s.v1";
+
+  var sheet = document.getElementById("sheet");
+  var paper = document.getElementById("paper");
+  var grain = document.getElementById("grain");
+  var mixCard = document.getElementById("mixCard");
+  var cardDot = document.getElementById("cardDot");
+  var cardName = document.getElementById("cardName");
+  var cardHex = document.getElementById("cardHex");
+  var rdChip = document.getElementById("rdChip");
+  var rdHex = document.getElementById("rdHex");
+  var copyBtn = document.getElementById("copyBtn");
+  var invertBtn = document.getElementById("invertBtn");
+  var grainBtn = document.getElementById("grainBtn");
+  var saveBtn = document.getElementById("saveBtn");
+  var swatchRow = document.getElementById("swatchRow");
+  var toastEl = document.getElementById("toast");
+
+  var state = {
+    discs:{},
+    invert:false,
+    grain:true,
+    swatches:null
+  };
+  ORDER.forEach(function(k){ state.discs[k] = {fx:.5, fy:.5, d:220, o:.85}; });
+  state.discs.c.fx=.38; state.discs.c.fy=.38;
+  state.discs.m.fx=.62; state.discs.m.fy=.38;
+  state.discs.y.fx=.50; state.discs.y.fy=.60;
+
+  var selected = "c";
+  var currentHex = "#fbf8ef";
+  var discEls = {};
+  var drag = null;
+  var pendingFrame = false;
+
+  /* ---------- color math ---------- */
+  function hex(rgb){
+    return "#" + rgb.map(function(v){
+      v = Math.max(0, Math.min(255, Math.round(v)));
+      var s = v.toString(16);
+      return s.length === 1 ? "0"+s : s;
+    }).join("");
+  }
+  function mixHex(mask){
+    var col = PAPER.slice();
+    ORDER.forEach(function(k){
+      if(mask & INKS[k].bit){
+        var a = state.discs[k].o, ink = INKS[k].rgb;
+        for(var i=0;i<3;i++) col[i] = col[i]*(1-a) + (col[i]*ink[i]/255)*a;
+      }
+    });
+    if(state.invert) col = col.map(function(v){ return 255-v; });
+    return hex(col);
+  }
+  function parseHex(h){
+    return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+  }
+  function colorName(h){
+    var c = parseHex(h), r=c[0], g=c[1], b=c[2];
+    var mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, hue=0;
+    if(mx<74) return "near-black";
+    if(d<26) return mx>215 ? "paper-white" : "grey";
+    if(mx===r) hue=((g-b)/d+6)%6; else if(mx===g) hue=(b-r)/d+2; else hue=(r-g)/d+4;
+    hue*=60;
+    if(hue<16||hue>=345) return "red";
+    if(hue<45) return "orange";
+    if(hue<70) return "yellow";
+    if(hue<160) return "green";
+    if(hue<200) return "cyan";
+    if(hue<255) return "blue";
+    if(hue<290) return "violet";
+    if(hue<345) return "magenta";
+    return "?";
+  }
+  function maskLabel(mask){
+    return ORDER.filter(function(k){ return mask & INKS[k].bit; })
+                .map(function(k){ return k.toUpperCase(); }).join("+");
+  }
+
+  /* ---------- grain texture ---------- */
+  function buildGrain(){
+    var size=150, cv=document.createElement("canvas");
+    cv.width=cv.height=size;
+    var ctx=cv.getContext("2d");
+    var img=ctx.createImageData(size,size), p=img.data;
+    for(var i=0;i<p.length;i+=4){
+      var v=Math.random()*255|0;
+      p[i]=p[i+1]=p[i+2]=v;
+      p[i+3]=Math.random()<.5 ? (Math.random()*16|0) : 0;
+    }
+    ctx.putImageData(img,0,0);
+    document.documentElement.style.setProperty("--noise","url("+cv.toDataURL("image/png")+")");
+  }
+
+  /* ---------- discs ---------- */
+  function sheetSize(){
+    var r = sheet.getBoundingClientRect();
+    return {w:r.width, h:r.height, left:r.left, top:r.top};
+  }
+  function buildDiscs(){
+    ORDER.forEach(function(k,i){
+      var w=document.createElement("div");
+      w.className="disc enter";
+      w.tabIndex=0; w.dataset.k=k;
+      w.setAttribute("role","button");
+      w.setAttribute("aria-label", INKS[k].name+" disc, drag or arrow keys to move");
+      w.style.setProperty("--delay",(i*0.14)+"s");
+      var ink=document.createElement("div");
+      ink.className="ink";
+      w.appendChild(ink);
+      paper.appendChild(w);
+      discEls[k]={wrap:w, ink:ink};
+      w.addEventListener("pointerdown", function(e){ startDrag(e,k); });
+      w.addEventListener("pointermove", function(e){ moveDrag(e,k); });
+      w.addEventListener("pointerup",   function(e){ endDrag(e,k); });
+      w.addEventListener("pointercancel",function(e){ endDrag(e,k); });
+      w.addEventListener("keydown", function(e){ discKeys(e,k); });
+      w.addEventListener("focus", function(){ select(k); });
+    });
+    paper.addEventListener("pointerdown", function(e){
+      if(e.target===paper || e.target===grain){ deselect(); }
+    });
+    window.addEventListener("pointerup", function(){
+      if(drag){ discEls[drag.k].wrap.classList.remove("drag"); drag=null; scheduleUpdate(); }
+    });
+    setTimeout(function(){
+      ORDER.forEach(function(k){ discEls[k].wrap.classList.remove("enter"); });
+    },1400);
+  }
+  function select(k){
+    selected=k;
+    ORDER.forEach(function(o){ discEls[o].wrap.classList.toggle("sel", o===k); });
+    scheduleUpdate();
+  }
+  function deselect(){
+    selected=null;
+    ORDER.forEach(function(o){ discEls[o].wrap.classList.remove("sel"); });
+    scheduleUpdate();
+  }
+  function startDrag(e,k){
+    e.preventDefault();
+    select(k);
+    var s=sheetSize(), d=state.discs[k];
+    drag={k:k, offX:e.clientX-s.left-d.fx*s.w, offY:e.clientY-s.top-d.fy*s.h, pid:e.pointerId};
+    discEls[k].wrap.classList.add("drag");
+    try{ discEls[k].wrap.setPointerCapture(e.pointerId); }catch(_){}
+  }
+  function moveDrag(e,k){
+    if(!drag || drag.k!==k || e.pointerId!==drag.pid) return;
+    var s=sheetSize(), d=state.discs[k];
+    var cx=e.clientX-s.left-drag.offX, cy=e.clientY-s.top-drag.offY;
+    var m=d.d*0.22;
+    cx=Math.max(-m, Math.min(s.w+m, cx));
+    cy=Math.max(-m, Math.min(s.h+m, cy));
+    d.fx=cx/s.w; d.fy=cy/s.h;
+    scheduleUpdate();
+  }
+  function endDrag(e,k){
+    if(!drag || drag.k!==k) return;
+    discEls[k].wrap.classList.remove("drag");
+    try{ discEls[k].wrap.releasePointerCapture(e.pointerId); }catch(_){}
+    drag=null;
+    scheduleUpdate();
+  }
+  function discKeys(e,k){
+    var d=state.discs[k], s=sheetSize();
+    var px=e.shiftKey?24:8;
+    if(e.key==="ArrowLeft"){ d.fx=Math.max(-0.22, d.fx-px/s.w); }
+    else if(e.key==="ArrowRight"){ d.fx=Math.min(1.22, d.fx+px/s.w); }
+    else if(e.key==="ArrowUp"){ d.fy=Math.max(-0.22, d.fy-px/s.h); }
+    else if(e.key==="ArrowDown"){ d.fy=Math.min(1.22, d.fy+px/s.h); }
+    else return;
+    e.preventDefault(); select(k); scheduleUpdate();
+  }
+
+  /* ---------- overlap sampling ---------- */
+  function findOverlap(){
+    var s=sheetSize();
+    if(s.w<20||s.h<20) return null;
+    var step=16;
+    var acc={};
+    var centers=ORDER.map(function(k){
+      var d=state.discs[k];
+      return {bit:INKS[k].bit, x:d.fx*s.w, y:d.fy*s.h, r:d.d/2, o:d.o};
+    });
+    for(var y=step/2;y<s.h;y+=step){
+      for(var x=step/2;x<s.w;x+=step){
+        var mask=0;
+        for(var i=0;i<3;i++){
+          var c=centers[i], dx=x-c.x, dy=y-c.y;
+          if(dx*dx+dy*dy <= c.r*c.r) mask|=c.bit;
+        }
+        if(mask && (mask & (mask-1))){
+          var a=acc[mask] || (acc[mask]={n:0,sx:0,sy:0});
+          a.n++; a.sx+=x; a.sy+=y;
+        }
+      }
+    }
+    var best=null, bestMask=0, bestN=0;
+    for(var m in acc){
+      var e2=acc[m];
+      if(e2.n>bestN){ bestN=e2.n; bestMask=+m; best=e2; }
+    }
+    if(!best || best.n<4) return null;
+    return {mask:bestMask, x:best.sx/best.n, y:best.sy/best.n, n:best.n};
+  }
+
+  /* ---------- render ---------- */
+  function layoutDiscs(){
+    var s=sheetSize();
+    ORDER.forEach(function(k){
+      var d=state.discs[k], el=discEls[k];
+      el.wrap.style.width=d.d+"px";
+      el.wrap.style.height=d.d+"px";
+      el.wrap.style.left=(d.fx*s.w - d.d/2)+"px";
+      el.wrap.style.top =(d.fy*s.h - d.d/2)+"px";
+      var c=INKS[k].rgb;
+      el.ink.style.background="rgba("+c[0]+","+c[1]+","+c[2]+","+d.o+")";
+    });
+  }
+  function update(){
+    layoutDiscs();
+    var ov=findOverlap();
+    if(ov){
+      var h=mixHex(ov.mask);
+      currentHex=h;
+      var s=sheetSize();
+      cardDot.style.background=h;
+      cardName.textContent=maskLabel(ov.mask)+" · "+colorName(h);
+      cardHex.textContent=h;
+      var cx=Math.max(84, Math.min(s.w-84, ov.x));
+      var cy=Math.max(64, Math.min(s.h-8, ov.y));
+      mixCard.style.left=cx+"px";
+      mixCard.style.top=cy+"px";
+      mixCard.classList.add("show");
+    }else{
+      mixCard.classList.remove("show");
+      currentHex = selected ? mixHex(INKS[selected].bit) : hex(PAPER);
+    }
+    rdChip.style.background=currentHex;
+    rdHex.textContent=currentHex;
+  }
+  function scheduleUpdate(){
+    if(pendingFrame) return;
+    pendingFrame=true;
+    requestAnimationFrame(function(){ pendingFrame=false; update(); });
+  }
+
+  /* ---------- controls ---------- */
+  function wireSliders(){
+    ORDER.forEach(function(k){
+      var oEl=document.getElementById("o-"+k);
+      var sEl=document.getElementById("s-"+k);
+      oEl.addEventListener("input", function(){
+        state.discs[k].o=(+oEl.value)/100;
+        select(k); scheduleUpdate();
+      });
+      sEl.addEventListener("input", function(){
+        state.discs[k].d=+sEl.value;
+        select(k); scheduleUpdate();
+      });
+    });
+    invertBtn.addEventListener("click", function(){
+      state.invert=!state.invert;
+      paper.classList.toggle("invert", state.invert);
+      invertBtn.classList.toggle("on", state.invert);
+      invertBtn.setAttribute("aria-pressed", String(state.invert));
+      scheduleUpdate();
+    });
+    grainBtn.addEventListener("click", function(){
+      state.grain=!state.grain;
+      grain.classList.toggle("off", !state.grain);
+      grainBtn.classList.toggle("on", state.grain);
+      grainBtn.setAttribute("aria-pressed", String(state.grain));
+    });
+    copyBtn.addEventListener("click", function(){ copyText(currentHex); });
+    window.addEventListener("resize", scheduleUpdate);
+  }
+
+  /* ---------- swatch shelf ---------- */
+  function loadSwatches(){
+    try{
+      var raw=localStorage.getItem(STORE_KEY);
+      if(raw){ state.swatches=JSON.parse(raw); return; }
+    }catch(_){}
+    state.swatches=null;
+  }
+  function saveSwatches(){
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(state.swatches)); }catch(_){}
+  }
+  function seedSwatches(){
+    if(state.swatches) return;
+    var base=JSON.parse(JSON.stringify(state.discs));
+    function preset(mods, name){
+      var d=JSON.parse(JSON.stringify(base));
+      for(var k in mods) for(var p in mods[k]) d[k][p]=mods[k][p];
+      var mask=0; ORDER.forEach(function(k){ if(d[k].o>0.05) mask|=INKS[k].bit; });
+      var savedDiscs=state.discs;
+      state.discs=d;
+      var h=mixHex(mask);
+      state.discs=savedDiscs;
+      return {discs:d, hex:h, name:name};
+    }
+    state.swatches=[
+      preset({c:{fx:.30,fy:.42,d:210},m:{fx:.50,fy:.42,d:210},y:{fx:.70,fy:.42,d:210}}, "primary trio"),
+      preset({c:{fx:.28,fy:.62,d:260,o:.95},m:{fx:.44,fy:.38,d:260,o:.95},y:{fx:.68,fy:.62,d:150,o:.55}}, "riso split")
+    ];
+    saveSwatches();
+  }
+  function renderSwatches(){
+    swatchRow.innerHTML="";
+    if(!state.swatches.length){
+      var hint=document.createElement("div");
+      hint.className="hint";
+      hint.textContent="drag the discs, then save your mixes here";
+      swatchRow.appendChild(hint);
+      return;
+    }
+    state.swatches.forEach(function(sw,i){
+      var el=document.createElement("div");
+      el.className="sw"; el.tabIndex=0;
+      el.title="click to recall this mix";
+      el.innerHTML='<button class="x" aria-label="delete swatch" title="delete">×</button>'+
+                   '<span class="band"></span><span class="nm"></span><code class="hx"></code>';
+      el.querySelector(".band").style.background=sw.hex;
+      el.querySelector(".hx").textContent=sw.hex;
+      var nm=el.querySelector(".nm");
+      nm.textContent=sw.name;
+      el.addEventListener("click", function(){ recall(i, el); });
+      el.addEventListener("keydown", function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); recall(i, el);} });
+      nm.addEventListener("click", function(e){ e.stopPropagation(); editName(nm,i); });
+      nm.addEventListener("keydown", function(e){
+        e.stopPropagation();
+        if(e.key==="Enter"){ e.preventDefault(); nm.blur(); }
+      });
+      nm.addEventListener("blur", function(){
+        nm.contentEditable="false";
+        var t=nm.textContent.trim();
+        if(t){ sw.name=t; saveSwatches(); }
+        else nm.textContent=sw.name;
+      });
+      el.querySelector(".x").addEventListener("click", function(e){
+        e.stopPropagation();
+        state.swatches.splice(i,1); saveSwatches(); renderSwatches();
+        toast("swatch deleted");
+      });
+      swatchRow.appendChild(el);
+    });
+  }
+  function editName(nm,i){
+    nm.contentEditable="true";
+    nm.focus();
+    try{
+      var r=document.createRange(); r.selectNodeContents(nm);
+      var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }catch(_){}
+  }
+  function recall(i, el){
+    var sw=state.swatches[i];
+    if(!sw) return;
+    ORDER.forEach(function(k){
+      var s=sw.discs[k], d=state.discs[k];
+      if(s){
+        d.fx=s.fx; d.fy=s.fy; d.d=s.d; d.o=s.o;
+        discEls[k].wrap.classList.add("anim");
+        (function(kk){ setTimeout(function(){ discEls[kk].wrap.classList.remove("anim"); },650); })(k);
+      }
+      document.getElementById("o-"+k).value=Math.round(d.o*100);
+      document.getElementById("s-"+k).value=d.d;
+    });
+    Array.prototype.forEach.call(swatchRow.children, function(c){ c.classList.remove("active"); });
+    if(el) el.classList.add("active");
+    scheduleUpdate();
+    toast('recalled "'+sw.name+'"');
+  }
+  function saveMix(){
+    var snapshot=JSON.parse(JSON.stringify(state.discs));
+    var sw={
+      discs:snapshot,
+      hex:currentHex,
+      name:"mix "+(state.swatches.length+1)
+    };
+    state.swatches.push(sw);
+    saveSwatches();
+    renderSwatches();
+    var last=swatchRow.children[state.swatches.length-1];
+    if(last){
+      last.classList.add("active");
+      last.scrollIntoView({behavior:"smooth", inline:"end", block:"nearest"});
+      var nm=last.querySelector(".nm");
+      setTimeout(function(){ editName(nm, state.swatches.length-1); }, 120);
+    }
+    toast("mix saved — type a name");
+  }
+
+  /* ---------- misc ---------- */
+  var toastTimer=null;
+  function toast(msg){
+    toastEl.textContent=msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ toastEl.classList.remove("show"); },1500);
+  }
+  function copyText(t){
+    function fallback(){
+      try{
+        var ta=document.createElement("textarea");
+        ta.value=t; ta.style.position="fixed"; ta.style.opacity="0";
+        document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); ta.remove();
+        toast("copied "+t);
+      }catch(_){ toast(t); }
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(function(){ toast("copied "+t); }, fallback);
+    }else fallback();
+  }
+
+  /* ---------- boot ---------- */
+  buildGrain();
+  buildDiscs();
+  wireSliders();
+  ORDER.forEach(function(k){
+    document.getElementById("o-"+k).value=Math.round(state.discs[k].o*100);
+    document.getElementById("s-"+k).value=state.discs[k].d;
+  });
+  loadSwatches();
+  seedSwatches();
+  renderSwatches();
+  select("y");
+  saveBtn.addEventListener("click", saveMix);
+  requestAnimationFrame(update);
+})();
+</script>
+</body>
+</html>

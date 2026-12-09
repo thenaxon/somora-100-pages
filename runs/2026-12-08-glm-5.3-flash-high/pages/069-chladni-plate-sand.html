@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sand Sings — Chladni Plate</title>
+<style>
+  :root{
+    --bench:#17181A;
+    --sand:#D8CFB8;
+    --dark-sand:#6B6152;
+    --steel:#9AA5AC;
+    --amber:#E8A33D;
+    --line:#3C3A33;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ min-height:100%; }
+  body{
+    background:var(--bench);
+    background-image:radial-gradient(120% 90% at 50% 0%, #1E2023 0%, #17181A 55%, #101113 100%);
+    color:#C9C3B4;
+    font-family:var(--sans);
+    display:flex;
+    justify-content:center;
+  }
+  main{
+    width:min(680px,100%);
+    min-height:100vh;
+    padding:26px 14px 30px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:13px;
+  }
+  header{ text-align:center; }
+  h1{
+    font-weight:200;
+    text-transform:uppercase;
+    letter-spacing:0.42em;
+    text-indent:0.42em;
+    color:#EDE8DB;
+    font-size:clamp(19px, 5.4vw, 28px);
+  }
+  .sub{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.3em;
+    color:#7E7867;
+    margin-top:7px;
+  }
+  .explain{
+    font-size:13.5px;
+    line-height:1.6;
+    color:#A29C8D;
+    max-width:48ch;
+    margin:11px auto 0;
+  }
+  .stage{ width:min(92vw, 520px, 58vh); }
+  canvas#plate{ display:block; width:100%; height:auto; cursor:crosshair; touch-action:manipulation; }
+  .readout{
+    font-family:var(--mono);
+    color:var(--amber);
+    font-size:clamp(15px, 4.2vw, 19px);
+    letter-spacing:0.08em;
+    text-align:center;
+    min-height:1.4em;
+    text-shadow:0 0 14px rgba(232,163,61,0.3);
+  }
+  .dial{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    width:min(92vw, 520px);
+  }
+  .dial .hz{
+    font-family:var(--mono);
+    font-size:9px;
+    color:#6C675A;
+    letter-spacing:0.06em;
+  }
+  .fine{
+    flex:0 0 auto;
+    width:44px; height:44px;
+    border-radius:50%;
+    background:transparent;
+    border:1px solid #4A463C;
+    color:var(--sand);
+    font-family:var(--mono);
+    font-size:21px;
+    line-height:1;
+    cursor:pointer;
+    user-select:none;
+    -webkit-user-select:none;
+    touch-action:none;
+  }
+  .fine:hover{ border-color:#6B6152; }
+  .fine:active{ border-color:var(--amber); color:var(--amber); background:#22201B; }
+  input[type=range]{
+    flex:1;
+    height:30px;
+    -webkit-appearance:none;
+    appearance:none;
+    background:linear-gradient(90deg,#E8A33D 0%,#E8A33D 20%,#3A3D41 20%,#3A3D41 100%) center/100% 3px no-repeat;
+    outline:none;
+    cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:21px; height:21px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 32%, #F3BE6A, #E8A33D 55%, #B57722);
+    border:2px solid #17181A;
+    box-shadow:0 0 0 1.5px #E8A33D, 0 2px 8px rgba(0,0,0,0.6);
+  }
+  input[type=range]::-moz-range-track{ background:transparent; }
+  input[type=range]::-moz-range-thumb{
+    width:17px; height:17px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 32%, #F3BE6A, #E8A33D 55%, #B57722);
+    border:2px solid #17181A;
+    box-shadow:0 0 0 1.5px #E8A33D, 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .presets{
+    display:flex;
+    flex-wrap:wrap;
+    gap:7px;
+    justify-content:center;
+    max-width:min(94vw, 560px);
+  }
+  .presets button{
+    font-family:var(--mono);
+    font-size:11.5px;
+    letter-spacing:0.08em;
+    padding:6px 10px;
+    background:transparent;
+    border:1px solid var(--line);
+    border-radius:3px;
+    color:#B4AE9E;
+    cursor:pointer;
+  }
+  .presets button:hover{ border-color:#5A5648; color:#D8CFB8; }
+  .presets button.on{ border-color:var(--amber); color:var(--amber); }
+  .history{ width:min(92vw, 520px); margin-top:2px; }
+  .hlabel{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:0.28em;
+    color:#716C5D;
+  }
+  #strip{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:8px;
+  }
+  .slot{ width:50px; }
+  .slot canvas, .slot .empty{
+    display:block;
+    width:50px; height:50px;
+    border-radius:4px;
+  }
+  .slot .empty{ border:1px dashed #3B382F; }
+  .slot span{
+    display:block;
+    font-family:var(--mono);
+    font-size:8.5px;
+    color:#847E6D;
+    text-align:center;
+    margin-top:3px;
+    letter-spacing:0.04em;
+  }
+  .rot{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.12em;
+    color:#8B8574;
+    cursor:pointer;
+    user-select:none;
+  }
+  .rot input{ accent-color:var(--amber); width:14px; height:14px; cursor:pointer; }
+  footer{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:0.06em;
+    color:#57534A;
+    text-align:center;
+    line-height:1.7;
+    margin-top:2px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sand Sings</h1>
+    <p class="sub">CHLADNI PLATE &middot; PIECE 069 &middot; NODAL STANDING WAVES</p>
+    <p class="explain">Drag the dial and the plate sings. Sand grains walk the gradient of the standing wave, sliding off the loud parts and piling up on the lines that never move &mdash; chaos finding its order in under a second.</p>
+  </header>
+
+  <div class="stage"><canvas id="plate" aria-label="Chladni plate with sand pattern"></canvas></div>
+
+  <p class="readout" id="readout">302 Hz &mdash; mode (1,1)</p>
+
+  <section class="dial">
+    <button class="fine" id="down" aria-label="decrease frequency">&minus;</button>
+    <input type="range" id="slider" min="150" max="950" step="1" value="302" aria-label="driving frequency">
+    <button class="fine" id="up" aria-label="increase frequency">+</button>
+  </section>
+  <div class="dial" style="justify-content:space-between; margin-top:-8px;">
+    <span class="hz">150 Hz</span>
+    <span class="hz">950 Hz</span>
+  </div>
+
+  <section class="presets" id="presets" aria-label="famous modes"></section>
+
+  <section class="history">
+    <span class="hlabel">RECENT PATTERNS</span>
+    <div id="strip"></div>
+  </section>
+
+  <label class="rot"><input type="checkbox" id="rotate"> SLOW PLATE ROTATION</label>
+
+  <footer>
+    &psi;(r,&theta;) = J&#8344;(k&#8344;&#8345;&middot;r)&middot;cos m&theta; &nbsp;&middot;&nbsp; grains descend &minus;&nabla;|&psi;&sup2;<br>
+    click the plate to toss a pinch of sand
+  </footer>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var TAU = Math.PI * 2;
+
+  /* ---------- circular-plate modes: (m diameters, n-th zero of J_m) ---------- */
+  var MODES = [
+    { m:0, n:1, k:2.4048 },
+    { m:1, n:1, k:3.8317 },
+    { m:2, n:1, k:5.1356 },
+    { m:0, n:2, k:5.5201 },
+    { m:3, n:1, k:6.3802 },
+    { m:1, n:2, k:7.0156 },
+    { m:4, n:1, k:7.5883 },
+    { m:2, n:2, k:8.4172 },
+    { m:0, n:3, k:8.6537 },
+    { m:5, n:1, k:8.7715 },
+    { m:3, n:2, k:9.7610 },
+    { m:6, n:1, k:9.9361 }
+  ];
+  MODES.forEach(function(md){
+    md.f = Math.round(150 + (md.k - 2.4048) * (800 / (9.9361 - 2.4048)));
+  });
+
+  /* ---------- Bessel J_m by series, J'_m by half-recurrence ---------- */
+  function bJ(m, x){
+    if (m < 0) m = -m;
+    var u = x / 2;
+    var term = Math.pow(u, m);
+    for (var i = 2; i <= m; i++) term /= i;
+    var s = term;
+    for (var j = 1; j < 80; j++){
+      term *= -u * u / (j * (m + j));
+      s += term;
+      if (Math.abs(term) < 1e-16 * (Math.abs(s) + 1e-300)) break;
+    }
+    return s;
+  }
+  function bJp(m, x){
+    var a = (m === 0) ? bJ(1, x) : bJ(m - 1, x);
+    return (a - bJ(m + 1, x)) / 2;
+  }
+
+  /* ---------- per-mode lookup tables of J_m(k r) and d/dr ---------- */
+  var S = 560;
+  MODES.forEach(function(md){
+    md.V = new Float64Array(S + 1);
+    md.D = new Float64Array(S + 1);
+    for (var i = 0; i <= S; i++){
+      var x = md.k * i / S;
+      md.V[i] = bJ(md.m, x);
+      md.D[i] = md.k * bJp(md.m, x);
+    }
+  });
+  function lerp(tab, r){
+    var t = r * S, i = t | 0, f = t - i;
+    return tab[i] + (tab[i + 1] - tab[i]) * f;
+  }
+
+  /* ---------- DOM ---------- */
+  var canvas = document.getElementById('plate');
+  var ctx = canvas.getContext('2d');
+  var slider = document.getElementById('slider');
+  var readout = document.getElementById('readout');
+  var presetsEl = document.getElementById('presets');
+  var strip = document.getElementById('strip');
+  var rotBox = document.getElementById('rotate');
+  var plateC = document.createElement('canvas');
+  var benchC = document.createElement('canvas');
+
+  /* ---------- geometry ---------- */
+  var dpr = 1, W = 0, cx = 0, cy = 0, R = 0, pad = 0, grainW = 2;
+
+  /* ---------- state ---------- */
+  var N = 5200;
+  var gx = new Float32Array(N), gy = new Float32Array(N), col = new Uint8Array(N);
+  var freq = 302, curA = MODES[0], curB = MODES[1], wB = 0;
+  var settle = 1, pendingCapture = true, lastCapF = -1;
+  var angle = 0, rot = false;
+
+  function gauss(){ return (Math.random() + Math.random() + Math.random() - 1.5) * 0.66; }
+
+  for (var i = 0; i < N; i++){
+    var rr = 0.97 * Math.sqrt(Math.random()), a = Math.random() * TAU;
+    gx[i] = Math.cos(a) * rr;
+    gy[i] = Math.sin(a) * rr;
+    col[i] = Math.random() < 0.24 ? 1 : 0;
+  }
+
+  function segment(f){
+    var last = MODES.length - 1;
+    if (f <= MODES[0].f) return [0, 0];
+    if (f >= MODES[last].f) return [last - 1, 1];
+    var i = 0;
+    while (f > MODES[i + 1].f) i++;
+    return [i, (f - MODES[i].f) / (MODES[i + 1].f - MODES[i].f)];
+  }
+
+  /* ---------- offscreen: steel plate ---------- */
+  function buildPlate(){
+    var ext = R + pad;
+    plateC.width = plateC.height = Math.ceil(ext * 2 * dpr);
+    var p = plateC.getContext('2d');
+    p.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var c = ext, g;
+
+    p.save();
+    p.beginPath(); p.arc(c, c, R, 0, TAU); p.clip();
+    g = p.createRadialGradient(c - R * 0.35, c - R * 0.42, R * 0.08, c, c, R * 1.25);
+    g.addColorStop(0, '#CBD3D8');
+    g.addColorStop(0.4, '#A8B1B7');
+    g.addColorStop(0.75, '#98A3AA');
+    g.addColorStop(1, '#79848D');
+    p.fillStyle = g; p.fillRect(0, 0, ext * 2, ext * 2);
+
+    g = p.createLinearGradient(c - R, c - R, c + R, c + R);
+    g.addColorStop(0, 'rgba(255,255,255,0.22)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.05)');
+    g.addColorStop(0.65, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.16)');
+    p.fillStyle = g; p.fillRect(0, 0, ext * 2, ext * 2);
+
+    p.strokeStyle = 'rgba(30,35,40,0.05)';
+    p.lineWidth = 1;
+    for (var rr = R * 0.12; rr < R * 0.94; rr += R * 0.055){
+      p.beginPath(); p.arc(c, c, rr, 0, TAU); p.stroke();
+    }
+    p.restore();
+
+    var rimW = R * 0.035;
+    p.lineWidth = rimW; p.strokeStyle = '#6B757E';
+    p.beginPath(); p.arc(c, c, R - rimW / 2, 0, TAU); p.stroke();
+    p.lineWidth = 1; p.strokeStyle = 'rgba(255,255,255,0.35)';
+    p.beginPath(); p.arc(c, c, R - rimW * 1.8, 0, TAU); p.stroke();
+    p.lineWidth = 1.5; p.strokeStyle = 'rgba(10,12,14,0.65)';
+    p.beginPath(); p.arc(c, c, R, 0, TAU); p.stroke();
+
+    p.beginPath(); p.arc(c, c, R * 0.022 + 1.5, 0, TAU);
+    p.fillStyle = '#707A83'; p.fill();
+    p.beginPath(); p.arc(c, c, R * 0.009 + 0.6, 0, TAU);
+    p.fillStyle = '#49525A'; p.fill();
+  }
+
+  /* ---------- offscreen: bench, shadow, chalk dust ---------- */
+  function buildBench(){
+    benchC.width = canvas.width; benchC.height = canvas.height;
+    var b = benchC.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var g;
+
+    b.save();
+    b.translate(cx, cy + R * 0.14); b.scale(1, 0.5);
+    g = b.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 1.28);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g;
+    b.beginPath(); b.arc(0, 0, R * 1.28, 0, TAU); b.fill();
+    b.restore();
+
+    b.fillStyle = '#D8CFB8';
+    for (var i = 0; i < 260; i++){
+      var rad = Math.sqrt(Math.random()) * (W / 2);
+      var a = Math.random() * TAU;
+      var x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad * 0.92;
+      b.globalAlpha = 0.012 + Math.random() * 0.05 * (rad > R * 1.05 ? 1 : 0.22);
+      b.fillRect(x, y, 1 + Math.random() * 1.4, 1 + Math.random() * 1.4);
+    }
+    b.globalAlpha = 0.035;
+    b.strokeStyle = '#D8CFB8';
+    b.lineCap = 'round';
+    for (i = 0; i < 8; i++){
+      b.lineWidth = 6 + Math.random() * 14;
+      var sx = Math.random() * W, sy = Math.random() * W;
+      b.beginPath(); b.moveTo(sx, sy);
+      b.quadraticCurveTo(sx + 40 * (Math.random() - 0.5), sy + 40 * (Math.random() - 0.5),
+                         sx + 110 * (Math.random() - 0.5), sy + 110 * (Math.random() - 0.5));
+      b.stroke();
+    }
+    b.globalAlpha = 1;
+
+    g = b.createRadialGradient(cx, cy, W * 0.25, cx, cy, W * 0.75);
+    g.addColorStop(0, 'rgba(23,24,26,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.5)');
+    b.fillStyle = g;
+    b.fillRect(0, 0, W, W);
+  }
+
+  function resize(){
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.clientWidth || 300;
+    canvas.width = canvas.height = Math.round(W * dpr);
+    cx = cy = W / 2;
+    R = W * 0.44;
+    pad = W * 0.055;
+    grainW = Math.max(1.5, R * 0.0078);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildPlate();
+    buildBench();
+  }
+
+  /* ---------- frequency ---------- */
+  function setFreq(f){
+    freq = Math.round(Math.max(150, Math.min(950, f)));
+    slider.value = freq;
+    var seg = segment(freq);
+    curA = MODES[seg[0]];
+    curB = MODES[seg[0] + 1];
+    wB = seg[1];
+    settle = 1;
+    pendingCapture = true;
+    var near = wB < 0.5 ? curA : curB;
+    readout.textContent = freq + ' Hz \u2014 mode (' + near.m + ',' + near.n + ')';
+    var p = (freq - 150) / 800 * 100;
+    slider.style.background = 'linear-gradient(90deg,#E8A33D 0%,#E8A33D ' + p + '%,#3A3D41 ' + p + '%,#3A3D41 100%) center/100% 3px no-repeat';
+    var btns = presetsEl.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++){
+      btns[i].classList.toggle('on', Math.abs(freq - btns[i].dataset.f) < 1);
+    }
+  }
+
+  /* ---------- history strip ---------- */
+  for (i = 0; i < 8; i++){
+    var ph = document.createElement('div');
+    ph.className = 'slot';
+    ph.innerHTML = '<div class="empty"></div><span>&mdash;</span>';
+    strip.appendChild(ph);
+  }
+
+  function capture(){
+    lastCapF = freq;
+    var t = document.createElement('canvas');
+    t.width = t.height = 120;
+    var g = t.getContext('2d');
+    var ext = R + pad, s = ext * 2 * dpr;
+    g.drawImage(canvas, (cx - ext) * dpr, (cy - ext) * dpr, s, s, 0, 0, 120, 120);
+    var empty = strip.querySelector('.empty');
+    if (empty) empty.parentNode.remove();
+    var slot = document.createElement('div');
+    slot.className = 'slot';
+    var lab = document.createElement('span');
+    lab.textContent = freq + ' Hz';
+    slot.appendChild(t);
+    slot.appendChild(lab);
+    strip.insertBefore(slot, strip.firstChild);
+    while (strip.children.length > 8) strip.removeChild(strip.lastChild);
+  }
+
+  /* ---------- presets ---------- */
+  [0, 1, 2, 3, 4, 6, 10].forEach(function(idx){
+    var md = MODES[idx];
+    var b = document.createElement('button');
+    b.textContent = '(' + md.m + ',' + md.n + ')';
+    b.dataset.f = md.f;
+    b.title = md.n + ' nodal circle(s), ' + md.m + ' diameter(s) \u2014 ' + md.f + ' Hz';
+    b.addEventListener('click', function(){ setFreq(md.f); });
+    presetsEl.appendChild(b);
+  });
+
+  /* ---------- fine +/- with hold repeat ---------- */
+  function bindHold(btn, fn){
+    var iv = null, to = null;
+    var stop = function(){ clearTimeout(to); clearInterval(iv); iv = to = null; };
+    btn.addEventListener('pointerdown', function(e){
+      e.preventDefault();
+      fn();
+      to = setTimeout(function(){ iv = setInterval(fn, 70); }, 380);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function(t){
+      btn.addEventListener(t, stop);
+    });
+  }
+  bindHold(document.getElementById('down'), function(){ setFreq(freq - 1); });
+  bindHold(document.getElementById('up'), function(){ setFreq(freq + 1); });
+  slider.addEventListener('input', function(){ setFreq(+slider.value); });
+  rotBox.addEventListener('change', function(){ rot = rotBox.checked; });
+
+  /* ---------- click: inject a grain scatter ---------- */
+  canvas.addEventListener('pointerdown', function(e){
+    var dx = e.offsetX - cx, dy = e.offsetY - cy;
+    var ext = R + pad;
+    if (dx * dx + dy * dy > ext * ext) return;
+    var ca = Math.cos(angle), sa = Math.sin(angle);
+    var lx = (dx * ca + dy * sa) / R;
+    var ly = (-dx * sa + dy * ca) / R;
+    var cnt = 0, i, nx, ny, nr2, s2;
+    for (i = 0; i < N; i++){
+      var ddx = lx - gx[i], ddy = ly - gy[i];
+      if (ddx * ddx + ddy * ddy < 0.09){
+        nx = lx + gauss() * 0.075; ny = ly + gauss() * 0.075;
+        nr2 = nx * nx + ny * ny;
+        if (nr2 > 0.970225){ s2 = 0.985 / Math.sqrt(nr2); nx *= s2; ny *= s2; }
+        gx[i] = nx; gy[i] = ny; cnt++;
+      }
+    }
+    for (i = 0; cnt < 320 && i < N; i++){
+      if (Math.random() < 0.1){
+        nx = lx + gauss() * 0.09; ny = ly + gauss() * 0.09;
+        nr2 = nx * nx + ny * ny;
+        if (nr2 > 0.970225){ s2 = 0.985 / Math.sqrt(nr2); nx *= s2; ny *= s2; }
+        gx[i] = nx; gy[i] = ny; cnt++;
+      }
+    }
+    settle = Math.max(settle, 0.4);
+  });
+
+  /* ---------- simulation frame ---------- */
+  var last = 0;
+  function frame(now){
+    var dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+
+    if (rot) angle += dt * 0.06;
+    settle *= Math.exp(-dt * 3.3);
+    if (settle < 0.003) settle = 0;
+
+    var boost = 1 + settle * 1.1;
+    var jit = 0.0013 + settle * 0.0055;
+    var mA = curA, mB = curB, w2 = wB, w1 = 1 - wB;
+
+    for (var i = 0; i < N; i++){
+      var x = gx[i], y = gy[i];
+      var r = Math.sqrt(x * x + y * y);
+      if (r > 0.985){ var sc = 0.985 / r; x *= sc; y *= sc; r = 0.985; }
+      var th = Math.atan2(y, x), ct = Math.cos(th), st = Math.sin(th);
+      var ir = r > 1e-6 ? 1 / r : 0;
+      var u = 0, ux = 0, uy = 0, v, dv, aa, ca2, sa2, uu, ur, ut;
+
+      if (w1 > 0){
+        v = lerp(mA.V, r); dv = lerp(mA.D, r);
+        aa = mA.m * th; ca2 = Math.cos(aa); sa2 = Math.sin(aa);
+        uu = v * ca2; ur = dv * ca2; ut = -mA.m * v * sa2;
+        u += w1 * uu;
+        ux += w1 * (ur * ct - ut * st * ir);
+        uy += w1 * (ur * st + ut * ct * ir);
+      }
+      if (w2 > 0){
+        v = lerp(mB.V, r); dv = lerp(mB.D, r);
+        aa = mB.m * th; ca2 = Math.cos(aa); sa2 = Math.sin(aa);
+        uu = v * ca2; ur = dv * ca2; ut = -mB.m * v * sa2;
+        u += w2 * uu;
+        ux += w2 * (ur * ct - ut * st * ir);
+        uy += w2 * (ur * st + ut * ct * ir);
+      }
+
+      var gu = -2 * u;
+      var dx = gu * ux, dy = gu * uy;
+      var gl = Math.sqrt(dx * dx + dy * dy);
+      var sp = gl * 0.0058 * boost;
+      if (sp < 0.0016) sp = 0.0016 + Math.random() * 0.001;
+      else if (sp > 0.085) sp = 0.085;
+      if (gl > 1e-10){ dx /= gl; dy /= gl; }
+      else { var q = Math.random() * TAU; dx = Math.cos(q); dy = Math.sin(q); }
+
+      x += dx * sp + (Math.random() - 0.5) * jit * 2;
+      y += dy * sp + (Math.random() - 0.5) * jit * 2;
+
+      var r2 = x * x + y * y;
+      if (r2 > 0.970225){ var sc2 = 0.985 / Math.sqrt(r2); x *= sc2; y *= sc2; }
+      gx[i] = x; gy[i] = y;
+    }
+
+    draw();
+
+    if (pendingCapture && settle < 0.13 && Math.abs(freq - lastCapF) > 0.5) capture();
+
+    requestAnimationFrame(frame);
+  }
+
+  function draw(){
+    ctx.clearRect(0, 0, W, W);
+    ctx.drawImage(benchC, 0, 0, W, W);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    var ext = R + pad;
+    ctx.drawImage(plateC, -ext, -ext, ext * 2, ext * 2);
+
+    var h = grainW / 2, i, X, Y;
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = '#DCD3BC';
+    ctx.beginPath();
+    for (i = 0; i < N; i++){
+      if (col[i] === 0){ X = gx[i] * R; Y = gy[i] * R; ctx.rect(X - h, Y - h, grainW, grainW); }
+    }
+    ctx.fill();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#6B6152';
+    ctx.beginPath();
+    for (i = 0; i < N; i++){
+      if (col[i] === 1){ X = gx[i] * R; Y = gy[i] * R; ctx.rect(X - h, Y - h, grainW, grainW); }
+    }
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /* ---------- go ---------- */
+  window.addEventListener('resize', resize);
+  resize();
+  setFreq(302);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

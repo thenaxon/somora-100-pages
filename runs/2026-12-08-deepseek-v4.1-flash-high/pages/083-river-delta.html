@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4EBD9">
+<meta name="description" content="River Delta — an interactive top-down erosion study in one HTML file.">
+<title>River Delta — 083</title>
+<style>
+:root{
+  --silt:#F4EBD9;
+  --paper:#EFE4D1;
+  --forest:#3D5A40;
+  --umber:#7F5539;
+  --tan:#A68A64;
+  --moss:#588157;
+  --ink:#2E3B30;
+  --line:rgba(127,85,57,.28);
+  --line-soft:rgba(61,90,64,.16);
+  --mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --serif:Georgia, "Times New Roman", serif;
+}
+*{box-sizing:border-box;}
+html{background:var(--silt);}
+body{
+  margin:0;
+  min-height:100vh;
+  color:var(--forest);
+  font-family:var(--serif);
+  background-color:var(--silt);
+  background-image:
+    radial-gradient(ellipse at 10% 0%, rgba(88,129,87,.10), transparent 46%),
+    radial-gradient(ellipse at 100% 92%, rgba(127,85,57,.11), transparent 44%),
+    linear-gradient(rgba(127,85,57,.042) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(127,85,57,.042) 1px, transparent 1px);
+  background-size:auto, auto, 90px 90px, 90px 90px;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+::selection{background:var(--moss);color:var(--silt);}
+button,input{font:inherit;}
+button{touch-action:manipulation;}
+:focus-visible{outline:2px dashed var(--umber);outline-offset:3px;}
+
+.page{
+  width:100%;
+  max-width:1520px;
+  margin:0 auto;
+  padding:clamp(14px,2.3vw,36px);
+}
+.topline{
+  display:flex;
+  justify-content:space-between;
+  gap:16px;
+  border-top:2px solid var(--forest);
+  border-bottom:1px solid var(--line);
+  padding:9px 0 10px;
+  font-family:var(--mono);
+  font-size:10px;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:var(--umber);
+}
+.topline span:last-child{text-align:right;}
+.hero{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:clamp(22px,4vw,64px);
+  padding:clamp(22px,4vw,48px) 0 clamp(24px,4vw,42px);
+}
+h1{
+  margin:0 0 .16em;
+  font-family:var(--serif);
+  font-weight:400;
+  font-size:clamp(52px,9.2vw,132px);
+  line-height:.82;
+  letter-spacing:-.055em;
+  color:var(--forest);
+}
+h1 em{font-style:italic;color:var(--umber);}
+.intro{
+  max-width:60ch;
+  margin:0;
+  font-family:var(--serif);
+  font-size:clamp(16px,1.45vw,21px);
+  line-height:1.5;
+  color:rgba(61,90,64,.92);
+}
+.hero-side{
+  display:flex;
+  align-items:flex-end;
+  gap:clamp(14px,2.2vw,30px);
+}
+.seal{
+  flex:0 0 auto;
+  width:clamp(82px,9vw,112px);
+  aspect-ratio:1;
+  border:1px solid var(--umber);
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  position:relative;
+  color:var(--umber);
+}
+.seal::before{
+  content:"";
+  position:absolute;
+  inset:7px;
+  border:1px dashed rgba(127,85,57,.55);
+  border-radius:50%;
+}
+.seal span{
+  font-family:var(--serif);
+  font-style:italic;
+  font-size:clamp(30px,3vw,40px);
+  line-height:1;
+  transform:translateY(-5px);
+}
+.seal small{
+  position:absolute;
+  bottom:19%;
+  font:8px var(--mono);
+  letter-spacing:.16em;
+}
+.coords{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  text-align:right;
+  font-family:var(--mono);
+  font-size:9px;
+  line-height:1.25;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--umber);
+}
+.coords span:last-child{color:rgba(127,85,57,.58);}
+
+.workspace{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(300px,26vw,364px);
+  align-items:start;
+  gap:clamp(16px,2.2vw,30px);
+}
+.terrain-card{
+  position:relative;
+  padding:clamp(8px,1.1vw,15px);
+  border:1px solid rgba(61,90,64,.7);
+  border-radius:5px;
+  background:var(--forest);
+  box-shadow:
+    0 30px 80px -50px rgba(45,60,48,.95),
+    0 1px 0 rgba(255,255,255,.12) inset;
+}
+.terrain-head{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:3px 4px 11px;
+  color:rgba(244,235,217,.68);
+  font-family:var(--mono);
+  font-size:10px;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+}
+.live{display:flex;align-items:center;gap:7px;color:rgba(244,235,217,.92);white-space:nowrap;}
+.live i,.status i{
+  display:block;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#D9E3C9;
+  animation:pulse 2.2s ease-out infinite;
+}
+@keyframes pulse{
+  0%{box-shadow:0 0 0 0 rgba(217,227,201,.45);}
+  70%{box-shadow:0 0 0 7px rgba(217,227,201,0);}
+  100%{box-shadow:0 0 0 0 rgba(217,227,201,0);}
+}
+.canvas-wrap{
+  position:relative;
+  aspect-ratio:16 / 9;
+  overflow:hidden;
+  border:1px solid rgba(244,235,217,.18);
+  border-radius:2px;
+  background:#2C4132;
+  touch-action:none;
+  user-select:none;
+}
+.canvas-wrap::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  box-shadow:
+    inset 0 0 0 1px rgba(244,235,217,.08),
+    inset 0 0 55px rgba(20,31,24,.3);
+}
+canvas{
+  display:block;
+  width:100%;
+  height:100%;
+  cursor:crosshair;
+  touch-action:none;
+}
+.overlay-note{
+  position:absolute;
+  left:12px;
+  top:12px;
+  padding:5px 7px;
+  border-left:2px solid rgba(244,235,217,.6);
+  background:rgba(30,43,33,.53);
+  color:rgba(244,235,217,.8);
+  font-family:var(--mono);
+  font-size:8.5px;
+  letter-spacing:.14em;
+  pointer-events:none;
+}
+.north{
+  position:absolute;
+  right:13px;
+  top:10px;
+  width:30px;
+  display:grid;
+  justify-items:center;
+  color:rgba(244,235,217,.82);
+  font-family:var(--mono);
+  font-size:9px;
+  line-height:1;
+  pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.4);
+}
+.north .up{
+  font-family:var(--serif);
+  font-size:23px;
+  line-height:20px;
+  color:rgba(244,235,217,.92);
+}
+.scalebar{
+  position:absolute;
+  left:12px;
+  bottom:12px;
+  display:flex;
+  align-items:flex-end;
+  gap:7px;
+  color:rgba(244,235,217,.82);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.08em;
+  pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.45);
+}
+.scalebar i{
+  display:block;
+  width:54px;
+  height:7px;
+  border:1px solid currentColor;
+  border-top:0;
+  position:relative;
+}
+.scalebar i::before,.scalebar i::after{
+  content:"";
+  position:absolute;
+  top:-3px;
+  width:1px;
+  height:6px;
+  background:currentColor;
+}
+.scalebar i::before{left:0;}
+.scalebar i::after{right:0;}
+.canvas-hint{
+  position:absolute;
+  left:50%;
+  bottom:11px;
+  transform:translateX(-50%);
+  padding:5px 10px;
+  border:1px solid rgba(244,235,217,.13);
+  background:rgba(30,43,33,.5);
+  color:rgba(244,235,217,.76);
+  font-family:var(--mono);
+  font-size:8.5px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.canvas-hint span{color:var(--silt);}
+.canvas-hint b{font-weight:400;color:rgba(244,235,217,.38);margin:0 3px;}
+.readout{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:1px;
+  margin-top:10px;
+  border:1px solid rgba(244,235,217,.08);
+  background:rgba(244,235,217,.12);
+}
+.readout div{min-width:0;padding:10px 9px 9px;background:var(--forest);}
+.readout span{
+  display:block;
+  margin-bottom:4px;
+  color:rgba(244,235,217,.55);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+}
+.readout strong{
+  display:block;
+  overflow:hidden;
+  color:rgba(244,235,217,.92);
+  font-family:var(--mono);
+  font-size:11px;
+  font-weight:500;
+  letter-spacing:.01em;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+
+.panel{
+  position:relative;
+  overflow:hidden;
+  padding:clamp(14px,1.6vw,22px);
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:rgba(239,228,209,.82);
+  box-shadow:0 20px 50px -42px rgba(61,90,64,.8);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background-image:linear-gradient(rgba(127,85,57,.05) 1px, transparent 1px);
+  background-size:100% 28px;
+  opacity:.7;
+}
+.panel > *{position:relative;z-index:1;}
+.panel-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding-bottom:12px;
+  border-bottom:1px solid var(--line);
+  color:var(--umber);
+  font-family:var(--mono);
+  font-size:9px;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+}
+.status{display:flex;align-items:center;gap:5px;color:var(--moss);}
+.status i{width:5px;height:5px;background:var(--moss);}
+.control{
+  padding:16px 0 15px;
+  border-bottom:1px solid var(--line-soft);
+}
+.control-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:10px;
+}
+.idx{
+  color:rgba(127,85,57,.55);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.08em;
+}
+.name{
+  margin-right:auto;
+  padding-left:6px;
+  font-family:var(--mono);
+  font-size:10px;
+  font-weight:600;
+  letter-spacing:.17em;
+  text-transform:uppercase;
+}
+.control-value{
+  color:var(--umber);
+  font-family:var(--serif);
+  font-size:26px;
+  line-height:1;
+  letter-spacing:-.02em;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.control-value small{
+  margin-left:3px;
+  color:rgba(127,85,57,.62);
+  font-family:var(--mono);
+  font-size:9px;
+  letter-spacing:.06em;
+}
+.compass{
+  position:relative;
+  width:min(180px,70%);
+  aspect-ratio:1;
+  margin:2px auto 8px;
+  touch-action:none;
+  cursor:grab;
+  border-radius:50%;
+}
+.compass:active{cursor:grabbing;}
+.compass svg{display:block;width:100%;height:100%;overflow:visible;}
+.compass-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  color:rgba(127,85,57,.65);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+}
+.compass-foot strong{color:var(--forest);font-size:10px;font-weight:500;letter-spacing:.06em;}
+.mini{
+  border:1px solid rgba(61,90,64,.3);
+  border-radius:2px;
+  background:transparent;
+  color:var(--forest);
+  padding:4px 8px;
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  cursor:pointer;
+}
+.mini:hover{background:rgba(61,90,64,.08);}
+input[type="range"]{
+  -webkit-appearance:none;
+  appearance:none;
+  width:100%;
+  height:20px;
+  margin:2px 0 4px;
+  padding:0;
+  background:transparent;
+  cursor:ew-resize;
+  --fill:50%;
+}
+input[type="range"]::-webkit-slider-runnable-track{
+  height:3px;
+  border-radius:2px;
+  background:linear-gradient(90deg,var(--forest) 0 var(--fill),rgba(61,90,64,.2) var(--fill) 100%);
+}
+input[type="range"]::-moz-range-track{
+  height:3px;
+  border-radius:2px;
+  background:rgba(61,90,64,.2);
+}
+input[type="range"]::-moz-range-progress{
+  height:3px;
+  border-radius:2px;
+  background:var(--forest);
+}
+input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:14px;
+  height:14px;
+  margin-top:-6px;
+  border:1px solid var(--forest);
+  border-radius:50%;
+  background:var(--silt);
+  box-shadow:0 0 0 2px rgba(244,235,217,.9),0 1px 3px rgba(61,90,64,.3);
+}
+input[type="range"]::-moz-range-thumb{
+  width:13px;
+  height:13px;
+  border:1px solid var(--forest);
+  border-radius:50%;
+  background:var(--silt);
+}
+input[type="range"]:focus-visible{outline:1px dashed var(--umber);outline-offset:5px;}
+.scale-labels{
+  display:flex;
+  justify-content:space-between;
+  color:rgba(127,85,57,.5);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+.speed-row{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+.speed-btn{
+  border:1px solid rgba(61,90,64,.28);
+  border-radius:2px;
+  background:transparent;
+  color:var(--forest);
+  padding:7px 4px;
+  font-family:var(--mono);
+  font-size:9px;
+  letter-spacing:.1em;
+  cursor:pointer;
+  transition:background .18s ease,color .18s ease;
+}
+.speed-btn:hover{background:rgba(61,90,64,.08);}
+.speed-btn.active{background:var(--forest);color:var(--silt);border-color:var(--forest);}
+.reset{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  width:100%;
+  margin-top:16px;
+  padding:12px 14px;
+  border:0;
+  border-radius:2px;
+  background:var(--forest);
+  color:var(--silt);
+  font-family:var(--mono);
+  font-size:9px;
+  letter-spacing:.18em;
+  cursor:pointer;
+  transition:background .18s ease;
+}
+.reset:hover{background:#314A35;}
+.reset:disabled{opacity:.65;cursor:wait;}
+.reset .glyph{font-size:16px;line-height:1;}
+.legend{
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px 12px;
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+  color:rgba(61,90,64,.72);
+  font-family:var(--mono);
+  font-size:8px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.legend span{display:flex;align-items:center;gap:5px;}
+.legend i{
+  display:block;
+  width:8px;
+  height:8px;
+  border:1px solid rgba(61,90,64,.25);
+  border-radius:50%;
+}
+.panel-note{
+  margin:14px 0 0;
+  padding-top:14px;
+  border-top:1px solid var(--line-soft);
+  color:rgba(61,90,64,.72);
+  font-family:var(--serif);
+  font-style:italic;
+  font-size:13px;
+  line-height:1.45;
+}
+.footer{
+  display:flex;
+  justify-content:space-between;
+  gap:16px;
+  margin-top:clamp(24px,5vw,60px);
+  padding-top:12px;
+  border-top:1px solid var(--line);
+  color:rgba(127,85,57,.65);
+  font-family:var(--mono);
+  font-size:8.5px;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+}
+
+@media(min-width:981px) and (max-height:820px){
+  .page{padding-top:18px;padding-bottom:24px;}
+  .hero{padding-top:16px;padding-bottom:20px;}
+  h1{font-size:clamp(64px,7.4vw,108px);}
+  .intro{max-width:64ch;font-size:16px;}
+}
+@media(max-width:980px){
+  .workspace{grid-template-columns:1fr;}
+  .panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,4vw,42px);}
+  .panel-head,.reset,.legend,.panel-note{grid-column:1 / -1;}
+}
+@media(max-width:780px){
+  .hero{grid-template-columns:1fr;}
+  .hero-side{justify-content:space-between;align-items:center;}
+  .coords{text-align:left;}
+}
+@media(max-width:640px){
+  .panel{display:block;}
+  .topline{font-size:8px;letter-spacing:.13em;}
+  .readout{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .canvas-hint{font-size:7.5px;padding:4px 7px;bottom:8px;}
+  .overlay-note{left:8px;top:8px;font-size:7.5px;}
+  .north{right:9px;top:7px;}
+  .scalebar{display:none;}
+  .compass{width:174px;}
+  .seal{width:74px;}
+}
+@media(max-width:380px){
+  .page{padding-left:12px;padding-right:12px;}
+  .readout strong{font-size:9.5px;}
+  .control-value{font-size:23px;}
+  .panel{padding:13px;}
+  .intro{font-size:15px;}
+}
+.sr-only{
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip:rect(0 0 0 0);
+  white-space:nowrap;
+}
+.sw-water{background:#2C4132;}
+.sw-upland{background:#3D5A40;}
+.sw-plain{background:#A68A64;}
+.sw-silt{background:#F4EBD9;}
+@media(prefers-reduced-motion:reduce){
+  .live i,.status i{animation:none;}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div class="topline">
+      <span>100 HTML FILES</span>
+      <span>Field study no. 083</span>
+    </div>
+    <div class="hero">
+      <div class="hero-copy">
+        <h1>River <em>Delta</em></h1>
+        <p class="intro">Rain finds the fall line, cuts a patient channel through the upland, and lays its load in pale fans at the water’s edge.</p>
+      </div>
+      <div class="hero-side">
+        <div class="seal" aria-hidden="true"><span>083</span><small>ALLUVIAL</small></div>
+        <div class="coords">
+          <span>31°08′ N</span>
+          <span>87°42′ E</span>
+          <span>Orthographic / Series C</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="terrain-card" aria-label="Interactive river delta terrain">
+      <div class="terrain-head">
+        <span>Site 083 — Delta Flats</span>
+        <span class="live"><i></i>Live erosion</span>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="terrain" aria-label="Interactive top-down terrain. Click to add rain, drag to tilt the ground."></canvas>
+        <div class="overlay-note">Top-down orthographic</div>
+        <div class="north" aria-hidden="true"><span>N</span><span class="up">↑</span></div>
+        <div class="scalebar" aria-hidden="true"><span>0</span><i></i><span>200 m</span></div>
+        <div class="canvas-hint"><span>click</span> rain <b>·</b> <span>drag</span> tilt</div>
+      </div>
+      <div class="readout">
+        <div><span>Rain</span><strong id="statRain">34 mm/h</strong></div>
+        <div><span>Tilt</span><strong id="statTilt">SE 128°</strong></div>
+        <div><span>Flow</span><strong id="statFlow">0 drops</strong></div>
+        <div><span>Sediment</span><strong id="statSilt">62%</strong></div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Simulation controls">
+      <div class="panel-head"><span>Control deck</span><span class="status"><i></i>Live</span></div>
+
+      <section class="control control-tilt">
+        <div class="control-head">
+          <span class="idx">01</span><span class="name">Tilt</span>
+          <div class="control-value"><span id="tiltDir">SE</span><small id="tiltDeg">128°</small></div>
+        </div>
+        <div class="compass" id="compass" tabindex="0" role="slider" aria-label="Terrain tilt" aria-valuemin="0" aria-valuemax="360" aria-valuenow="128">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="46" fill="rgba(244,235,217,0.28)" stroke="#7F5539" stroke-width=".7"/>
+            <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(61,90,64,.3)" stroke-width=".5" stroke-dasharray="1 4"/>
+            <g stroke="rgba(61,90,64,.48)" stroke-width=".7" stroke-linecap="round">
+              <line x1="50" y1="4" x2="50" y2="10"/>
+              <line x1="50" y1="90" x2="50" y2="96"/>
+              <line x1="4" y1="50" x2="10" y2="50"/>
+              <line x1="90" y1="50" x2="96" y2="50"/>
+              <line x1="17.5" y1="17.5" x2="21.5" y2="21.5"/>
+              <line x1="78.5" y1="17.5" x2="82.5" y2="21.5"/>
+              <line x1="17.5" y1="82.5" x2="21.5" y2="78.5"/>
+              <line x1="78.5" y1="82.5" x2="82.5" y2="78.5"/>
+            </g>
+            <text x="50" y="20" text-anchor="middle" font-family="ui-monospace, monospace" font-size="5" fill="#7F5539">N</text>
+            <text x="84" y="52" text-anchor="middle" font-family="ui-monospace, monospace" font-size="5" fill="#7F5539">E</text>
+            <text x="50" y="86" text-anchor="middle" font-family="ui-monospace, monospace" font-size="5" fill="#7F5539">S</text>
+            <text x="16" y="52" text-anchor="middle" font-family="ui-monospace, monospace" font-size="5" fill="#7F5539">W</text>
+            <g id="compassArrow">
+              <line x1="50" y1="58" x2="50" y2="31" stroke="#3D5A40" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M50 22 L45 34 L55 34 Z" fill="#3D5A40"/>
+            </g>
+            <circle cx="50" cy="50" r="2.3" fill="#7F5539"/>
+          </svg>
+        </div>
+        <div class="compass-foot">
+          <span>Grade <strong id="tiltGrade">0.45</strong></span>
+          <button class="mini" id="levelTilt" type="button">Level</button>
+        </div>
+      </section>
+
+      <section class="control">
+        <div class="control-head">
+          <span class="idx">02</span><span class="name">Rain</span>
+          <div class="control-value"><span id="rainVal">34</span><small>mm/h</small></div>
+        </div>
+        <label for="rainInput" class="sr-only">Rainfall</label>
+        <input id="rainInput" type="range" min="0" max="100" value="42">
+        <div class="scale-labels"><span>dry</span><span>steady</span><span>monsoon</span></div>
+      </section>
+
+      <section class="control">
+        <div class="control-head">
+          <span class="idx">03</span><span class="name">Sediment</span>
+          <div class="control-value"><span id="sedVal">62</span><small>%</small></div>
+        </div>
+        <label for="sedInput" class="sr-only">Suspended sediment load</label>
+        <input id="sedInput" type="range" min="0" max="100" value="62">
+        <div class="scale-labels"><span>clear</span><span>loaded</span><span>thick</span></div>
+      </section>
+
+      <section class="control">
+        <div class="control-head">
+          <span class="idx">04</span><span class="name">Erosion</span>
+          <div class="control-value"><span id="eroVal">1.1</span><small>×</small></div>
+        </div>
+        <label for="eroInput" class="sr-only">Erosion strength</label>
+        <input id="eroInput" type="range" min="0" max="100" value="55">
+        <div class="scale-labels"><span>gentle</span><span>active</span><span>incisive</span></div>
+      </section>
+
+      <section class="control">
+        <div class="control-head">
+          <span class="idx">05</span><span class="name">Time</span>
+          <div class="control-value"><span id="speedVal">1</span><small>×</small></div>
+        </div>
+        <div class="speed-row" role="group" aria-label="Simulation speed">
+          <button class="speed-btn active" type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button class="speed-btn" type="button" data-speed="2" aria-pressed="false">2×</button>
+          <button class="speed-btn" type="button" data-speed="4" aria-pressed="false">4×</button>
+        </div>
+      </section>
+
+      <button class="reset" id="resetLand" type="button"><span class="glyph">↺</span><span>Reshape land</span></button>
+
+      <div class="legend" aria-label="Map legend">
+        <span><i class="sw-water"></i>water</span>
+        <span><i class="sw-upland"></i>upland</span>
+        <span><i class="sw-plain"></i>plain</span>
+        <span><i class="sw-silt"></i>silt fan</span>
+      </div>
+      <p class="panel-note">The map remembers every path. Tip the ground, and the next rain will find another.</p>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>Patience is a geologic force</span>
+    <span>083 / 100</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const TAU = Math.PI * 2;
+const GW = 320;
+const GH = 180;
+const N = GW * GH;
+const MAXP = 2800;
+const WATER = 0.215;
+const STEP = 1 / 60;
+
+const canvas = document.getElementById('terrain');
+const wrap = document.getElementById('canvasWrap');
+const ctx = canvas.getContext('2d', { alpha:false });
+const compass = document.getElementById('compass');
+const compassArrow = document.getElementById('compassArrow');
+const tiltDirEl = document.getElementById('tiltDir');
+const tiltDegEl = document.getElementById('tiltDeg');
+const tiltGradeEl = document.getElementById('tiltGrade');
+const levelBtn = document.getElementById('levelTilt');
+const rainInput = document.getElementById('rainInput');
+const sedInput = document.getElementById('sedInput');
+const eroInput = document.getElementById('eroInput');
+const rainVal = document.getElementById('rainVal');
+const sedVal = document.getElementById('sedVal');
+const eroVal = document.getElementById('eroVal');
+const speedVal = document.getElementById('speedVal');
+const statRain = document.getElementById('statRain');
+const statTilt = document.getElementById('statTilt');
+const statFlow = document.getElementById('statFlow');
+const statSilt = document.getElementById('statSilt');
+const resetBtn = document.getElementById('resetLand');
+const speedButtons = Array.from(document.querySelectorAll('.speed-btn'));
+
+const base = document.createElement('canvas');
+base.width = GW;
+base.height = GH;
+const bctx = base.getContext('2d');
+const imgData = bctx.createImageData(GW, GH);
+const imgPx = imgData.data;
+
+const px = new Float32Array(MAXP);
+const py = new Float32Array(MAXP);
+const pvx = new Float32Array(MAXP);
+const pvy = new Float32Array(MAXP);
+const psed = new Float32Array(MAXP);
+const plife = new Float32Array(MAXP);
+const pprevx = new Float32Array(MAXP);
+const pprevy = new Float32Array(MAXP);
+
+let heights;
+let wet;
+let silt;
+let grain;
+let heightTmp;
+let pcount = 0;
+
+let tiltX = 0.36;
+let tiltY = 0.27;
+let rainAmount = 0.42;
+let sedimentLoad = 0.62;
+let erosionStrength = 0.55;
+let speed = 1;
+let seed = 83083;
+
+let rainAcc = 0;
+let simAcc = 0;
+let simSteps = 0;
+let rippleAcc = 0;
+let lastT = performance.now();
+let lastStats = 0;
+let statsPending = true;
+let viewW = 1;
+let viewH = 1;
+let dpr = 1;
+let vignette = null;
+let grainPattern = null;
+let dragging = null;
+let compassActive = false;
+let hover = null;
+const ripples = [];
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+const STOPS = [
+  [0.00, [67, 52, 38]],
+  [0.17, [86, 65, 48]],
+  [0.34, [127, 85, 57]],
+  [0.52, [166, 138, 100]],
+  [0.68, [88, 129, 87]],
+  [0.84, [61, 90, 64]],
+  [1.00, [43, 62, 47]]
+];
+const LUT = [];
+for (let k = 0; k < 256; k++) {
+  const t = k / 255;
+  let s = 0;
+  while (s < STOPS.length - 2 && t > STOPS[s + 1][0]) s++;
+  const a = STOPS[s];
+  const b = STOPS[s + 1];
+  const f = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+  LUT.push([
+    Math.round(lerp(a[1][0], b[1][0], f)),
+    Math.round(lerp(a[1][1], b[1][1], f)),
+    Math.round(lerp(a[1][2], b[1][2], f))
+  ]);
+}
+
+const DIRECTIONS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+
+function hashInt(x, y, s) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function noise2(x, y, s) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hashInt(xi, yi, s);
+  const b = hashInt(xi + 1, yi, s);
+  const c = hashInt(xi, yi + 1, s);
+  const d = hashInt(xi + 1, yi + 1, s);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+function fbm(x, y, s) {
+  let total = 0;
+  let amp = 0.55;
+  let freq = 1;
+  for (let o = 0; o < 5; o++) {
+    total += noise2(x * freq + o * 17.17, y * freq - o * 9.31, s + o * 811) * amp;
+    freq *= 2.07;
+    amp *= 0.48;
+  }
+  return total;
+}
+
+function sampleHeight(x, y) {
+  const cx = clamp(x, 0, GW - 1.001);
+  const cy = clamp(y, 0, GH - 1.001);
+  const x0 = Math.floor(cx);
+  const y0 = Math.floor(cy);
+  const fx = cx - x0;
+  const fy = cy - y0;
+  const i = y0 * GW + x0;
+  const h00 = heights[i];
+  const h10 = heights[i + 1];
+  const h01 = heights[i + GW];
+  const h11 = heights[i + GW + 1];
+  return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+}
+
+function setTilt(x, y) {
+  const m = Math.hypot(x, y);
+  if (m > 1) {
+    x /= m;
+    y /= m;
+  }
+  tiltX = x;
+  tiltY = y;
+  updateTiltUI();
+}
+
+function bearingOfTilt() {
+  const m = Math.hypot(tiltX, tiltY);
+  if (m < 0.0005) return 0;
+  return (Math.atan2(tiltX, -tiltY) * 180 / Math.PI + 360) % 360;
+}
+
+function updateTiltUI() {
+  const bearing = bearingOfTilt();
+  const mag = Math.hypot(tiltX, tiltY);
+  const dir = DIRECTIONS[Math.round(bearing / 22.5) % 16];
+  tiltDirEl.textContent = dir;
+  tiltDegEl.textContent = Math.round(bearing) + '°';
+  tiltGradeEl.textContent = mag.toFixed(2);
+  compass.setAttribute('aria-valuenow', String(Math.round(bearing)));
+  compass.setAttribute('aria-valuetext', dir + ' ' + Math.round(bearing) + ' degrees, grade ' + mag.toFixed(2));
+  const scale = 0.62 + mag * 0.42;
+  compassArrow.setAttribute('transform', 'rotate(' + bearing.toFixed(2) + ' 50 50) translate(50 50) scale(' + scale.toFixed(3) + ') translate(-50 -50)');
+  statTilt.textContent = dir + ' ' + Math.round(bearing) + '°';
+}
+
+function setSpeed(v) {
+  speed = v;
+  speedVal.textContent = String(v);
+  speedButtons.forEach(btn => {
+    const on = Number(btn.dataset.speed) === v;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function setRangeFill(input) {
+  const v = Number(input.value);
+  const min = Number(input.min || 0);
+  const max = Number(input.max || 100);
+  const pct = clamp((v - min) / (max - min) * 100, 0, 100);
+  input.style.setProperty('--fill', pct.toFixed(1) + '%');
+}
+
+function updateReadouts() {
+  rainVal.textContent = String(Math.round(rainAmount * 80));
+  sedVal.textContent = String(Math.round(sedimentLoad * 100));
+  eroVal.textContent = (0.2 + erosionStrength * 1.6).toFixed(1);
+  statRain.textContent = Math.round(rainAmount * 80) + ' mm/h';
+  statSilt.textContent = Math.round(sedimentLoad * 100) + '%';
+}
+
+function spawnParticle(gx, gy) {
+  if (pcount >= MAXP || !heights || sampleHeight(gx, gy) < WATER) return;
+  const i = pcount++;
+  px[i] = clamp(gx, 0.6, GW - 1.6);
+  py[i] = clamp(gy, 0.6, GH - 1.6);
+  pprevx[i] = px[i];
+  pprevy[i] = py[i];
+  pvx[i] = (Math.random() - 0.5) * 0.55;
+  pvy[i] = (Math.random() - 0.5) * 0.55;
+  psed[i] = 0;
+  plife[i] = 55 + Math.random() * 110;
+}
+
+function copyParticle(from, to) {
+  if (from === to) return;
+  px[to] = px[from];
+  py[to] = py[from];
+  pvx[to] = pvx[from];
+  pvy[to] = pvy[from];
+  psed[to] = psed[from];
+  plife[to] = plife[from];
+  pprevx[to] = pprevx[from];
+  pprevy[to] = pprevy[from];
+}
+
+function addSilt(gx, gy, amount, radius) {
+  const r2 = radius * radius;
+  const x0 = Math.max(0, Math.floor(gx - radius));
+  const x1 = Math.min(GW - 1, Math.ceil(gx + radius));
+  const y0 = Math.max(0, Math.floor(gy - radius));
+  const y1 = Math.min(GH - 1, Math.ceil(gy + radius));
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - gy;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - gx;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= r2) {
+        const w = Math.exp(-d2 / (r2 * 0.35 + 0.0001));
+        const i = y * GW + x;
+        silt[i] = Math.min(2.5, silt[i] + amount * w);
+      }
+    }
+  }
+}
+
+function retireParticle(i) {
+  const gx = clamp(px[i], 0, GW - 1);
+  const gy = clamp(py[i], 0, GH - 1);
+  const ci = (gy | 0) * GW + (gx | 0);
+  const dep = psed[i];
+  const atWater = heights[ci] < WATER + 0.002;
+  const loadScale = 0.55 + sedimentLoad * 1.25;
+  if (dep > 0) heights[ci] = Math.min(0.985, heights[ci] + dep * (0.6 + sedimentLoad * 0.8));
+  addSilt(gx, gy, ((atWater ? 0.06 : 0.032) + Math.min(0.14, dep * 45)) * loadScale, (atWater ? 2.8 : 2.2) * (0.85 + sedimentLoad * 0.32));
+  psed[i] = 0;
+}
+
+function stepParticle(i) {
+  const x = px[i];
+  const y = py[i];
+  if (x < 0.5 || x > GW - 1.5 || y < 0.5 || y > GH - 1.5) {
+    retireParticle(i);
+    return false;
+  }
+  const h = sampleHeight(x, y);
+  if (h < WATER) {
+    retireParticle(i);
+    return false;
+  }
+
+  const gx = (sampleHeight(x + 1, y) - sampleHeight(x - 1, y)) * 0.5;
+  const gy = (sampleHeight(x, y + 1) - sampleHeight(x, y - 1)) * 0.5;
+  const slope = Math.hypot(gx, gy);
+  const tm = Math.hypot(tiltX, tiltY);
+  const slopeW = Math.min(1.15, slope * 70);
+
+  let fx = 0;
+  let fy = 0;
+  if (slope > 1e-8) {
+    fx += (-gx / slope) * (0.38 + slopeW * 0.95);
+    fy += (-gy / slope) * (0.38 + slopeW * 0.95);
+  }
+  fx += tiltX * 0.95;
+  fy += tiltY * 0.95;
+  fx += (Math.random() - 0.5) * 0.12;
+  fy += (Math.random() - 0.5) * 0.12;
+  const fl = Math.hypot(fx, fy) || 1;
+  fx /= fl;
+  fy /= fl;
+
+  const target = 0.55 + Math.min(0.65, slope * 45 + tm * 0.26);
+  pvx[i] = pvx[i] * 0.58 + fx * target * 0.42;
+  pvy[i] = pvy[i] * 0.58 + fy * target * 0.42;
+
+  let nx = x + pvx[i];
+  let ny = y + pvy[i];
+  if (Math.abs(nx - x) + Math.abs(ny - y) < 0.1) {
+    nx += fx * 0.3;
+    ny += fy * 0.3;
+  }
+  if (nx < 0.5 || nx > GW - 1.5 || ny < 0.5 || ny > GH - 1.5) {
+    retireParticle(i);
+    return false;
+  }
+
+  plife[i] -= 1;
+  const ci = (ny | 0) * GW + (nx | 0);
+  wet[ci] = Math.min(1.8, wet[ci] + 0.014);
+
+  const ngx = (sampleHeight(nx + 1, ny) - sampleHeight(nx - 1, ny)) * 0.5;
+  const ngy = (sampleHeight(nx, ny + 1) - sampleHeight(nx, ny - 1)) * 0.5;
+  const nslope = Math.hypot(ngx, ngy);
+  const capacity = (0.000018 + nslope * 0.032 + tm * 0.00007) *
+    (0.55 + target * 0.55) *
+    (0.45 + erosionStrength * 1.5) *
+    (0.55 + sedimentLoad * 1.2);
+
+  if (psed[i] < capacity) {
+    const hh = heights[ci];
+    let e = Math.min((capacity - psed[i]) * 0.38, 0.00045 * (0.35 + erosionStrength));
+    if (hh > 0.035) {
+      e = Math.min(e, (hh - 0.035) * 0.2);
+      if (e > 0) {
+        heights[ci] = hh - e;
+        psed[i] += e;
+      }
+    }
+  } else {
+    const rate = 0.08 + sedimentLoad * 0.15;
+    const dep = (psed[i] - capacity) * rate;
+    if (dep > 0) {
+      heights[ci] = Math.min(0.985, heights[ci] + dep);
+      psed[i] -= dep;
+      if (dep > 0.00004) silt[ci] = Math.min(2.5, silt[ci] + 0.006 + dep * 55);
+    }
+  }
+
+  pprevx[i] = x;
+  pprevy[i] = y;
+  px[i] = nx;
+  py[i] = ny;
+
+  if (sampleHeight(nx, ny) < WATER) {
+    retireParticle(i);
+    return false;
+  }
+  if (plife[i] <= 0) {
+    retireParticle(i);
+    return false;
+  }
+  return true;
+}
+
+function stepAllParticles() {
+  for (let i = pcount - 1; i >= 0; i--) {
+    if (!stepParticle(i)) {
+      pcount--;
+      copyParticle(pcount, i);
+    }
+  }
+}
+
+function diffuseHeights(amount) {
+  heightTmp.set(heights);
+  for (let y = 1; y < GH - 1; y++) {
+    for (let x = 1; x < GW - 1; x++) {
+      const i = y * GW + x;
+      const avg = (heights[i - 1] + heights[i + 1] + heights[i - GW] + heights[i + GW]) * 0.25;
+      heightTmp[i] = heights[i] * (1 - amount) + avg * amount;
+    }
+  }
+  const t = heights;
+  heights = heightTmp;
+  heightTmp = t;
+}
+
+function simulateStep() {
+  rainAcc += rainAmount * 900 * STEP;
+  let guard = 0;
+  while (rainAcc >= 1 && guard < 40) {
+    rainAcc -= 1;
+    guard++;
+    const gx = Math.random() * (GW - 1);
+    let gy;
+    if (Math.random() < 0.7) gy = Math.pow(Math.random(), 1.35) * GH * 0.6;
+    else gy = Math.random() * (GH - 1);
+    spawnParticle(gx, gy);
+  }
+  stepAllParticles();
+  simSteps++;
+  if (simSteps % 26 === 0) diffuseHeights(0.028);
+}
+
+function generateLand(s) {
+  heights = new Float32Array(N);
+  wet = new Float32Array(N);
+  silt = new Float32Array(N);
+  grain = new Float32Array(N);
+  heightTmp = new Float32Array(N);
+
+  let i = 0;
+  for (let y = 0; y < GH; y++) {
+    const ny = y / (GH - 1);
+    for (let x = 0; x < GW; x++) {
+      const nx = x / (GW - 1);
+      const dx1 = (nx - 0.66) / 0.52;
+      const dy1 = (ny - 1.12) / 0.35;
+      const dx2 = (nx - 0.34) / 0.45;
+      const dy2 = (ny - 0.72) / 0.26;
+      const dx3 = (nx - 0.18) / 0.15;
+      const dy3 = (ny - 0.22) / 0.17;
+
+      let h = 0.735 - 0.235 * nx - 0.315 * ny;
+      h -= 0.30 * Math.exp(-(dx1 * dx1 + dy1 * dy1));
+      h -= 0.075 * Math.exp(-(dx2 * dx2 + dy2 * dy2));
+      h += 0.095 * Math.exp(-(dx3 * dx3 + dy3 * dy3));
+      h += (fbm(nx * 2.35 + 3.2, ny * 2.35 - 1.7, s) - 0.525) * 0.26;
+      h += (fbm(nx * 7.2 - 2.4, ny * 7.2 + 5.1, s + 51) - 0.52) * 0.055;
+      h += (hashInt(x, y, s + 77) - 0.5) * 0.006;
+
+      heights[i] = clamp(h, 0.025, 0.985);
+      grain[i] = hashInt(x + 11, y + 29, s + 303) * 2 - 1;
+      i++;
+    }
+  }
+
+  pcount = 0;
+  rainAcc = 0;
+  simAcc = 0;
+  simSteps = 0;
+  rippleAcc = 0;
+  ripples.length = 0;
+  warmup();
+  pcount = 0;
+}
+
+function warmup() {
+  for (let k = 0; k < 850; k++) {
+    const gx = Math.random() * (GW - 1);
+    const gy = Math.random() < 0.72
+      ? Math.pow(Math.random(), 1.25) * GH * 0.62
+      : Math.random() * (GH - 1);
+    spawnParticle(gx, gy);
+  }
+  for (let k = 0; k < 155; k++) stepAllParticles();
+  diffuseHeights(0.03);
+}
+
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  viewW = Math.max(1, r.width);
+  viewH = Math.max(1, r.height);
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  vignette = null;
+}
+
+function makeGrainPattern() {
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const g = c.getContext('2d');
+  const id = g.createImageData(96, 96);
+  for (let i = 0; i < 96 * 96; i++) {
+    const white = Math.random() > 0.45;
+    const v = white ? 244 : 42;
+    id.data[i * 4] = v;
+    id.data[i * 4 + 1] = white ? 235 : 54;
+    id.data[i * 4 + 2] = white ? 217 : 42;
+    id.data[i * 4 + 3] = Math.random() * 58;
+  }
+  g.putImageData(id, 0, 0);
+  return ctx.createPattern(c, 'repeat');
+}
+
+function drawBase(time) {
+  const data = imgPx;
+  let di = 0;
+  for (let y = 0; y < GH; y++) {
+    for (let x = 0; x < GW; x++) {
+      const i = y * GW + x;
+      wet[i] *= 0.999;
+      silt[i] *= 0.9997;
+      const h = heights[i];
+      let r;
+      let g;
+      let b;
+
+      if (h < WATER) {
+        const depth = Math.min(1, (WATER - h) / 0.17);
+        const sh = Math.sin(x * 0.17 + y * 0.31 + time * 1.15) + Math.sin(x * 0.07 - y * 0.23 - time * 0.85);
+        r = 45 - depth * 11 + sh * 2.0;
+        g = 70 - depth * 17 + sh * 2.8;
+        b = 58 - depth * 13 + sh * 2.1;
+        const sus = Math.min(1, silt[i] * 1.1);
+        r = lerp(r, 244, sus * 0.62);
+        g = lerp(g, 235, sus * 0.62);
+        b = lerp(b, 217, sus * 0.62);
+        const shore = 1 - smoothstep(0.0, 0.007, Math.abs(h - WATER));
+        if (shore > 0) {
+          r = lerp(r, 238, shore * 0.55);
+          g = lerp(g, 234, shore * 0.55);
+          b = lerp(b, 218, shore * 0.55);
+        }
+      } else {
+        const t = clamp((h - 0.18) / 0.7, 0, 1);
+        const col = LUT[(t * 255) | 0];
+        const xm = x > 0 ? i - 1 : i;
+        const xp = x < GW - 1 ? i + 1 : i;
+        const ym = y > 0 ? i - GW : i;
+        const yp = y < GH - 1 ? i + GW : i;
+        const dx = (heights[xp] - heights[xm]) * 0.5;
+        const dy = (heights[yp] - heights[ym]) * 0.5;
+        const nx = -dx * 95;
+        const ny = -dy * 95;
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+        let shade = (nx * -0.55 + ny * -0.72 + 0.62) * inv;
+        shade = clamp(0.82 + shade * 0.32, 0.62, 1.18);
+
+        r = col[0] * shade;
+        g = col[1] * shade;
+        b = col[2] * shade;
+
+        const cf = h / 0.055;
+        const cd = Math.abs(cf - Math.round(cf));
+        const line = 1 - smoothstep(0.022, 0.11, cd);
+        const mf = h / 0.22;
+        const md = Math.abs(mf - Math.round(mf));
+        const major = 1 - smoothstep(0.008, 0.04, md);
+        const la = line * 0.11 + major * 0.14;
+        r = lerp(r, 62, la);
+        g = lerp(g, 49, la);
+        b = lerp(b, 35, la);
+
+        const gr = grain[i] * 2.8;
+        r += gr;
+        g += gr;
+        b += gr;
+
+        const wmix = Math.min(0.62, wet[i] * 0.55);
+        r = lerp(r, 37, wmix);
+        g = lerp(g, 58, wmix);
+        b = lerp(b, 47, wmix);
+
+        const smix = Math.min(0.76, silt[i] * 0.66);
+        r = lerp(r, 244, smix);
+        g = lerp(g, 235, smix);
+        b = lerp(b, 217, smix);
+
+        const shore = 1 - smoothstep(0.0, 0.006, h - WATER);
+        if (shore > 0) {
+          r = lerp(r, 238, shore * 0.35);
+          g = lerp(g, 234, shore * 0.35);
+          b = lerp(b, 218, shore * 0.35);
+        }
+      }
+
+      data[di++] = clamp(r, 0, 255);
+      data[di++] = clamp(g, 0, 255);
+      data[di++] = clamp(b, 0, 255);
+      data[di++] = 255;
+    }
+  }
+  bctx.putImageData(imgData, 0, 0);
+}
+
+function addRipple(gx, gy, radius, alpha, life) {
+  ripples.push({ x:gx, y:gy, r:radius, a:alpha, life:life, age:0 });
+  if (ripples.length > 120) ripples.shift();
+}
+
+function updateRipples(dt) {
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    ripples[i].age += dt;
+    if (ripples[i].age >= ripples[i].life) ripples.splice(i, 1);
+  }
+}
+
+function spawnRainRipples(dt) {
+  rippleAcc += dt * rainAmount * 26;
+  while (rippleAcc >= 1) {
+    rippleAcc -= 1;
+    addRipple(
+      Math.random() * GW,
+      Math.random() * GH,
+      0.7 + Math.random() * 2.8,
+      0.07 + Math.random() * 0.16,
+      0.9 + Math.random() * 0.7
+    );
+  }
+}
+
+function draw(now) {
+  const time = now * 0.001;
+  drawBase(time);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, viewW, viewH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(base, 0, 0, GW, GH, 0, 0, viewW, viewH);
+
+  if (grainPattern) {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
+  }
+
+  if (!vignette) {
+    vignette = ctx.createRadialGradient(
+      viewW * 0.5, viewH * 0.45, Math.min(viewW, viewH) * 0.08,
+      viewW * 0.5, viewH * 0.5, Math.max(viewW, viewH) * 0.72
+    );
+    vignette.addColorStop(0, 'rgba(18,29,22,0)');
+    vignette.addColorStop(0.68, 'rgba(18,29,22,.07)');
+    vignette.addColorStop(1, 'rgba(14,23,18,.42)');
+  }
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  const sc = viewH / GH;
+  if (pcount > 0) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(0.6, sc * 0.16);
+    ctx.strokeStyle = 'rgba(238,244,224,.12)';
+    ctx.beginPath();
+    for (let i = 0; i < pcount; i++) {
+      const x1 = pprevx[i] / GW * viewW;
+      const y1 = pprevy[i] / GH * viewH;
+      const x2 = px[i] / GW * viewW;
+      const y2 = py[i] / GH * viewH;
+      if (Math.abs(x2 - x1) + Math.abs(y2 - y1) > 0.08) {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      }
+    }
+    ctx.stroke();
+
+    const radBase = Math.max(0.65, sc * 0.21);
+    ctx.fillStyle = 'rgba(242,245,226,.58)';
+    ctx.beginPath();
+    for (let i = 0; i < pcount; i++) {
+      const sx = px[i] / GW * viewW;
+      const sy = py[i] / GH * viewH;
+      const rr = radBase + Math.min(1.35, psed[i] * 70);
+      ctx.moveTo(sx + rr, sy);
+      ctx.arc(sx, sy, rr, 0, TAU);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (let i = 0; i < ripples.length; i++) {
+    const rp = ripples[i];
+    const t = rp.age / rp.life;
+    const rad = (0.15 + 0.85 * (1 - Math.pow(1 - t, 2))) * rp.r * sc;
+    const alpha = Math.pow(1 - t, 1.7) * rp.a;
+    if (alpha <= 0.003) continue;
+    ctx.strokeStyle = 'rgba(244,235,217,' + alpha.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(rp.x / GW * viewW, rp.y / GH * viewH, rad, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (hover && !dragging) {
+    const hx = hover.x / GW * viewW;
+    const hy = hover.y / GH * viewH;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244,235,217,.42)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.arc(hx, hy, 9, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(hx - 14, hy);
+    ctx.lineTo(hx - 4, hy);
+    ctx.moveTo(hx + 4, hy);
+    ctx.lineTo(hx + 14, hy);
+    ctx.moveTo(hx, hy - 14);
+    ctx.lineTo(hx, hy - 4);
+    ctx.moveTo(hx, hy + 4);
+    ctx.lineTo(hx, hy + 14);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function rainAt(clientX, clientY) {
+  if (!heights || !wet) return;
+  const r = canvas.getBoundingClientRect();
+  const gx = clamp((clientX - r.left) / r.width * GW, 1, GW - 2);
+  const gy = clamp((clientY - r.top) / r.height * GH, 1, GH - 2);
+  for (let k = 0; k < 130; k++) {
+    const a = Math.random() * TAU;
+    const rad = Math.pow(Math.random(), 0.65) * 6.5;
+    spawnParticle(gx + Math.cos(a) * rad, gy + Math.sin(a) * rad);
+  }
+  addRipple(gx, gy, 9, 0.55, 1.35);
+  addRipple(gx, gy, 4.8, 0.3, 1.9);
+  const cx = clamp(gx | 0, 3, GW - 4);
+  const cy = clamp(gy | 0, 3, GH - 4);
+  for (let y = cy - 3; y <= cy + 3; y++) {
+    for (let x = cx - 3; x <= cx + 3; x++) {
+      const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      wet[y * GW + x] = Math.min(1.8, wet[y * GW + x] + 0.022 * Math.exp(-d2 / 5));
+    }
+  }
+  statsPending = true;
+}
+
+function updateStats() {
+  statRain.textContent = Math.round(rainAmount * 80) + ' mm/h';
+  statTilt.textContent = DIRECTIONS[Math.round(bearingOfTilt() / 22.5) % 16] + ' ' + Math.round(bearingOfTilt()) + '°';
+  statFlow.textContent = pcount.toLocaleString('en-US') + ' drops';
+  statSilt.textContent = Math.round(sedimentLoad * 100) + '%';
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  simAcc += dt * speed;
+  let loops = 0;
+  while (simAcc >= STEP && loops < 8) {
+    simulateStep();
+    simAcc -= STEP;
+    loops++;
+  }
+  if (loops >= 8) simAcc = 0;
+  updateRipples(dt);
+  spawnRainRipples(dt);
+  draw(now);
+  if (statsPending || now - lastStats > 220) {
+    updateStats();
+    lastStats = now;
+    statsPending = false;
+  }
+  requestAnimationFrame(frame);
+}
+
+rainInput.addEventListener('input', () => {
+  rainAmount = Number(rainInput.value) / 100;
+  setRangeFill(rainInput);
+  updateReadouts();
+  statsPending = true;
+});
+sedInput.addEventListener('input', () => {
+  sedimentLoad = Number(sedInput.value) / 100;
+  setRangeFill(sedInput);
+  updateReadouts();
+  statsPending = true;
+});
+eroInput.addEventListener('input', () => {
+  erosionStrength = Number(eroInput.value) / 100;
+  setRangeFill(eroInput);
+  updateReadouts();
+  statsPending = true;
+});
+speedButtons.forEach(btn => {
+  btn.addEventListener('click', () => setSpeed(Number(btn.dataset.speed)));
+});
+levelBtn.addEventListener('click', () => setTilt(0, 0));
+
+function compassFromEvent(e) {
+  const r = compass.getBoundingClientRect();
+  const radius = r.width * 0.44;
+  let x = (e.clientX - (r.left + r.width / 2)) / radius;
+  let y = (e.clientY - (r.top + r.height / 2)) / radius;
+  const m = Math.hypot(x, y);
+  if (m > 1) {
+    x /= m;
+    y /= m;
+  }
+  setTilt(x, y);
+}
+
+compass.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  compassActive = true;
+  compass.setPointerCapture(e.pointerId);
+  compassFromEvent(e);
+});
+compass.addEventListener('pointermove', e => {
+  if (compassActive) compassFromEvent(e);
+});
+compass.addEventListener('pointerup', e => {
+  compassActive = false;
+  if (compass.hasPointerCapture(e.pointerId)) compass.releasePointerCapture(e.pointerId);
+});
+compass.addEventListener('pointercancel', () => { compassActive = false; });
+compass.addEventListener('keydown', e => {
+  const k = e.shiftKey ? 0.035 : 0.08;
+  if (e.key === 'ArrowLeft') { setTilt(tiltX - k, tiltY); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { setTilt(tiltX + k, tiltY); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { setTilt(tiltX, tiltY - k); e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { setTilt(tiltX, tiltY + k); e.preventDefault(); }
+  else if (e.key === 'Home' || e.key === ' ') { setTilt(0, 0); e.preventDefault(); }
+});
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== undefined && e.button !== 0) return;
+  const r = canvas.getBoundingClientRect();
+  dragging = {
+    id: e.pointerId,
+    sx: e.clientX,
+    sy: e.clientY,
+    bx: tiltX,
+    by: tiltY,
+    moved: false
+  };
+  hover = {
+    x: clamp((e.clientX - r.left) / r.width * GW, 1, GW - 1),
+    y: clamp((e.clientY - r.top) / r.height * GH, 1, GH - 1)
+  };
+  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect();
+  hover = {
+    x: clamp((e.clientX - r.left) / r.width * GW, 1, GW - 1),
+    y: clamp((e.clientY - r.top) / r.height * GH, 1, GH - 1)
+  };
+  if (!dragging || e.pointerId !== dragging.id) return;
+  const dx = e.clientX - dragging.sx;
+  const dy = e.clientY - dragging.sy;
+  if (Math.hypot(dx, dy) > 5) dragging.moved = true;
+  if (dragging.moved) {
+    const k = 2.0 / Math.max(120, Math.min(r.width, r.height));
+    setTilt(dragging.bx + dx * k, dragging.by + dy * k);
+  }
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!dragging || e.pointerId !== dragging.id) return;
+  if (!dragging.moved) rainAt(e.clientX, e.clientY);
+  dragging = null;
+  if (e.pointerType === 'touch') hover = null;
+  if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+  statsPending = true;
+});
+
+canvas.addEventListener('pointercancel', () => {
+  dragging = null;
+  hover = null;
+});
+canvas.addEventListener('pointerleave', () => {
+  if (!dragging) hover = null;
+});
+
+const savedResetHTML = resetBtn.innerHTML;
+resetBtn.addEventListener('click', () => {
+  if (resetBtn.disabled) return;
+  resetBtn.disabled = true;
+  resetBtn.innerHTML = '<span class="glyph">◌</span><span>Reading land…</span>';
+  setTimeout(() => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    generateLand(seed);
+    statsPending = true;
+    resetBtn.disabled = false;
+    resetBtn.innerHTML = savedResetHTML;
+  }, 40);
+});
+
+function boot() {
+  resize();
+  generateLand(seed);
+  setSpeed(1);
+  setTilt(0.36, 0.27);
+  updateReadouts();
+  setRangeFill(rainInput);
+  setRangeFill(sedInput);
+  setRangeFill(eroInput);
+  grainPattern = makeGrainPattern();
+  updateStats();
+  lastT = performance.now();
+  window.addEventListener('resize', resize);
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(resize).observe(wrap);
+  }
+  requestAnimationFrame(frame);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#201d19">
+<title>Blackout at Sea — a logbook for erasure</title>
+<style>
+  :root{
+    --paper:#EFE6D0;
+    --ink:#2C2A26;
+    --black:#1E1C1A;
+    --gold:#C9A227;
+    --red:#B3402E;
+    --mono:ui-monospace,'SFMono-Regular',Menlo,Consolas,'Courier New',monospace;
+    --serif:Georgia,'Iowan Old Style','Palatino Linotype','Book Antiqua',serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(1100px 700px at 50% -8%, #38322a, rgba(56,50,42,0) 60%),
+      radial-gradient(140% 120% at 50% 115%, #14120f, rgba(20,18,15,0) 55%),
+      #201d19;
+    color:var(--ink);
+    font-family:var(--serif);
+    padding-bottom:130px;
+    overflow-x:hidden;
+  }
+
+  /* ---------- masthead ---------- */
+  .mast{
+    text-align:center;
+    padding:clamp(20px,4vw,42px) 16px 4px;
+    color:#b9ae98;
+  }
+  .mast .piece{
+    font-family:var(--mono);
+    font-size:9px;
+    letter-spacing:.42em;
+    color:#8f8676;
+  }
+  .mast h1{
+    font-family:var(--serif);
+    font-weight:600;
+    font-size:clamp(21px,4.4vw,34px);
+    letter-spacing:.3em;
+    text-indent:.3em;
+    color:#e7dcc3;
+    margin:.45em 0 .35em;
+  }
+  .mast .sub{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.28em;
+    color:#8f8676;
+  }
+  .mast .rl{
+    width:min(280px,60vw);
+    height:5px;
+    margin:14px auto 0;
+    border-top:1px solid rgba(201,162,39,.55);
+    border-bottom:1px solid rgba(201,162,39,.25);
+  }
+
+  /* ---------- the sheet ---------- */
+  .sheet{
+    position:relative;
+    width:min(94vw,860px);
+    margin:clamp(18px,3.5vw,40px) auto 40px;
+    padding:clamp(20px,4.5vw,58px) clamp(16px,4vw,54px) clamp(24px,4vw,46px);
+    background:
+      radial-gradient(130% 90% at 50% -5%, rgba(255,252,240,.5), rgba(255,252,240,0) 55%),
+      radial-gradient(150% 110% at 50% 112%, rgba(96,74,42,.20), rgba(96,74,42,0) 55%),
+      var(--paper);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.06),
+      0 24px 50px rgba(0,0,0,.55),
+      0 4px 12px rgba(0,0,0,.4);
+  }
+  .grain{
+    position:absolute;
+    inset:0;
+    z-index:6;
+    pointer-events:none;
+    opacity:.4;
+    mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .sheethead{text-align:center;margin-bottom:1.4em}
+  .sheethead h2{
+    font-size:clamp(17px,2.6vw,25px);
+    font-weight:600;
+    letter-spacing:.16em;
+    text-indent:.16em;
+    color:var(--ink);
+  }
+  .sheethead .meta{
+    font-family:var(--serif);
+    font-size:clamp(9.5px,1.4vw,12px);
+    letter-spacing:.24em;
+    text-indent:.24em;
+    opacity:.78;
+    margin-top:.7em;
+  }
+  .sheethead .cargo{
+    font-size:clamp(10px,1.4vw,12.5px);
+    font-style:italic;
+    opacity:.65;
+    margin-top:.45em;
+  }
+  .sheethead .rule{
+    height:7px;
+    margin-top:1.1em;
+    border-top:2px solid var(--ink);
+    border-bottom:1px solid var(--ink);
+  }
+
+  /* ---------- the log text ---------- */
+  .log{
+    position:relative;
+    white-space:pre-wrap;
+    user-select:none;
+    -webkit-user-select:none;
+    touch-action:pan-y;
+    padding-left:clamp(24px,7vw,80px);
+    font-size:clamp(15px,1.25vw + 9.5px,19.5px);
+    line-height:1.95;
+    color:var(--ink);
+    cursor:crosshair;
+  }
+  .log::before{
+    content:"";
+    position:absolute;
+    top:.2em;bottom:.2em;
+    left:clamp(6px,2.2vw,26px);
+    width:6px;
+    border-left:1px solid rgba(179,64,46,.55);
+    border-right:1px solid rgba(179,64,46,.35);
+    pointer-events:none;
+  }
+  .log p{margin:0 0 .35em}
+  .log p:first-child{margin-bottom:1em;font-style:italic}
+
+  .w{
+    position:relative;
+    border-radius:2px;
+    transition:opacity .5s ease, background-color .12s ease;
+  }
+  .w.drag{
+    background:rgba(201,162,39,.5);
+    box-shadow:0 0 0 2px rgba(201,162,39,.3);
+  }
+  .w.on{color:transparent}
+  .w::after{
+    content:"";
+    position:absolute;
+    left:-1px;right:-1px;bottom:-3px;
+    height:2px;
+    background:var(--gold);
+    opacity:0;
+    transition:opacity .4s ease;
+    pointer-events:none;
+  }
+  body.revealing .w:not(.on){opacity:.08}
+  body.revealing .w.on{z-index:4}
+  body.revealing .w.on::after{opacity:.9}
+
+  .sheetfoot{
+    margin-top:1.8em;
+    text-align:right;
+    font-style:italic;
+    font-size:.85em;
+    opacity:.72;
+  }
+
+  /* ---------- stroke layer, rubric frame, stamps ---------- */
+  .layer{
+    position:absolute;
+    inset:0;
+    z-index:3;
+    pointer-events:none;
+    overflow:visible;
+  }
+  .layer canvas{
+    position:absolute;
+    display:block;
+  }
+  .layer canvas.fade{opacity:0;transition:opacity .18s ease}
+
+  .rubric{
+    position:absolute;
+    z-index:4;
+    overflow:visible;
+    pointer-events:none;
+    display:none;
+  }
+  .rubric path{
+    fill:none;
+    stroke:var(--red);
+    stroke-width:1.7;
+    stroke-linejoin:round;
+    stroke-dasharray:100;
+  }
+  .rubric text{
+    font-family:var(--mono);
+    font-size:9px;
+    letter-spacing:2.5px;
+    fill:var(--red);
+  }
+
+  .stamp{
+    position:absolute;
+    z-index:5;
+    color:var(--red);
+    border:3px solid currentColor;
+    border-radius:7px;
+    outline:1px solid currentColor;
+    outline-offset:-7px;
+    padding:9px 16px 8px;
+    text-align:center;
+    font-family:var(--mono);
+    mix-blend-mode:multiply;
+    opacity:.92;
+    pointer-events:none;
+    transform:translate(-50%,-50%) rotate(var(--rot));
+    animation:stampin .34s cubic-bezier(.2,1.5,.4,1) both;
+    -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='110'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.4 -0.55'/%3E%3C/filter%3E%3Crect width='190' height='110' filter='url(%23g)'/%3E%3C/svg%3E");
+    mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='110'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.4 -0.55'/%3E%3C/filter%3E%3Crect width='190' height='110' filter='url(%23g)'/%3E%3C/svg%3E");
+    -webkit-mask-size:150px 90px;
+    mask-size:150px 90px;
+  }
+  .stamp .s1{display:block;font-size:15px;font-weight:700;letter-spacing:.3em;text-indent:.3em}
+  .stamp .s2{display:block;font-size:8.5px;letter-spacing:.42em;text-indent:.42em;margin-top:3px}
+  .stamp.off{transition:transform .18s ease,opacity .18s ease;transform:translate(-50%,-50%) rotate(var(--rot)) scale(.6);opacity:0}
+  body[data-mode="stamp"] .stamp{pointer-events:auto;cursor:pointer}
+  @keyframes stampin{
+    from{transform:translate(-50%,-50%) rotate(var(--rot)) scale(1.7);opacity:0}
+  }
+
+  /* ---------- dock: hint + tray ---------- */
+  .dock{
+    position:fixed;
+    left:50%;
+    bottom:calc(12px + env(safe-area-inset-bottom,0px));
+    transform:translateX(-50%);
+    z-index:50;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+    max-width:96vw;
+  }
+  .hint{
+    font-family:var(--mono);
+    font-size:8.5px;
+    letter-spacing:.22em;
+    color:#8f8676;
+    text-align:center;
+    max-width:92vw;
+    line-height:1.7;
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+  }
+  .tray{
+    display:flex;
+    align-items:stretch;
+    gap:2px;
+    padding:7px 9px;
+    background:rgba(24,22,19,.94);
+    border:1px solid #4a443a;
+    border-radius:11px;
+    box-shadow:0 12px 30px rgba(0,0,0,.5);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+    max-width:96vw;
+  }
+  .tray button{
+    appearance:none;
+    background:none;
+    border:1px solid transparent;
+    border-radius:8px;
+    color:#8f8676;
+    font-family:var(--mono);
+    font-size:8px;
+    letter-spacing:.18em;
+    padding:7px 8px 6px;
+    min-width:52px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+    cursor:pointer;
+    touch-action:manipulation;
+    transition:color .15s ease,border-color .15s ease,background-color .15s ease;
+  }
+  .tray button svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .tray button:hover{color:#d8cdb6;border-color:#3a352d;background:rgba(255,255,255,.03)}
+  .tray button.active{color:var(--gold);border-color:rgba(201,162,39,.5);background:rgba(201,162,39,.07)}
+  .tray button.reprint:hover{color:#d0654f;border-color:rgba(179,64,46,.5)}
+  .count{
+    display:flex;
+    align-items:center;
+    margin-left:6px;
+    padding-left:12px;
+    border-left:1px solid #3a352d;
+    color:#b9ae98;
+    font-family:var(--mono);
+    font-size:9px;
+    letter-spacing:.16em;
+    white-space:nowrap;
+  }
+  .count b{color:var(--gold);font-weight:400}
+
+  .toast{
+    position:fixed;
+    top:16px;
+    left:50%;
+    transform:translateX(-50%) translateY(-6px);
+    z-index:60;
+    background:var(--black);
+    color:var(--paper);
+    border:1px solid var(--gold);
+    border-radius:6px;
+    padding:9px 16px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.18em;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .25s ease,transform .25s ease;
+    max-width:92vw;
+    text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:380px){
+    .tray{padding:6px}
+    .tray button{min-width:44px;padding:6px 5px 5px}
+    .tray button svg{width:17px;height:17px}
+    .tray button span{font-size:7px;letter-spacing:.12em}
+    .count{display:none}
+  }
+  @media (min-width:900px){
+    .sheet{border-radius:2px}
+  }
+</style>
+</head>
+<body data-mode="black">
+
+  <header class="mast">
+    <span class="piece">NO. 074 · ERASURE · BLACKOUT POETRY</span>
+    <h1>BLACKOUT AT SEA</h1>
+    <span class="sub">a shipping log, waiting to be redacted</span>
+    <div class="rl"></div>
+  </header>
+
+  <main class="sheet" id="sheet">
+    <header class="sheethead">
+      <h2 id="shipTitle">LOG OF THE BARQUE</h2>
+      <p class="meta" id="shipMeta"></p>
+      <p class="cargo" id="shipCargo"></p>
+      <div class="rule"></div>
+    </header>
+    <div class="log" id="log"></div>
+    <footer class="sheetfoot" id="sheetfoot"></footer>
+    <div class="layer" id="layer"></div>
+    <svg class="rubric" id="rubric">
+      <path id="rubricPath" pathLength="100"></path>
+      <text id="rubricText"></text>
+    </svg>
+    <div class="grain"></div>
+  </main>
+
+  <div class="dock">
+    <div class="hint" id="hint">DRAG ACROSS WORDS TO REDACT · DOUBLE-TAP A WORD TO RESTORE</div>
+    <nav class="tray" id="tray">
+      <button id="bBlack" class="active" data-tip="1">
+        <svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.2L15.5 5.5l3 3L8.2 18.8 4 20z"/><path d="M13.5 7.5l3 3"/></svg>
+        <span>BLACKOUT</span>
+      </button>
+      <button id="bRestore" data-tip="2">
+        <svg viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L10 19H5.5L4 17.5 14.5 7z"/><path d="M12.5 6.5l5 5"/><path d="M5 21.5h14"/></svg>
+        <span>RESTORE</span>
+      </button>
+      <button id="bReveal" data-tip="3">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+        <span>REVEAL</span>
+      </button>
+      <button id="bStamp" data-tip="4">
+        <svg viewBox="0 0 24 24"><path d="M9.5 4h5v4.5c0 2.5 3.5 2.5 3.5 5.5H6c0-3 3.5-3 3.5-5.5V4z"/><path d="M4 17.5h16v3H4z"/></svg>
+        <span>STAMP</span>
+      </button>
+      <button id="bReprint" class="reprint" data-tip="R">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        <span>REPRINT</span>
+      </button>
+      <div class="count" id="count">WORDS <b>00</b></div>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+var $=function(id){return document.getElementById(id);};
+var sheet=$('sheet'), log=$('log'), layer=$('layer'), rubric=$('rubric'),
+    rubricPath=$('rubricPath'), rubricText=$('rubricText'),
+    hint=$('hint'), countEl=$('count'), toastEl=$('toast');
+
+/* ---------------- seeded rng ---------------- */
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    var t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+
+/* ---------------- the voyage, rerolled each reprint ---------------- */
+var B={
+  ships:['SALT OATH','VESPER LEE','MARROWLIGHT','TERN & STAR','PROVIDENCE','HALCYON','WANDERING JUDE','KINDLY FORTUNE','BOREALIS'],
+  masters:['T. MERCER','E. DUNNIMORE','J. QUILL','A. HOBBS','R. OAKES','S. BRAND','H. CALLOWAY'],
+  ports:['FALMOUTH','HULL','BRISTOL','GREENOCK','WHITBY','GREAT YARMOUTH'],
+  dests:['VALPARAÍSO','BATAVIA','HOBART TOWN','CANTON','BOMBAY','CALLAO','MONTE VIDEO','ANTWERP','RANGOON'],
+  cargoes:['tallow and hides','guano in bulk','jute and saltpeter','tea and niter','copper ore','whale oil and bone','wool and tung oil','copra and coffee'],
+  spoken:['the CURLEW of Hull','a Yankee schooner, name unknown','the CORIANDER, nineteen days out of Liverpool','the MARY ELLEN, deep-laden and foul-bottomed','a Danish brig, leaky but cheerful']
+};
+var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function ord(n){
+  var v=n%100;
+  if(v>=11&&v<=13)return 'th';
+  return ['th','st','nd','rd'][n%10]||'th';
+}
+function lon(){return (8+Math.floor(Math.random()*80))+'° '+(2+Math.floor(Math.random()*58))+"' "+(Math.random()<.5?'W':'E');}
+function lat(){return (4+Math.floor(Math.random()*55))+'° '+(2+Math.floor(Math.random()*58))+"' "+(Math.random()<.5?'N':'S');}
+function wind(){return pick(['N.N.W.','S.S.E.','E. by N.','W.S.W.','N. by E.','E.N.E., backing','S.W., squally']);}
+function weather(){return pick(['a fresh gale','light airs','thick fog','a long heavy swell','hard rain','stark calm','flying squalls','wind and sleet together','a following sea']);}
+function timeOfDay(){return pick(['dawn','first light','noon','the dog watch','midnight','the second bell','the turning of the tide']);}
+function sea(){return pick(['behaving as a thing persuaded','running high from the eastward','oily and without honesty','crossed with a dead swell','the colour of wet slate','short and spiteful','smooth as poured metal']);}
+function hand(){return pick(['Ackley','Pell','Oakes','Whittaker','Hobbes','Meech','Calloway','Quill','Brand','Dunnimore']);}
+
+var SF=[
+  function(){return 'Wind '+wind()+', '+weather()+'. Made sail at '+timeOfDay()+'; the sea '+sea()+'.';},
+  function(){return weather().charAt(0).toUpperCase()+weather().slice(1)+' since '+timeOfDay()+'. The hands '+pick(['spliced the new mainsheet','overhauled the pumps — dry, thank heaven','recut the jib','broke out the cargo for airing','tarred the standing rigging'])+'; '+hand()+' complains of '+pick(['a fever','the salt rheum','a finger crushed at the windlass','sea-sickness past praying for','a tooth and a temper'])+'.';},
+  function(){return 'Longitude by account '+lon()+', latitude '+lat()+'. '+pick(['The glass stands at 29.40 and falls.','The glass rises, slow as honesty.','The glass unsteady since noon; I trust it as I trust a borrower.']);},
+  function(){var s=pick(['porpoises running before the wind by the hundred','ice low on the horizon — three sails of it, and cold coming off the water','a waterlogged longboat; no name upon her, no men','St. Elmo\u2019s fire burning cold along the yards','an aurora to the southward, green and silent','a whale crossing our bow at leisure, like a landlord calling on his tenants','wreckage — spars, a hatch cover, a sea chest lashed shut']);return s.charAt(0).toUpperCase()+s.slice(1)+'. '+pick(['No one spoke of it at supper.','Entered in the margin and in the mind.','A cheer from the forward hands, quickly spent.','The mate crossed himself and said nothing.','Logged, and thought on.']);},
+  function(){return 'Made '+(18+Math.floor(Math.random()*160))+' miles since '+timeOfDay()+', the log line singing off the quarter.';},
+  function(){return pick([
+    function(){return 'Spoke '+pick(B.spoken)+'; gave our papers and took their news.';},
+    function(){return 'Found a stowaway abaft the foremast — a boy of '+(13+Math.floor(Math.random()*5))+', fed him and entered him on the books.';},
+    function(){return 'The cook reports weevils in the bread; the weevils are entered as passengers and draw no rations.';},
+    function(){return 'Committed to the deep the body of '+hand()+', aged '+(28+Math.floor(Math.random()*22))+' — a quiet man; a quick tide.';},
+    function(){return 'ALL HANDS ON DECK — the mainsail split from head to earing; new canvas bent by '+timeOfDay()+'.';},
+    function(){return 'Water casks sounded '+(4+Math.floor(Math.random()*9))+' inches short. Buckets and discipline from tomorrow.';},
+    function(){return 'The second mate has named the albatross that follows us; I have told him not to.';},
+    function(){return 'Rats in the '+pick(['sugar','bread room','lamp oil','salt beef'])+' — war declared at noon.';}
+  ])();},
+  function(){return 'This day enters nothing worth the ink, and is entered anyway.';}
+];
+
+function quirk(p){
+  var t=p.split(' '), out=[];
+  for(var i=0;i<t.length;i++){
+    out.push(t[i]);
+    if(Math.random()<.07) out.push('');
+  }
+  return out.join(' ');
+}
+
+function genLog(){
+  var ship=pick(B.ships), master=pick(B.masters), port=pick(B.ports),
+      dest=pick(B.dests), cargo=pick(B.cargoes),
+      hands=16+Math.floor(Math.random()*14);
+  var year=1858+Math.floor(Math.random()*22);
+  var month=Math.floor(Math.random()*10), day=1+Math.floor(Math.random()*26);
+  function advance(){
+    day+=1+Math.floor(Math.random()*2);
+    if(day>28){day=1+Math.floor(Math.random()*5);month=(month+1)%12;}
+  }
+  var opening='Log of the barque '+ship+' — out of '+port.charAt(0)+port.slice(1).toLowerCase()+', bound for '+dest.charAt(0)+dest.slice(1).toLowerCase()+' — '+master+', Master. Laden with '+cargo+'; '+hands+' hands all told. '+MONTHS[month]+' '+day+ord(day)+', '+year+'.';
+  var entries=[quirk(opening)];
+  var wc=opening.split(/\s+/).length, guard=0;
+  while(wc<385&&guard++<18){
+    advance();
+    var d=MONTHS[month]+' '+day+ord(day);
+    var idx=[0,1,2,3,4,5,6];
+    for(var i=idx.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var tmp=idx[i];idx[i]=idx[j];idx[j]=tmp;}
+    var k=Math.random()<.25?3:2, sents=[];
+    for(var q=0;q<k;q++) sents.push(SF[idx[q]]());
+    var para=d+'. — '+sents.join(' ');
+    wc+=para.split(/\s+/).length;
+    entries.push(quirk(para));
+  }
+  return {
+    ship:ship, master:master, port:port, dest:dest, cargo:cargo,
+    paragraphs:entries,
+    foot:'Entered by the hand of '+master.charAt(0)+master.slice(1).toLowerCase()+', this voyage — errors and omissions the sea\u2019s own.'
+  };
+}
+
+/* ---------------- render words ---------------- */
+var tokens=[];
+function renderLog(data){
+  $('shipTitle').textContent='LOG OF THE BARQUE \u201C'+data.ship+'\u201D';
+  $('shipMeta').textContent=data.port+' · BOUND FOR '+data.dest+' · '+data.master+', MASTER';
+  $('shipCargo').textContent='Laden with '+data.cargo+' — '+data.paragraphs.length+' entries';
+  $('sheetfoot').textContent=data.foot;
+  log.innerHTML='';
+  tokens=[];
+  data.paragraphs.forEach(function(pText,pi){
+    var p=document.createElement('p');
+    var parts=pText.split(/(\s+)/);
+    parts.forEach(function(part){
+      if(!part)return;
+      if(/^\s+$/.test(part)){p.appendChild(document.createTextNode(part));return;}
+      var s=document.createElement('span');
+      s.className='w';
+      s.textContent=part;
+      s.dataset.i=tokens.length;
+      p.appendChild(s);
+      tokens.push({el:s,text:part});
+    });
+    log.appendChild(p);
+  });
+}
+
+/* ---------------- marker strokes ---------------- */
+var blacked=new Set(), seeds=new Map();
+var dpr=Math.min(2,window.devicePixelRatio||1);
+
+function strokeCanvasFor(i){
+  var el=tokens[i].el;
+  var sr=sheet.getBoundingClientRect(), r=el.getBoundingClientRect();
+  var pad=7;
+  var w=r.width+pad*2, h=r.height+pad*2;
+  var c=document.createElement('canvas');
+  c.width=Math.max(2,Math.ceil(w*dpr));
+  c.height=Math.max(2,Math.ceil(h*dpr));
+  c.style.width=w+'px';
+  c.style.height=h+'px';
+  c.style.left=(r.left-sr.left-pad)+'px';
+  c.style.top=(r.top-sr.top-pad)+'px';
+  c._w=w; c._h=h;
+  return c;
+}
+
+function strokeData(w,h,seed){
+  var R=mulberry32(seed);
+  var f1=.06+R()*.07, f2=.14+R()*.18, f3=.35+R()*.3;
+  var p1=R()*6.283, p2=R()*6.283, p3=R()*6.283;
+  var thBase=Math.min(h*.7,h-8);
+  var cy=h/2+(R()-.5)*h*.1;
+  var eL=Math.max(6,Math.min(w*.17,h*.75));
+  var tilt=(R()-.5)*.09;
+  var dry=.45+R()*.55;
+  var rot=(R()-.5)*.05;
+  function make(tf,af,gapP){
+    var cols=[];
+    for(var x=0;x<w;x++){
+      var env=Math.min(1,Math.min(x,w-1-x)/eL);
+      var envS=env*env*(3-2*env);
+      var n1=Math.sin(x*f1+p1)+.5*Math.sin(x*f2+p2);
+      var n2=Math.sin(x*f3+p3);
+      if(R()<gapP*(1.25-envS)) continue; /* dry paper miss */
+      var a=af*(.5+.5*envS)*(.82+.18*n2);
+      a*=.85+.3*R();
+      var th=thBase*tf*(.88+.12*n1)*(.8+.2*envS+.05*n2);
+      var y=cy+tilt*(x-w/2)+n1*1.1;
+      cols.push({x:x,y0:y-th/2,y1:y+th/2,a:Math.min(.96,Math.max(.03,a))});
+    }
+    return cols;
+  }
+  var core=make(1,.92,.05*dry+.01);
+  var bleed=make(1.42,.09,.13*dry);
+  var specks=[];
+  var ns=10+Math.floor(R()*14);
+  for(var i=0;i<ns;i++){
+    var x=R()<.5?R()*eL*1.4:w-R()*eL*1.4;
+    specks.push({x:x,y:cy+(R()-.5)*h*.55,s:1+R()*1.6,a:.12+R()*.28});
+  }
+  for(i=0;i<6;i++){
+    specks.push({x:R()*w,y:(R()<.5?cy-thBase*.6:cy+thBase*.6)+(R()-.5)*3,s:1+R(),a:.08+R()*.14});
+  }
+  return {core:core,bleed:bleed,specks:specks,rot:rot};
+}
+
+function paint(c,d,k){
+  var ctx=c.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,c.width,c.height);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.translate(c._w/2,c._h/2);
+  ctx.rotate(d.rot);
+  ctx.translate(-c._w/2,-c._h/2);
+  var lim=c._w*k, i, col;
+  ctx.fillStyle='rgba(30,28,26,1)';
+  for(i=0;i<d.bleed.length;i++){
+    col=d.bleed[i]; if(col.x>lim)break;
+    ctx.globalAlpha=col.a;
+    ctx.fillRect(col.x,col.y0,1,col.y1-col.y0);
+  }
+  for(i=0;i<d.core.length;i++){
+    col=d.core[i]; if(col.x>lim)break;
+    ctx.globalAlpha=col.a;
+    ctx.fillRect(col.x,col.y0,1.2,col.y1-col.y0);
+  }
+  for(i=0;i<d.specks.length;i++){
+    var s=d.specks[i]; if(s.x>lim)continue;
+    ctx.globalAlpha=s.a;
+    ctx.fillRect(s.x,s.y,s.s,s.s);
+  }
+  ctx.globalAlpha=1;
+}
+
+function animateStroke(c,seed,dur,delay){
+  var d=strokeData(c._w,c._h,seed);
+  c._d=d;
+  var t0=performance.now()+(delay||0);
+  function frame(t){
+    var k=Math.min(1,Math.max(0,(t-t0)/dur));
+    paint(c,d,k);
+    if(k<1)requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function blackWord(i,delay){
+  if(blacked.has(i))return;
+  blacked.add(i);
+  var seed=(Math.random()*1e9)|0;
+  seeds.set(i,seed);
+  tokens[i].el.classList.add('on');
+  var c=strokeCanvasFor(i);
+  layer.appendChild(c);
+  animateStroke(c,seed,150+seed%90,delay||0);
+}
+
+function restoreWord(i){
+  if(!blacked.has(i))return;
+  blacked.delete(i);
+  seeds.delete(i);
+  tokens[i].el.classList.remove('on');
+  var cs=layer.querySelectorAll('canvas');
+  for(var k=0;k<cs.length;k++){
+    if(cs[k].dataset.i==String(i)){
+      cs[k].classList.add('fade');
+      (function(cc){setTimeout(function(){cc.remove();},200);})(cs[k]);
+    }
+  }
+}
+
+function rebuildStrokes(){
+  layer.querySelectorAll('canvas').forEach(function(c){c.remove();});
+  blacked.forEach(function(i){
+    var c=strokeCanvasFor(i);
+    c.dataset.i=i;
+    layer.appendChild(c);
+    var d=strokeData(c._w,c._h,seeds.get(i));
+    c._d=d;
+    paint(c,d,1);
+  });
+}
+
+function updateCount(){
+  countEl.innerHTML='WORDS <b>'+String(blacked.size).padStart(2,'0')+'</b>';
+}
+
+/* ---------------- rubric frame (reveal mode) ---------------- */
+function roughRect(x0,y0,x1,y1){
+  var cs=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]], d='';
+  for(var s=0;s<4;s++){
+    var ax=cs[s][0],ay=cs[s][1],bx=cs[(s+1)%4][0],by=cs[(s+1)%4][1];
+    var dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=-uy,ny=ux;
+    var o1=2+Math.random()*5,o2=2+Math.random()*5;
+    var steps=Math.max(2,Math.round(L/24));
+    for(var i=0;i<=steps;i++){
+      var t=i/steps, along=-o1+t*(L+o1+o2);
+      var j=(Math.random()*2-1)*1.9;
+      var px=ax+ux*along+nx*j, py=ay+uy*along+ny*j;
+      d+=(s===0&&i===0?'M':'L')+px.toFixed(1)+' '+py.toFixed(1)+' ';
+    }
+  }
+  return d;
+}
+
+var reveal=false;
+function drawRubric(){
+  if(!reveal||blacked.size===0){rubric.style.display='none';return;}
+  var sr=sheet.getBoundingClientRect();
+  var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  blacked.forEach(function(i){
+    var r=tokens[i].el.getBoundingClientRect();
+    if(r.left<x0)x0=r.left;
+    if(r.top<y0)y0=r.top;
+    if(r.right>x1)x1=r.right;
+    if(r.bottom>y1)y1=r.bottom;
+  });
+  x0-=16+sr.left; y0-=16+sr.top; x1+=16-sr.left; y1+=10-sr.top;
+  var w=Math.max(40,x1-x0), h=Math.max(40,y1-y0);
+  rubric.style.display='block';
+  rubric.style.left=x0+'px';
+  rubric.style.top=y0+'px';
+  rubric.style.width=w+'px';
+  rubric.style.height=h+'px';
+  rubric.setAttribute('viewBox','0 0 '+w+' '+h);
+  rubricPath.setAttribute('d',roughRect(1,1,w-1,h-1));
+  rubricText.textContent='FOUND — '+blacked.size+' WORD'+(blacked.size===1?'':'S');
+  rubricText.setAttribute('x',3);
+  rubricText.setAttribute('y',-7);
+  rubricPath.style.transition='none';
+  rubricPath.style.strokeDashoffset=100;
+  rubricPath.getBoundingClientRect();
+  rubricPath.style.transition='stroke-dashoffset .9s ease-out';
+  rubricPath.style.strokeDashoffset=0;
+}
+
+/* ---------------- modes ---------------- */
+var mode='black';
+var HINTS={
+  black:'DRAG ACROSS WORDS TO REDACT · DOUBLE-TAP A WORD TO RESTORE',
+  restore:'SCRUB OVER THE INK TO BRING WORDS BACK',
+  reveal:'REVEAL — ONLY YOUR POEM REMAINS · KEEP EDITING IF YOU DARE',
+  stamp:'TAP THE PAGE TO STRIKE A STAMP · TAP A STAMP TO REMOVE IT'
+};
+function setMode(m){
+  mode=m;
+  document.body.dataset.mode=m;
+  $('bBlack').classList.toggle('active',m==='black');
+  $('bRestore').classList.toggle('active',m==='restore');
+  $('bStamp').classList.toggle('active',m==='stamp');
+  hint.textContent=HINTS[m];
+}
+function setReveal(v){
+  reveal=v;
+  document.body.classList.toggle('revealing',v);
+  $('bReveal').classList.toggle('active',v);
+  hint.textContent=v?HINTS.reveal:HINTS[mode];
+  if(v)requestAnimationFrame(drawRubric);
+  else rubric.style.display='none';
+}
+
+/* ---------------- drag / tap handling ---------------- */
+var dragging=false, touched=new Set(), moved=false,
+    lastX=0, lastY=0, downX=0, downY=0,
+    lastTap={t:0,i:-1};
+
+function wordAt(x,y){
+  var el=document.elementFromPoint(x,y);
+  if(!el)return -1;
+  var w=el.closest?el.closest('.w'):null;
+  return w?+w.dataset.i:-1;
+}
+
+function applyAt(x,y){
+  var i=wordAt(x,y);
+  if(i<0)return;
+  if(mode==='black'){
+    if(!blacked.has(i)){touched.add(i);tokens[i].el.classList.add('drag');}
+  }else if(mode==='restore'){
+    if(blacked.has(i)){restoreWord(i);if(reveal)drawRubric();updateCount();}
+  }
+}
+
+function finalize(){
+  dragging=false;
+  touched.forEach(function(i){tokens[i].el.classList.remove('drag');});
+  if(mode==='black'){
+    var k=0;
+    touched.forEach(function(i){
+      if(!blacked.has(i)){blackWord(i,k*55);k++;}
+    });
+    if(k&&reveal)requestAnimationFrame(drawRubric);
+    if(k)updateCount();
+  }
+  touched.clear();
+}
+
+sheet.addEventListener('pointerdown',function(e){
+  if(e.button!==undefined&&e.button>0)return;
+  if(mode==='stamp')return;
+  downX=lastX=e.clientX; downY=lastY=e.clientY;
+  moved=false;
+  dragging=true;
+  touched.clear();
+  try{sheet.setPointerCapture(e.pointerId);}catch(_){}
+  applyAt(e.clientX,e.clientY);
+  e.preventDefault();
+});
+
+sheet.addEventListener('pointermove',function(e){
+  if(!dragging)return;
+  var dx=e.clientX-lastX, dy=e.clientY-lastY;
+  if(Math.abs(e.clientX-downX)+Math.abs(e.clientY-downY)>7)moved=true;
+  if(dx*dx+dy*dy>14){lastX=e.clientX;lastY=e.clientY;applyAt(e.clientX,e.clientY);}
+  if(e.pointerType==='mouse')e.preventDefault();
+});
+
+sheet.addEventListener('pointerup',function(e){
+  if(!dragging){ /* stamp placement via click below */ return; }
+  finalize();
+  if(!moved&&mode==='black'){
+    var i=wordAt(e.clientX,e.clientY), now=performance.now();
+    if(i>=0&&lastTap.i===i&&now-lastTap.t<420&&blacked.has(i)){
+      restoreWord(i);
+      if(reveal)drawRubric();
+      updateCount();
+      lastTap={t:0,i:-1};
+    }else{
+      lastTap={t:now,i:i};
+    }
+  }
+});
+sheet.addEventListener('pointercancel',function(){if(dragging)finalize();});
+sheet.addEventListener('dragstart',function(e){e.preventDefault();});
+sheet.addEventListener('contextmenu',function(e){e.preventDefault();});
+
+/* ---------------- stamps ---------------- */
+sheet.addEventListener('click',function(e){
+  if(mode!=='stamp')return;
+  var st=e.target.closest?e.target.closest('.stamp'):null;
+  if(st){
+    st.classList.add('off');
+    setTimeout(function(){st.remove();},190);
+    return;
+  }
+  var sr=sheet.getBoundingClientRect();
+  var el=document.createElement('div');
+  el.className='stamp';
+  el.style.left=(e.clientX-sr.left)+'px';
+  el.style.top=(e.clientY-sr.top)+'px';
+  el.style.setProperty('--rot',(-4-Math.random()*11).toFixed(1)+'deg');
+  el.innerHTML='<span class="s1">APPROVED</span><span class="s2">BY NOTHING</span>';
+  sheet.appendChild(el);
+});
+
+/* ---------------- tray / keys ---------------- */
+$('bBlack').addEventListener('click',function(){setMode('black');});
+$('bRestore').addEventListener('click',function(){setMode('restore');});
+$('bReveal').addEventListener('click',function(){setReveal(!reveal);});
+$('bStamp').addEventListener('click',function(){setMode(mode==='stamp'?'black':'stamp');});
+$('bReprint').addEventListener('click',reprint);
+
+document.addEventListener('keydown',function(e){
+  if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  var k=e.key.toLowerCase();
+  if(k==='1')setMode('black');
+  else if(k==='2')setMode('restore');
+  else if(k==='3')setReveal(!reveal);
+  else if(k==='4')setMode(mode==='stamp'?'black':'stamp');
+  else if(k==='r')reprint();
+});
+
+/* ---------------- reprint ---------------- */
+var toastTimer=null;
+function toast(msg){
+  toastEl.textContent=msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){toastEl.classList.remove('show');},2300);
+}
+
+function reprint(){
+  blacked.clear();
+  seeds.clear();
+  layer.querySelectorAll('canvas').forEach(function(c){c.remove()});
+  sheet.querySelectorAll('.stamp').forEach(function(s){s.remove()});
+  rubric.style.display='none';
+  renderLog(genLog());
+  updateCount();
+  if(reveal)requestAnimationFrame(drawRubric);
+  toast('FRESH PAGE — THE VOYAGE REROLLS');
+}
+
+/* ---------------- resize ---------------- */
+var rt=null;
+function onResize(){
+  clearTimeout(rt);
+  rt=setTimeout(function(){
+    rebuildStrokes();
+    if(reveal)drawRubric();
+  },120);
+}
+window.addEventListener('resize',onResize);
+window.addEventListener('orientationchange',onResize);
+if(window.ResizeObserver){new ResizeObserver(onResize).observe(sheet);}
+
+/* ---------------- go ---------------- */
+renderLog(genLog());
+updateCount();
+setMode('black');
+})();
+</script>
+</body>
+</html>

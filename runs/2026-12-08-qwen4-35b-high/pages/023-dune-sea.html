@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dune Sea</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #d9c8a9;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; gap: 22px;
+    padding: 12px 18px 14px;
+    background: rgba(46, 33, 24, 0.78);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid rgba(242, 227, 194, 0.22);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .ctl { display: flex; flex-direction: column; gap: 6px; min-width: 96px; }
+  .ctl.grow { flex: 1; max-width: 380px; }
+  .ctl label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(242, 227, 194, 0.72);
+  }
+  .ctl label span {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    color: #f2e3c2;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #f2e3c2;
+    height: 18px;
+    cursor: pointer;
+    background: transparent;
+  }
+  #pause {
+    flex: 0 0 auto;
+    font: 600 10px/1 system-ui, sans-serif;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: #f2e3c2;
+    background: transparent;
+    border: 1px solid rgba(242, 227, 194, 0.4);
+    border-radius: 999px;
+    padding: 9px 18px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  #pause:hover { background: rgba(242, 227, 194, 0.12); border-color: rgba(242, 227, 194, 0.7); }
+  #pause.paused { background: rgba(242, 227, 194, 0.16); }
+  @media (max-width: 640px) {
+    #bar { flex-wrap: wrap; gap: 12px 18px; }
+    .ctl.grow { flex-basis: 100%; max-width: none; order: -1; }
+    .ctl { flex: 1 1 30%; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar">
+  <div class="ctl grow">
+    <label for="time">time of day <span id="timeLabel">15:14</span></label>
+    <input id="time" type="range" min="0" max="1000" value="660">
+  </div>
+  <div class="ctl">
+    <label for="dens">ridges <span id="densLabel">10</span></label>
+    <input id="dens" type="range" min="6" max="14" value="10">
+  </div>
+  <div class="ctl">
+    <label for="wind">wind <span id="windLabel">35</span></label>
+    <input id="wind" type="range" min="0" max="100" value="35">
+  </div>
+  <button id="pause" type="button">Pause</button>
+</div>
+<script>
+'use strict';
+(function () {
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var timeEl = document.getElementById('time');
+  var densEl = document.getElementById('dens');
+  var windEl = document.getElementById('wind');
+  var pauseBtn = document.getElementById('pause');
+  var timeLabel = document.getElementById('timeLabel');
+  var densLabel = document.getElementById('densLabel');
+  var windLabel = document.getElementById('windLabel');
+
+  var W = 0, H = 0, DPR = 1;
+  var bands = [];
+  var pan = 0, targetPan = 0;
+  var animT = 0, last = performance.now();
+  var paused = false;
+
+  function hash(n) {
+    var s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+  function vnoise(x, seed) {
+    var xi = Math.floor(x), xf = x - xi;
+    var u = xf * xf * (3 - 2 * xf);
+    var a = hash(xi + seed), b = hash(xi + 1 + seed);
+    return a + (b - a) * u;
+  }
+  function fbm(x, seed) {
+    return 0.55 * vnoise(x, seed) +
+           0.30 * vnoise(x * 2.13 + seed * 0.7, seed + 31.4) +
+           0.15 * vnoise(x * 4.71 + seed * 1.3, seed + 77.7);
+  }
+
+  var DAY = {
+    skyTop: [201, 182, 147], skyBot: [232, 219, 192], haze: [217, 200, 169],
+    sun: [255, 246, 222], glow: [242, 227, 194],
+    far: [185, 138, 90], near: [74, 53, 36], shad: [46, 33, 24]
+  };
+  var DUSK = {
+    skyTop: [72, 46, 40], skyBot: [204, 132, 76], haze: [184, 122, 82],
+    sun: [255, 212, 148], glow: [236, 146, 84],
+    far: [152, 92, 58], near: [52, 36, 26], shad: [34, 24, 18]
+  };
+
+  function mix(a, b, t) { return a + (b - a) * t; }
+  function mixc(a, b, t) {
+    return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+  }
+  function css(c, a) {
+    var r = c[0] | 0, g = c[1] | 0, b = c[2] | 0;
+    return a === undefined ? 'rgb(' + r + ',' + g + ',' + b + ')'
+                           : 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
+
+  function buildBands() {
+    var N = +densEl.value;
+    var horizon = H * 0.40;
+    bands = [];
+    for (var i = 0; i < N; i++) {
+      var d = N === 1 ? 1 : i / (N - 1);
+      var seed = 100 + i * 17.31;
+      bands.push({
+        seed: seed,
+        base: horizon + H * 0.045 + d * H * 0.62,
+        amp: H * (0.032 + 0.115 * d),
+        inv: 1 / (W * (0.85 - 0.52 * d) + 140),
+        par: 14 + 74 * d,
+        speed: 0.22 + 1.55 * d,
+        bsp: 0.4 + hash(seed * 3.3) * 0.7,
+        bph: hash(seed * 5.1) * Math.PI * 2,
+        off: hash(seed * 9.7) * 500,
+        depth: d
+      });
+    }
+  }
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildBands();
+  }
+
+  function fmtTime(t) {
+    var total = 6 + t * 14;
+    var hh = Math.floor(total);
+    var mm = Math.round((total - hh) * 60);
+    if (mm === 60) { mm = 0; hh++; }
+    return hh + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+
+  function draw() {
+    var t = +timeEl.value / 1000;
+    var k = Math.pow(Math.abs(t - 0.5) * 2, 1.5);
+    var P = {};
+    for (var key in DAY) P[key] = mixc(DAY[key], DUSK[key], k);
+
+    var horizon = H * 0.40;
+    var N = bands.length;
+    var i, b, d;
+
+    var sky = ctx.createLinearGradient(0, 0, 0, horizon + H * 0.12);
+    sky.addColorStop(0, css(P.skyTop));
+    sky.addColorStop(1, css(P.skyBot));
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, horizon + H * 0.13);
+    ctx.fillStyle = css(P.haze);
+    ctx.fillRect(0, horizon, W, H - horizon);
+
+    var sx = W * (0.06 + 0.88 * t);
+    var sy = horizon + H * 0.015 - Math.sin(Math.PI * Math.min(0.999, Math.max(0.001, t))) * H * 0.33;
+    var glowR = H * (0.42 + 0.18 * (1 - k));
+    var glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
+    glow.addColorStop(0, css(P.glow, 0.55 - k * 0.18));
+    glow.addColorStop(0.4, css(P.glow, 0.16));
+    glow.addColorStop(1, css(P.glow, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - glowR, sy - glowR, glowR * 2, glowR * 2);
+    ctx.beginPath();
+    ctx.arc(sx, sy, H * 0.034, 0, Math.PI * 2);
+    ctx.fillStyle = css(P.sun, 0.95);
+    ctx.fill();
+
+    var step = W > 900 ? 4 : 3;
+    var hazeAfter = Math.max(2, Math.floor(N * 0.35));
+
+    for (i = 0; i < N; i++) {
+      b = bands[i];
+      d = b.depth;
+      var breath = 1 + 0.055 * Math.sin(animT * b.bsp + b.bph);
+
+      var col = mixc(mixc(P.far, P.near, d), P.shad, Math.max(0, d - 0.72) / 0.28 * 0.65);
+      col = mixc(col, P.haze, (1 - d) * 0.55);
+      var alpha = 0.48 + 0.52 * d;
+
+      ctx.beginPath();
+      var firstX = -24;
+      var pts = [];
+      for (var x = firstX; x <= W + 24; x += step) {
+        var nX = (x + b.off - pan * b.par) * b.inv;
+        var y = b.base - fbm(nX, b.seed) * b.amp * breath
+                  + Math.sin(animT * 0.22 + b.bph) * H * 0.002;
+        pts.push(x, y);
+        if (x === firstX) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W + 24, H + 24);
+      ctx.lineTo(-24, H + 24);
+      ctx.closePath();
+      ctx.fillStyle = css(col, alpha);
+      ctx.fill();
+
+      ctx.beginPath();
+      for (var j = 0; j < pts.length; j += 2) {
+        if (j === 0) ctx.moveTo(pts[0], pts[1]); else ctx.lineTo(pts[j], pts[j + 1]);
+      }
+      var rim = 0.20 * (1 - k * 0.55) * (0.4 + 0.6 * (1 - d));
+      ctx.strokeStyle = css(P.sun, rim);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (i === hazeAfter - 1) {
+        var hg = ctx.createLinearGradient(0, horizon - H * 0.05, 0, horizon + H * 0.32);
+        hg.addColorStop(0, css(P.haze, 0.4));
+        hg.addColorStop(1, css(P.haze, 0));
+        ctx.fillStyle = hg;
+        ctx.fillRect(0, horizon - H * 0.05, W, H * 0.37);
+      }
+    }
+
+    var vg = ctx.createLinearGradient(0, H * 0.72, 0, H);
+    vg.addColorStop(0, css(P.shad, 0));
+    vg.addColorStop(1, css(P.shad, 0.18));
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, H * 0.72, W, H * 0.28);
+  }
+
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!paused) {
+      animT += dt;
+      var wv = +windEl.value / 100;
+      for (var i = 0; i < bands.length; i++) {
+        bands[i].off += dt * wv * bands[i].speed * 90;
+      }
+    }
+    pan += (targetPan - pan) * Math.min(1, dt * 4.5);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointermove', function (e) {
+    targetPan = (e.clientX / W - 0.5) * 2;
+  });
+  window.addEventListener('pointerleave', function () { targetPan = 0; });
+
+  timeEl.addEventListener('input', function () {
+    timeLabel.textContent = fmtTime(+timeEl.value / 1000);
+  });
+  densEl.addEventListener('input', function () {
+    densLabel.textContent = densEl.value;
+    buildBands();
+  });
+  windEl.addEventListener('input', function () {
+    windLabel.textContent = windEl.value;
+  });
+  pauseBtn.addEventListener('click', function () {
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Play' : 'Pause';
+    pauseBtn.classList.toggle('paused', paused);
+  });
+
+  resize();
+  timeLabel.textContent = fmtTime(+timeEl.value / 1000);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

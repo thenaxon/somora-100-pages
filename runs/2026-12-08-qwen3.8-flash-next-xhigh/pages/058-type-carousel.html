@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type Carousel</title>
+<style>
+  :root{
+    --candy:#d7263d; --candy-dark:#a81b2f; --cream:#f7e8c9; --brass:#e0a526; --brass-dark:#8a5f14; --teal:#1b6b72;
+    --disp: Impact, "Arial Black", "Franklin Gothic Bold", sans-serif;
+    --serif: ui-serif, Georgia, "Times New Roman", serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; overflow:hidden;
+    display:flex; flex-direction:column;
+    background:#0d0406; color:var(--cream);
+    font-family:var(--serif);
+    user-select:none;
+  }
+
+  #stage{
+    position:relative; flex:1; min-height:0;
+    overflow:hidden;
+    perspective:1100px;
+    touch-action:none; cursor:grab;
+    background:
+      radial-gradient(130% 80% at 50% 118%, rgba(27,107,114,.32), transparent 60%),
+      radial-gradient(90% 60% at 50% 46%, rgba(247,232,201,.16), transparent 70%),
+      repeating-conic-gradient(from 0deg at 50% -16%, var(--candy) 0deg 10deg, var(--candy-dark) 10deg 20deg);
+  }
+  #stage::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(120% 100% at 50% 40%, transparent 40%, rgba(13,4,6,.78) 100%);
+  }
+  #stage.dragging{cursor:grabbing;}
+
+  #marq{
+    position:absolute; top:14px; left:0; right:0; z-index:6;
+    text-align:center; pointer-events:none;
+    font-family:var(--serif); font-size:clamp(12px,2.4vw,17px);
+    letter-spacing:.42em; text-indent:.42em;
+    color:var(--cream); text-shadow:0 2px 0 var(--candy-dark), 0 0 18px rgba(224,165,38,.55);
+  }
+  #marq b{color:var(--brass); font-weight:normal;}
+
+  #hint{
+    position:absolute; bottom:10px; left:0; right:0; z-index:6;
+    text-align:center; pointer-events:none;
+    font-size:11px; letter-spacing:.14em; color:rgba(247,232,201,.55);
+  }
+
+  /* ---- carousel pole ---- */
+  #pole{
+    position:absolute; left:50%; top:calc(50% - 4px);
+    transform:translate(-50%,-100%);
+    width:clamp(22px,4.4vw,40px);
+    height:clamp(150px,36vmin,330px);
+    z-index:1; pointer-events:none;
+    border-radius:calc(clamp(22px,4.4vw,40px)/2) calc(clamp(22px,4.4vw,40px)/2) 3px 3px;
+    background:repeating-linear-gradient(115deg,
+      #efe0bd 0 9px, var(--candy) 9px 18px, #efe0bd 18px 27px, var(--teal) 27px 36px);
+    background-size:100% 100%;
+    box-shadow:inset -8px 0 12px rgba(0,0,0,.42), inset 6px 0 10px rgba(255,255,255,.35), 0 10px 26px rgba(0,0,0,.5);
+    animation:poleSpin 1.6s linear infinite;
+  }
+  @keyframes poleSpin{from{background-position:0 0;}to{background-position:0 -51px;}}
+  #pole::before{ /* brass finial */
+    content:""; position:absolute; left:50%;
+    top:calc(clamp(22px,4.4vw,40px)*-1.15);
+    transform:translateX(-50%);
+    width:calc(clamp(22px,4.4vw,40px)*1.25); height:calc(clamp(22px,4.4vw,40px)*1.55);
+    background:radial-gradient(circle at 35% 28%, #ffe9ad, var(--brass) 45%, var(--brass-dark) 95%);
+    border-radius:50% 50% 46% 46% / 62% 62% 38% 38%;
+    box-shadow:0 3px 8px rgba(0,0,0,.55), inset -3px -4px 6px rgba(0,0,0,.35);
+  }
+  #pole::after{ /* collar */
+    content:""; position:absolute; left:50%; bottom:-4px; transform:translateX(-50%);
+    width:calc(clamp(22px,4.4vw,40px)*1.7); height:12px;
+    background:linear-gradient(#ffe9ad, var(--brass) 40%, var(--brass-dark));
+    border-radius:6px; box-shadow:0 4px 10px rgba(0,0,0,.5);
+  }
+  body.paused #pole{animation-play-state:paused;}
+
+  /* ---- tilted ring ---- */
+  #ringwrap{
+    position:absolute; inset:0; z-index:2; pointer-events:none;
+    display:grid; place-items:center;
+    transform:rotateX(57deg);
+    transform-style:preserve-3d;
+  }
+  svg{width:min(96vw, 118vh); height:min(96vw,118vh); overflow:visible;}
+  .ltr text, .ltr{font-family:var(--disp); font-weight:400;}
+  .ltr{paint-order:stroke fill;}
+
+  /* ---- control rail ---- */
+  #rail{
+    position:relative; z-index:10;
+    display:flex; align-items:flex-end; flex-wrap:wrap; gap:14px;
+    padding:14px 18px 13px;
+    background:linear-gradient(#f0d68c, var(--brass) 28%, #a8760f 88%, #6d4a0c);
+    border-top:3px solid #6d4a0c;
+    box-shadow:0 -14px 34px rgba(13,4,6,.65);
+  }
+  #rail::before{
+    content:""; position:absolute; top:-9px; left:0; right:0; height:14px;
+    background-image:radial-gradient(circle at 10px 50%, #ffe9ad 2.2px, var(--brass) 3.4px, #6d4a0c 4.6px, transparent 5.4px);
+    background-size:26px 100%;
+    filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));
+    pointer-events:none;
+  }
+  .ctl{display:flex; flex-direction:column; gap:5px; min-width:110px;}
+  .ctl.grow{flex:1 1 150px; max-width:230px;}
+  .ctl span{
+    font-family:var(--serif); font-size:10.5px; letter-spacing:.24em;
+    text-transform:uppercase; color:#4c2f05; text-shadow:0 1px 0 rgba(255,240,200,.5);
+  }
+  #word{
+    font-family:var(--disp); font-size:17px; letter-spacing:.08em;
+    color:var(--candy-dark); background:var(--cream);
+    border:2px solid #6d4a0c; border-radius:8px; outline:none;
+    padding:5px 9px; width:100%; text-transform:uppercase;
+  }
+  #word:focus{box-shadow:0 0 0 3px rgba(215,38,61,.45);}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:20px;
+    background:transparent; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:8px; border-radius:5px;
+    background:linear-gradient(#5b3d07,#8a5f14); border:1px solid #402903;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:20px; height:20px; margin-top:-7px;
+    border-radius:50%; border:2px solid #6d4a0c;
+    background:radial-gradient(circle at 35% 30%, #ffe9ad, var(--brass) 55%, #7a5311);
+    box-shadow:0 2px 5px rgba(0,0,0,.5);
+  }
+  input[type=range]::-moz-range-track{
+    height:8px; border-radius:5px; background:#6d4a0c; border:1px solid #402903;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px; height:18px; border-radius:50%; border:2px solid #6d4a0c;
+    background:radial-gradient(circle at 35% 30%, #ffe9ad, var(--brass) 55%, #7a5311);
+  }
+  #rail button{
+    font-family:var(--disp); font-size:15px; color:#3a2404;
+    background:radial-gradient(circle at 35% 28%, #ffe9ad, var(--brass) 55%, #8a5f14);
+    border:2px solid #6d4a0c; border-radius:10px;
+    padding:7px 14px; cursor:pointer; letter-spacing:.06em;
+    box-shadow:0 3px 0 #4c3205, 0 5px 10px rgba(0,0,0,.4);
+    transition:transform .08s ease, box-shadow .08s ease;
+  }
+  #rail button:active{transform:translateY(2px); box-shadow:0 1px 0 #4c3205;}
+  #dirBtn{font-size:20px; line-height:1; padding:4px 13px;}
+  #rail button.tgl.on{
+    background:radial-gradient(circle at 35% 28%, #7fd4dd, var(--teal) 60%, #0e4247);
+    color:var(--cream); border-color:#0e4247; box-shadow:0 3px 0 #083033, 0 5px 10px rgba(0,0,0,.4);
+  }
+  #playBtn{min-width:52px;}
+
+  @media (max-width:760px){
+    .ctl{min-width:90px;}
+    #rail{gap:10px; padding:12px 12px 11px;}
+    #ringwrap{transform:rotateX(46deg);}
+    svg{width:130vmin; height:130vmin;}
+    #hint{font-size:9.5px; letter-spacing:.06em;}
+  }
+  @media (max-width:430px){
+    #marq{letter-spacing:.22em; text-indent:.22em;}
+    .ctl{flex:1 1 44%;}
+    .ctl.grow{flex:1 1 100%; max-width:none;}
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="marq"><b>&#9670;</b>&nbsp; THE TYPE CAROUSEL &nbsp;<b>&#9670;</b></div>
+    <div id="pole"></div>
+    <div id="ringwrap">
+      <svg id="svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" aria-label="Orbiting word carousel">
+        <defs>
+          <path id="ringPath" d="" pathLength="1000"></path>
+        </defs>
+        <path id="trackPath" d="" fill="none" stroke="#1b6b72" stroke-opacity=".5" stroke-width="4" stroke-dasharray="3 16" stroke-linecap="round"></path>
+        <circle id="disc" cx="500" cy="500" r="86" fill="url(#discGrad)"></circle>
+        <g id="bulbs"></g>
+        <g id="words"></g>
+      </svg>
+    </div>
+    <div id="hint">type a word &middot; drag to spin, release to fling &middot; &larr; &rarr; step a letter &middot; space pauses</div>
+  </div>
+
+  <div id="rail">
+    <label class="ctl grow"><span>Word</span><input id="word" type="text" maxlength="12" value="CAROUSEL" spellcheck="false" autocomplete="off"></label>
+    <label class="ctl"><span>Speed</span><input type="range" id="speed" min="0" max="100" value="42"></label>
+    <button id="dirBtn" title="Reverse direction" aria-label="Reverse direction">&#8635;</button>
+    <label class="ctl"><span>Radius</span><input type="range" id="radius" min="16" max="42" value="30"></label>
+    <label class="ctl"><span>Spread</span><input type="range" id="spread" min="10" max="40" value="24"></label>
+    <button id="sineBtn" class="tgl" title="Vertical sine path mode">Sine</button>
+    <button id="playBtn" class="tgl" title="Pause / play">&#10074;&#10074;</button>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var TAU = Math.PI*2, VB = 1000, C = 500, PATHLEN = 1000, NBULBS = 26;
+  var svgNS = "http://www.w3.org/2000/svg";
+
+  var stage   = document.getElementById("stage");
+  var words   = document.getElementById("words");
+  var bulbsG  = document.getElementById("bulbs");
+  var ringP   = document.getElementById("ringPath");
+  var trackP  = document.getElementById("trackPath");
+
+  var defsGrad = document.createElementNS(svgNS,"radialGradient");
+  defsGrad.id = "discGrad";
+  [["0%","#ffe9ad"],["45%","#e0a526"],["100%","#8a5f14"]].forEach(function(s){
+    var st = document.createElementNS(svgNS,"stop");
+    st.setAttribute("offset",s[0]); st.setAttribute("stop-color",s[1]);
+    defsGrad.appendChild(st);
+  });
+  document.querySelector("#svg defs").appendChild(defsGrad);
+
+  var state = {
+    word: "CAROUSEL",
+    R: 270, spreadDeg: 24,
+    omega: 0.9, dir: 1,
+    base: 0, inertia: 0, t: 0,
+    sine: false, paused: false, dragging: false
+  };
+
+  var letters = [], bulbs = [];
+
+  function buildText(){
+    while (words.firstChild) words.removeChild(words.firstChild);
+    letters = [];
+    var chars = state.word.split("");
+    for (var i=0;i<chars.length;i++){
+      var t = document.createElementNS(svgNS,"text");
+      t.setAttribute("class","ltr");
+      t.setAttribute("text-anchor","middle");
+      t.setAttribute("font-size", 96);
+      t.setAttribute("fill", i%2 ? "#f7e8c9" : "#e0a526");
+      t.setAttribute("stroke", "#d7263d");
+      t.setAttribute("stroke-width", 2.4);
+      t.style.filter = "drop-shadow(0 3px 3px rgba(13,4,6,.6))";
+      var tp = document.createElementNS(svgNS,"textPath");
+      tp.setAttribute("href", "#ringPath");
+      tp.setAttribute("startOffset", 0);
+      tp.textContent = chars[i];
+      t.appendChild(tp);
+      words.appendChild(t);
+      letters.push({t:t, tp:tp});
+    }
+  }
+
+  function buildBulbs(){
+    while (bulbsG.firstChild) bulbsG.removeChild(bulbsG.firstChild);
+    bulbs = [];
+    for (var i=0;i<NBULBS;i++){
+      var c = document.createElementNS(svgNS,"circle");
+      c.setAttribute("r", 7.5);
+      c.setAttribute("stroke", "#8a5f14");
+      c.setAttribute("stroke-width", 1.5);
+      bulbsG.appendChild(c);
+      bulbs.push(c);
+    }
+  }
+
+  function circleD(r){
+    return "M "+C+" "+(C-r)+" A "+r+" "+r+" 0 1 1 "+C+" "+(C+r)+
+           " A "+r+" "+r+" 0 1 1 "+C+" "+(C-r);
+  }
+  function waveD(r){
+    var d = "", n = 90;
+    for (var k=0;k<=n;k++){
+      var th = k/n*TAU, p = pAt(th, r, true);
+      d += (k? " L ":"M ") + p[0].toFixed(1) + " " + p[1].toFixed(1);
+    }
+    return d + " Z";
+  }
+  function pAt(th, r, sine){
+    var rr = r + (sine ? 34*Math.sin(3*th - state.t*1.7) : 0);
+    return [C + rr*Math.sin(th), C - rr*Math.cos(th)];
+  }
+
+  function layout(){
+    ringP.setAttribute("d", circleD(state.R));
+    trackP.setAttribute("d", circleD(state.R));
+  }
+
+  function stepRad(){ return state.spreadDeg * Math.PI/180; }
+
+  function frame(){
+    var now = performance.now();
+    var dt = Math.min(0.05, (now - last)/1000); last = now;
+
+    if (!state.paused) state.t += dt;
+
+    if (!state.dragging && !state.paused){
+      state.base += (state.omega*state.dir + state.inertia) * dt;
+      state.inertia -= state.inertia * Math.min(1, 2.4*dt);
+      if (Math.abs(state.inertia) < 0.002) state.inertia = 0;
+    }
+
+    var n = letters.length, mid = (n-1)/2, st = stepRad();
+
+    if (state.sine){
+      var wd = waveD(state.R);
+      ringP.setAttribute("d", wd);
+      trackP.setAttribute("d", wd);
+    }
+
+    for (var i=0;i<n;i++){
+      var th = state.base + (i - mid)*st;
+      var o = ((th % TAU) + TAU) % TAU;
+      var L = letters[i];
+      L.tp.setAttribute("startOffset", (o/TAU*PATHLEN).toFixed(1));
+      var p = pAt(th, state.R, state.sine);
+      var f = (1 - Math.cos(th))/2;
+      var bank = 0.42 + 0.58*Math.abs(Math.sin(th));
+      var s = 0.78 + 0.5*f;
+      var deg = th*180/Math.PI;
+      L.t.setAttribute("transform",
+        "translate("+p[0].toFixed(1)+" "+p[1].toFixed(1)+") "+
+        "rotate("+deg.toFixed(1)+") scale("+bank.toFixed(3)+" "+s.toFixed(3)+") "+
+        "rotate("+(-deg).toFixed(1)+") translate("+(-p[0]).toFixed(1)+" "+(-p[1]).toFixed(1)+")");
+      L.t.style.opacity = (0.28 + 0.72*f).toFixed(2);
+    }
+
+    for (var j=0;j<NBULBS;j++){
+      var bt = j/NBULBS*TAU + state.t*0.45;
+      var bp = pAt(bt, state.R, state.sine);
+      var b = bulbs[j];
+      b.setAttribute("cx", bp[0].toFixed(1));
+      b.setAttribute("cy", bp[1].toFixed(1));
+      var g = 0.5 + 0.5*Math.sin(bt*6 - state.t*9);
+      b.style.opacity = (0.22 + 0.78*g).toFixed(2);
+      b.setAttribute("fill", g>0.62 ? "#f7e8c9" : "#e0a526");
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- drag to spin / fling ---------- */
+  var dragPrev = 0, dragVel = 0, dragT = 0;
+  function ptrAngle(e){
+    var r = stage.getBoundingClientRect();
+    return Math.atan2(e.clientY - (r.top+r.height/2), e.clientX - (r.left+r.width/2));
+  }
+  stage.addEventListener("pointerdown", function(e){
+    if (e.target.closest("#rail")) return;
+    state.dragging = true; stage.classList.add("dragging");
+    dragPrev = ptrAngle(e); dragVel = 0; dragT = performance.now();
+    state.inertia = 0;
+    try{ stage.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  stage.addEventListener("pointermove", function(e){
+    if (!state.dragging) return;
+    var a = ptrAngle(e), d = a - dragPrev;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    var now = performance.now(), dt = Math.max(0.001,(now-dragT)/1000);
+    state.base += d;
+    dragVel = 0.8*dragVel + 0.2*(d/dt);
+    dragPrev = a; dragT = now;
+  });
+  function endDrag(){
+    if (!state.dragging) return;
+    state.dragging = false; stage.classList.remove("dragging");
+    state.inertia = Math.max(-10, Math.min(10, dragVel));
+  }
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+
+  /* ---------- keyboard ---------- */
+  window.addEventListener("keydown", function(e){
+    if (e.target === wordIn) return;
+    if (e.key === "ArrowRight"){ state.base += stepRad(); e.preventDefault(); }
+    else if (e.key === "ArrowLeft"){ state.base -= stepRad(); e.preventDefault(); }
+    else if (e.key === " "){ togglePause(); e.preventDefault(); }
+  });
+
+  /* ---------- rail controls ---------- */
+  var wordIn = document.getElementById("word"),
+      speedIn = document.getElementById("speed"),
+      radiusIn = document.getElementById("radius"),
+      spreadIn = document.getElementById("spread"),
+      dirBtn = document.getElementById("dirBtn"),
+      sineBtn = document.getElementById("sineBtn"),
+      playBtn = document.getElementById("playBtn");
+
+  wordIn.addEventListener("input", function(){
+    var v = wordIn.value.toUpperCase().replace(/[^A-Z0-9&'!?.*\- ]/g,"");
+    if (!v) v = "A";
+    wordIn.value = v;
+    state.word = v;
+    buildText();
+  });
+  speedIn.addEventListener("input", function(){ state.omega = speedIn.value/100 * 2.2; });
+  radiusIn.addEventListener("input", function(){ state.R = radiusIn.value * 9; layout(); });
+  spreadIn.addEventListener("input", function(){ state.spreadDeg = +spreadIn.value; });
+  dirBtn.addEventListener("click", function(){
+    state.dir *= -1;
+    dirBtn.innerHTML = state.dir > 0 ? "&#8635;" : "&#8634;";
+  });
+  sineBtn.addEventListener("click", function(){
+    state.sine = !state.sine;
+    sineBtn.classList.toggle("on", state.sine);
+    if (!state.sine) layout();
+  });
+  function togglePause(){
+    state.paused = !state.paused;
+    document.body.classList.toggle("paused", state.paused);
+    playBtn.classList.toggle("on", state.paused);
+    playBtn.innerHTML = state.paused ? "&#9654;" : "&#10074;&#10074;";
+  }
+  playBtn.addEventListener("click", togglePause);
+
+  /* ---------- boot ---------- */
+  var last = performance.now();
+  state.omega = speedIn.value/100 * 2.2;
+  state.R = radiusIn.value * 9;
+  state.spreadDeg = +spreadIn.value;
+  buildBulbs();
+  buildText();
+  layout();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

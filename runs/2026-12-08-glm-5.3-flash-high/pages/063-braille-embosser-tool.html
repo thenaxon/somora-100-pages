@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Six Dots — a tactile-learning tool</title>
+<style>
+:root{
+  --cream:#F4F1E8; --ink:#2A2724; --raised:#1F6E6B; --flat:#C9C4B8;
+  --accent:#D9772E; --border:#B8B2A6; --card:#FBF9F2; --bad:#A3402E;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--sans);color:var(--ink);background:var(--cream);
+  background-image:radial-gradient(rgba(42,39,36,.055) 1px,transparent 1.4px);
+  background-size:26px 26px;line-height:1.5;min-height:100vh;
+}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button{font-family:inherit}
+
+header{
+  max-width:1060px;margin:0 auto;padding:26px 18px 18px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  border-bottom:3px double var(--border);
+}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:52px;height:78px;flex:none}
+.brand h1{font-size:clamp(1.5rem,4.5vw,2.1rem);letter-spacing:-.02em;line-height:1.1}
+.brand p{font-size:.85rem;color:#6b655b}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{
+  font-size:.88rem;border:1px solid var(--border);background:var(--card);color:var(--ink);
+  padding:.5rem .95rem;border-radius:8px;cursor:pointer;transition:transform .15s,border-color .15s,background .15s;
+  box-shadow:0 1px 0 rgba(42,39,36,.1);
+}
+.btn:hover{border-color:var(--raised);transform:translateY(-1px)}
+.btn:focus-visible,.cell:focus-visible,.choice:focus-visible,.switch input:focus-visible{outline:2px dashed var(--accent);outline-offset:3px}
+.btn.accent{background:var(--accent);border-color:#c2671f;color:#fff}
+.btn.accent:hover{background:#c2671f}
+.btn.active{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:.85rem;cursor:pointer;user-select:none}
+.switch input{
+  appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;
+  background:#d8d2c2;border:1px solid var(--border);position:relative;cursor:pointer;transition:background .2s;flex:none;
+}
+.switch input::after{
+  content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .2s;
+}
+.switch input:checked{background:var(--raised)}
+.switch input:checked::after{left:18px}
+
+main{max-width:1060px;margin:0 auto;padding:22px 18px 10px}
+.panel{
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:20px;box-shadow:0 2px 10px rgba(42,39,36,.06);margin-bottom:22px;
+}
+h2{font-size:1.05rem;letter-spacing:.01em;margin-bottom:4px}
+.sub{font-size:.82rem;color:#6b655b;margin-bottom:14px}
+
+.inputline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+#textInput{
+  flex:1;min-width:200px;font:inherit;font-size:1.05rem;color:var(--ink);
+  background:#fff;border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;
+  box-shadow:inset 0 2px 4px rgba(42,39,36,.06);
+}
+#textInput:focus{outline:2px solid var(--raised);outline-offset:1px;border-color:var(--raised)}
+#count{font-family:var(--mono);font-size:.75rem;color:#6b655b;white-space:nowrap}
+
+.cells{display:flex;flex-wrap:wrap;gap:10px}
+.cell{
+  background:#fff;border:1px solid var(--border);border-radius:10px;
+  padding:8px 7px 5px;cursor:pointer;box-shadow:0 1px 0 rgba(42,39,36,.08);
+  transition:transform .15s,border-color .15s,box-shadow .15s;
+  width:clamp(54px,13vw,80px);animation:rise .35s both;animation-delay:var(--d,0ms);
+}
+.cell:hover{transform:translateY(-3px);border-color:var(--raised);box-shadow:0 5px 12px rgba(42,39,36,.14)}
+.cell svg{display:block;width:100%;height:auto}
+.cell .label{display:block;text-align:center;font-size:.72rem;letter-spacing:.06em;margin-top:3px;color:var(--ink)}
+.cell .label.prefix{color:var(--accent);font-size:.62rem;text-transform:uppercase;letter-spacing:.12em}
+.cell .label.space{color:#8a8478;font-size:.6rem}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.dot{fill:var(--flat);transition:fill .25s;transform-box:fill-box;transform-origin:center}
+.dot.on{fill:url(#dotGrad)}
+@keyframes dotPulse{0%{transform:scale(1)}45%{transform:scale(1.5)}100%{transform:scale(1)}}
+@keyframes dotPulseFlat{0%{transform:scale(1)}45%{transform:scale(1.22);opacity:.55}100%{transform:scale(1)}}
+.dot.pulse{animation:dotPulse .5s ease both}
+.dot.pulseflat{animation:dotPulseFlat .5s ease both}
+
+.readout{
+  margin-top:16px;font-family:var(--mono);font-size:.85rem;background:var(--cream);
+  border:1px dashed var(--border);border-radius:8px;padding:10px 14px;white-space:pre;overflow-x:auto;
+}
+.hint{font-style:italic;color:#6b655b;text-align:center;padding:18px 6px;font-size:.92rem}
+
+#quiz .quiztop{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+.progress{font-family:var(--mono);font-size:.78rem;color:#6b655b}
+.quizstage{display:flex;flex-direction:column;align-items:center;gap:16px;padding:14px 0 4px}
+.qcell{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(42,39,36,.08);transition:border-color .15s}
+.qcell:hover{border-color:var(--raised)}
+.qcell svg{display:block;width:clamp(120px,32vw,150px);height:auto}
+.choices{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.choice{
+  min-width:58px;font-size:1.15rem;font-weight:600;padding:.55rem 0;border-radius:9px;
+  border:1px solid var(--border);background:#fff;color:var(--ink);cursor:pointer;
+  box-shadow:0 1px 0 rgba(42,39,36,.1);transition:transform .12s,border-color .12s,background .2s;
+}
+.choice:hover{transform:translateY(-2px);border-color:var(--raised)}
+.choice.good{background:var(--raised);border-color:var(--raised);color:#fff}
+.choice.bad{background:var(--bad);border-color:var(--bad);color:#fff;animation:shake .35s}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-5px)}60%{transform:translateX(5px)}}
+.verdict{font-family:var(--mono);font-size:.85rem;min-height:1.4em;text-align:center}
+.verdict.ok{color:var(--raised)}
+.verdict.no{color:var(--bad)}
+.quizend{text-align:center;padding:10px 0}
+.quizend p{margin:8px 0 14px}
+.scorecells{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.scorecells svg{width:34px;height:51px;background:#fff;border:1px solid var(--border);border-radius:6px;padding:3px}
+.quizend .btn{margin:4px}
+
+.chartwrap{max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:10px;
+  background:#fff;padding:12px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.chartwrap::-webkit-scrollbar{width:9px;height:9px}
+.chartwrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:5px}
+.chartgroup{margin-bottom:10px}
+.chartgroup:last-child{margin-bottom:0}
+.chartgroup h3{font-size:.68rem;text-transform:uppercase;letter-spacing:.14em;color:#6b655b;margin:4px 0 8px}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.ch{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 4px 6px;
+  border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.ch svg{width:38px;height:57px}
+.ch b{font-size:.95rem}
+.ch .map{font-family:var(--mono);font-size:.6rem;color:#8a8478;letter-spacing:.08em}
+
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:16px}
+.rule{border:1px solid var(--border);border-radius:10px;background:var(--cream);padding:14px}
+.rule h3{font-size:.85rem;margin-bottom:8px}
+.rule .demo{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.rule .demo svg{width:40px;height:60px;background:#fff;border:1px solid var(--border);border-radius:7px;padding:4px}
+.rule .plus{font-family:var(--mono);color:#8a8478}
+.rule .eq{font-family:var(--mono);color:var(--accent);font-weight:700}
+.rule p{font-size:.8rem;color:#57524a}
+.rule .numsvg text{font-family:var(--mono);font-size:22px;fill:var(--ink)}
+
+footer{max-width:1060px;margin:0 auto;padding:6px 18px 34px;font-size:.75rem;color:#8a8478;text-align:center}
+
+.overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;transition:opacity .25s}
+.overlay.show{opacity:1}
+.overlay .scrim{position:absolute;inset:0;background:rgba(42,39,36,.74)}
+.platestage{position:relative;perspective:1100px;width:100%;max-width:820px;display:flex;justify-content:center}
+.close{
+  position:absolute;top:-16px;right:-4px;z-index:3;width:36px;height:36px;border-radius:50%;
+  border:1px solid var(--border);background:var(--card);color:var(--ink);font-size:1.15rem;cursor:pointer;
+  box-shadow:0 2px 6px rgba(0,0,0,.3);
+}
+.close:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.paper{
+  position:relative;width:100%;min-height:340px;padding:clamp(20px,4vw,38px);border-radius:6px;
+  background:radial-gradient(130% 100% at 25% 0%,#fffef8 0%,#f8f3e3 55%,#ece4cd 100%);
+  box-shadow:0 30px 60px rgba(30,25,15,.5),inset 0 2px 0 rgba(255,255,255,.65);
+  transform-style:preserve-3d;will-change:transform;transition:transform .18s ease-out;
+}
+.paper::before{
+  content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none;mix-blend-mode:multiply;
+  background:
+    repeating-linear-gradient(0deg,rgba(160,140,100,.05) 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(90deg,rgba(160,140,100,.04) 0 1px,transparent 1px 4px);
+}
+.sheen{
+  position:absolute;inset:0;border-radius:6px;pointer-events:none;
+  background:radial-gradient(240px 240px at var(--sx,50%) var(--sy,20%),rgba(255,255,255,.55),rgba(255,255,255,0) 70%);
+}
+.paperhead{font-family:var(--mono);font-size:.68rem;letter-spacing:.28em;text-transform:uppercase;color:#8a8064;margin-bottom:22px}
+.emboss{--ed:clamp(8px,1.8vw,12px);display:flex;flex-wrap:wrap;gap:16px 20px;align-items:flex-end;justify-content:center;padding:8px 0 18px}
+.ecell{display:grid;grid-template-columns:repeat(2,var(--ed));gap:calc(var(--ed)*.38)}
+.ecell.gap{margin-right:20px}
+.edot{width:var(--ed);height:var(--ed);border-radius:50%}
+.edot.up{
+  background:radial-gradient(circle at 35% 30%,#f4ecda,#e6dcbf 65%,#d9ccab);
+  box-shadow:
+    inset -1px -2px 3px rgba(120,100,60,.4),inset 2px 2px 3px rgba(255,255,255,.85),
+    2px 3px 5px rgba(80,60,30,.38),-1px -1px 2px rgba(255,255,255,.7);
+}
+.edot.down{box-shadow:inset 1px 2px 3px rgba(120,100,60,.16)}
+.paperfoot{font-family:var(--mono);font-size:.68rem;color:#8a8064;text-align:center;border-top:1px solid rgba(160,140,100,.3);padding-top:14px}
+
+@media (max-width:480px){
+  header{padding-top:20px}
+  .brand svg{width:42px;height:63px}
+  .panel{padding:16px}
+  .controls{width:100%}
+  .chartwrap{max-height:240px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="dotGrad" cx="35%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#4FA39B"/>
+      <stop offset="55%" stop-color="#1F6E6B"/>
+      <stop offset="100%" stop-color="#15504E"/>
+    </radialGradient>
+  </defs>
+</svg>
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 100 150" aria-hidden="true" focusable="false">
+      <circle class="dot on" cx="33" cy="33" r="16.5"/><circle class="dot on" cx="67" cy="33" r="16.5"/>
+      <circle class="dot on" cx="33" cy="75" r="16.5"/><circle class="dot on" cx="67" cy="75" r="16.5"/>
+      <circle class="dot" cx="33" cy="117" r="16.5"/><circle class="dot" cx="67" cy="117" r="16.5"/>
+    </svg>
+    <div>
+      <h1>Six Dots</h1>
+      <p>see it · hear it · feel it — a tactile-learning tool</p>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="switch"><input type="checkbox" id="readAloud" title="When on, clicked cells are spoken aloud"> Read aloud</label>
+    <button class="btn" id="quizBtn" type="button">Quiz mode</button>
+    <button class="btn accent" id="plateBtn" type="button">Preview plate</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel" id="composer">
+    <h2>Write in braille</h2>
+    <p class="sub">Grade 1 English (uncontracted). Type below and each letter becomes a six-dot cell.</p>
+    <div class="inputline">
+      <input id="textInput" maxlength="60" value="Hello, world!" placeholder="Type a word or sentence…" aria-label="Text to translate into braille" autocomplete="off" spellcheck="false">
+      <span id="count" aria-hidden="true">0/60</span>
+    </div>
+    <div id="cells" class="cells" role="group" aria-label="Braille cells for your text"></div>
+    <p id="hint" class="hint" hidden>No braille-able characters yet — try a letter, a number, or a period.</p>
+    <div id="readout" class="readout" hidden></div>
+    <p id="live" class="sr-only" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" id="quiz" hidden>
+    <div class="quiztop">
+      <div>
+        <h2>Quiz: decode the cell</h2>
+        <p class="sub" id="quizSub">Which letter is this? Click an answer, or press its key.</p>
+      </div>
+      <span class="progress" id="progress"></span>
+    </div>
+    <div class="quizstage" id="quizStage"></div>
+  </section>
+
+  <section class="panel" id="reference">
+    <h2>The alphabet, in six dots</h2>
+    <p class="sub">Every character is one cell of up to six raised dots. Scroll the chart; the monospace figures list which dots are raised.</p>
+    <div class="chartwrap"><div id="chart"></div></div>
+    <div class="rules" id="rules"></div>
+  </section>
+</main>
+
+<footer>Six Dots · piece 063 of 100 HTML Files · dot 6 marks a capital · dots 3-4-5-6 mark a number</footer>
+
+<div class="overlay" id="plateOverlay" hidden role="dialog" aria-modal="true" aria-label="Embosser preview">
+  <div class="scrim" id="plateScrim"></div>
+  <div class="platestage" id="plateStage">
+    <div class="paper" id="paper">
+      <div class="sheen" id="sheen"></div>
+      <div class="paperhead">embosser preview · plate 063</div>
+      <div class="emboss" id="emboss"></div>
+      <div class="paperfoot">move your pointer across the plate — the relief catches the light</div>
+    </div>
+    <button class="close" id="closePlate" type="button" aria-label="Close preview">×</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s);};
+var POS={1:[33,33],2:[33,75],3:[33,117],4:[67,33],5:[67,75],6:[67,117]};
+var LETTERS={a:[1],b:[1,2],c:[1,4],d:[1,4,5],e:[1,5],f:[1,2,4],g:[1,2,4,5],h:[1,2,5],i:[2,4],j:[2,4,5],
+k:[1,3],l:[1,2,3],m:[1,3,4],n:[1,3,4,5],o:[1,3,5],p:[1,2,3,4],q:[1,2,3,4,5],r:[1,2,3,5],s:[2,3,4],t:[2,3,4,5],
+u:[1,3,6],v:[1,2,3,6],w:[2,4,5,6],x:[1,3,4,6],y:[1,3,4,5,6],z:[1,3,5,6]};
+var PUNCT={".":[2,5,6],",":[2],"?":[2,3,6],"!":[2,3,5],"'":[3],"-":[3,6],";":[2,3],":":[1,5,6]};
+var DIGIT={"1":"a","2":"b","3":"c","4":"d","5":"e","6":"f","7":"g","8":"h","9":"i","0":"j"};
+var CAP=[6],NUM=[3,4,5,6];
+var REDUCED=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function dotList(d){return d?d.join(", "):"no dots";}
+function cellSVG(dots){
+  var s='<svg viewBox="0 0 100 150" aria-hidden="true" focusable="false">';
+  for(var d=1;d<=6;d++){
+    var on=dots&&dots.indexOf(d)>-1;
+    s+='<circle class="dot'+(on?" on":"")+'" cx="'+POS[d][0]+'" cy="'+POS[d][1]+'" r="16.5"/>';
+  }
+  return s+"</svg>";
+}
+function numberedSVG(){
+  var s='<svg class="numsvg" viewBox="0 0 100 150" aria-hidden="true" focusable="false">';
+  for(var d=1;d<=6;d++){
+    s+='<circle class="dot" cx="'+POS[d][0]+'" cy="'+POS[d][1]+'" r="16.5" opacity=".4"/>';
+    s+='<text x="'+POS[d][0]+'" y="'+(POS[d][1]+8)+'" text-anchor="middle">'+d+"</text>";
+  }
+  return s+"</svg>";
+}
+function mapGrid(dots){
+  var lines=[];
+  for(var r=0;r<3;r++){
+    lines.push((dots&&dots.indexOf(r+1)>-1?"●":"○")+" "+(dots&&dots.indexOf(r+4)>-1?"●":"○"));
+  }
+  return lines.join("\n");
+}
+function encode(text){
+  var out=[],inNum=false;
+  for(var k=0;k<text.length;k++){
+    var ch=text[k];
+    if(ch===" "){out.push({dots:null,ch:" ",kind:"space"});inNum=false;continue;}
+    if(/[0-9]/.test(ch)){
+      if(!inNum){out.push({dots:NUM.slice(),ch:"num",kind:"prefix"});inNum=true;}
+      out.push({dots:LETTERS[DIGIT[ch]].slice(),ch:ch,kind:"digit"});
+      continue;
+    }
+    inNum=false;
+    if(/[A-Z]/.test(ch)){out.push({dots:CAP.slice(),ch:"cap",kind:"prefix"});}
+    var low=ch.toLowerCase();
+    if(LETTERS[low]){out.push({dots:LETTERS[low].slice(),ch:ch,kind:"letter"});}
+    else if(PUNCT[ch]){out.push({dots:PUNCT[ch].slice(),ch:ch,kind:"punct"});}
+  }
+  return out;
+}
+function describe(t){
+  if(t.kind==="space")return"space";
+  if(t.ch==="cap")return"capital sign, dot 6";
+  if(t.ch==="num")return"number sign, dots 3, 4, 5, 6";
+  return"letter "+t.ch.toUpperCase()+", dots "+dotList(t.dots);
+}
+function speak(text){
+  if(!$("#readAloud").checked||!("speechSynthesis" in window))return;
+  try{
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text);
+    u.rate=.95;u.pitch=1;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+var input=$("#textInput"),cellsEl=$("#cells"),hintEl=$("#hint"),readout=$("#readout"),live=$("#live"),countEl=$("#count");
+var toks=[];
+
+function pulseCell(container,dots){
+  var cdots=container.querySelectorAll(".dot");
+  cdots.forEach(function(c,idx){
+    c.classList.remove("pulse","pulseflat");
+    if(c._t)clearTimeout(c._t);
+    var cls=(dots&&dots.indexOf(idx+1)>-1)?"pulse":"pulseflat";
+    c._t=setTimeout(function(){c.classList.add(cls);},idx*150);
+  });
+}
+
+function renderCells(){
+  var text=input.value;
+  countEl.textContent=text.length+"/60";
+  toks=encode(text);
+  cellsEl.innerHTML="";
+  if(!toks.length){
+    cellsEl.hidden=true;hintEl.hidden=false;readout.hidden=true;return;
+  }
+  cellsEl.hidden=false;hintEl.hidden=true;
+  toks.forEach(function(t,i){
+    var b=document.createElement("button");
+    b.type="button";b.className="cell";b.dataset.i=i;
+    b.style.setProperty("--d",Math.min(i*22,440)+"ms");
+    var label;
+    if(t.kind==="space")label='<span class="label space">space</span>';
+    else if(t.kind==="prefix")label='<span class="label prefix">'+(t.ch==="cap"?"cap":"num")+"</span>";
+    else label='<span class="label">'+esc(t.ch)+"</span>";
+    b.innerHTML=cellSVG(t.dots)+label;
+    var a;
+    if(t.kind==="space")a="Space. Blank cell. Cell "+(i+1)+" of "+toks.length+".";
+    else if(t.kind==="prefix")a=describe(t)+". Cell "+(i+1)+" of "+toks.length+".";
+    else a="Letter "+t.ch.toUpperCase()+". Dots "+dotList(t.dots)+". Cell "+(i+1)+" of "+toks.length+".";
+    b.setAttribute("aria-label",a);
+    cellsEl.appendChild(b);
+  });
+}
+
+cellsEl.addEventListener("click",function(e){
+  var b=e.target.closest(".cell");
+  if(!b)return;
+  var t=toks[+b.dataset.i];
+  if(!t)return;
+  pulseCell(b,t.dots);
+  var head=t.ch.toUpperCase()+(t.kind==="space"?"":" · cell "+(+b.dataset.i+1)+" of "+toks.length)+" · dots "+dotList(t.dots);
+  readout.textContent=head+"\n\n"+mapGrid(t.dots);
+  readout.hidden=false;
+  live.textContent=describe(t);
+  speak(describe(t));
+});
+
+input.addEventListener("input",renderCells);
+
+function buildChart(){
+  var html='<div class="chartgroup"><h3>Letters a–z</h3><div class="chgrid">';
+  Object.keys(LETTERS).forEach(function(l){
+    html+='<div class="ch">'+cellSVG(LETTERS[l])+"<b>"+l.toUpperCase()+"</b>"+
+      '<span class="map">'+LETTERS[l].join("·")+"</span></div>";
+  });
+  html+="</div></div>";
+  html+='<div class="chartgroup"><h3>Digits 1–0 (after the number sign)</h3><div class="chgrid">';
+  html+='<div class="ch">'+cellSVG(NUM)+"<b>⌗</b><span class=\"map\">3·4·5·6</span></div>";
+  ["1","2","3","4","5","6","7","8","9","0"].forEach(function(d){
+    var p=LETTERS[DIGIT[d]];
+    html+='<div class="ch">'+cellSVG(p)+"<b>"+d+"</b><span class=\"map\">"+p.join("·")+"</span></div>";
+  });
+  html+="</div></div>";
+  html+='<div class="chartgroup"><h3>Punctuation</h3><div class="chgrid">';
+  Object.keys(PUNCT).forEach(function(p){
+    html+='<div class="ch">'+cellSVG(PUNCT[p])+"<b>"+esc(p)+"</b><span class=\"map\">"+PUNCT[p].join("·")+"</span></div>";
+  });
+  html+="</div></div>";
+  $("#chart").innerHTML=html;
+}
+
+function buildRules(){
+  var r1='<div class="rule"><h3>How a cell is numbered</h3><div class="demo">'+numberedSVG()+"</div>"+
+    "<p>Dots are numbered 1-2-3 down the left column and 4-5-6 down the right. Six positions give 64 patterns: 63 characters plus the blank space.</p></div>";
+  var r2='<div class="rule"><h3>Numbers</h3><div class="demo">'+cellSVG(NUM)+'<span class="plus">+</span>'+cellSVG(LETTERS.a)+
+    '<span class="eq">= 1</span></div><p>Digits reuse the shapes of a–j. The number sign (dots 3-4-5-6) tells you to read the next run of cells as 1 through 0.</p></div>';
+  var r3='<div class="rule"><h3>Capital letters</h3><div class="demo">'+cellSVG(CAP)+'<span class="plus">+</span>'+cellSVG(LETTERS.b)+
+    '<span class="eq">= B</span></div><p>A single dot 6 placed before a letter marks it as uppercase. Names and sentence starts each carry their own dot 6.</p></div>';
+  $("#rules").innerHTML=r1+r2+r3;
+}
+
+var q={on:false,qs:[],results:[],i:0,score:0,answered:false};
+var quizSec=$("#quiz"),composer=$("#composer"),refSec=$("#reference"),quizBtn=$("#quizBtn");
+
+function shuffle(a){
+  for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
+  return a;
+}
+function startQuiz(){
+  q={on:true,qs:shuffle(Object.keys(LETTERS)).slice(0,5),results:[],i:0,score:0,answered:false};
+  composer.hidden=true;refSec.hidden=true;quizSec.hidden=false;
+  quizBtn.textContent="Exit quiz";quizBtn.classList.add("active");
+  $("#quizStage").innerHTML="";
+  renderQ();
+}
+function exitQuiz(){
+  q.on=false;
+  quizSec.hidden=true;composer.hidden=false;refSec.hidden=false;
+  quizBtn.textContent="Quiz mode";quizBtn.classList.remove("active");
+  window.speechSynthesis&&window.speechSynthesis.cancel();
+}
+function renderQ(){
+  var letter=q.qs[q.i];
+  $("#progress").textContent="cell "+(q.i+1)+" / 5 · score "+q.score;
+  var stage=$("#quizStage");
+  var others=shuffle(Object.keys(LETTERS).filter(function(l){return l!==letter;})).slice(0,3);
+  var choices=shuffle(others.concat([letter]));
+  stage.innerHTML='<div class="qcell" id="qcell" role="button" tabindex="0" aria-label="Mystery braille cell. Click to hear its dot numbers.">'+cellSVG(LETTERS[letter])+"</div>"+
+    '<div class="choices" id="choices">'+choices.map(function(c){
+      return '<button class="choice" type="button" data-l="'+c+'" aria-label="Answer '+c.toUpperCase()+'">'+c.toUpperCase()+"</button>";
+    }).join("")+"</div>"+
+    '<p class="verdict" id="verdict" aria-live="polite"></p>';
+  $("#choices").addEventListener("click",function(e){
+    var b=e.target.closest(".choice");
+    if(b)answer(b.dataset.l,b);
+  });
+  var qc=$("#qcell");
+  var reveal=function(){
+    pulseCell(qc,LETTERS[letter]);
+    live.textContent="Dots "+dotList(LETTERS[letter]);
+    speak("Dots "+dotList(LETTERS[letter]));
+  };
+  qc.addEventListener("click",reveal);
+  qc.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();reveal();}});
+}
+function answer(letter,btn){
+  if(q.answered)return;
+  q.answered=true;
+  var target=q.qs[q.i];
+  var correct=letter===target;
+  var verdict=$("#verdict");
+  if(correct){
+    q.score++;
+    btn.classList.add("good");
+    verdict.className="verdict ok";
+    verdict.textContent="correct — "+target.toUpperCase()+", dots "+dotList(LETTERS[target]);
+    pulseCell($("#qcell"),LETTERS[target]);
+    speak("Correct. "+target.toUpperCase()+". Dots "+dotList(LETTERS[target]));
+  }else{
+    btn.classList.add("bad");
+    var good=$("#choices").querySelector('[data-l="'+target+'"]');
+    if(good)good.classList.add("good");
+    verdict.className="verdict no";
+    verdict.textContent="that was "+letter.toUpperCase()+" — the cell is "+target.toUpperCase()+", dots "+dotList(LETTERS[target]);
+    speak("That is "+target.toUpperCase()+". Dots "+dotList(LETTERS[target]));
+  }
+  q.results.push(correct);
+  q.score=Math.round(q.results.filter(Boolean).length);
+  $("#progress").textContent="cell "+(q.i+1)+" / 5 · score "+q.score;
+  setTimeout(function(){
+    q.i++;
+    if(q.i<5)renderQ();else finish();
+  },1600);
+}
+function finish(){
+  var msg=q.score===5?"Flawless reading.":q.score>=3?"Good fingers. Keep going.":"The dots will come — try again.";
+  var cells="";
+  q.results.forEach(function(ok){cells+='<span class="sc">'+cellSVG(ok?[1,2,3,4,5,6]:[])+"</span>";});
+  $("#quizStage").innerHTML='<div class="quizend">'+
+    "<h2>"+q.score+" of 5 decoded</h2>"+
+    '<p class="sub">'+msg+" Your score, written in braille:</p>"+
+    '<div class="scorecells">'+cells+"</div>"+
+    '<button class="btn accent" id="again" type="button">Try five more</button> '+
+    '<button class="btn" id="back" type="button">Back to writing</button></div>';
+  $("#progress").textContent="done · score "+q.score;
+  live.textContent="Quiz finished. You scored "+q.score+" out of 5.";
+  speak("Quiz finished. You scored "+q.score+" out of 5.");
+  $("#again").addEventListener("click",startQuiz);
+  $("#back").addEventListener("click",exitQuiz);
+}
+quizBtn.addEventListener("click",function(){q.on?exitQuiz():startQuiz();});
+
+document.addEventListener("keydown",function(e){
+  var overlay=$("#plateOverlay");
+  if(!overlay.hidden&&e.key==="Escape"){closePlate();return;}
+  if(q.on&&!q.answered&&/^[a-zA-Z]$/.test(e.key)){
+    var k=e.key.toLowerCase();
+    var btn=$("#choices")&&$("#choices").querySelector('[data-l="'+k+'"]');
+    if(btn)btn.click();
+  }
+});
+
+var overlay=$("#plateOverlay"),paper=$("#paper"),sheen=$("#sheen"),emboss=$("#emboss");
+function buildEmboss(text){
+  var t=encode(text);
+  if(!t.length)t=encode("six dots");
+  var html="";
+  t.forEach(function(tok){
+    var cls="ecell"+(tok.kind==="space"?" gap":"");
+    html+='<span class="'+cls+'">';
+    for(var d=1;d<=6;d++){
+      html+='<span class="edot '+(tok.dots&&tok.dots.indexOf(d)>-1?"up":"down")+'"></span>';
+    }
+    html+="</span>";
+  });
+  emboss.innerHTML=html;
+}
+function openPlate(){
+  buildEmboss(input.value.trim()||"Six Dots");
+  overlay.hidden=false;
+  document.body.style.overflow="hidden";
+  requestAnimationFrame(function(){overlay.classList.add("show");});
+  $("#closePlate").focus();
+}
+function closePlate(){
+  overlay.classList.remove("show");
+  document.body.style.overflow="";
+  setTimeout(function(){overlay.hidden=true;},250);
+}
+$("#plateBtn").addEventListener("click",openPlate);
+$("#closePlate").addEventListener("click",closePlate);
+$("#plateScrim").addEventListener("click",closePlate);
+$("#plateStage").addEventListener("pointermove",function(e){
+  if(REDUCED)return;
+  var r=paper.getBoundingClientRect();
+  var x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  paper.style.transform="rotateX("+((.5-y)*14).toFixed(2)+"deg) rotateY("+((x-.5)*18).toFixed(2)+"deg)";
+  sheen.style.setProperty("--sx",(x*100).toFixed(1)+"%");
+  sheen.style.setProperty("--sy",(y*100).toFixed(1)+"%");
+});
+$("#plateStage").addEventListener("pointerleave",function(){
+  paper.style.transform="";
+  sheen.style.setProperty("--sx","50%");sheen.style.setProperty("--sy","20%");
+});
+
+buildChart();
+buildRules();
+renderCells();
+})();
+</script>
+</body>
+</html>

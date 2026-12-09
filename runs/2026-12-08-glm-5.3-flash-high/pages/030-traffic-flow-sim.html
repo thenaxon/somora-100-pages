@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Rush Hour on Ring Road</title>
+<style>
+  :root{
+    --asphalt:#3A3A3E;
+    --mark:#D9D9D2;
+    --c1:#D95D39;
+    --c2:#E8C547;
+    --c3:#6B9AC4;
+    --c4:#8BC4A0;
+    --brake:#FF3B2F;
+    --panel:rgba(24,23,28,.82);
+    --mono:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,'Cascadia Mono','Courier New',monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:#14121a;
+    font-family:var(--mono);
+    color:var(--mark);
+    -webkit-user-select:none;user-select:none;
+  }
+  canvas#scene{
+    position:fixed;inset:0;width:100vw;height:100vh;display:block;
+    touch-action:none;cursor:crosshair;
+  }
+  /* ---------- stats bar ---------- */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:5;
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+    padding:10px 16px;
+    background:linear-gradient(to bottom, rgba(12,11,16,.85), rgba(12,11,16,0));
+    font-size:11px;letter-spacing:.08em;
+    pointer-events:none;
+  }
+  header .brand{
+    color:var(--c1);font-weight:700;letter-spacing:.18em;white-space:nowrap;
+  }
+  header .brand small{color:var(--mark);opacity:.55;font-weight:400;letter-spacing:.14em;margin-left:8px}
+  .stat{white-space:nowrap}
+  .stat b{color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+  .stat .u{opacity:.45;font-size:9px;margin-left:2px}
+  .stat .lab{opacity:.5;margin-right:6px;font-size:9px;letter-spacing:.16em}
+  #statCars b{color:var(--c1)}
+  #statSpeed b{color:var(--c2)}
+  #statFlow b{color:var(--c3)}
+  #sparkBox{
+    margin-left:auto;position:relative;
+    width:158px;height:42px;flex:0 0 auto;
+    border:1px solid rgba(217,217,210,.22);
+    background:rgba(16,15,20,.6);border-radius:4px;overflow:hidden;
+  }
+  #spark{width:100%;height:100%;display:block}
+  #sparkBox .tag{
+    position:absolute;top:2px;left:5px;font-size:8px;letter-spacing:.14em;
+    color:var(--c2);opacity:.8;pointer-events:none;
+  }
+  /* ---------- controls ---------- */
+  footer{
+    position:fixed;left:0;right:0;bottom:0;z-index:5;
+    display:flex;align-items:center;justify-content:center;
+    gap:14px 26px;flex-wrap:wrap;
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:var(--panel);
+    border-top:1px solid rgba(217,217,210,.14);
+    backdrop-filter:blur(6px);
+    font-size:10px;letter-spacing:.12em;
+  }
+  footer label{display:flex;align-items:center;gap:10px;white-space:nowrap}
+  footer .val{color:#fff;font-variant-numeric:tabular-nums;min-width:3ch;text-align:right}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:min(180px,34vw);height:22px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;background:rgba(217,217,210,.28);border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:15px;height:15px;border-radius:50%;
+    background:var(--c1);border:2px solid #1a191e;
+    margin-top:-6px;box-shadow:0 0 0 1px rgba(217,217,210,.3);
+  }
+  input[type=range]::-moz-range-track{height:3px;background:rgba(217,217,210,.28);border-radius:2px}
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;background:var(--c1);
+    border:2px solid #1a191e;box-shadow:0 0 0 1px rgba(217,217,210,.3);
+  }
+  #carsR::-webkit-slider-thumb{background:var(--c1)}
+  #aggrR::-webkit-slider-thumb{background:var(--c2)}
+  button#tap{
+    font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.16em;
+    color:#fff;background:var(--brake);
+    border:1px solid rgba(255,255,255,.25);border-radius:4px;
+    padding:9px 18px;cursor:pointer;
+    box-shadow:0 0 14px rgba(255,59,47,.35);
+    transition:transform .08s ease, box-shadow .2s ease;
+  }
+  button#tap:hover{box-shadow:0 0 22px rgba(255,59,47,.6)}
+  button#tap:active{transform:scale(.94)}
+  footer .hint{width:100%;text-align:center;font-size:9px;opacity:.4;letter-spacing:.1em}
+  @media (max-width:480px){
+    header{gap:8px 14px;font-size:10px;padding:8px 10px}
+    header .brand small{display:none}
+    #sparkBox{width:104px;height:34px}
+    footer{gap:8px 16px}
+    footer .hint{display:none}
+    input[type=range]{width:min(150px,30vw)}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header>
+  <span class="brand">RING ROAD<small>RUSH HOUR</small></span>
+  <span class="stat" id="statCars"><span class="lab">CARS</span><b>—</b></span>
+  <span class="stat" id="statSpeed"><span class="lab">AVG</span><b>—</b><span class="u">KM/H</span></span>
+  <span class="stat" id="statFlow"><span class="lab">FLOW</span><b>—</b><span class="u">VEH/H</span></span>
+  <span id="sparkBox"><canvas id="spark"></canvas><span class="tag">AVG · 60s</span></span>
+</header>
+
+<footer>
+  <label>CARS
+    <input type="range" id="carsR" min="12" max="90" step="1" value="42">
+    <span class="val" id="carsV">42</span>
+  </label>
+  <label>AGGRESSION
+    <input type="range" id="aggrR" min="0" max="100" step="1" value="55">
+    <span class="val" id="aggrV">55</span>
+  </label>
+  <button id="tap" type="button">BRAKE TAP</button>
+  <span class="hint">drag on the road to drop a slow zone · [space] = brake tap</span>
+</footer>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================== canvas setup ============================== */
+const cv  = document.getElementById('scene');
+const ctx = cv.getContext('2d');
+const sp  = document.getElementById('spark');
+const sctx = sp.getContext('2d');
+const TAU = Math.PI * 2;
+
+let W = 0, H = 0, dpr = 1;
+let cx = 0, cy = 0, rx = 0, ry = 0;   // ellipse geometry (px)
+let ppm = 3;                          // pixels per meter
+let ringM = 800;                      // ring circumference in meters
+let P = [];                           // ring lookup points (px)
+let cum = [];                         // cumulative arc length (px)
+let totalPx = 0;
+
+/* dusk scatter of distant city lights (regenerated per resize) */
+let dots = [];
+
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width  = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const padX = Math.max(18, W * 0.03);
+  const topPad = 74, botPad = 118;
+  rx = Math.max(60, W / 2 - padX);
+  ry = Math.max(46, (H - topPad - botPad) / 2);
+  cy = topPad + ry + 4;
+  cx = W / 2;
+
+  ppm = Math.max(1.4, Math.min(3.2, (rx + ry) / 190));
+  buildRing();
+  ringM = totalPx / ppm;
+  makeDots();
+
+  const r = sp.getBoundingClientRect();
+  sp.width  = Math.round(r.width * dpr);
+  sp.height = Math.round(r.height * dpr);
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function buildRing(){
+  P = []; cum = [];
+  const N = 1024;
+  let c = 0, px = 0, py = 0;
+  for (let i = 0; i <= N; i++){
+    const th = i / N * TAU;
+    const x = cx + rx * Math.cos(th);
+    const y = cy + ry * Math.sin(th);
+    if (i > 0) c += Math.hypot(x - px, y - py);
+    P.push([x, y]); cum.push(c);
+    px = x; py = y;
+  }
+  totalPx = c;
+}
+
+function ptAt(sMeters){
+  let s = (sMeters * ppm) % totalPx;
+  if (s < 0) s += totalPx;
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1){
+    const m = (lo + hi) >> 1;
+    if (cum[m] <= s) lo = m; else hi = m;
+  }
+  const span = (cum[hi] - cum[lo]) || 1;
+  const t = (s - cum[lo]) / span;
+  const a = P[lo], b = P[hi];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+function tangentAt(sMeters){
+  const d = 0.8;
+  const a = ptAt(sMeters - d), b = ptAt(sMeters + d);
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l = Math.hypot(dx, dy) || 1;
+  return [dx / l, dy / l];
+}
+
+function nearestS(x, y){
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < P.length; i++){
+    const dx = P[i][0] - x, dy = P[i][1] - y;
+    const d = dx * dx + dy * dy;
+    if (d < bd){ bd = d; best = i; }
+  }
+  return cum[best] / ppm;
+}
+
+function makeDots(){
+  dots = [];
+  let seed = 20261208;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const n = Math.round(W * H / 14000);
+  for (let i = 0; i < n; i++){
+    const x = rnd() * W, y = rnd() * H;
+    const nx = (x - cx) / (rx * 1.18), ny = (y - cy) / (ry * 1.18);
+    if (nx * nx + ny * ny < 1) continue;            // keep clear of the road
+    const warm = rnd() < 0.6;
+    dots.push({
+      x, y,
+      r: 0.6 + rnd() * 1.3,
+      c: warm ? '255,190,120' : '150,180,220',
+      a: 0.25 + rnd() * 0.5,
+      ph: rnd() * TAU,
+      sp: 0.4 + rnd() * 1.4
+    });
+  }
+}
+
+/* ============================== traffic model ============================= */
+const COLORS = ['#D95D39', '#E8C547', '#6B9AC4', '#8BC4A0'];
+const LANE_OFF = 2.0;        // lane offset from centerline, meters (outward)
+const ROAD_HALF = 4.0;       // half road width, meters
+
+let cars = [];
+let zones = [];
+let targetCount = 42;
+
+function makeCar(s){
+  const van = Math.random() < 0.12;
+  return {
+    s: ((s % ringM) + ringM) % ringM,
+    v: 8 + Math.random() * 6,
+    len: van ? 6.4 : 4.2 + Math.random() * 1.1,
+    color: COLORS[(Math.random() * COLORS.length) | 0],
+    v0bias: 0.92 + Math.random() * 0.16,   // driver desired-speed spread
+    brake: 0,                              // smoothed brake-light intensity
+    tap: 0                                 // forced heavy-brake timer
+  };
+}
+
+function seedCars(n){
+  cars = [];
+  for (let i = 0; i < n; i++){
+    const c = makeCar(i * ringM / n + (Math.random() - 0.5) * 4);
+    c.v = 12 + Math.random() * 6;
+    cars.push(c);
+  }
+  cars.sort((a, b) => a.s - b.s);
+}
+
+function setCount(n){
+  targetCount = n;
+  while (cars.length < n){
+    let s = Math.random() * ringM;
+    cars.push(makeCar(s));
+  }
+  while (cars.length > n) cars.pop();
+  cars.sort((a, b) => a.s - b.s);
+}
+
+/* IDM parameters derived from aggression slider */
+let A = 1.7, B = 2.6, T = 1.25, V0 = 21;
+
+function readAggression(){
+  const g = 0.45 + (+aggrR.value / 100) * 1.7;      // 0.45 .. 2.15
+  A = 1.25 * g;                                     // max accel  m/s²
+  B = 1.9 + 0.5 * g;                                // comfy decel
+  T = Math.max(0.65, 1.7 / Math.pow(g, 0.75));      // time headway s
+  V0 = 15 + 6.5 * g;                                // desired speed m/s
+}
+
+function inZone(s){
+  for (const z of zones){
+    let d = (s - z.s0) % ringM;
+    if (d < 0) d += ringM;
+    if (d < z.len) return true;
+  }
+  return false;
+}
+
+function step(dt, now){
+  const n = cars.length;
+  if (!n) return;
+  cars.sort((a, b) => a.s - b.s);
+
+  for (let i = 0; i < n; i++){
+    const car = cars[i];
+    const lead = n > 1 ? cars[(i + 1) % n] : null;
+
+    let v0eff = V0 * car.v0bias;
+    if (inZone(car.s)) v0eff = Math.min(v0eff, 7.0);
+
+    let acc;
+    if (!lead){
+      acc = A * (1 - Math.pow(car.v / v0eff, 4));
+    } else {
+      let gap = (lead.s - car.s + ringM) % ringM - lead.len;
+      if (gap < 0.1) gap = 0.1;
+      const dv = car.v - lead.v;
+      const sStar = 2.0 + Math.max(0, car.v * T + car.v * dv / (2 * Math.sqrt(A * B)));
+      acc = A * (1 - Math.pow(car.v / v0eff, 4) - (sStar / gap) * (sStar / gap));
+    }
+
+    if (car.tap > 0){ car.tap -= dt; acc = Math.min(acc, -6.2); }
+    acc = Math.max(-9, Math.min(3.5, acc)) + (Math.random() - 0.5) * 0.12;
+
+    car.v = Math.max(0, car.v + acc * dt);
+    car.s = (car.s + car.v * dt) % ringM;
+
+    if (acc < -0.55) car.brake = Math.min(1, car.brake + dt * 9);
+    else             car.brake = Math.max(0, car.brake - dt * 2.2);
+  }
+
+  zones = zones.filter(z => z.until > now);
+}
+
+/* ============================== interaction =============================== */
+const aggrR = document.getElementById('aggrR');
+const carsR = document.getElementById('carsR');
+document.getElementById('carsV').textContent = carsR.value;
+document.getElementById('aggrV').textContent = aggrR.value;
+
+carsR.addEventListener('input', () => {
+  document.getElementById('carsV').textContent = carsR.value;
+  setCount(+carsR.value);
+});
+aggrR.addEventListener('input', () => {
+  document.getElementById('aggrV').textContent = aggrR.value;
+  readAggression();
+});
+
+function brakeTap(){
+  if (!cars.length) return;
+  cars[(Math.random() * cars.length) | 0].tap = 0.9;
+}
+document.getElementById('tap').addEventListener('click', brakeTap);
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT'){
+    e.preventDefault();
+    brakeTap();
+  }
+});
+
+/* drag on the road -> temporary slowdown zone */
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  drag = { s0: nearestS(e.clientX, e.clientY), s1: null };
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  if (drag) drag.s1 = nearestS(e.clientX, e.clientY);
+});
+function endDrag(){
+  if (!drag) return;
+  if (drag.s1 !== null){
+    let len = (drag.s1 - drag.s0) % ringM;
+    if (len < 0) len += ringM;
+    if (len < 6) len = 28;                       // quick tap -> modest zone
+    len = Math.min(len, ringM * 0.4);
+    zones.push({ s0: drag.s0, len, until: perfNow() + 7 });
+  }
+  drag = null;
+}
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+
+/* ============================== stats + spark ============================= */
+const elCars = document.querySelector('#statCars b');
+const elSpeed = document.querySelector('#statSpeed b');
+const elFlow = document.querySelector('#statFlow b');
+const samples = [];
+let sampleT = 0, statT = 0;
+
+function pushSample(){
+  let sum = 0;
+  for (const c of cars) sum += c.v;
+  samples.push(cars.length ? sum / cars.length : 0);
+  if (samples.length > 120) samples.shift();     // 120 × 0.5 s = 60 s
+}
+
+function updateStats(){
+  let sum = 0;
+  for (const c of cars) sum += c.v;
+  const avg = cars.length ? sum / cars.length : 0;
+  elCars.textContent = String(cars.length).padStart(2, '0');
+  elSpeed.textContent = (avg * 3.6).toFixed(0);
+  elFlow.textContent = cars.length
+    ? Math.round(cars.length * avg / ringM * 3600).toLocaleString('en-US')
+    : '0';
+}
+
+function drawSpark(){
+  const w = sp.width / dpr, h = sp.height / dpr;
+  sctx.clearRect(0, 0, w, h);
+  if (samples.length < 2) return;
+  const top = 13, bot = h - 4;
+  const maxV = (V0 * 3.6) * 1.08;
+  sctx.beginPath();
+  for (let i = 0; i < samples.length; i++){
+    const x = i / 119 * w;
+    const y = bot - (samples[i] * 3.6 / maxV) * (bot - top);
+    i ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
+  }
+  sctx.strokeStyle = '#E8C547';
+  sctx.lineWidth = 1.4;
+  sctx.lineJoin = 'round';
+  sctx.stroke();
+  const lx = (samples.length - 1) / 119 * w;
+  const ly = bot - (samples[samples.length - 1] * 3.6 / maxV) * (bot - top);
+  sctx.fillStyle = '#fff';
+  sctx.beginPath();
+  sctx.arc(lx, ly, 2, 0, TAU);
+  sctx.fill();
+}
+
+/* ============================== rendering ================================= */
+function roundRect(c, x, y, w, h, r){
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+let bgGrad = null, vigGrad = null, dashPath = null, edgeOuter = null, edgeInner = null;
+
+function buildStatic(){
+  bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#332a3c');
+  bgGrad.addColorStop(0.45, '#221e2a');
+  bgGrad.addColorStop(1, '#14121a');
+
+  vigGrad = ctx.createRadialGradient(cx, cy, Math.min(rx, ry) * 0.4, cx, cy, Math.max(W, H) * 0.75);
+  vigGrad.addColorStop(0, 'rgba(10,8,14,0)');
+  vigGrad.addColorStop(1, 'rgba(10,8,14,0.6)');
+
+  /* dashed centerline cached as a Path2D */
+  dashPath = new Path2D();
+  const dash = 2.6, period = 6.6;
+  for (let s = 0; s < ringM; s += period){
+    const end = Math.min(s + dash, ringM);
+    let first = true;
+    for (let q = s; ; q += 2){
+      if (q >= end && first === false) break;
+      const qq = Math.min(q, end);
+      const [x, y] = ptAt(qq);
+      if (first){ dashPath.moveTo(x, y); first = false; }
+      else dashPath.lineTo(x, y);
+      if (qq >= end) break;
+    }
+  }
+
+  const off = (ROAD_HALF - 0.35) * ppm;
+  edgeOuter = new Path2D();
+  edgeOuter.ellipse(cx, cy, rx + off, ry + off, 0, 0, TAU);
+  edgeInner = new Path2D();
+  edgeInner.ellipse(cx, cy, Math.max(2, rx - off), Math.max(2, ry - off), 0, 0, TAU);
+}
+
+function drawRoad(t){
+  /* asphalt bed with soft shoulder */
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = (ROAD_HALF + 1.4) * 2 * ppm;
+  ctx.stroke();
+
+  ctx.strokeStyle = '#3A3A3E';
+  ctx.lineWidth = ROAD_HALF * 2 * ppm;
+  ctx.stroke();
+
+  /* subtle worn inner strip */
+  ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+  ctx.lineWidth = 2.4 * ppm;
+  ctx.stroke();
+
+  /* edge lines */
+  ctx.strokeStyle = 'rgba(217,217,210,0.55)';
+  ctx.lineWidth = 0.32 * ppm;
+  ctx.stroke(edgeOuter);
+  ctx.stroke(edgeInner);
+
+  /* dashed centerline */
+  ctx.strokeStyle = 'rgba(217,217,210,0.85)';
+  ctx.lineWidth = 0.34 * ppm;
+  ctx.stroke(dashPath);
+}
+
+function drawZones(now){
+  for (const z of zones){
+    const remain = z.until - now;
+    const fade = Math.min(1, remain / 1.5);
+    const pts = [];
+    for (let d = 0; d <= z.len; d += 3) pts.push(ptAt(z.s0 + d));
+
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = `rgba(232,197,71,${0.13 * fade})`;
+    ctx.lineWidth = (ROAD_HALF * 2 - 1) * ppm;
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(232,197,71,${0.5 * fade})`;
+    ctx.lineWidth = 0.3 * ppm;
+    ctx.setLineDash([1.2 * ppm, 1.6 * ppm]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function drawCar(car){
+  const [x, y] = ptAt(car.s);
+  const [tx, ty] = tangentAt(car.s);
+  const nx = ty, ny = -tx;                        // outward normal (clockwise travel)
+  const px = x + nx * LANE_OFF * ppm;
+  const py = y + ny * LANE_OFF * ppm;
+  const ang = Math.atan2(ty, tx);
+  const L = car.len * ppm, Wd = 2.0 * ppm;
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ang);
+
+  /* headlight pool — dusk */
+  ctx.globalCompositeOperation = 'lighter';
+  let g = ctx.createRadialGradient(L * 0.7, 0, 0, L * 0.7, 0, L * 1.4);
+  g.addColorStop(0, 'rgba(255,225,170,0.10)');
+  g.addColorStop(1, 'rgba(255,225,170,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(L * 0.7, 0, L * 1.4, 0, TAU);
+  ctx.fill();
+
+  /* brake light glow — additive red pulse */
+  if (car.brake > 0.03){
+    const brx = -L * 0.55;
+    g = ctx.createRadialGradient(brx, 0, 0, brx, 0, L * 1.7);
+    g.addColorStop(0, `rgba(255,59,47,${0.55 * car.brake})`);
+    g.addColorStop(0.4, `rgba(255,59,47,${0.22 * car.brake})`);
+    g.addColorStop(1, 'rgba(255,59,47,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(brx, 0, L * 1.7, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* body */
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, -L / 2 + 0.8, -Wd / 2 + 1.1, L, Wd, Wd * 0.35);
+  ctx.fill();
+
+  ctx.fillStyle = car.color;
+  roundRect(ctx, -L / 2, -Wd / 2, L, Wd, Wd * 0.35);
+  ctx.fill();
+
+  /* windshield + roof shading */
+  ctx.fillStyle = 'rgba(18,18,26,0.55)';
+  roundRect(ctx, L * 0.10, -Wd * 0.34, L * 0.22, Wd * 0.68, Wd * 0.12);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  roundRect(ctx, -L * 0.30, -Wd * 0.30, L * 0.42, Wd * 0.60, Wd * 0.14);
+  ctx.fill();
+
+  /* taillights */
+  ctx.fillStyle = `rgba(255,59,47,${0.35 + 0.65 * car.brake})`;
+  ctx.fillRect(-L / 2 + 0.3 * ppm, -Wd * 0.42, 0.55 * ppm, Wd * 0.26);
+  ctx.fillRect(-L / 2 + 0.3 * ppm,  Wd * 0.16, 0.55 * ppm, Wd * 0.26);
+
+  /* headlights */
+  ctx.fillStyle = 'rgba(255,246,214,0.9)';
+  ctx.fillRect(L / 2 - 0.55 * ppm, -Wd * 0.42, 0.4 * ppm, Wd * 0.22);
+  ctx.fillRect(L / 2 - 0.55 * ppm,  Wd * 0.20, 0.4 * ppm, Wd * 0.22);
+
+  ctx.restore();
+}
+
+function drawDots(t){
+  for (const d of dots){
+    const tw = 0.6 + 0.4 * Math.sin(t * d.sp + d.ph);
+    ctx.fillStyle = `rgba(${d.c},${(d.a * tw).toFixed(3)})`;
+    ctx.fillRect(d.x - d.r / 2, d.y - d.r / 2, d.r, d.r);
+  }
+}
+
+/* ============================== main loop ================================= */
+const perfNow = () => performance.now() / 1000;
+let last = perfNow();
+
+function frame(){
+  const now = perfNow();
+  let dt = Math.min(0.05, now - last);
+  last = now;
+
+  /* fixed substeps for stable IDM */
+  const steps = Math.max(1, Math.ceil(dt / 0.02));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) step(h, now);
+
+  sampleT += dt;
+  if (sampleT >= 0.5){ sampleT = 0; pushSample(); }
+  statT += dt;
+  if (statT >= 0.15){ statT = 0; updateStats(); }
+
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+  drawDots(now);
+  drawRoad(now);
+  drawZones(now);
+  for (const c of cars) drawCar(c);
+  ctx.fillStyle = vigGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawSpark();
+  requestAnimationFrame(frame);
+}
+
+let rsT = null;
+window.addEventListener('resize', () => {
+  clearTimeout(rsT);
+  rsT = setTimeout(() => { resize(); buildStatic(); }, 120);
+});
+
+resize();
+buildStatic();
+readAggression();
+seedCars(+carsR.value);
+pushSample();
+updateStats();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

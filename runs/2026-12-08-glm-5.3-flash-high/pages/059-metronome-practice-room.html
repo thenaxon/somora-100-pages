@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practice Room 4B — reserved</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 28 L14 4 L18 4 L22 28 Z' fill='%234A3728'/%3E%3Cline x1='16' y1='26' x2='16' y2='8' stroke='%23C9A24B' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --wall:#C7B9A0;
+    --floor:#8A6B4A;
+    --body:#4A3728;
+    --body-dark:#2E2118;
+    --brass:#C9A24B;
+    --brass-hi:#E6C877;
+    --brass-lo:#8A6B2E;
+    --accent:#C44536;
+    --cream:#F5F0E4;
+    --ink:#3A2E22;
+    --serif:Georgia,'Times New Roman',Times,serif;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+    --mono:'Courier New',ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255,250,235,.28), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(58,46,34,.028) 0 1px, transparent 1px 5px),
+      var(--wall);
+    overflow-x:hidden;
+    min-height:100vh;
+  }
+  .room{
+    position:relative;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    padding:18px 16px 34px;
+  }
+  .floor{
+    position:absolute;
+    left:0;right:0;bottom:0;
+    height:22vh;min-height:120px;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.13) 0 2px, transparent 2px 96px),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.09) 0 1px, transparent 1px 44px),
+      linear-gradient(#75583C, var(--floor) 30%, #7C5F41);
+    box-shadow:inset 0 8px 14px rgba(0,0,0,.28);
+    z-index:0;
+  }
+  .floor::before{
+    content:'';
+    position:absolute;left:0;right:0;top:-12px;height:12px;
+    background:linear-gradient(#5A4430,#6B5138);
+    box-shadow:0 2px 4px rgba(0,0,0,.25);
+  }
+  .window{
+    position:absolute;
+    left:-46px;top:7%;
+    width:150px;height:46%;
+    background:linear-gradient(160deg, rgba(255,248,224,.75), rgba(255,244,210,.35));
+    box-shadow:0 0 40px 18px rgba(255,246,218,.35);
+    z-index:0;
+    display:none;
+  }
+  .window::before,.window::after{
+    content:'';position:absolute;background:rgba(74,55,40,.55);
+  }
+  .window::before{left:50%;top:0;bottom:0;width:7px;transform:translateX(-50%)}
+  .window::after{top:44%;left:0;right:0;height:7px}
+  @media (min-width:1150px){ .window{display:block} }
+  .light{
+    position:absolute;
+    top:0;left:5%;
+    width:54%;height:78%;
+    pointer-events:none;
+    z-index:1;
+  }
+  .beam{
+    position:absolute;inset:0;
+    background:linear-gradient(168deg, rgba(255,246,218,.55), rgba(255,246,218,.10) 62%, rgba(255,246,218,0) 88%);
+    clip-path:polygon(28% 0, 60% 0, 100% 100%, 6% 100%);
+    opacity:.55;
+  }
+  .light canvas{position:absolute;inset:0;width:100%;height:100%}
+  header.plaque{
+    position:relative;
+    z-index:2;
+    align-self:center;
+    font-family:var(--serif);
+    background:linear-gradient(175deg, var(--brass-hi), var(--brass) 45%, #A8853B);
+    color:#2E2118;
+    padding:10px 34px;
+    border:1px solid #7d6228;
+    border-radius:3px;
+    box-shadow:0 4px 10px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.5);
+    letter-spacing:.14em;
+    font-variant:small-caps;
+    font-size:clamp(13px,2.4vw,17px);
+    text-align:center;
+    transform:rotate(-.6deg);
+  }
+  .plaque .screw{
+    position:absolute;width:7px;height:7px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #f4e3b0, #8A6B2E);
+    box-shadow:inset 0 0 2px rgba(0,0,0,.6);
+  }
+  .screw.tl{left:8px;top:50%;transform:translateY(-50%)}
+  .screw.tr{right:8px;top:50%;transform:translateY(-50%)}
+  .stage{
+    position:relative;
+    z-index:2;
+    display:grid;
+    grid-template-columns:minmax(230px,310px) minmax(300px,400px) minmax(280px,360px);
+    gap:clamp(16px,3vw,42px);
+    justify-content:center;
+    align-items:start;
+    flex:1;
+    margin-top:clamp(14px,3vh,34px);
+  }
+  .panel{
+    background:
+      repeating-linear-gradient(0deg, transparent 0 27px, rgba(74,55,40,.10) 27px 28px),
+      linear-gradient(#F7F2E7, var(--cream));
+    border:1px solid #D9CFAF;
+    border-radius:2px;
+    box-shadow:0 12px 26px rgba(46,33,24,.28), inset 0 0 60px rgba(74,55,40,.06);
+    padding:18px 18px 20px;
+  }
+  .controls{transform:rotate(.4deg)}
+  .gridp{transform:rotate(-.35deg)}
+  .panel h2{
+    font-family:var(--serif);
+    font-variant:small-caps;
+    letter-spacing:.18em;
+    font-weight:600;
+    font-size:14px;
+    color:#5c4a35;
+    border-bottom:1px solid rgba(74,55,40,.25);
+    padding-bottom:5px;
+    margin:18px 0 12px;
+  }
+  .panel h2:first-child{margin-top:0}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:26px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:8px;border-radius:4px;
+    background:linear-gradient(#4A3728,#2E2118);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:22px;height:22px;margin-top:-7px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass) 55%, var(--brass-lo));
+    border:1px solid #6b5320;
+    box-shadow:0 2px 5px rgba(0,0,0,.4);
+  }
+  input[type=range]::-moz-range-track{
+    height:8px;border-radius:4px;
+    background:linear-gradient(#4A3728,#2E2118);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:22px;height:22px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass) 55%, var(--brass-lo));
+    border:1px solid #6b5320;
+  }
+  .range-ends{
+    display:flex;justify-content:space-between;
+    font-family:var(--mono);font-size:11px;color:#8a755a;margin-top:2px;
+  }
+  button{font-family:var(--sans);cursor:pointer}
+  .tap{
+    width:100%;
+    margin-top:16px;
+    padding:13px 10px;
+    font-size:15px;font-weight:700;letter-spacing:.12em;
+    color:var(--cream);
+    background:linear-gradient(#5A4430, var(--body) 55%, #3b2c1f);
+    border:1px solid #2E2118;
+    border-radius:4px;
+    box-shadow:0 4px 0 #2a1e15, 0 6px 12px rgba(0,0,0,.3);
+    display:flex;align-items:center;justify-content:center;gap:12px;
+    transition:transform .06s ease, box-shadow .06s ease;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+    user-select:none;
+  }
+  .tap:active,.tap.hit{transform:translateY(3px);box-shadow:0 1px 0 #2a1e15, 0 3px 6px rgba(0,0,0,.3)}
+  .taps{display:inline-flex;gap:5px}
+  .taps i{
+    width:8px;height:8px;border-radius:50%;
+    background:rgba(245,240,228,.18);
+    border:1px solid rgba(201,162,75,.5);
+    transition:background .1s, box-shadow .1s;
+  }
+  .taps i.f{background:var(--brass);box-shadow:0 0 6px rgba(201,162,75,.8)}
+  .seg{display:flex;gap:6px}
+  .seg button{
+    flex:1;
+    padding:9px 4px;
+    font-size:14px;font-weight:600;
+    color:#5c4a35;
+    background:linear-gradient(#EFE8D5,#E4DBC2);
+    border:1px solid #C9BC97;
+    border-radius:3px;
+    box-shadow:0 2px 3px rgba(0,0,0,.12);
+    transition:all .12s ease;
+  }
+  .seg button:hover{border-color:#8a755a}
+  .seg button.on{
+    color:var(--cream);
+    background:linear-gradient(#5A4430, var(--body));
+    border-color:#2E2118;
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.45);
+  }
+  .metro{
+    display:flex;flex-direction:column;align-items:center;
+    padding-top:6px;
+  }
+  .metro svg{
+    width:min(100%, 300px);
+    height:auto;
+    filter:drop-shadow(0 14px 18px rgba(46,33,24,.35));
+  }
+  .transport{display:flex;flex-direction:column;align-items:center;margin-top:6px;width:100%}
+  .readout{
+    font-family:var(--mono);
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .readout strong{
+    font-size:clamp(40px,7vw,52px);
+    font-weight:700;
+    letter-spacing:.02em;
+    color:var(--body-dark);
+    font-variant-numeric:tabular-nums;
+    line-height:1;
+  }
+  .readout .bpmword{
+    font-size:14px;letter-spacing:.28em;color:#6b5638;font-weight:700;
+  }
+  .term{
+    font-family:var(--serif);font-style:italic;
+    font-size:15px;color:#7a6446;margin-top:2px;
+    min-height:20px;
+  }
+  .lamps{display:flex;gap:9px;margin:10px 0 14px;min-height:12px}
+  .lamps i{
+    width:12px;height:12px;border-radius:50%;
+    background:#3b2c1f;
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.25);
+    transition:background .08s, box-shadow .08s;
+  }
+  .lamps i.now{background:var(--brass);box-shadow:0 0 9px rgba(201,162,75,.9)}
+  .lamps i.now.acc{background:var(--accent);box-shadow:0 0 11px rgba(196,69,54,.95)}
+  #play{
+    padding:12px 46px;
+    font-size:15px;font-weight:800;letter-spacing:.22em;
+    color:var(--cream);
+    background:linear-gradient(#5A4430, var(--body) 55%, #3b2c1f);
+    border:2px solid var(--brass-lo);
+    border-radius:999px;
+    box-shadow:0 5px 0 #2a1e15, 0 8px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
+    transition:transform .06s, box-shadow .06s, background .2s;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+    user-select:none;
+  }
+  #play:active{transform:translateY(3px);box-shadow:0 2px 0 #2a1e15, 0 4px 8px rgba(0,0,0,.3)}
+  #play.playing{
+    background:linear-gradient(#a03728, var(--accent) 55%, #8f2f22);
+    border-color:#6e2018;
+    box-shadow:0 5px 0 #571a13, 0 8px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.15);
+  }
+  .gridp .hint{
+    font-size:12.5px;color:#8a755a;margin:-6px 0 12px;font-style:italic;font-family:var(--serif);
+  }
+  #grid{display:flex;flex-direction:column;gap:8px}
+  .grid-row{display:grid;gap:7px;align-items:center}
+  .grid-row .rlabel{
+    font-family:var(--serif);font-variant:small-caps;letter-spacing:.1em;
+    font-size:12px;color:#7a6446;text-align:right;padding-right:2px;
+  }
+  .cell{
+    aspect-ratio:1;
+    min-width:0;
+    border:1.5px solid #4A3728;
+    border-radius:3px;
+    background:rgba(74,55,40,.05);
+    box-shadow:inset 0 1px 3px rgba(74,55,40,.18);
+    transition:background .1s, box-shadow .1s, transform .05s;
+    padding:0;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .cell:hover{background:rgba(74,55,40,.14)}
+  .cell.on{
+    background:radial-gradient(circle at 35% 30%, #d4594a, var(--accent) 70%, #9c3325);
+    border-color:#7e2a1e;
+    box-shadow:inset 0 -3px 6px rgba(0,0,0,.3), 0 0 8px rgba(196,69,54,.35);
+  }
+  .cell.now{
+    box-shadow:0 0 0 3px rgba(201,162,75,.85), inset 0 1px 3px rgba(0,0,0,.2);
+    transform:scale(1.06);
+  }
+  .cell:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+  footer{
+    position:relative;z-index:2;
+    text-align:center;
+    margin-top:clamp(18px,4vh,36px);
+    font-size:12.5px;letter-spacing:.08em;
+    color:rgba(58,46,34,.72);
+  }
+  footer kbd{
+    font-family:var(--mono);
+    background:rgba(46,33,24,.12);
+    border:1px solid rgba(46,33,24,.3);
+    border-radius:3px;
+    padding:1px 6px;
+  }
+  @media (max-width:980px){
+    .stage{
+      grid-template-columns:min(100%,460px);
+      justify-content:center;
+    }
+    .metro{order:-1}
+    .light{left:12%;width:70%}
+  }
+  @media (max-width:360px){
+    .room{padding:14px 10px 28px}
+    .panel{padding:14px 12px 16px}
+  }
+</style>
+</head>
+<body>
+<div class="room">
+  <div class="floor"></div>
+  <div class="window"></div>
+  <div class="light">
+    <div class="beam" id="beam"></div>
+    <canvas id="dust"></canvas>
+  </div>
+
+  <header class="plaque">
+    <span class="screw tl"></span><span class="screw tr"></span>
+    Practice Room 4B — reserved
+  </header>
+
+  <main class="stage">
+
+    <section class="panel controls">
+      <h2>Tempo</h2>
+      <input type="range" id="bpm" min="30" max="240" step="1" value="100" aria-label="Tempo in beats per minute">
+      <div class="range-ends"><span>30</span><span>240</span></div>
+      <button class="tap" id="tap" aria-label="Tap tempo">
+        TAP TEMPO
+        <span class="taps"><i></i><i></i><i></i><i></i></span>
+      </button>
+
+      <h2>Measure</h2>
+      <div class="seg" id="ts">
+        <button data-ts="2/4">2/4</button>
+        <button data-ts="3/4">3/4</button>
+        <button data-ts="4/4" class="on">4/4</button>
+        <button data-ts="6/8">6/8</button>
+      </div>
+
+      <h2>Subdivision</h2>
+      <div class="seg" id="sub">
+        <button data-sub="1" class="on">1</button>
+        <button data-sub="2">2</button>
+        <button data-sub="3">3</button>
+        <button data-sub="4">4</button>
+      </div>
+    </section>
+
+    <section class="metro">
+      <svg id="metroSvg" viewBox="0 0 220 312" role="img" aria-label="Animated metronome">
+        <defs>
+          <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#5A4430"/>
+            <stop offset=".45" stop-color="#4A3728"/>
+            <stop offset="1" stop-color="#33251A"/>
+          </linearGradient>
+          <linearGradient id="brassGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#E6C877"/>
+            <stop offset=".5" stop-color="#C9A24B"/>
+            <stop offset="1" stop-color="#8A6B2E"/>
+          </linearGradient>
+          <linearGradient id="woodStand" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#7A5C3E"/>
+            <stop offset="1" stop-color="#5A4430"/>
+          </linearGradient>
+        </defs>
+
+        <ellipse cx="110" cy="305" rx="86" ry="7" fill="rgba(30,20,12,.35)"/>
+
+        <line x1="86" y1="271" x2="68" y2="304" stroke="url(#woodStand)" stroke-width="9" stroke-linecap="round"/>
+        <line x1="134" y1="271" x2="152" y2="304" stroke="url(#woodStand)" stroke-width="9" stroke-linecap="round"/>
+        <line x1="79" y1="292" x2="141" y2="292" stroke="url(#woodStand)" stroke-width="5" stroke-linecap="round"/>
+        <rect x="50" y="262" width="120" height="10" rx="2.5" fill="url(#woodStand)" stroke="#3b2c1f" stroke-width="1"/>
+        <line x1="54" y1="264.5" x2="166" y2="264.5" stroke="rgba(255,235,200,.25)" stroke-width="1"/>
+
+        <ellipse cx="110" cy="263" rx="52" ry="4.5" fill="rgba(30,20,12,.30)"/>
+
+        <path d="M57,264 L80,34 L140,34 L163,264 Z" fill="url(#bodyGrad)" stroke="#241910" stroke-width="1.5"/>
+        <line x1="80" y1="34" x2="140" y2="34" stroke="url(#brassGrad)" stroke-width="2.5"/>
+        <path d="M62,220 L66.5,258" stroke="rgba(201,162,75,.35)" stroke-width="1.5" fill="none"/>
+        <path d="M158,220 L153.5,258" stroke="rgba(201,162,75,.35)" stroke-width="1.5" fill="none"/>
+
+        <path d="M66,252 L87,46 L133,46 L154,252 Z" fill="#F5F0E4" stroke="#C9BC97" stroke-width="1"/>
+        <g id="scale"></g>
+
+        <circle cx="110" cy="32" r="6" fill="#2E2118" stroke="url(#brassGrad)" stroke-width="1.5"/>
+        <circle id="jewel" cx="110" cy="32" r="4.2" fill="#C44536" opacity="0"/>
+
+        <g id="pend">
+          <line x1="110" y1="246" x2="110" y2="24" stroke="url(#brassGrad)" stroke-width="3.5" stroke-linecap="round"/>
+          <g id="weight">
+            <path d="M95,138 L125,138 L120,162 L100,162 Z" fill="url(#brassGrad)" stroke="#6b5320" stroke-width="1.2"/>
+            <circle cx="110" cy="150" r="2.4" fill="#4A3728"/>
+            <line x1="97" y1="146" x2="123" y2="146" stroke="rgba(46,33,24,.35)" stroke-width="1"/>
+          </g>
+          <circle cx="110" cy="246" r="6.5" fill="#8A6B2E" stroke="#5d4718" stroke-width="1.5"/>
+          <circle cx="110" cy="246" r="2" fill="#3b2c1f"/>
+        </g>
+      </svg>
+
+      <div class="transport">
+        <div class="readout"><strong id="readout">100</strong><span class="bpmword">BPM</span></div>
+        <div class="term" id="term">Andante</div>
+        <div class="lamps" id="lamps"></div>
+        <button id="play">PLAY</button>
+      </div>
+    </section>
+
+    <section class="panel gridp">
+      <h2>Accent Pattern — 4 Bars</h2>
+      <p class="hint">Tap a square to accent that beat. The red squares ring out above the rest.</p>
+      <div id="grid"></div>
+    </section>
+
+  </main>
+
+  <footer>press <kbd>space</kbd> to play or stop &nbsp;·&nbsp; tap the wooden button four times at your tempo</footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+const BPM_MIN = 30, BPM_MAX = 240, ANGLE = 15;
+
+let bpm = 100;
+let bpb = 4;
+let subdiv = 1;
+let playing = false;
+
+let actx = null, master, dry, wet, noiseBuf;
+let timer = null, tick = 0, beatN = 0, nextNoteTime = 0, startAudioTime = 0;
+let vq = [], lastBeat = null;
+let pattern = [];
+let cells = [], lamps = [];
+
+let jewelPulse = 0, dustPulse = 0, beamPulse = 0;
+
+const slider = $('#bpm'), readout = $('#readout'), termEl = $('#term');
+const playBtn = $('#play'), tapBtn = $('#tap');
+const gridEl = $('#grid'), lampsEl = $('#lamps');
+const pend = $('#pend'), weight = $('#weight'), jewel = $('#jewel');
+const beam = $('#beam'), dustCanvas = $('#dust');
+const tapDots = tapBtn.querySelectorAll('.taps i');
+const BAR_LABELS = ['I','II','III','IV'];
+
+function tempoTerm(b){
+  return b < 60 ? 'Largo' : b < 76 ? 'Adagio' : b < 108 ? 'Andante'
+       : b < 120 ? 'Moderato' : b < 156 ? 'Allegro' : b < 176 ? 'Vivace' : 'Presto';
+}
+
+function updateBpmUI(){
+  readout.textContent = bpm;
+  termEl.textContent = tempoTerm(bpm);
+  const wy = 120 + (BPM_MAX - bpm) * (112 / 210);
+  weight.setAttribute('transform', 'translate(0 ' + (wy - 150).toFixed(2) + ')');
+}
+
+function defaultPattern(){
+  const rows = [];
+  for (let b = 0; b < 4; b++){
+    rows.push(Array.from({length: bpb}, (_, i) => (i === 0 || (bpb === 6 && i === 3)) ? 1 : 0));
+  }
+  return rows;
+}
+
+function buildGrid(){
+  gridEl.innerHTML = '';
+  cells = [];
+  const rowTemplate = '52px repeat(' + bpb + ', 1fr)';
+  for (let bar = 0; bar < 4; bar++){
+    const row = document.createElement('div');
+    row.className = 'grid-row';
+    row.style.gridTemplateColumns = rowTemplate;
+    const label = document.createElement('span');
+    label.className = 'rlabel';
+    label.textContent = 'bar ' + BAR_LABELS[bar];
+    row.appendChild(label);
+    cells.push([]);
+    for (let beat = 0; beat < bpb; beat++){
+      const c = document.createElement('button');
+      c.className = 'cell' + (pattern[bar][beat] ? ' on' : '');
+      c.setAttribute('aria-label', 'Bar ' + (bar + 1) + ' beat ' + (beat + 1) + ' accent');
+      c.addEventListener('click', () => {
+        pattern[bar][beat] = pattern[bar][beat] ? 0 : 1;
+        c.classList.toggle('on', !!pattern[bar][beat]);
+      });
+      row.appendChild(c);
+      cells[bar].push(c);
+    }
+    gridEl.appendChild(row);
+  }
+}
+
+function buildLamps(){
+  lampsEl.innerHTML = '';
+  lamps = [];
+  for (let i = 0; i < bpb; i++){
+    const d = document.createElement('i');
+    lampsEl.appendChild(d);
+    lamps.push(d);
+  }
+}
+
+function buildScale(){
+  const g = $('#scale');
+  const ns = 'http://www.w3.org/2000/svg';
+  [40, 60, 80, 100, 120, 144, 160, 184, 208].forEach(v => {
+    const y = 58 + (BPM_MAX - v) * (184 / 200);
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', 92); line.setAttribute('x2', 99);
+    line.setAttribute('y1', y); line.setAttribute('y2', y);
+    line.setAttribute('stroke', '#6b5a41'); line.setAttribute('stroke-width', '1');
+    g.appendChild(line);
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', 89); t.setAttribute('y', y + 2.4);
+    t.setAttribute('text-anchor', 'end');
+    t.setAttribute('font-size', '7');
+    t.setAttribute('font-family', "'Courier New',monospace");
+    t.setAttribute('fill', '#7a684e');
+    t.textContent = v;
+    g.appendChild(t);
+  });
+}
+
+function clearNow(){
+  document.querySelectorAll('.cell.now').forEach(el => el.classList.remove('now'));
+  lamps.forEach(l => { l.classList.remove('now'); l.classList.remove('acc'); });
+}
+
+function ensureAudio(){
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  actx = new AC();
+
+  master = actx.createGain();
+  master.gain.value = 0.85;
+  master.connect(actx.destination);
+
+  dry = actx.createGain();
+  dry.gain.value = 0.8;
+  dry.connect(master);
+
+  const seconds = 1.8, rate = actx.sampleRate, len = Math.floor(seconds * rate);
+  const ir = actx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++){
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++){
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+    }
+  }
+  const conv = actx.createConvolver();
+  conv.buffer = ir;
+  wet = actx.createGain();
+  wet.gain.value = 0.3;
+  wet.connect(conv);
+  conv.connect(master);
+
+  const nLen = Math.floor(0.2 * rate);
+  noiseBuf = actx.createBuffer(1, nLen, rate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
+}
+
+const CLICK = {
+  accent: { f: 2200, q: 6, gain: 0.9,  dur: 0.09, tone: 1320 },
+  beat:   { f: 1300, q: 6, gain: 0.55, dur: 0.07, tone: 880  },
+  sub:    { f: 820,  q: 5, gain: 0.22, dur: 0.05, tone: 560  }
+};
+
+function click(time, kind){
+  const c = CLICK[kind];
+  const src = actx.createBufferSource();
+  src.buffer = noiseBuf;
+  const bp = actx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = c.f;
+  bp.Q.value = c.q;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(c.gain, time);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + c.dur);
+  src.connect(bp); bp.connect(g);
+  g.connect(dry); g.connect(wet);
+  src.start(time); src.stop(time + c.dur + 0.02);
+
+  const o = actx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(c.tone, time);
+  o.frequency.exponentialRampToValueAtTime(c.tone * 0.6, time + 0.04);
+  const og = actx.createGain();
+  og.gain.setValueAtTime(c.gain * 0.6, time);
+  og.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
+  o.connect(og); og.connect(dry); og.connect(wet);
+  o.start(time); o.stop(time + 0.08);
+}
+
+function scheduleTick(t, time){
+  const tpb = bpb * subdiv;
+  const pos = t % tpb;
+  if (pos % subdiv === 0){
+    const beat = pos / subdiv;
+    const bar = Math.floor(beatN / bpb) % 4;
+    const acc = !!pattern[bar][beat];
+    click(time, acc ? 'accent' : 'beat');
+    vq.push({ time: time, kind: 'beat', n: beatN, bar: bar, beat: beat, acc: acc });
+    beatN++;
+  } else {
+    click(time, 'sub');
+  }
+}
+
+function scheduler(){
+  while (nextNoteTime < actx.currentTime + 0.16){
+    scheduleTick(tick, nextNoteTime);
+    nextNoteTime += 60 / bpm / subdiv;
+    tick++;
+  }
+}
+
+function resync(){
+  if (!playing) return;
+  vq.length = 0;
+  tick = 0; beatN = 0;
+  nextNoteTime = actx.currentTime + 0.08;
+  clearNow();
+}
+
+function start(){
+  ensureAudio();
+  playing = true;
+  vq.length = 0;
+  tick = 0; beatN = 0;
+  startAudioTime = actx.currentTime + 0.12;
+  nextNoteTime = startAudioTime;
+  const bd = 60 / bpm;
+  lastBeat = { time: startAudioTime - bd, n: -1 };
+  timer = setInterval(scheduler, 25);
+  playBtn.textContent = 'STOP';
+  playBtn.classList.add('playing');
+}
+
+function stop(){
+  playing = false;
+  if (timer){ clearInterval(timer); timer = null; }
+  vq.length = 0;
+  lastBeat = null;
+  clearNow();
+  playBtn.textContent = 'PLAY';
+  playBtn.classList.remove('playing');
+}
+
+function togglePlay(){ playing ? stop() : start(); }
+
+let taps = [];
+function tap(){
+  ensureAudio();
+  const t = performance.now();
+  if (taps.length && t - taps[taps.length - 1] > 2000) taps.length = 0;
+  taps.push(t);
+  if (taps.length > 4) taps.shift();
+  tapDots.forEach((d, i) => d.classList.toggle('f', i < taps.length));
+  tapBtn.classList.add('hit');
+  setTimeout(() => tapBtn.classList.remove('hit'), 90);
+  if (taps.length >= 2){
+    let sum = 0;
+    for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+    const avg = sum / (taps.length - 1);
+    bpm = clamp(Math.round(60000 / avg), BPM_MIN, BPM_MAX);
+    slider.value = bpm;
+    updateBpmUI();
+  }
+}
+
+slider.addEventListener('input', () => {
+  bpm = clamp(parseInt(slider.value, 10) || 100, BPM_MIN, BPM_MAX);
+  updateBpmUI();
+});
+tapBtn.addEventListener('click', tap);
+playBtn.addEventListener('click', togglePlay);
+
+$('#ts').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  document.querySelectorAll('#ts button').forEach(x => x.classList.toggle('on', x === b));
+  const n = parseInt(b.dataset.ts, 10);
+  bpb = n;
+  pattern = defaultPattern();
+  buildGrid();
+  buildLamps();
+  resync();
+});
+
+$('#sub').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  document.querySelectorAll('#sub button').forEach(x => x.classList.toggle('on', x === b));
+  subdiv = parseInt(b.dataset.sub, 10);
+  resync();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat) return;
+  const t = e.target;
+  if (t && (t.tagName === 'BUTTON' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  e.preventDefault();
+  togglePlay();
+});
+
+const dustCtx = dustCanvas.getContext('2d');
+let motes = [];
+function sizeCanvas(){
+  const r = dustCanvas.parentElement.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  dustCanvas.width = Math.max(1, Math.round(r.width * dpr));
+  dustCanvas.height = Math.max(1, Math.round(r.height * dpr));
+  if (!motes.length){
+    for (let i = 0; i < 70; i++){
+      motes.push({
+        x: Math.random(), y: Math.random(),
+        r: 0.6 + Math.random() * 1.9,
+        vy: 0.006 + Math.random() * 0.02,
+        ph: Math.random() * Math.PI * 2,
+        f: 0.3 + Math.random() * 0.7,
+        fl: Math.random() * Math.PI * 2
+      });
+    }
+  }
+}
+window.addEventListener('resize', sizeCanvas);
+
+let prevTs = 0;
+function frame(ts){
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (ts - prevTs) / 1000 || 0.016);
+  prevTs = ts;
+
+  const now = actx ? actx.currentTime : 0;
+  while (vq.length && vq[0].time <= now){
+    const e = vq.shift();
+    if (e.kind !== 'beat') continue;
+    clearNow();
+    lastBeat = { time: e.time, n: e.n };
+    const cell = cells[e.bar] && cells[e.bar][e.beat];
+    if (cell) cell.classList.add('now');
+    const lamp = lamps[e.beat];
+    if (lamp){
+      lamp.classList.add('now');
+      if (e.acc) lamp.classList.add('acc');
+    }
+    if (e.beat === 0){ dustPulse = 1; beamPulse = 1; }
+    if (e.acc) jewelPulse = 1;
+  }
+
+  let a = 0;
+  if (playing && lastBeat){
+    const bd = 60 / bpm;
+    const ph = clamp((now - lastBeat.time) / bd, 0, 1);
+    const sign = (lastBeat.n % 2 !== 0) ? -1 : 1;
+    a = sign * ANGLE * Math.cos(Math.PI * ph);
+  } else {
+    a = frame.a0 = (frame.a0 || 0) * 0.9;
+  }
+  frame.a0 = a;
+  pend.setAttribute('transform', 'rotate(' + a.toFixed(3) + ' 110 246)');
+
+  jewelPulse *= 0.9;
+  beamPulse *= 0.93;
+  dustPulse = Math.max(0, dustPulse - dt * 1.6);
+  jewel.setAttribute('opacity', jewelPulse.toFixed(3));
+  beam.style.opacity = (0.55 + 0.4 * beamPulse).toFixed(3);
+
+  const W = dustCanvas.width, H = dustCanvas.height;
+  if (!W || !H) return;
+  dustCtx.clearRect(0, 0, W, H);
+  const t = ts / 1000;
+  for (const m of motes){
+    m.y += m.vy * dt * 6;
+    if (m.y > 1.02) { m.y = -0.02; m.x = Math.random(); }
+    const sx = m.x + Math.sin(t * m.f + m.ph) * 0.012;
+    const axisX = 0.44 + (m.y * 0.10);
+    const d = (sx - axisX) / 0.17;
+    const band = Math.exp(-d * d);
+    const alpha = band * (0.10 + 0.55 * dustPulse) * (0.5 + 0.5 * Math.sin(t * 2.2 + m.fl));
+    if (alpha < 0.01) continue;
+    dustCtx.beginPath();
+    dustCtx.arc(sx * W, m.y * H, m.r * (1 + dustPulse * 0.5), 0, 6.2832);
+    dustCtx.fillStyle = 'rgba(255,244,214,' + alpha.toFixed(3) + ')';
+    dustCtx.fill();
+  }
+}
+
+pattern = defaultPattern();
+buildGrid();
+buildLamps();
+buildScale();
+updateBpmUI();
+sizeCanvas();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

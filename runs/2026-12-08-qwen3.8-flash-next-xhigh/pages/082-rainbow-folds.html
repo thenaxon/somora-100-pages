@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainbow Folds — a Hilbert curve toy</title>
+<style>
+  :root{
+    --bg:#0b0b0d;
+    --ink:#e9e9ee;
+    --dim:#8b8b96;
+    --line:#ffffff1c;
+    --c1:#ff595e; --c2:#ffca3a; --c3:#8ac926; --c4:#1982c4; --c5:#6a4c93;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-weight:200;display:flex;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  aside{
+    flex:0 0 232px;display:flex;flex-direction:column;gap:18px;
+    padding:22px 20px;border-right:1px solid var(--line);
+    overflow-y:auto;
+  }
+  .mark{font-size:12px;letter-spacing:.42em;color:var(--dim);font-weight:300;padding-top:2px}
+  .mark b{color:var(--c2);font-weight:300}
+  .grp{display:flex;flex-direction:column;gap:8px}
+  .grp>label,.grp .cap{
+    font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--dim);
+    display:flex;justify-content:space-between;align-items:baseline;
+  }
+  .grp .val{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--ink);font-weight:400}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4),var(--c5));
+    border-radius:2px;opacity:.85;
+  }
+  input[type=range]::-moz-range-track{
+    height:2px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4),var(--c5));
+    border-radius:2px;opacity:.85;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--ink);
+    border:2px solid var(--bg);margin-top:-6px;box-shadow:0 0 0 1px #ffffff55;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);
+    box-shadow:0 0 0 1px #ffffff55;
+  }
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button,.tog{
+    flex:1;background:none;border:none;color:var(--dim);font-family:var(--sans);font-weight:300;
+    font-size:12px;letter-spacing:.06em;padding:8px 4px;cursor:pointer;transition:color .2s,background .2s;
+  }
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on,.tog.on{color:#0b0b0d;background:var(--ink)}
+  .togs{display:flex;gap:8px}
+  .tog{border:1px solid var(--line);border-radius:8px;flex:1}
+  .tog.on{background:var(--c3);border-color:var(--c3)}
+  .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:-4px}
+  .hint{font-size:11px;line-height:1.6;color:var(--dim);margin-top:auto;padding-top:12px}
+  .hint kbd{font-family:var(--mono);font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
+  main{
+    flex:1;position:relative;min-width:0;
+    background:radial-gradient(120% 100% at 50% 42%,#131318 0%,var(--bg) 62%);
+  }
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  .plate{
+    position:absolute;top:20px;right:22px;text-align:right;pointer-events:none;
+    border-right:2px solid var(--c2);padding-right:12px;
+  }
+  .plate .lab{font-size:10px;letter-spacing:.34em;color:var(--dim);text-transform:uppercase}
+  .plate .num{font-family:var(--mono);font-size:clamp(40px,7vw,64px);font-weight:300;line-height:1;color:var(--ink)}
+  .plate .sub{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.1em;margin-top:4px}
+  .readout{
+    position:absolute;left:22px;bottom:20px;pointer-events:none;
+    border:1px solid var(--line);border-radius:10px;padding:10px 14px;
+    background:#111114d9;backdrop-filter:blur(6px);
+    font-family:var(--mono);font-size:11px;line-height:1.9;color:var(--dim);
+    min-width:190px;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;
+  }
+  .readout.show{opacity:1;transform:none}
+  .readout .k{letter-spacing:.24em;text-transform:uppercase;font-size:9px}
+  .readout .dec{font-size:22px;color:var(--c2);font-weight:400}
+  .readout .bin{color:var(--c3);word-break:break-all}
+  @media (max-width:840px){
+    body{flex-direction:column}
+    aside{flex:0 0 auto;flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;
+      border-right:none;border-top:1px solid var(--line);order:2;padding:14px 16px;overflow:visible}
+    main{order:1;flex:1}
+    .grp{flex:1 1 140px;min-width:130px}
+    .mark,.hint{display:none}
+    .plate{top:12px;right:14px}
+    .plate .num{font-size:38px}
+    .readout{left:14px;bottom:14px;min-width:150px}
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="mark">RAINBOW&nbsp;<b>FOLDS</b></div>
+
+  <div class="grp">
+    <label>Order <span class="val" id="oVal">4</span></label>
+    <input type="range" id="order" min="1" max="8" step="1" value="4" aria-label="Hilbert curve order">
+    <div class="ticks"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+  </div>
+
+  <div class="grp">
+    <span class="cap">Style</span>
+    <div class="seg" id="segStyle">
+      <button data-s="line" class="on">line</button>
+      <button data-s="dots">dots</button>
+      <button data-s="blocks">blocks</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <label>Walk speed <span class="val" id="spVal">0.55</span></label>
+    <input type="range" id="speed" min="0" max="1" step="0.01" value="0.55" aria-label="Walk speed">
+  </div>
+
+  <div class="grp">
+    <label>Hue rotate <span class="val" id="hueVal">0°</span></label>
+    <input type="range" id="hue" min="-180" max="180" step="1" value="0" aria-label="Hue rotate">
+  </div>
+
+  <div class="grp">
+    <span class="cap">Animate</span>
+    <div class="togs" id="modes">
+      <button class="tog on" data-m="walk">walk</button>
+      <button class="tog" data-m="fill">fill</button>
+      <button class="tog" data-m="breathe">breathe</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span class="cap">Direction</span>
+    <div class="togs">
+      <button class="tog" id="rev">reverse</button>
+    </div>
+  </div>
+
+  <p class="hint">Drag the order slider and watch the ribbon unfold. Click the curve to read a point’s index. Keys <kbd>1</kbd>–<kbd>8</kbd> jump orders.</p>
+</aside>
+
+<main>
+  <canvas id="cv"></canvas>
+  <div class="plate">
+    <div class="lab">Order</div>
+    <div class="num" id="plateNum">4</div>
+    <div class="sub" id="plateSub">256 points</div>
+  </div>
+  <div class="readout" id="readout">
+    <div class="k">Point index</div>
+    <div class="dec" id="rDec">—</div>
+    <div class="k">Binary</div>
+    <div class="bin" id="rBin">—</div>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var RAMP=[[255,89,94],[255,202,58],[138,201,38],[25,130,196],[106,76,147]];
+  var LUTN=new Uint8Array(512*3), LUTS=new Array(512);
+  var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+  var elOrder=document.getElementById('order'), elSpeed=document.getElementById('speed'), elHue=document.getElementById('hue');
+  var elOVal=document.getElementById('oVal'), elSpVal=document.getElementById('spVal'), elHueVal=document.getElementById('hueVal');
+  var elNum=document.getElementById('plateNum'), elSub=document.getElementById('plateSub');
+  var elRead=document.getElementById('readout'), elRDec=document.getElementById('rDec'), elRBin=document.getElementById('rBin');
+
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st={
+    order:4, orderF:4, target:4, style:'line',
+    speed:0.55, hue:0, reverse:false,
+    walk:!reduce, fill:false, breathe:false,
+    head:0, fillP:0, time:0,
+    sel:null
+  };
+
+  function hueRot(r,g,b,deg){
+    if(!deg) return [r,g,b];
+    r/=255;g/=255;b/=255;
+    var mx=Math.max(r,g,b),mn=Math.min(r,g,b),h=0,s=0,l=(mx+mn)/2,d=mx-mn;
+    if(d){
+      s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+      if(mx===r)h=((g-b)/d+(g<b?6:0));else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;
+      h*=60;
+    }
+    h=(h+deg)%360; if(h<0)h+=360;
+    function f(n){var k=(n+h/30)%12;var a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,Math.min(9-k,1)));}
+    return [Math.round(f(0)*255),Math.round(f(8)*255),Math.round(f(4)*255)];
+  }
+  function buildLUT(){
+    var segs=RAMP.length-1;
+    for(var i=0;i<512;i++){
+      var t=i/511*(segs);
+      var s=Math.min(segs-1,Math.floor(t)), fr=t-s;
+      var a=RAMP[s],b=RAMP[s+1];
+      var c=hueRot(a[0]+(b[0]-a[0])*fr, a[1]+(b[1]-a[1])*fr, a[2]+(b[2]-a[2])*fr, st.hue);
+      LUTN[i*3]=c[0];LUTN[i*3+1]=c[1];LUTN[i*3+2]=c[2];
+      LUTS[i]='rgb('+c[0]+','+c[1]+','+c[2]+')';
+    }
+  }
+  function colorAt(t){
+    if(t<0)t=0; if(t>1)t=1;
+    return LUTS[(t*511)|0];
+  }
+
+  var hilCache={};
+  function hilbert(order){
+    if(hilCache[order])return hilCache[order];
+    var n=1<<order,total=n*n,pts=new Float32Array(total*2);
+    for(var d=0;d<total;d++){
+      var t=d,x=0,y=0;
+      for(var sq=1;sq<n;sq*=2){
+        var rx=(t>>1)&1, ry=(t^rx)&1;
+        if(ry===0){ if(rx===1){x=sq-1-x;y=sq-1-y;} var tmp=x;x=y;y=tmp; }
+        x+=sq*rx; y+=sq*ry; t>>=2;
+      }
+      pts[2*d]=x; pts[2*d+1]=y;
+    }
+    hilCache[order]=pts; return pts;
+  }
+
+  var rsCache={};
+  function sampleCount(style,order){
+    var total=1<<(2*order);
+    return style==='line'?total:Math.min(total,4096);
+  }
+  function resample(order,M){
+    var key=order+':'+M;
+    if(rsCache[key])return rsCache[key];
+    var pts=hilbert(order), n=(1<<order)-1, total=(1<<(2*order));
+    var xy=new Float32Array(M*2);
+    for(var k=0;k<M;k++){
+      var f=k/(M-1)*(total-1);
+      var i=f|0, fr=f-i, j=Math.min(i+1,total-1);
+      xy[2*k]  =(pts[2*i]  +(pts[2*j]  -pts[2*i]  )*fr)/n;
+      xy[2*k+1]=(pts[2*i+1]+(pts[2*j+1]-pts[2*i+1])*fr)/n;
+    }
+    rsCache[key]={xy:xy,total:total};
+    return rsCache[key];
+  }
+
+  var W=0,H=0,DPR=1;
+  function resize(){
+    var r=cv.parentElement.getBoundingClientRect();
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=Math.max(50,r.width); H=Math.max(50,r.height);
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  }
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(cv.parentElement);
+  window.addEventListener('resize',resize);
+  resize(); buildLUT();
+
+  var work=null,workM=0;
+  function ease(t){return t*t*(3-2*t);}
+
+  function geometry(){
+    var o0=Math.floor(st.orderF+1e-9), f=st.orderF-o0;
+    if(o0>8){o0=8;f=0;} if(o0<1){o0=1;}
+    if(f<=1e-6){f=0;}
+    var o1=Math.min(o0+1,8);
+    var M=sampleCount(st.style, f>0?o1:o0);
+    if(!work||workM!==M){work=new Float32Array(M*2);workM=M;}
+    var A=resample(o0,M).xy;
+    if(f>0){
+      var B=resample(o1,M).xy, e=ease(f);
+      for(var i=0;i<M*2;i++)work[i]=A[i]+(B[i]-A[i])*e;
+    }else{
+      work.set(A);
+    }
+    return {M:M,base:(f>0.5?o1:o0),total:1<<(2*(f>0.5?o1:o0))};
+  }
+
+  function draw(ts){
+    var dt=Math.min(0.05,(ts-(draw.last||ts))/1000); draw.last=ts;
+    st.time+=dt;
+
+    if(st.orderF!==st.target){
+      var d=st.target-st.orderF, step=dt*2.1;
+      st.orderF+= Math.abs(d)<=step? d : step*Math.sign(d);
+    }
+
+    var rate=0.04+st.speed*0.42, dir=st.reverse?-1:1;
+    if(st.walk){st.head+=dt*rate*dir; st.head=((st.head%1)+1)%1;}
+    if(st.fill){st.fillP+=dt*rate*0.75; if(st.fillP>1.12)st.fillP=0;}
+
+    var g=geometry(), M=g.M, xy=work;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,W,H);
+
+    var size=Math.min(W,H)*0.86;
+    var sc=st.breathe?1+0.05*Math.sin(st.time*1.5):1;
+    var cx=W/2, cy=H/2;
+    function PX(i){return cx+((xy[i*2]-0.5)*size)*sc;}
+    function PY(i){return cy+((xy[i*2+1]-0.5)*size)*sc;}
+
+    var visible=M;
+    if(st.fill)visible=Math.max(2,Math.floor(Math.min(1,st.fillP)*(M-1))+1);
+
+    if(st.style==='line'){
+      var end=visible, B=72, lw=Math.max(1.1,size/Math.sqrt(g.total)*0.085);
+      ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=lw;
+      var from=0;
+      for(var b=0;b<B;b++){
+        var i1=Math.floor((b+1)*(end-1)/B);
+        if(i1<=from)continue;
+        ctx.beginPath(); ctx.moveTo(PX(from),PY(from));
+        for(var i=from+1;i<=i1;i++)ctx.lineTo(PX(i),PY(i));
+        ctx.strokeStyle=colorAt((b+0.5)/B);
+        ctx.stroke();
+        from=i1;
+      }
+    }else if(st.style==='dots'){
+      var rad=Math.max(1,size/Math.sqrt(g.total)*0.42);
+      if(g.total>4096)rad=Math.max(1.2,rad);
+      for(var k=0;k<visible;k++){
+        ctx.fillStyle=colorAt(k/(M-1));
+        ctx.beginPath();ctx.arc(PX(k),PY(k),rad,0,6.2832);ctx.fill();
+      }
+    }else{
+      var side=Math.max(1.5,size/Math.sqrt(g.total)*0.94);
+      for(var q=0;q<visible;q++){
+        ctx.fillStyle=colorAt(q/(M-1));
+        ctx.fillRect(PX(q)-side/2,PY(q)-side/2,side,side);
+      }
+    }
+
+    if(st.walk&&!st.fill){
+      var hk=Math.round(st.head*(M-1)), tl=42;
+      for(var w=tl;w>=0;w--){
+        var pk=hk-w*dir; if(pk<0||pk>=M)continue;
+        var a=1-w/tl;
+        ctx.globalAlpha=a*a*0.9;
+        ctx.fillStyle=colorAt(pk/(M-1));
+        ctx.beginPath();ctx.arc(PX(pk),PY(pk),Math.max(1.5,(size/Math.sqrt(g.total))*0.5*a+1.4),0,6.2832);ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      var hx=PX(hk),hy=PY(hk);
+      ctx.save();
+      ctx.shadowColor=colorAt(hk/(M-1));ctx.shadowBlur=16;
+      ctx.fillStyle='#ffffff';
+      ctx.beginPath();ctx.arc(hx,hy,Math.max(3,size/Math.sqrt(g.total)*0.55),0,6.2832);ctx.fill();
+      ctx.restore();
+    }
+
+    if(st.sel){
+      st.sel.life-=dt;
+      if(st.sel.life<=0||st.sel.k>=M)st.sel=null;
+      else{
+        var sk=st.sel.k, pulse=1+0.18*Math.sin(st.time*7);
+        ctx.strokeStyle='#ffffff';ctx.lineWidth=1.4;ctx.globalAlpha=Math.min(1,st.sel.life);
+        ctx.beginPath();ctx.arc(PX(sk),PY(sk),Math.max(7,size/38*pulse),0,6.2832);ctx.stroke();
+        ctx.globalAlpha=1;
+      }
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  cv.addEventListener('pointerdown',function(ev){
+    var r=cv.getBoundingClientRect();
+    var mx=ev.clientX-r.left, my=ev.clientY-r.top;
+    var g=geometry(), M=g.M, xy=work;
+    var size=Math.min(W,H)*0.86, cx=W/2, cy=H/2;
+    var sc=st.breathe?1+0.05*Math.sin(st.time*1.5):1;
+    var best=-1,bd=1e18;
+    var visible=M; if(st.fill)visible=Math.max(2,Math.floor(Math.min(1,st.fillP)*(M-1))+1);
+    for(var k=0;k<visible;k++){
+      var px=cx+((xy[k*2]-0.5)*size)*sc, py=cy+((xy[k*2+1]-0.5)*size)*sc;
+      var dx=px-mx,dy=py-my,d2=dx*dx+dy*dy;
+      if(d2<bd){bd=d2;best=k;}
+    }
+    if(best<0||bd>28*28)return;
+    var frac=best/(M-1), idx=Math.round(frac*(g.total-1));
+    st.sel={k:best,life:3.2};
+    elRDec.textContent=idx.toLocaleString('en-US');
+    var bits=st.order*2;
+    elRBin.textContent=idx.toString(2).padStart(bits,'0');
+    elRead.classList.add('show');
+  });
+
+  elOrder.addEventListener('input',function(){
+    st.target=+elOrder.value; st.order=st.target;
+    elOVal.textContent=st.order; elNum.textContent=st.order;
+    elSub.textContent=(1<<(2*st.order)).toLocaleString('en-US')+' points';
+    st.sel=null;
+  });
+  elSpeed.addEventListener('input',function(){
+    st.speed=+elSpeed.value; elSpVal.textContent=st.speed.toFixed(2);
+  });
+  elHue.addEventListener('input',function(){
+    st.hue=+elHue.value; elHueVal.textContent=st.hue+'°'; buildLUT();
+  });
+  document.getElementById('segStyle').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b)return;
+    st.style=b.dataset.s;
+    [].forEach.call(this.children,function(x){x.classList.toggle('on',x===b);});
+  });
+  document.getElementById('modes').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b)return;
+    var m=b.dataset.m; st[m]=!st[m]; b.classList.toggle('on',st[m]);
+  });
+  document.getElementById('rev').addEventListener('click',function(){
+    st.reverse=!st.reverse; this.classList.toggle('on',st.reverse);
+  });
+  window.addEventListener('keydown',function(e){
+    if(e.key>='1'&&e.key<='8'){
+      elOrder.value=e.key;
+      elOrder.dispatchEvent(new Event('input'));
+    }
+  });
+
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

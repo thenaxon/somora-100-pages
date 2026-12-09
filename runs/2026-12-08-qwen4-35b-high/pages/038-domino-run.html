@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domino Run</title>
+<style>
+:root{
+  --floor:#efe9dc; --bone:#f7f3e8; --ink:#23201c; --ver:#c0432b; --shadow:#cfc6b2;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--floor);color:var(--ink);font-family:var(--mono);
+  overflow:hidden;-webkit-user-select:none;user-select:none;
+}
+#app{display:flex;height:100vh;height:100dvh}
+#bar{
+  width:230px;flex:0 0 auto;background:var(--bone);border-right:1px solid var(--shadow);
+  padding:16px 14px 12px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;
+}
+#bar h1{font-size:15px;letter-spacing:.22em;line-height:1.2;font-weight:700}
+#bar h1 em{font-style:normal;color:var(--ver)}
+.sub{font-size:9px;letter-spacing:.18em;opacity:.55;margin-top:5px}
+.group{display:flex;flex-direction:column;gap:6px}
+.glabel{font-size:8.5px;letter-spacing:.26em;opacity:.5}
+#tools{display:flex;flex-direction:column;gap:5px}
+.tool{
+  display:flex;align-items:center;gap:9px;padding:7px 9px;
+  border:1px solid var(--shadow);border-radius:7px;background:transparent;color:var(--ink);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;cursor:pointer;text-align:left;
+  transition:background .12s,color .12s,border-color .12s;
+}
+.tool svg{width:21px;height:21px;flex:0 0 auto}
+.tool:hover{border-color:var(--ink)}
+.tool.active{background:var(--ink);border-color:var(--ink);color:var(--bone)}
+kbd{
+  margin-left:auto;font-family:var(--mono);font-size:8.5px;opacity:.5;
+  border:1px solid currentColor;border-radius:3px;padding:0 3px;line-height:1.6;
+}
+.seg{display:flex;border:1px solid var(--shadow);border-radius:7px;overflow:hidden}
+.seg button{
+  flex:1;padding:7px 0;border:none;border-right:1px solid var(--shadow);
+  background:transparent;color:var(--ink);font-family:var(--mono);
+  font-size:8.5px;letter-spacing:.08em;cursor:pointer;
+}
+.seg button:last-child{border-right:none}
+.seg button.active{background:var(--ink);color:var(--bone)}
+#flick{
+  padding:13px 0;border:none;border-radius:8px;background:var(--ver);color:var(--bone);
+  font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.34em;text-indent:.34em;
+  cursor:pointer;box-shadow:0 3px 0 rgba(35,32,28,.28);transition:transform .06s,box-shadow .06s;
+}
+#flick:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(35,32,28,.28)}
+.row{display:flex;gap:6px}
+.mini{
+  flex:1;padding:8px 0;border:1px solid var(--shadow);border-radius:7px;background:transparent;
+  color:var(--ink);font-family:var(--mono);font-size:9px;letter-spacing:.14em;cursor:pointer;
+}
+.mini:hover{border-color:var(--ink)}
+.stats{
+  border:1px dashed var(--shadow);border-radius:8px;padding:9px 11px;
+  display:flex;flex-direction:column;gap:5px;font-size:11px;
+}
+.stats div{display:flex;justify-content:space-between;letter-spacing:.1em}
+.stats .k{opacity:.55;font-size:9px;align-self:center}
+.stats .v{font-weight:700;font-variant-numeric:tabular-nums}
+.hint{font-size:8.5px;line-height:1.8;letter-spacing:.06em;opacity:.5;margin-top:auto}
+#stage{flex:1;position:relative;min-width:0;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+@media (max-width:760px){
+  #app{flex-direction:column}
+  #bar{
+    width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;
+    padding:8px 10px;border-right:none;border-bottom:1px solid var(--shadow);
+  }
+  #bar header{display:flex;align-items:baseline;gap:8px}
+  .sub,.hint,.glabel,kbd{display:none}
+  #bar h1{font-size:12px}
+  .group{flex-direction:row;align-items:center;gap:4px}
+  #tools{flex-direction:row;gap:4px}
+  .tool{padding:6px 7px}
+  .tool span{display:none}
+  #flick{padding:8px 14px;font-size:11px;letter-spacing:.2em;text-indent:.2em}
+  .seg button{padding:5px 8px}
+  .stats{flex-direction:row;gap:12px;padding:5px 9px;margin-left:auto}
+  .row{flex:0 0 auto}
+  .mini{padding:6px 9px;flex:0 0 auto}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="bar">
+    <header>
+      <h1>DOMINO <em>RUN</em></h1>
+      <p class="sub">place &middot; link &middot; flick</p>
+    </header>
+
+    <div class="group">
+      <div class="glabel">BONE PALETTE</div>
+      <div id="tools">
+        <button class="tool active" data-tool="straight">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="17" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="9" y1="12" x2="15" y2="12" stroke="currentColor" stroke-width="1" opacity=".55"/><circle cx="12" cy="7.6" r="1.05" fill="currentColor"/><circle cx="12" cy="16.4" r="1.05" fill="currentColor"/></svg>
+          <span>STRAIGHT</span><kbd>1</kbd>
+        </button>
+        <button class="tool" data-tool="curve">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 v5 a7 7 0 0 0 7 7 h5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+          <span>CURVE</span><kbd>2</kbd>
+        </button>
+        <button class="tool" data-tool="t">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8 h14 M12 8 v11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+          <span>T-JUNCT</span><kbd>3</kbd>
+        </button>
+        <button class="tool" data-tool="cross">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 v15 M4.5 12 h15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+          <span>CROSS</span><kbd>4</kbd>
+        </button>
+        <button class="tool" data-tool="erase">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-25 12 12)"><rect x="5" y="9" width="14" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="9" x2="12" y2="16" stroke="currentColor" stroke-width="1" opacity=".5"/></g><line x1="4" y1="20" x2="20" y2="20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>ERASE</span><kbd>5</kbd>
+        </button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="glabel">ORIENTATION</div>
+      <button class="mini" id="turn">TURN (Q)</button>
+    </div>
+
+    <div class="group">
+      <div class="glabel">IMPULSE</div>
+      <div class="seg" id="seg">
+        <button data-i="0">LIGHT</button>
+        <button data-i="1" class="active">MED</button>
+        <button data-i="2">HEAVY</button>
+      </div>
+    </div>
+
+    <button id="flick">FLICK</button>
+    <div class="row">
+      <button class="mini" id="reset">RESET (R)</button>
+      <button class="mini" id="clear">CLEAR</button>
+    </div>
+    <div class="row">
+      <button class="mini" id="snd">SND ON</button>
+    </div>
+
+    <div class="stats">
+      <div><span class="k">STANDING</span><span class="v" id="stUp">000 / 000</span></div>
+      <div><span class="k">DOWN</span><span class="v" id="stDown">000</span></div>
+      <div><span class="k">MOVES</span><span class="v" id="stMoves">000</span></div>
+    </div>
+
+    <p class="hint">
+      click place &middot; drag paint<br>
+      right-click / wheel turn<br>
+      shift-click flick from a bone<br>
+      F flick &middot; R reset &middot; M sound
+    </p>
+  </aside>
+
+  <main id="stage"><canvas id="cv"></canvas></main>
+</div>
+
+<script>
+(() => {
+'use strict';
+const COLS = 21, ROWS = 13;
+const DX = [0,1,0,-1], DY = [-1,0,1,0];
+const OPP = d => (d + 2) % 4;
+const TAU = Math.PI * 2;
+const FLOOR = '#efe9dc', BONE = '#f7f3e8', INK = '#23201c', VER = '#c0432b', SHADOW = '#cfc6b2';
+const MONO = 'ui-monospace,Menlo,Consolas,monospace';
+const FALL_DUR = 240, CONTACT = 0.6, DECAY = 0.84, MIN_M = 0.18;
+const IMPULSE = [1.0, 1.5, 2.1];
+const ROTC = { straight: 2, curve: 4, t: 4, cross: 1 };
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const elUp = document.getElementById('stUp');
+const elDown = document.getElementById('stDown');
+const elMoves = document.getElementById('stMoves');
+let W = 0, H = 0, DPR = 1, cell = 28, ox = 0, oy = 0, vgrad = null, specks = [];
+const bones = new Map();
+let order = [];
+let tool = 'straight';
+const rots = { straight: 1, curve: 0, t: 0, cross: 0 };
+let impulse = 1, moves = 0;
+let pending = [], dust = [], rings = [];
+const cam = { x: 0, y: 0 };
+let shake = 0;
+let hover = null, dragging = false, lastCell = null;
+let toast_ = null;
+let waveActive = false, waveFallen = 0;
+let soundOn = true, AC = null, master = null, noiseBuf = null, lastTick = 0;
+
+const key = (x, y) => x + ',' + y;
+const pad3 = n => String(n).padStart(3, '0');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function hash(x, y, s) {
+  let h = (Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263) + Math.imul(s + 1, 1274126177)) | 0;
+  h = Math.imul(h ^ h >>> 13, 1103515245);
+  return (h ^ h >>> 16) >>> 0;
+}
+function boneAt(x, y) {
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
+  return bones.get(key(x, y)) || null;
+}
+function edgesOf(b) {
+  const s = b.shape, r = b.rot;
+  if (s === 'straight') return r === 0 ? [0, 2] : [1, 3];
+  if (s === 'curve') return [r, (r + 1) % 4];
+  if (s === 't') { const miss = (r + 2) % 4; return [0, 1, 2, 3].filter(d => d !== miss); }
+  return [0, 1, 2, 3];
+}
+function segsOf(b) {
+  const E = edgesOf(b), segs = [];
+  if (b.shape === 'curve') {
+    const a = E[0], c2 = E[1];
+    segs.push({
+      t: 'q',
+      ax: DX[a] * 0.5, ay: DY[a] * 0.5,
+      cx: (DX[a] + DX[c2]) * 0.46, cy: (DY[a] + DY[c2]) * 0.46,
+      bx: DX[c2] * 0.5, by: DY[c2] * 0.5
+    });
+    return segs;
+  }
+  const used = new Set();
+  for (const d of E) {
+    if (used.has(d)) continue;
+    const o = OPP(d);
+    if (E.indexOf(o) >= 0) {
+      segs.push({ t: 'l', ax: DX[d] * 0.5, ay: DY[d] * 0.5, bx: DX[o] * 0.5, by: DY[o] * 0.5 });
+      used.add(d); used.add(o);
+    }
+  }
+  for (const d of E) if (!used.has(d)) segs.push({ t: 'l', ax: 0, ay: 0, bx: DX[d] * 0.5, by: DY[d] * 0.5 });
+  return segs;
+}
+function buildPath(b) {
+  const P = new Path2D();
+  for (const s of segsOf(b)) {
+    if (s.t === 'l') { P.moveTo(s.ax * cell, s.ay * cell); P.lineTo(s.bx * cell, s.by * cell); }
+    else { P.moveTo(s.ax * cell, s.ay * cell); P.quadraticCurveTo(s.cx * cell, s.cy * cell, s.bx * cell, s.by * cell); }
+  }
+  return P;
+}
+function qb(s, t) { const u = 1 - t; return { x: u*u*s.ax + 2*u*t*s.cx + t*t*s.bx, y: u*u*s.ay + 2*u*t*s.cy + t*t*s.by }; }
+function qt(s, t) { const u = 1 - t; return { x: 2*u*(s.cx-s.ax) + 2*t*(s.bx-s.cx), y: 2*u*(s.cy-s.ay) + 2*t*(s.by-s.cy) }; }
+function rr(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function strokeP(path, wd, col, alpha, dx, dy) {
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.strokeStyle = col; ctx.globalAlpha = alpha;
+  ctx.lineWidth = wd; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = stage.clientWidth; H = stage.clientHeight;
+  if (W < 2 || H < 2) return;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cell = clamp(Math.floor(Math.min((W - 18) / COLS, (H - 18) / ROWS)), 9, 64);
+  ox = Math.round((W - cell * COLS) / 2);
+  oy = Math.round((H - cell * ROWS) / 2);
+  vgrad = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.42, W/2, H/2, Math.max(W,H)*0.72);
+  vgrad.addColorStop(0, 'rgba(207,198,178,0)');
+  vgrad.addColorStop(1, 'rgba(207,198,178,0.33)');
+  specks = [];
+  const n = Math.round(W * H / 16000);
+  for (let i = 0; i < n; i++) specks.push({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*1.1 + 0.3, a: Math.random()*0.05 + 0.02 });
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+function updateStats() {
+  let up = 0, down = 0;
+  for (const b of bones.values()) {
+    if (b.state === 'up') up++;
+    else if (b.state === 'down') down++;
+  }
+  elUp.textContent = pad3(up) + ' / ' + pad3(bones.size);
+  elDown.textContent = pad3(down);
+  elMoves.textContent = pad3(moves);
+}
+function showMsg(m) { toast_ = { m, until: performance.now() + 1700 }; }
+
+function ensureAudio() {
+  if (!AC) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return;
+    AC = new A();
+    master = AC.createGain(); master.gain.value = 0.4; master.connect(AC.destination);
+    const len = Math.floor(AC.sampleRate * 0.1);
+    noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (AC.state === 'suspended') AC.resume();
+}
+function tick() {
+  if (!soundOn || !AC) return;
+  const now = AC.currentTime;
+  if (now - lastTick < 0.028) return;
+  lastTick = now;
+  const s = AC.createBufferSource(); s.buffer = noiseBuf;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass';
+  f.frequency.value = 1400 + Math.random() * 1600; f.Q.value = 1.1;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.5, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+  s.connect(f); f.connect(g); g.connect(master);
+  s.start(now); s.stop(now + 0.08);
+}
+function thock() {
+  if (!soundOn || !AC) return;
+  const now = AC.currentTime;
+  const o = AC.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(160, now);
+  o.frequency.exponentialRampToValueAtTime(52, now + 0.12);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.55, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+  o.connect(g); g.connect(master);
+  o.start(now); o.stop(now + 0.16);
+}
+
+function puff(x, y, scale, dir) {
+  const cnt = 4 + Math.round(3 * scale);
+  for (let i = 0; i < cnt; i++) {
+    const a = dir !== undefined
+      ? Math.atan2(DY[dir], DX[dir]) + (Math.random() - 0.5) * 2.2
+      : Math.random() * TAU;
+    const sp = (0.7 + Math.random() * 2.0) * cell * (0.6 + scale * 0.5);
+    dust.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r0: cell * 0.02, r1: cell * (0.06 + Math.random() * 0.09) * scale,
+      life: 240 + Math.random() * 280, age: 0
+    });
+  }
+  if (dust.length > 420) dust.splice(0, dust.length - 420);
+  rings.push({ x, y, r0: cell * 0.04, r1: cell * (0.22 + 0.1 * scale), life: 260, age: 0 });
+}
+
+function startFall(b, dir, m, from) {
+  b.state = 'fall';
+  b.fall = { dir, t: 0, m, from, contacted: false, spin: hash(b.x, b.y, 99) % 2 ? 1 : -1 };
+  waveFallen++;
+  updateStats();
+}
+function onContact(b, now) {
+  const d = b.fall.dir;
+  const cx = (b.x + 0.5 + DX[d] * 0.5) * cell;
+  const cy = (b.y + 0.5 + DY[d] * 0.5) * cell;
+  puff(cx, cy, 1, d);
+  tick();
+  for (const e of edgesOf(b)) {
+    if (e === b.fall.from) continue;
+    const nx = b.x + DX[e], ny = b.y + DY[e];
+    const nb = boneAt(nx, ny);
+    if (nb && nb.state === 'up') {
+      const m = b.fall.m * DECAY;
+      if (m >= MIN_M) {
+        pending.push({ x: nx, y: ny, dir: e, m, from: OPP(e), time: now + 34 + Math.random() * 52 });
+      } else {
+        puff((b.x + 0.5 + DX[e] * 0.5) * cell, (b.y + 0.5 + DY[e] * 0.5) * cell, 0.45, e);
+      }
+    }
+  }
+}
+function firstStanding() {
+  for (const k of order) { const b = bones.get(k); if (b && b.state === 'up') return b; }
+  return null;
+}
+function flickFrom(b) {
+  if (!b || b.state !== 'up') return;
+  const m = IMPULSE[impulse];
+  shake = impulse === 2 ? 5 : impulse === 1 ? 3 : 1.6;
+  waveFallen = 0;
+  const es = edgesOf(b);
+  let dir = -1;
+  for (const d of es) {
+    const n = boneAt(b.x + DX[d], b.y + DY[d]);
+    if (n && n.state === 'up') { dir = d; break; }
+  }
+  if (dir < 0) dir = es.length ? es[0] : 0;
+  startFall(b, dir, m, null);
+  thock();
+}
+function flick() {
+  const b = firstStanding();
+  if (!b) { showMsg(bones.size ? 'nothing standing — press R' : 'place bones first'); return; }
+  flickFrom(b);
+}
+function resetAll() {
+  for (const b of bones.values()) { b.state = 'up'; b.fall = null; }
+  pending = []; dust = []; rings = []; waveFallen = 0;
+  updateStats(); showMsg('all bones standing');
+}
+function clearAll() {
+  bones.clear(); order = []; pending = []; dust = []; rings = []; waveFallen = 0;
+  updateStats(); showMsg('board cleared');
+}
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+}
+function turnTool(d) {
+  if (tool === 'erase') return;
+  const n = ROTC[tool];
+  rots[tool] = (rots[tool] + d + n) % n;
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('snd').textContent = soundOn ? 'SND ON' : 'SND OFF';
+  if (soundOn) ensureAudio();
+}
+function applyAt(c, isDown) {
+  const k = key(c.x, c.y), b = bones.get(k);
+  if (tool === 'erase') {
+    if (b) { bones.delete(k); moves++; updateStats(); }
+    return;
+  }
+  if (b) {
+    if (isDown && b.state === 'up' && b.shape === tool && ROTC[b.shape] > 1) b.rot = (b.rot + 1) % ROTC[b.shape];
+    return;
+  }
+  bones.set(k, { x: c.x, y: c.y, shape: tool, rot: rots[tool], state: 'up', fall: null, fallenAt: 0 });
+  order.push(k); moves++; updateStats();
+}
+function rotateAt(c) {
+  const b = bones.get(key(c.x, c.y));
+  if (b && b.state === 'up' && ROTC[b.shape] > 1) b.rot = (b.rot + 1) % ROTC[b.shape];
+  else if (!b && tool !== 'erase') turnTool(1);
+}
+function walk(a, b, fn) {
+  let x = a.x, y = a.y, guard = 0;
+  while ((x !== b.x || y !== b.y) && guard++ < 300) {
+    const dx = b.x - x, dy = b.y - y;
+    if (Math.abs(dx) >= Math.abs(dy)) x += Math.sign(dx); else y += Math.sign(dy);
+    fn({ x, y }, false);
+  }
+  fn({ x: b.x, y: b.y }, false);
+}
+function cellAt(e) {
+  const r = cv.getBoundingClientRect();
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  const cx = Math.floor((px - ox - cam.x * cell) / cell);
+  const cy = Math.floor((py - oy - cam.y * cell) / cell);
+  if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return null;
+  return { x: cx, y: cy };
+}
+
+cv.addEventListener('pointerdown', e => {
+  ensureAudio();
+  const c = cellAt(e);
+  if (!c) return;
+  e.preventDefault();
+  cv.setPointerCapture(e.pointerId);
+  if (e.button === 2) { rotateAt(c); return; }
+  const b = bones.get(key(c.x, c.y));
+  if (e.shiftKey && b && b.state === 'up') { flickFrom(b); return; }
+  if (e.button !== 0) return;
+  dragging = true; lastCell = c;
+  applyAt(c, true);
+});
+cv.addEventListener('pointermove', e => {
+  const c = cellAt(e);
+  hover = c;
+  if (!dragging) return;
+  if ((e.buttons & 1) === 0) { dragging = false; lastCell = null; return; }
+  if (c && lastCell && (c.x !== lastCell.x || c.y !== lastCell.y)) {
+    if (tool === 'straight') {
+      const dx = c.x - lastCell.x, dy = c.y - lastCell.y;
+      if (Math.abs(dx) >= Math.abs(dy)) { if (dx) rots.straight = 1; }
+      else if (dy) rots.straight = 0;
+    }
+    walk(lastCell, c, applyAt);
+    lastCell = c;
+  }
+});
+['pointerup', 'pointercancel'].forEach(ev =>
+  cv.addEventListener(ev, () => { dragging = false; lastCell = null; })
+);
+cv.addEventListener('pointerleave', () => { hover = null; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => { e.preventDefault(); turnTool(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === '1') setTool('straight');
+  else if (k === '2') setTool('curve');
+  else if (k === '3') setTool('t');
+  else if (k === '4') setTool('cross');
+  else if (k === '5' || k === 'e') setTool('erase');
+  else if (k === 'q') turnTool(1);
+  else if (k === 'r') resetAll();
+  else if (k === 'f') { e.preventDefault(); ensureAudio(); flick(); }
+  else if (k === ' ') { e.preventDefault(); ensureAudio(); flick(); }
+  else if (k === 'm') toggleSound();
+});
+
+document.querySelectorAll('.tool').forEach(b =>
+  b.addEventListener('click', () => { setTool(b.dataset.tool); b.blur(); })
+);
+document.getElementById('turn').addEventListener('click', e => { turnTool(1); e.currentTarget.blur(); });
+document.querySelectorAll('#seg button').forEach(b =>
+  b.addEventListener('click', () => {
+    impulse = +b.dataset.i;
+    document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('active', x === b));
+    b.blur();
+  })
+);
+document.getElementById('flick').addEventListener('click', e => { ensureAudio(); flick(); e.currentTarget.blur(); });
+document.getElementById('reset').addEventListener('click', e => { resetAll(); e.currentTarget.blur(); });
+document.getElementById('clear').addEventListener('click', e => { clearAll(); e.currentTarget.blur(); });
+document.getElementById('snd').addEventListener('click', e => { toggleSound(); e.currentTarget.blur(); });
+
+function update(dt, now) {
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const p = pending[i];
+    if (p.time <= now) {
+      pending.splice(i, 1);
+      const b = bones.get(key(p.x, p.y));
+      if (b && b.state === 'up') startFall(b, p.dir, p.m, p.from);
+    }
+  }
+  let falling = 0;
+  for (const b of bones.values()) {
+    if (b.state !== 'fall') continue;
+    falling++;
+    b.fall.t += dt / FALL_DUR;
+    if (!b.fall.contacted && b.fall.t >= CONTACT) { b.fall.contacted = true; onContact(b, now); }
+    if (b.fall.t >= 1) { b.state = 'down'; b.fall.t = 1; b.fallenAt = now; updateStats(); }
+  }
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const p = dust[i];
+    p.age += dt;
+    if (p.age >= p.life) { dust.splice(i, 1); continue; }
+    p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000;
+    p.vx *= 0.98; p.vy *= 0.98;
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].age += dt;
+    if (rings[i].age >= rings[i].life) rings.splice(i, 1);
+  }
+  let cx = 0, cy = 0, n = 0;
+  for (const b of bones.values()) {
+    if (b.state === 'fall' || (b.state === 'down' && now - (b.fallenAt || 0) < 650)) {
+      cx += b.x + 0.5; cy += b.y + 0.5; n++;
+    }
+  }
+  let tx = 0, ty = 0;
+  if (n) {
+    tx = clamp((cx / n - COLS / 2) * 0.10, -0.85, 0.85);
+    ty = clamp((cy / n - ROWS / 2) * 0.10, -0.85, 0.85);
+  }
+  const kk = 1 - Math.exp(-dt / 260);
+  cam.x += (tx - cam.x) * kk;
+  cam.y += (ty - cam.y) * kk;
+  shake *= Math.exp(-dt / 110);
+  const active = pending.length > 0 || falling > 0;
+  if (waveActive && !active && waveFallen > 0) {
+    if (waveFallen >= 2) showMsg('wave spent · ' + waveFallen + ' down');
+    waveFallen = 0;
+  }
+  waveActive = active;
+}
+
+function drawPlate() {
+  const bw = COLS * cell, bh = ROWS * cell;
+  ctx.fillStyle = 'rgba(35,32,28,0.05)';
+  rr(ctx, 3, 5, bw, bh, 10); ctx.fill();
+  ctx.fillStyle = BONE; ctx.globalAlpha = 0.6;
+  rr(ctx, 0, 0, bw, bh, 10); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = SHADOW; ctx.lineWidth = 1.5;
+  rr(ctx, 0.75, 0.75, bw - 1.5, bh - 1.5, 9); ctx.stroke();
+  ctx.fillStyle = INK; ctx.globalAlpha = 0.10;
+  const r = Math.max(0.8, cell * 0.024);
+  for (let x = 1; x < COLS; x++) for (let y = 1; y < ROWS; y++) {
+    ctx.beginPath(); ctx.arc(x * cell, y * cell, r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const m = Math.min(cell * 0.4, 16), i = 5;
+  ctx.strokeStyle = VER; ctx.globalAlpha = 0.75; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(i, i + m); ctx.lineTo(i, i); ctx.lineTo(i + m, i);
+  ctx.moveTo(bw - i - m, i); ctx.lineTo(bw - i, i); ctx.lineTo(bw - i, i + m);
+  ctx.moveTo(i, bh - i - m); ctx.lineTo(i, bh - i); ctx.lineTo(i + m, bh - i);
+  ctx.moveTo(bw - i - m, bh - i); ctx.lineTo(bw - i, bh - i); ctx.lineTo(bw - i, bh - i - m);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+function drawDetails(b, wd, fl) {
+  const h = hash(b.x, b.y, b.shape === 'straight' ? 1 : b.shape === 'curve' ? 2 : b.shape === 't' ? 3 : 4);
+  ctx.fillStyle = INK;
+  const pr = Math.max(1, cell * 0.042);
+  if (b.shape === 'straight') {
+    ctx.save();
+    ctx.strokeStyle = INK; ctx.globalAlpha = 0.5; ctx.lineWidth = Math.max(1, cell * 0.03);
+    ctx.beginPath();
+    if (b.rot === 0) { ctx.moveTo(-wd * 0.34, 0); ctx.lineTo(wd * 0.34, 0); }
+    else { ctx.moveTo(0, -wd * 0.34); ctx.lineTo(0, wd * 0.34); }
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 0.85 - fl * 0.3;
+    for (let s = 0; s < 2; s++) {
+      const n = 1 + ((h >>> (s * 5)) % 3);
+      const sg = s ? 1 : -1;
+      for (let k = 0; k < n; k++) {
+        const d = (0.17 + k * 0.09) * cell * sg;
+        ctx.beginPath();
+        if (b.rot === 0) ctx.arc(0, d, pr, 0, TAU); else ctx.arc(d, 0, pr, 0, TAU);
+        ctx.fill();
+      }
+    }
+  } else if (b.shape === 'curve') {
+    const s = segsOf(b)[0];
+    const P = qb(s, 0.5), T = qt(s, 0.5);
+    const L = Math.hypot(T.x, T.y) || 1;
+    const nx = -T.y / L, ny = T.x / L;
+    ctx.save();
+    ctx.strokeStyle = INK; ctx.globalAlpha = 0.5; ctx.lineWidth = Math.max(1, cell * 0.03);
+    ctx.beginPath();
+    ctx.moveTo((P.x - nx * 0.16) * cell, (P.y - ny * 0.16) * cell);
+    ctx.lineTo((P.x + nx * 0.16) * cell, (P.y + ny * 0.16) * cell);
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 0.85 - fl * 0.3;
+    for (const t of [0.28, 0.72]) {
+      const Q = qb(s, t);
+      const r = pr * (0.8 + ((h >>> (t > 0.5 ? 3 : 0)) % 3) * 0.25);
+      ctx.beginPath(); ctx.arc(Q.x * cell, Q.y * cell, r, 0, TAU); ctx.fill();
+    }
+  } else {
+    ctx.globalAlpha = 0.85 - fl * 0.3;
+    ctx.beginPath(); ctx.arc(0, 0, pr * 1.15, 0, TAU); ctx.fill();
+    for (const d of edgesOf(b)) {
+      const r2 = pr * (0.75 + ((h >>> (d * 3)) % 3) * 0.2);
+      ctx.beginPath(); ctx.arc(DX[d] * 0.30 * cell, DY[d] * 0.30 * cell, r2, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawBone(b) {
+  const cx = (b.x + 0.5) * cell, cy = (b.y + 0.5) * cell;
+  let shx = 0, shy = 0, rot = 0, fl = 0;
+  if (b.fall) {
+    const d = b.fall.dir;
+    if (b.state === 'fall') {
+      const p = Math.pow(Math.min(b.fall.t, 1), 1.5);
+      shx = DX[d] * p * 0.30 * cell; shy = DY[d] * p * 0.30 * cell;
+      rot = Math.sin(p * Math.PI) * 0.12 * b.fall.spin;
+      fl = p;
+    } else {
+      shx = DX[d] * 0.30 * cell; shy = DY[d] * 0.30 * cell;
+      rot = 0.05 * b.fall.spin; fl = 1;
+    }
+  }
+  ctx.save();
+  ctx.translate(cx + shx, cy + shy);
+  ctx.rotate(rot);
+  const path = buildPath(b);
+  const wd = cell * 0.30;
+  const so = 2.2 + fl * 2.2;
+  strokeP(path, wd, SHADOW, 0.7, so, so + 1.6);
+  strokeP(path, wd + Math.max(1.6, cell * 0.055), INK, 0.85, 0, 0);
+  strokeP(path, wd, BONE, 1, 0, 0);
+  if (fl > 0) strokeP(path, wd, INK, 0.07 * fl, 0, 0);
+  drawDetails(b, wd, fl);
+  ctx.restore();
+}
+function drawGhost() {
+  if (!hover) return;
+  const k = key(hover.x, hover.y);
+  if (bones.has(k)) return;
+  const cx = (hover.x + 0.5) * cell, cy = (hover.y + 0.5) * cell;
+  ctx.save();
+  if (tool === 'erase') {
+    ctx.strokeStyle = VER; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, cell * 0.3, 0, TAU); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - cell * 0.21, cy - cell * 0.21);
+    ctx.lineTo(cx + cell * 0.21, cy + cell * 0.21);
+    ctx.stroke();
+  } else {
+    const g = { x: hover.x, y: hover.y, shape: tool, rot: rots[tool] };
+    const path = buildPath(g);
+    const wd = cell * 0.30;
+    strokeP(path, wd + Math.max(1.6, cell * 0.055), INK, 0.4, 0, 0);
+    strokeP(path, wd, BONE, 0.55, 0, 0);
+  }
+  ctx.restore();
+}
+function drawMarker(now) {
+  if (waveActive) return;
+  const b = firstStanding();
+  if (!b) return;
+  const pu = 0.5 + 0.5 * Math.sin(now / 260);
+  const x = (b.x + 0.5) * cell, y = b.y * cell - 4 - 3 * pu;
+  const s = Math.max(3, cell * 0.13);
+  ctx.save();
+  ctx.fillStyle = VER; ctx.globalAlpha = 0.55 + 0.35 * pu;
+  ctx.beginPath();
+  ctx.moveTo(x - s, y - s * 1.3); ctx.lineTo(x + s, y - s * 1.3); ctx.lineTo(x, y);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawDust() {
+  for (const p of dust) {
+    const t = p.age / p.life;
+    ctx.globalAlpha = (1 - t) * 0.5;
+    ctx.fillStyle = SHADOW;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r0 + (p.r1 - p.r0) * t, 0, TAU); ctx.fill();
+  }
+  for (const r of rings) {
+    const t = r.age / r.life;
+    ctx.globalAlpha = (1 - t) * 0.4;
+    ctx.strokeStyle = SHADOW; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * t, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawToast(now) {
+  if (!toast_ || now >= toast_.until) return;
+  const a = Math.min(1, (toast_.until - now) / 350);
+  ctx.save();
+  ctx.font = '11px ' + MONO;
+  const w = ctx.measureText(toast_.m).width + 26;
+  const x = W / 2 - w / 2, y = H - 38;
+  ctx.globalAlpha = a * 0.95;
+  ctx.fillStyle = BONE; rr(ctx, x, y, w, 24, 12); ctx.fill();
+  ctx.strokeStyle = SHADOW; ctx.lineWidth = 1;
+  rr(ctx, x + 0.5, y + 0.5, w - 1, 23, 11.5); ctx.stroke();
+  ctx.fillStyle = INK; ctx.globalAlpha = a;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(toast_.m, W / 2, y + 12.5);
+  ctx.restore();
+}
+function render(now) {
+  if (W < 2 || H < 2) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = FLOOR; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = INK;
+  for (const s of specks) {
+    ctx.globalAlpha = s.a;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const sx = (Math.random() * 2 - 1) * shake, sy = (Math.random() * 2 - 1) * shake;
+  ctx.save();
+  ctx.translate(ox + cam.x * cell + sx, oy + cam.y * cell + sy);
+  drawPlate();
+  drawGhost();
+  const down = [], up = [], fall = [];
+  for (const b of bones.values()) (b.state === 'down' ? down : b.state === 'fall' ? fall : up).push(b);
+  for (const b of down) drawBone(b);
+  for (const b of up) drawBone(b);
+  for (const b of fall) drawBone(b);
+  drawMarker(now);
+  drawDust();
+  ctx.restore();
+  if (vgrad) { ctx.fillStyle = vgrad; ctx.fillRect(0, 0, W, H); }
+  drawToast(now);
+}
+
+function seed() {
+  const put = (x, y, shape, rot) => {
+    const k = key(x, y);
+    bones.set(k, { x, y, shape, rot, state: 'up', fall: null, fallenAt: 0 });
+    order.push(k);
+  };
+  put(3, 8, 'straight', 1); put(4, 8, 'straight', 1); put(5, 8, 'straight', 1);
+  put(6, 8, 'straight', 1); put(7, 8, 'straight', 1);
+  put(8, 8, 'curve', 3);
+  put(8, 7, 'straight', 0); put(8, 6, 'straight', 0);
+  put(8, 5, 'curve', 1);
+  put(9, 5, 'straight', 1);
+  put(10, 5, 't', 3);
+  put(10, 4, 'straight', 0); put(10, 3, 'straight', 0);
+  put(10, 6, 'straight', 0);
+  put(10, 7, 'curve', 0);
+  put(11, 7, 'straight', 1); put(12, 7, 'straight', 1);
+  moves = 0;
+  updateStats();
+}
+seed();
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(50, now - prev);
+  prev = now;
+  update(dt, now);
+  render(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

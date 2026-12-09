@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050505">
+<title>Static Garden — SG-092</title>
+<style>
+  :root{
+    --tube:#0A0A0A;
+    --noise:#E8E8E8;
+    --green:#39FF14;
+    --magenta:#FF00A0;
+    --cyan:#00F0FF;
+    --bezel-hi:#3a342e;
+    --bezel-mid:#211d19;
+    --bezel-lo:#0e0c0a;
+    --label:#a89f8f;
+    --label-dim:#675f53;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{ margin:0; padding:0; }
+
+  body{
+    min-height:100vh;
+    min-height:100dvh;
+    background:
+      radial-gradient(130% 85% at 50% -15%, #191919 0%, #0c0c0c 42%, #040404 100%);
+    color:#cfc9bd;
+    font-family:var(--mono);
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:0;
+    background:
+      radial-gradient(46% 40% at 50% 38%, rgba(57,255,20,.05), transparent 70%),
+      radial-gradient(34% 30% at 70% 62%, rgba(255,0,160,.035), transparent 70%),
+      radial-gradient(30% 26% at 26% 68%, rgba(0,240,255,.03), transparent 70%);
+  }
+
+  .room{
+    position:relative;
+    z-index:1;
+    min-height:100vh;
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:clamp(16px,3.4vh,34px);
+    padding:clamp(18px,5vw,64px) clamp(10px,4vw,48px) clamp(22px,5vh,56px);
+  }
+
+  .sr-only{
+    position:absolute;
+    width:1px; height:1px;
+    overflow:hidden;
+    clip:rect(0 0 0 0);
+    white-space:nowrap;
+  }
+
+  .set{
+    position:relative;
+    width:min(920px, 96vw);
+    isolation:isolate;
+  }
+
+  .set::before{
+    content:"";
+    position:absolute;
+    inset:-10% -6%;
+    z-index:-1;
+    background:radial-gradient(ellipse at 50% 45%, rgba(232,232,232,.06), transparent 62%);
+    filter:blur(22px);
+  }
+
+  .set::after{
+    content:"";
+    position:absolute;
+    left:8%; right:8%;
+    bottom:-30px;
+    height:38px;
+    z-index:-1;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,.82), transparent 72%);
+    filter:blur(7px);
+  }
+
+  .crt{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(112px, 16vw, 168px);
+    grid-template-areas:
+      "screen controls"
+      "bottom bottom";
+    gap:clamp(10px, 1.8vw, 20px);
+    padding:clamp(12px, 2.2vw, 26px);
+    border-radius:clamp(18px, 3vw, 34px);
+    border:1px solid rgba(255,255,255,.06);
+    background:
+      radial-gradient(120% 90% at 22% 0%, rgba(255,255,255,.10), transparent 46%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,.012) 0 2px, transparent 2px 5px),
+      linear-gradient(150deg, #37312b 0%, #231f1a 32%, #151210 64%, #0c0a09 100%);
+    box-shadow:
+      inset 0 2px 0 rgba(255,255,255,.10),
+      inset 0 -3px 0 rgba(0,0,0,.7),
+      inset 0 0 60px rgba(0,0,0,.55),
+      0 1px 0 rgba(255,255,255,.05),
+      0 30px 70px rgba(0,0,0,.75);
+  }
+
+  .screen-bezel{
+    grid-area:screen;
+    position:relative;
+    padding:clamp(8px, 1.3vw, 14px);
+    border-radius:clamp(14px, 2.4vw, 26px);
+    background:linear-gradient(160deg, #0c0c0c 0%, #1d1a17 50%, #0b0a09 100%);
+    box-shadow:
+      inset 0 0 0 3px #080707,
+      inset 0 0 0 4px rgba(255,255,255,.05),
+      inset 0 -12px 26px rgba(0,0,0,.75),
+      0 1px 0 rgba(255,255,255,.08);
+  }
+
+  .screen-bezel::after{
+    content:"";
+    position:absolute;
+    inset:clamp(8px, 1.3vw, 14px);
+    border-radius:clamp(10px, 2vw, 20px);
+    pointer-events:none;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
+    background:linear-gradient(122deg, rgba(255,255,255,.035), transparent 32%);
+  }
+
+  .raster{
+    position:relative;
+    aspect-ratio:4 / 3;
+    overflow:hidden;
+    border-radius:clamp(10px, 2vw, 20px);
+    background:#050505;
+    transform-origin:50% 50%;
+    will-change:transform, filter, opacity;
+    box-shadow:
+      inset 0 0 60px rgba(0,0,0,.9),
+      0 0 0 1px rgba(0,0,0,.9),
+      0 0 34px rgba(57,255,20,.03);
+    cursor:crosshair;
+    touch-action:manipulation;
+  }
+
+  canvas#screen{
+    display:block;
+    width:100%;
+    height:100%;
+  }
+
+  .scanlines{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,.30) 0 1px,
+      transparent 1px 3px
+    );
+    opacity:.65;
+    mix-blend-mode:multiply;
+  }
+
+  .aperture{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:repeating-linear-gradient(
+      90deg,
+      rgba(255,0,60,.045) 0 1px,
+      rgba(0,255,90,.045) 1px 2px,
+      rgba(0,120,255,.045) 2px 3px,
+      transparent 3px 4px
+    );
+    mix-blend-mode:screen;
+    opacity:.7;
+  }
+
+  .rolling{
+    position:absolute;
+    left:0; right:0;
+    height:34%;
+    top:-40%;
+    pointer-events:none;
+    background:linear-gradient(to bottom, transparent, rgba(232,232,232,.055), transparent);
+    animation:roll 7.5s linear infinite;
+  }
+
+  @keyframes roll{
+    from{ top:-40%; }
+    to{ top:112%; }
+  }
+
+  .glare{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:
+      linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.03) 17%, transparent 34%),
+      radial-gradient(75% 55% at 22% 10%, rgba(255,255,255,.10), transparent 60%);
+    mix-blend-mode:screen;
+  }
+
+  .screen-vignette{
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    pointer-events:none;
+    background:radial-gradient(120% 112% at 50% 45%, transparent 50%, rgba(0,0,0,.58) 100%);
+    box-shadow:inset 0 0 36px rgba(0,0,0,.85);
+  }
+
+  .controls{
+    grid-area:controls;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:space-between;
+    gap:clamp(8px, 1.6vw, 16px);
+    padding:clamp(4px, 1vw, 10px) 0;
+    min-width:0;
+  }
+
+  .brand{
+    text-align:center;
+    line-height:1.2;
+    color:var(--label-dim);
+  }
+
+  .brand b{
+    display:block;
+    font-weight:700;
+    font-size:clamp(8px, 1.05vw, 11px);
+    letter-spacing:.22em;
+    color:#ccc5b6;
+    text-shadow:0 1px 0 rgba(0,0,0,.7);
+  }
+
+  .brand small{
+    display:block;
+    margin-top:5px;
+    font-size:clamp(6px, .8vw, 8px);
+    letter-spacing:.2em;
+    color:#5e574c;
+  }
+
+  .dial-block{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+  }
+
+  .knob-zone{
+    position:relative;
+    width:clamp(82px, 12.5vw, 116px);
+    height:clamp(82px, 12.5vw, 116px);
+    display:grid;
+    place-items:center;
+  }
+
+  .ticks{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+  }
+
+  .ticks i{
+    position:absolute;
+    inset:0;
+  }
+
+  .ticks i::before{
+    content:"";
+    position:absolute;
+    top:1px;
+    left:50%;
+    width:2px;
+    height:6px;
+    margin-left:-1px;
+    border-radius:2px;
+    background:#544e44;
+    opacity:.75;
+  }
+
+  .ticks i.ch-tick::before{
+    width:3px;
+    height:9px;
+    margin-left:-1.5px;
+    background:#96907f;
+    box-shadow:0 0 6px rgba(232,232,232,.25);
+    opacity:.95;
+  }
+
+  .knob{
+    position:relative;
+    width:68%;
+    aspect-ratio:1;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 36% 28%, #4c463d 0%, #282420 36%, #141110 70%, #090807 100%);
+    box-shadow:
+      inset 0 2px 3px rgba(255,255,255,.16),
+      inset 0 -5px 9px rgba(0,0,0,.85),
+      0 7px 16px rgba(0,0,0,.7),
+      0 0 0 3px #100e0c,
+      0 0 0 4px rgba(255,255,255,.06);
+    cursor:grab;
+    touch-action:none;
+    user-select:none;
+    outline:none;
+  }
+
+  .knob:active{ cursor:grabbing; }
+
+  .knob:focus-visible{
+    box-shadow:
+      inset 0 2px 3px rgba(255,255,255,.16),
+      inset 0 -5px 9px rgba(0,0,0,.85),
+      0 7px 16px rgba(0,0,0,.7),
+      0 0 0 3px #100e0c,
+      0 0 0 5px rgba(57,255,20,.55),
+      0 0 18px rgba(57,255,20,.35);
+  }
+
+  .knob::after{
+    content:"";
+    position:absolute;
+    inset:12%;
+    border-radius:50%;
+    pointer-events:none;
+    background:radial-gradient(circle at 38% 28%, rgba(255,255,255,.10), transparent 55%);
+  }
+
+  .knob-rot{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+  }
+
+  .notch{
+    position:absolute;
+    left:50%;
+    top:9%;
+    width:2px;
+    height:23%;
+    margin-left:-1px;
+    border-radius:2px;
+    background:linear-gradient(#f0ede4, #9c9380);
+    box-shadow:0 0 8px rgba(240,237,228,.4);
+  }
+
+  .dial-label{
+    font-size:clamp(6px, .85vw, 8px);
+    letter-spacing:.24em;
+    color:#6a6358;
+    text-transform:uppercase;
+  }
+
+  .ch-buttons{
+    display:flex;
+    gap:6px;
+  }
+
+  .ch{
+    width:clamp(22px, 3vw, 30px);
+    aspect-ratio:1;
+    display:grid;
+    place-items:center;
+    padding:0;
+    border-radius:5px;
+    border:1px solid #3b352e;
+    background:linear-gradient(#2b2722, #161310);
+    color:#8f887b;
+    font-family:var(--mono);
+    font-size:clamp(9px, 1.15vw, 11px);
+    cursor:pointer;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.08),
+      0 2px 3px rgba(0,0,0,.5);
+    transition:color .15s, background .15s, box-shadow .15s;
+  }
+
+  .ch:hover{ color:#d9d3c6; }
+
+  .ch:focus-visible{
+    outline:none;
+    box-shadow:0 0 0 2px rgba(57,255,20,.5);
+  }
+
+  .ch.active{
+    color:#081006;
+    border-color:#7bff6a;
+    background:linear-gradient(#c6ffbc, #39FF14);
+    box-shadow:
+      0 0 12px rgba(57,255,20,.5),
+      inset 0 1px 0 rgba(255,255,255,.6);
+  }
+
+  .ch[data-ch="1"].active{
+    color:#1a0011;
+    border-color:#ff7ad0;
+    background:linear-gradient(#ffc6ea, #FF00A0);
+    box-shadow:
+      0 0 12px rgba(255,0,160,.5),
+      inset 0 1px 0 rgba(255,255,255,.6);
+  }
+
+  .ch[data-ch="2"].active{
+    color:#00181a;
+    border-color:#8ffaff;
+    background:linear-gradient(#c9fdff, #00F0FF);
+    box-shadow:
+      0 0 12px rgba(0,240,255,.5),
+      inset 0 1px 0 rgba(255,255,255,.6);
+  }
+
+  .pwr{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding:6px 10px;
+    border-radius:6px;
+    border:1px solid #3b352e;
+    background:linear-gradient(#2a2621, #141110);
+    color:#8f887b;
+    font-family:var(--mono);
+    font-size:clamp(8px, 1.05vw, 10px);
+    letter-spacing:.14em;
+    cursor:pointer;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.08),
+      0 2px 3px rgba(0,0,0,.5);
+    transition:color .2s;
+  }
+
+  .pwr i{
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    background:#3a1b1b;
+    box-shadow:inset 0 0 2px #000;
+    transition:background .2s, box-shadow .2s;
+  }
+
+  .pwr.on{ color:#d9ffd2; }
+
+  .pwr.on i{
+    background:var(--green);
+    box-shadow:0 0 9px var(--green), inset 0 0 2px #fff;
+  }
+
+  .pwr:focus-visible{
+    outline:none;
+    box-shadow:0 0 0 2px rgba(57,255,20,.5);
+  }
+
+  .bottom{
+    grid-area:bottom;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    padding:clamp(4px, .9vw, 9px) 4px 0;
+    border-top:1px solid rgba(255,255,255,.055);
+    margin-top:2px;
+    min-width:0;
+  }
+
+  .indicator{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    flex-wrap:wrap;
+    font-size:clamp(8px, 1.1vw, 11px);
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    line-height:1.4;
+    min-width:0;
+  }
+
+  .led{
+    flex:none;
+    width:7px;
+    height:7px;
+    border-radius:50%;
+    background:#282320;
+    box-shadow:inset 0 0 2px #000;
+    transition:background .2s, box-shadow .2s;
+  }
+
+  .led.g{ background:var(--green); box-shadow:0 0 9px var(--green); }
+  .led.m{ background:var(--magenta); box-shadow:0 0 9px var(--magenta); }
+  .led.c{ background:var(--cyan); box-shadow:0 0 9px var(--cyan); }
+  .led.dim{ background:#88806f; box-shadow:0 0 6px rgba(232,232,232,.25); }
+
+  .ind-main{
+    color:#e2dccd;
+    letter-spacing:.17em;
+  }
+
+  .ind-sub{
+    color:#6f685c;
+    letter-spacing:.11em;
+  }
+
+  .grille{
+    flex:none;
+    width:clamp(70px, 13vw, 150px);
+    height:clamp(10px, 1.6vw, 16px);
+    border-radius:3px;
+    opacity:.7;
+    background:repeating-linear-gradient(
+      90deg,
+      rgba(0,0,0,.7) 0 2px,
+      rgba(255,255,255,.05) 2px 4px
+    );
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.85);
+  }
+
+  .hint{
+    margin:0;
+    max-width:92vw;
+    text-align:center;
+    font-size:clamp(7px, 1.05vw, 10px);
+    letter-spacing:.2em;
+    line-height:1.9;
+    color:#4f4b45;
+    text-transform:uppercase;
+  }
+
+  .hint b{
+    font-weight:400;
+    color:#837c70;
+  }
+
+  .hint .sep{ color:#332f2b; padding:0 .25em; }
+
+  @media (max-width:720px){
+    .crt{
+      grid-template-columns:1fr;
+      grid-template-areas:
+        "screen"
+        "controls"
+        "bottom";
+    }
+    .controls{
+      flex-direction:row;
+      flex-wrap:wrap;
+      justify-content:center;
+      align-items:center;
+      padding:4px 0 2px;
+      gap:12px 18px;
+    }
+    .brand{ display:none; }
+    .dial-block{ gap:2px; }
+    .knob-zone{ width:74px; height:74px; }
+    .dial-label{ font-size:7px; letter-spacing:.18em; }
+    .pwr{ padding:7px 10px; }
+    .grille{ width:84px; }
+    .bottom{ gap:10px; padding-top:7px; }
+  }
+
+  @media (max-width:400px){
+    .grille{ display:none; }
+    .hint{ letter-spacing:.12em; }
+    .indicator{ gap:7px; letter-spacing:.12em; }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .rolling{ animation:none; opacity:0; }
+  }
+</style>
+</head>
+<body>
+<h1 class="sr-only">Static Garden — a CRT television that grows plants from analogue noise</h1>
+<main class="room">
+  <section class="set" aria-label="Static Garden television set">
+    <div class="crt">
+      <div class="screen-bezel">
+        <div class="raster" id="raster">
+          <canvas id="screen" width="640" height="480" aria-label="Television screen. Click or tap to plant a seed."></canvas>
+          <div class="aperture"></div>
+          <div class="scanlines"></div>
+          <div class="rolling"></div>
+          <div class="glare"></div>
+          <div class="screen-vignette"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="brand">
+          <b>STATIC GARDEN</b>
+          <small>MODEL SG-092</small>
+        </div>
+
+        <div class="dial-block">
+          <div class="knob-zone">
+            <div class="ticks" id="ticks" aria-hidden="true"></div>
+            <div class="knob" id="knob" role="slider" tabindex="0"
+                 aria-label="Tuning dial" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36">
+              <div class="knob-rot" id="knobRot"><i class="notch"></i></div>
+            </div>
+          </div>
+          <div class="dial-label">Tuning</div>
+        </div>
+
+        <div class="ch-buttons" role="group" aria-label="Channels">
+          <button class="ch" data-ch="0" type="button" aria-label="Channel 1, Phosphor Fern">1</button>
+          <button class="ch" data-ch="1" type="button" aria-label="Channel 2, Magenta Nightshade">2</button>
+          <button class="ch" data-ch="2" type="button" aria-label="Channel 3, Cyan Lotus">3</button>
+        </div>
+
+        <button class="pwr" id="pwr" type="button" aria-pressed="true"><i></i>PWR</button>
+      </div>
+
+      <div class="bottom">
+        <div class="indicator">
+          <span class="led" id="led"></span>
+          <span class="ind-main" id="indMain">NO SIGNAL</span>
+          <span class="ind-sub" id="indSub">TUNE 36</span>
+        </div>
+        <div class="grille" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="hint">
+    <b>drag dial to tune</b><span class="sep">/</span>
+    <b>click glass to plant</b><span class="sep">/</span>
+    <b>ch 1–3</b><span class="sep">/</span>
+    <b>space = power</b>
+  </p>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  var cvs = document.getElementById('screen');
+  var ctx = cvs.getContext('2d');
+  var W = 640, H = 480;
+  cvs.width = W;
+  cvs.height = H;
+  ctx.imageSmoothingEnabled = false;
+
+  var raster = document.getElementById('raster');
+  var knob = document.getElementById('knob');
+  var knobRot = document.getElementById('knobRot');
+  var ticksEl = document.getElementById('ticks');
+  var pwrBtn = document.getElementById('pwr');
+  var indMain = document.getElementById('indMain');
+  var indSub = document.getElementById('indSub');
+  var led = document.getElementById('led');
+  var chButtons = Array.prototype.slice.call(document.querySelectorAll('.ch'));
+
+  var SPECIES = [
+    {
+      id:'fern', name:'PHOSPHOR FERN', tag:'CH 01',
+      color:'#39FF14', rgb:[57,255,20], core:'#d2ffc6', led:'g',
+      maxH:300, stemW:2.6, sway:4.5, wobble:0.10,
+      branches:7, branchAngle:1.18, branchLen:0.30,
+      leavesPerBranch:7, leafKind:'pinna', leafSize:12,
+      flowers:0, flowerKind:null, flowerSize:10
+    },
+    {
+      id:'nightshade', name:'MAGENTA NIGHTSHADE', tag:'CH 02',
+      color:'#FF00A0', rgb:[255,0,160], core:'#ffc0e6', led:'m',
+      maxH:270, stemW:2.4, sway:5.5, wobble:0.12,
+      branches:6, branchAngle:0.92, branchLen:0.27,
+      leavesPerBranch:3, leafKind:'heart', leafSize:21,
+      flowers:3, flowerKind:'bell', flowerSize:16
+    },
+    {
+      id:'lotus', name:'CYAN LOTUS', tag:'CH 03',
+      color:'#00F0FF', rgb:[0,240,255], core:'#bffbff', led:'c',
+      maxH:335, stemW:2.2, sway:3.2, wobble:0.07,
+      branches:6, branchAngle:1.35, branchLen:0.22,
+      leavesPerBranch:1, leafKind:'round', leafSize:30,
+      flowers:1, flowerKind:'lotus', flowerSize:26
+    }
+  ];
+
+  var CH = [0.17, 0.5, 0.83];
+
+  var NW = 160, NH = 120;
+  var noiseCvs = document.createElement('canvas');
+  noiseCvs.width = NW;
+  noiseCvs.height = NH;
+  var noiseCtx = noiseCvs.getContext('2d');
+  var noiseImg = noiseCtx.createImageData(NW, NH);
+  var noiseData = noiseImg.data;
+
+  var maskCvs = document.createElement('canvas');
+  maskCvs.width = NW;
+  maskCvs.height = NH;
+  var maskCtx = maskCvs.getContext('2d', { willReadFrequently:true });
+
+  var plantCvs = document.createElement('canvas');
+  plantCvs.width = W;
+  plantCvs.height = H;
+  var pctx = plantCvs.getContext('2d');
+
+  var scratch = document.createElement('canvas');
+  scratch.width = W;
+  scratch.height = H;
+  var sctx = scratch.getContext('2d');
+
+  var tune = 0.36;
+  var powerTarget = 1;
+  var power = 1;
+  var prevPower = 1;
+  var tear = 0;
+  var flash = 0;
+  var dragging = false;
+  var knobActive = false;
+  var anim = null;
+  var plants = [];
+  var bursts = [];
+  var time = 0;
+  var lastT = 0;
+  var prevLock = 0;
+  var userTouched = false;
+  var uiState = '';
+
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t){ return a + (b - a) * t; }
+  function easeIO(t){
+    return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  }
+  function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
+
+  function mulberry32(a){
+    return function(){
+      a |= 0;
+      a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function lockAt(t){
+    var best = 0;
+    for (var i = 0; i < CH.length; i++){
+      var d = t - CH[i];
+      var v = Math.exp(-(d*d) / (2 * 0.07 * 0.07));
+      if (v > best) best = v;
+    }
+    return best;
+  }
+
+  function nearestChannel(t){
+    var best = 0, bd = 9;
+    for (var i = 0; i < CH.length; i++){
+      var d = Math.abs(t - CH[i]);
+      if (d < bd){ bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function pointOn(pts, t){
+    var x = clamp(t, 0, 1) * (pts.length - 1);
+    var i = Math.floor(x);
+    if (i > pts.length - 2) i = pts.length - 2;
+    if (i < 0) i = 0;
+    var f = x - i;
+    var a = pts[i], b = pts[Math.min(pts.length - 1, i + 1)];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+
+  function tangentOn(pts, t){
+    var x = clamp(t, 0, 1) * (pts.length - 1);
+    var i = Math.min(pts.length - 2, Math.floor(x));
+    if (i < 0) i = 0;
+    var a = pts[i], b = pts[i + 1];
+    return [b[0] - a[0], b[1] - a[1]];
+  }
+
+  function makePlant(x, y, sp, seed){
+    var rnd = mulberry32(seed >>> 0);
+    var S = SPECIES[sp];
+    var maxH = Math.max(44, Math.min(S.maxH * (0.74 + rnd()*0.34), (y - 12) * 0.94));
+    var P = {
+      x:x, y:y, sp:sp, maxH:maxH, growth:0,
+      phase:rnd()*Math.PI*2,
+      swayAmp:S.sway * (0.7 + rnd()*0.6),
+      swaySpeed:0.5 + rnd()*0.45,
+      rootY:y, rootX:x,
+      strokes:[], leaves:[], flowers:[]
+    };
+
+    var n = 20;
+    var lean = (rnd() - 0.5) * maxH * 0.28;
+    var wob = S.wobble * maxH * (0.5 + rnd()*0.8);
+    var ph = rnd()*Math.PI*2;
+    var pts = [];
+    for (var i = 0; i <= n; i++){
+      var u = i / n;
+      var px = x + Math.sin(u*2.6 + ph) * wob * u + lean * u * u;
+      var py = y - maxH * u;
+      pts.push([px, py]);
+    }
+    P.strokes.push({ pts:pts, w:S.stemW, delay:0, dur:0.5 });
+
+    var brCount = S.branches;
+    for (var b = 0; b < brCount; b++){
+      var bu = 0.16 + ((b + 0.5) / brCount) * 0.78;
+      var idx = clamp(Math.round(bu * n), 1, n - 1);
+      var base = pts[idx];
+      var side = (b % 2 === 0 ? 1 : -1);
+      var baseAng = side * (S.branchAngle * (0.8 + rnd()*0.45));
+      var len = maxH * S.branchLen * (0.7 + rnd()*0.7) * (1.12 - bu*0.4);
+      var segs = 7;
+      var bpts = [[base[0], base[1]]];
+      var cx = base[0], cy = base[1];
+      for (var j = 1; j <= segs; j++){
+        var v = j / segs;
+        var a = baseAng * (1 - 0.6*v) + (rnd() - 0.5) * 0.07;
+        var step = len / segs;
+        cx += Math.sin(a) * step;
+        cy -= Math.cos(a) * step;
+        bpts.push([cx, cy]);
+      }
+      var delay = 0.15 + (idx / n) * 0.42;
+      var dur = 0.34 * (0.8 + rnd()*0.4);
+      P.strokes.push({ pts:bpts, w:S.stemW * 0.58, delay:delay, dur:dur });
+
+      var leafN = S.leavesPerBranch;
+      for (var l = 0; l < leafN; l++){
+        var lt = leafN === 1 ? 0.95 : (0.16 + (l / (leafN - 1)) * 0.84);
+        var pos = pointOn(bpts, lt);
+        var tg = tangentOn(bpts, lt);
+        var bend = (l % 2 ? 1 : -1) * (S.leafKind === 'pinna' ? 1.02 : 0.8);
+        var ang = Math.atan2(tg[0], -tg[1]) + bend;
+        var size = S.leafSize * (0.62 + rnd()*0.55) * (1.06 - 0.5*lt);
+        P.leaves.push({
+          x:pos[0], y:pos[1], ang:ang, size:size,
+          delay:delay + dur*lt, kind:S.leafKind, ph:rnd()*Math.PI*2
+        });
+      }
+
+      if (S.flowers > 0 && b >= brCount - S.flowers){
+        var tip = bpts[bpts.length - 1];
+        P.flowers.push({
+          x:tip[0], y:tip[1],
+          size:S.flowerSize * (0.8 + rnd()*0.4),
+          delay:delay + dur*0.92, kind:S.flowerKind,
+          ang:baseAng * 0.35, ph:rnd()*Math.PI*2
+        });
+      }
+    }
+
+    if (S.id === 'nightshade'){
+      for (var nl = 0; nl < 4; nl++){
+        var nu = 0.3 + nl*0.14;
+        var nidx = clamp(Math.round(nu*n), 1, n - 1);
+        var nbase = pts[nidx];
+        var nside = (nl % 2 ? 1 : -1);
+        P.leaves.push({
+          x:nbase[0], y:nbase[1], ang:nside * 1.05,
+          size:S.leafSize * 0.8 * (1 - nu*0.35),
+          delay:0.22 + nu*0.4, kind:'heart', ph:rnd()*Math.PI*2
+        });
+      }
+    }
+
+    if (S.id === 'lotus'){
+      var ltip = pts[n];
+      P.flowers.push({
+        x:ltip[0], y:ltip[1] - 4, size:S.flowerSize*1.5,
+        delay:0.54, kind:'lotus', ang:0, ph:rnd()*Math.PI*2
+      });
+      P.leaves.push({
+        x:ltip[0], y:ltip[1] - 2, ang:0, size:S.leafSize*0.9,
+        delay:0.4, kind:'round', ph:rnd()*Math.PI*2
+      });
+    } else {
+      var ttip = pts[n];
+      P.leaves.push({
+        x:ttip[0], y:ttip[1], ang:(rnd() - 0.5)*0.4,
+        size:S.leafSize*0.95, delay:0.5, kind:S.leafKind, ph:rnd()*Math.PI*2
+      });
+    }
+
+    return P;
+  }
+
+  function swayX(P, x, y, t){
+    var h = Math.max(0, P.rootY - y);
+    var f = Math.min(1, h / P.maxH);
+    return x + Math.sin(t * P.swaySpeed + P.phase + h*0.02) * P.swayAmp * Math.pow(f, 1.35);
+  }
+
+  function traceStroke(c, P, pts, prog, t){
+    if (prog <= 0) return;
+    var n = pts.length;
+    if (prog >= 0.999){
+      c.beginPath();
+      c.moveTo(swayX(P, pts[0][0], pts[0][1], t), pts[0][1]);
+      for (var i = 1; i < n; i++){
+        c.lineTo(swayX(P, pts[i][0], pts[i][1], t), pts[i][1]);
+      }
+      c.stroke();
+      return;
+    }
+    var total = 0;
+    var sx = new Array(n);
+    for (var k = 0; k < n; k++){
+      sx[k] = swayX(P, pts[k][0], pts[k][1], t);
+    }
+    for (var m = 1; m < n; m++){
+      total += Math.hypot(sx[m] - sx[m-1], pts[m][1] - pts[m-1][1]);
+    }
+    var budget = total * prog;
+    c.beginPath();
+    c.moveTo(sx[0], pts[0][1]);
+    var acc = 0;
+    for (var q = 1; q < n; q++){
+      var d = Math.hypot(sx[q] - sx[q-1], pts[q][1] - pts[q-1][1]);
+      if (acc + d <= budget){
+        c.lineTo(sx[q], pts[q][1]);
+        acc += d;
+      } else {
+        var f = (budget - acc) / (d || 1);
+        c.lineTo(
+          sx[q-1] + (sx[q] - sx[q-1]) * f,
+          pts[q-1][1] + (pts[q][1] - pts[q-1][1]) * f
+        );
+        break;
+      }
+    }
+    c.stroke();
+  }
+
+  function leafPath(c, kind, s){
+    c.beginPath();
+    if (kind === 'pinna'){
+      c.moveTo(0, 0);
+      c.bezierCurveTo(0.30*s, -0.35*s, 0.22*s, -0.82*s, 0, -s);
+      c.bezierCurveTo(-0.22*s, -0.82*s, -0.30*s, -0.35*s, 0, 0);
+    } else if (kind === 'heart'){
+      c.moveTo(0, 0.06*s);
+      c.bezierCurveTo(0.58*s, -0.16*s, 0.56*s, -0.92*s, 0, -s);
+      c.bezierCurveTo(-0.56*s, -0.92*s, -0.58*s, -0.16*s, 0, 0.06*s);
+    } else {
+      c.ellipse(0, -0.5*s, 0.58*s, 0.5*s, 0, 0, Math.PI*2);
+    }
+    c.closePath();
+  }
+
+  function flowerBell(c, s){
+    c.beginPath();
+    c.moveTo(-0.34*s, 0);
+    c.bezierCurveTo(-0.58*s, 0.5*s, -0.5*s, 0.92*s, 0, 0.94*s);
+    c.bezierCurveTo(0.5*s, 0.92*s, 0.58*s, 0.5*s, 0.34*s, 0);
+    c.closePath();
+  }
+
+  function flowerLotus(c, s, petals){
+    c.beginPath();
+    for (var k = 0; k < petals; k++){
+      var a = (k / petals) * Math.PI * 2;
+      var ca = Math.cos(a);
+      var sa = Math.sin(a);
+      var c1x = 0.34*s*ca - (-0.52*s)*sa;
+      var c1y = 0.34*s*sa + (-0.52*s)*ca;
+      var tx = -(-s)*sa;
+      var ty = (-s)*ca;
+      var c2x = -0.34*s*ca - (-0.52*s)*sa;
+      var c2y = -0.34*s*sa + (-0.52*s)*ca;
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(c1x, c1y, tx, ty);
+      c.quadraticCurveTo(c2x, c2y, 0, 0);
+    }
+    c.closePath();
+  }
+
+  function drawPlantShapes(c, P, t, amp){
+    var S = SPECIES[P.sp];
+    var g = P.growth;
+    if (g <= 0.001 || amp <= 0.001) return;
+
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.globalAlpha = 1;
+
+    for (var i = 0; i < P.strokes.length; i++){
+      var s = P.strokes[i];
+      var prog = easeOut(clamp((g - s.delay) / s.dur, 0, 1));
+      if (prog <= 0) continue;
+      c.strokeStyle = S.color;
+      c.lineWidth = Math.max(1.2, s.w * 1.8);
+      c.globalAlpha = 0.68 * amp;
+      traceStroke(c, P, s.pts, prog, t);
+      c.strokeStyle = S.core;
+      c.lineWidth = Math.max(0.6, s.w * 0.55);
+      c.globalAlpha = 0.62 * amp;
+      traceStroke(c, P, s.pts, prog, t);
+    }
+
+    for (var li = 0; li < P.leaves.length; li++){
+      var lf = P.leaves[li];
+      var lp = clamp((g - lf.delay) / 0.22, 0, 1);
+      if (lp <= 0) continue;
+      var lsc = easeOut(lp);
+      var lx = swayX(P, lf.x, lf.y, t);
+      var wob = Math.sin(t*1.3 + lf.ph) * 0.06;
+      var ls = lf.size * lsc;
+
+      c.save();
+      c.translate(lx, lf.y);
+      c.rotate(lf.ang + wob);
+      leafPath(c, lf.kind, ls);
+      c.fillStyle = S.color;
+      c.globalAlpha = 0.48 * amp;
+      c.fill();
+      c.strokeStyle = S.core;
+      c.lineWidth = 1.1;
+      c.globalAlpha = 0.72 * amp;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(0, 0.04*ls);
+      c.lineTo(0, -0.82*ls);
+      c.strokeStyle = S.color;
+      c.lineWidth = 0.9;
+      c.globalAlpha = 0.7 * amp;
+      c.stroke();
+      if (lf.kind === 'round'){
+        c.strokeStyle = S.color;
+        c.globalAlpha = 0.45 * amp;
+        c.lineWidth = 0.7;
+        for (var v = 1; v <= 4; v++){
+          var a = -0.9 + v*0.45;
+          c.beginPath();
+          c.moveTo(0, -0.3*ls);
+          c.lineTo(Math.sin(a)*0.5*ls, -0.5*ls - Math.cos(a)*0.4*ls);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+
+    for (var fi = 0; fi < P.flowers.length; fi++){
+      var fl = P.flowers[fi];
+      var fp = clamp((g - fl.delay) / 0.26, 0, 1);
+      if (fp <= 0) continue;
+      var fsc = easeOut(fp);
+      var fx = swayX(P, fl.x, fl.y, t);
+      var fs = fl.size * fsc;
+
+      c.save();
+      c.translate(fx, fl.y);
+      c.rotate(fl.ang + Math.sin(t*1.1 + fl.ph) * 0.04);
+      if (fl.kind === 'bell'){
+        flowerBell(c, fs);
+        c.fillStyle = S.color;
+        c.globalAlpha = 0.55 * amp;
+        c.fill();
+        c.strokeStyle = S.core;
+        c.lineWidth = 1.1;
+        c.globalAlpha = 0.72 * amp;
+        c.stroke();
+        c.beginPath();
+        c.moveTo(0, 0.94*fs);
+        c.lineTo(0, 1.18*fs);
+        c.strokeStyle = S.core;
+        c.globalAlpha = 0.75 * amp;
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 1.18*fs, 1.6*Math.max(0.5, fsc), 0, Math.PI*2);
+        c.fillStyle = S.core;
+        c.globalAlpha = 0.9 * amp;
+        c.fill();
+      } else {
+        flowerLotus(c, fs, 8);
+        c.fillStyle = S.color;
+        c.globalAlpha = 0.48 * amp;
+        c.fill();
+        c.strokeStyle = S.core;
+        c.lineWidth = 1;
+        c.globalAlpha = 0.72 * amp;
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, fs * 0.16, 0, Math.PI*2);
+        c.fillStyle = S.core;
+        c.globalAlpha = 0.9 * amp;
+        c.fill();
+      }
+      c.restore();
+    }
+    c.globalAlpha = 1;
+  }
+
+  function drawMask(t, nearest){
+    maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    maskCtx.clearRect(0, 0, NW, NH);
+    maskCtx.scale(NW / W, NH / H);
+    maskCtx.lineCap = 'round';
+    maskCtx.lineJoin = 'round';
+    maskCtx.strokeStyle = '#fff';
+    maskCtx.fillStyle = '#fff';
+
+    for (var i = 0; i < plants.length; i++){
+      var P = plants[i];
+      var g = P.growth;
+      if (g <= 0.001) continue;
+      var mAlpha = P.sp === nearest ? 1 : 0.3;
+
+      for (var si = 0; si < P.strokes.length; si++){
+        var s = P.strokes[si];
+        var prog = easeOut(clamp((g - s.delay) / s.dur, 0, 1));
+        if (prog <= 0) continue;
+        maskCtx.lineWidth = s.w * 2.4 + 2.6;
+        maskCtx.globalAlpha = mAlpha;
+        traceStroke(maskCtx, P, s.pts, prog, t);
+      }
+
+      for (var li = 0; li < P.leaves.length; li++){
+        var lf = P.leaves[li];
+        var lp = clamp((g - lf.delay) / 0.22, 0, 1);
+        if (lp <= 0) continue;
+        var lsc = easeOut(lp);
+        maskCtx.globalAlpha = mAlpha;
+        maskCtx.save();
+        maskCtx.translate(swayX(P, lf.x, lf.y, t), lf.y);
+        maskCtx.rotate(lf.ang);
+        leafPath(maskCtx, lf.kind, lf.size * lsc);
+        maskCtx.fill();
+        maskCtx.restore();
+      }
+
+      for (var fi = 0; fi < P.flowers.length; fi++){
+        var fl = P.flowers[fi];
+        var fp = clamp((g - fl.delay) / 0.26, 0, 1);
+        if (fp <= 0) continue;
+        maskCtx.globalAlpha = mAlpha;
+        maskCtx.save();
+        maskCtx.translate(swayX(P, fl.x, fl.y, t), fl.y);
+        maskCtx.beginPath();
+        maskCtx.arc(0, 0, fl.size * easeOut(fp) * 0.55, 0, Math.PI*2);
+        maskCtx.fill();
+        maskCtx.restore();
+      }
+    }
+    maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    maskCtx.globalAlpha = 1;
+  }
+
+  function renderNoise(t, lock, nearest, md){
+    var tint = SPECIES[nearest].rgb;
+    var amp = 1 - lock * 0.86;
+    var rollY = (((t * 0.11) % 1) * (NH + 44)) - 22;
+    var d = noiseData;
+    var i = 0;
+
+    for (var y = 0; y < NH; y++){
+      var rowF = 0.9 + 0.1 * Math.sin(t*26 + y*0.9);
+      var dy = y - rollY;
+      var roll = Math.exp(-(dy*dy) / 150);
+
+      for (var x = 0; x < NW; x++){
+        var m = md[i] / 255;
+        var chroma = Math.random();
+        var r, g, b;
+
+        if (m > 0.1 && Math.random() < m * lock * 0.6){
+          var lum = (92 + Math.random()*120) * (0.55 + 0.45*lock);
+          var k = 0.6;
+          r = (tint[0]*k + 232*(1-k)) * lum / 255;
+          g = (tint[1]*k + 232*(1-k)) * lum / 255;
+          b = (tint[2]*k + 232*(1-k)) * lum / 255;
+          if (Math.random() < 0.1){ r = g = b = lum; }
+        } else {
+          var l2 = Math.pow(Math.random(), 0.72) * 196 * amp + 9 + roll * 62 * (1 - lock*0.35);
+          l2 *= rowF;
+          r = l2 * 0.97;
+          g = l2 * 0.99;
+          b = l2;
+        }
+
+        if (chroma > 0.9972 && lock < 0.8){
+          if (chroma > 0.9986){ r = 255; g = 0; b = 160; }
+          else { r = 0; g = 240; b = 255; }
+        }
+
+        d[i] = r;
+        d[i+1] = g;
+        d[i+2] = b;
+        d[i+3] = 255;
+        i += 4;
+      }
+    }
+
+    noiseCtx.putImageData(noiseImg, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(noiseCvs, 0, 0, W, H);
+  }
+
+  function renderPlants(t, lock, nearest){
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.clearRect(0, 0, W, H);
+    pctx.globalCompositeOperation = 'source-over';
+    pctx.globalAlpha = 1;
+
+    for (var i = 0; i < plants.length; i++){
+      var amp = plants[i].sp === nearest ? 1 : 0.24;
+      drawPlantShapes(pctx, plants[i], t, amp);
+    }
+
+    for (var bi = 0; bi < bursts.length; bi++){
+      var b = bursts[bi];
+      var pr = b.age / 0.9;
+      if (pr < 0 || pr > 1) continue;
+      var S = SPECIES[b.sp];
+      var bamp = b.sp === nearest ? 1 : 0.3;
+      pctx.save();
+      pctx.globalAlpha = (1 - pr) * 0.75 * bamp;
+      pctx.strokeStyle = S.core;
+      pctx.lineWidth = 1.6;
+      pctx.beginPath();
+      pctx.arc(b.x, b.y, 5 + pr*70, 0, Math.PI*2);
+      pctx.stroke();
+      pctx.globalAlpha = (1 - pr) * 0.5 * bamp;
+      pctx.fillStyle = S.color;
+      pctx.beginPath();
+      pctx.arc(b.x, b.y, Math.max(0.6, 2.6*(1 - pr)), 0, Math.PI*2);
+      pctx.fill();
+      pctx.restore();
+    }
+
+    var pa = Math.pow(lock, 1.35) * 0.96;
+    if (pa > 0.004){
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(0.58, pa * 0.6);
+      if ('filter' in ctx){
+        ctx.filter = 'blur(7px)';
+        ctx.drawImage(plantCvs, 0, 0);
+        ctx.filter = 'none';
+      }
+      ctx.globalAlpha = pa * 0.92;
+      ctx.drawImage(plantCvs, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function applyGlitch(){
+    if (tear > 0.02){
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.clearRect(0, 0, W, H);
+      sctx.drawImage(cvs, 0, 0);
+
+      var bands = 2 + Math.round(tear * 5);
+      for (var i = 0; i < bands; i++){
+        var y = Math.random() * H;
+        var h = Math.min(H - y, 3 + Math.random() * (6 + 34 * tear));
+        var off = (Math.random() - 0.5) * 90 * tear;
+        ctx.drawImage(scratch, 0, y, W, h, off, y, W, h);
+      }
+
+      ctx.globalCompositeOperation = 'lighter';
+      for (var j = 0; j < 2; j++){
+        var cy = Math.random() * H;
+        var ch = 2 + Math.random() * 10 * tear;
+        ctx.globalAlpha = 0.10 * tear;
+        ctx.fillStyle = (j === 0) ? '#FF00A0' : '#00F0FF';
+        ctx.fillRect((Math.random() - 0.5) * 30 * tear, cy, W, ch);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    if (flash > 0.01){
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = flash * 0.18;
+      ctx.fillStyle = '#E8E8E8';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  function applyPowerStyle(){
+    var sx = 1, sy = 1, br = 1, op = 1;
+    var p = power;
+    if (p < 0.999){
+      if (p > 0.6){
+        sy = 0.045 + 0.955 * ((p - 0.6) / 0.4);
+        sx = 1;
+      } else {
+        sy = 0.045;
+        sx = 0.02 + 0.98 * (p / 0.6);
+      }
+      br = 0.25 + p * 0.95;
+      op = Math.min(1, p * 7);
+    }
+    raster.style.transform = 'scale(' + sx.toFixed(4) + ',' + sy.toFixed(4) + ')';
+    raster.style.filter = 'brightness(' + br.toFixed(3) + ')';
+    raster.style.opacity = op.toFixed(3);
+  }
+
+  function updateUI(lk, near){
+    var rot = -135 + tune * 270;
+    if (knobRot) knobRot.style.transform = 'rotate(' + rot.toFixed(2) + 'deg)';
+
+    var on = powerTarget === 1;
+    pwrBtn.classList.toggle('on', on);
+    pwrBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+
+    var state;
+    if (!on){
+      state = 'OFF|POWER OFF|PRESS PWR';
+    } else {
+      var S = SPECIES[near];
+      var pct = Math.round(lk * 100);
+      if (lk > 0.62){
+        state = 'L|' + S.name + '|' + S.tag + ' · LOCK ' + pct + '%';
+      } else if (lk > 0.32){
+        state = 'S|SYNCING…|' + S.tag + ' · ' + pct + '%';
+      } else {
+        state = 'N|NO SIGNAL|TUNE ' + Math.round(tune * 100);
+      }
+    }
+
+    if (state !== uiState){
+      uiState = state;
+      var parts = state.split('|');
+      var mode = parts[0];
+      indMain.textContent = parts[1];
+      indSub.textContent = parts[2];
+      led.className = 'led';
+      if (mode === 'L') led.classList.add(SPECIES[near].led);
+      else if (mode === 'S') led.classList.add('dim');
+    }
+
+    for (var i = 0; i < chButtons.length; i++){
+      chButtons[i].classList.toggle('active', on && Math.abs(tune - CH[i]) < 0.11);
+    }
+
+    knob.setAttribute('aria-valuenow', String(Math.round(tune * 100)));
+
+    applyPowerStyle();
+  }
+
+  function update(dt){
+    time += dt;
+
+    var pk = powerTarget;
+    var rate = (pk > power) ? 6.5 : 5.0;
+    power += (pk - power) * Math.min(1, dt * rate);
+    if (Math.abs(pk - power) < 0.004) power = pk;
+
+    if (powerTarget === 1 && prevPower < 0.8 && power >= 0.8){
+      tear = Math.max(tear, 0.8);
+      flash = Math.max(flash, 0.9);
+    }
+    prevPower = power;
+
+    if (anim && !dragging){
+      anim.t += dt / anim.dur;
+      var e = easeIO(clamp(anim.t, 0, 1));
+      tune = lerp(anim.from, anim.to, e);
+      if (anim.t >= 1){
+        tune = anim.to;
+        anim = null;
+      }
+    }
+    tune = clamp(tune, 0, 1);
+
+    if (powerTarget === 1){
+      for (var i = 0; i < plants.length; i++){
+        if (plants[i].growth < 1){
+          plants[i].growth = Math.min(1, plants[i].growth + dt / 3.2);
+        }
+      }
+    }
+
+    for (var bi = bursts.length - 1; bi >= 0; bi--){
+      bursts[bi].age += dt;
+      if (bursts[bi].age > 0.9) bursts.splice(bi, 1);
+    }
+
+    var lk = lockAt(tune);
+    var near = nearestChannel(tune);
+
+    if (powerTarget === 1 && lk > 0.62 && prevLock <= 0.62){
+      tear = 1;
+      flash = 1;
+    }
+    prevLock = lk;
+
+    tear = Math.max(0, tear - dt * 1.7);
+    flash = Math.max(0, flash - dt * 3.2);
+
+    if (powerTarget === 1 && lk < 0.42 && Math.random() < dt * 0.4){
+      tear = Math.max(tear, 0.1 + Math.random() * 0.18);
+    }
+
+    return { lk:lk, near:near };
+  }
+
+  function render(lk, near){
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#0A0A0A';
+    ctx.fillRect(0, 0, W, H);
+
+    drawMask(time, near);
+    var md = maskCtx.getImageData(0, 0, NW, NH).data;
+
+    renderNoise(time, lk, near, md);
+    renderPlants(time, lk, near);
+    applyGlitch();
+  }
+
+  function tick(now){
+    if (!lastT) lastT = now;
+    var dt = (now - lastT) / 1000;
+    lastT = now;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+
+    var r = update(dt);
+    updateUI(r.lk, r.near);
+    render(r.lk, r.near);
+
+    requestAnimationFrame(tick);
+  }
+
+  function tuneTo(target){
+    anim = { from: tune, to: target, t: 0, dur: 0.95 };
+  }
+
+  function goChannel(i){
+    userTouched = true;
+    tuneTo(CH[i]);
+  }
+
+  function togglePower(){
+    powerTarget = powerTarget === 1 ? 0 : 1;
+    userTouched = true;
+  }
+
+  function tuneFromPointer(e){
+    var r = knob.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var cy = r.top + r.height / 2;
+    var dx = e.clientX - cx;
+    var dy = e.clientY - cy;
+    var deg = Math.atan2(dx, -dy) * 180 / Math.PI;
+    deg = clamp(deg, -135, 135);
+    return clamp((deg + 135) / 270, 0, 1);
+  }
+
+  function plantAt(e){
+    if (powerTarget !== 1) return;
+    var rect = cvs.getBoundingClientRect();
+    var x = clamp(((e.clientX - rect.left) / rect.width) * W, 26, W - 26);
+    var y = clamp(((e.clientY - rect.top) / rect.height) * H, 96, H - 14);
+    var sp = nearestChannel(tune);
+    var P = makePlant(x, y, sp, (Math.random() * 1e9) | 0);
+    plants.push(P);
+    if (plants.length > 9) plants.shift();
+    bursts.push({ x:x, y:y, age:0, sp:sp });
+    tear = Math.max(tear, 0.18);
+    userTouched = true;
+  }
+
+  for (var k = 0; k <= 18; k++){
+    var tv = k / 18;
+    var tickEl = document.createElement('i');
+    var isCh = false;
+    for (var c = 0; c < CH.length; c++){
+      if (Math.abs(CH[c] - tv) < 0.02) isCh = true;
+    }
+    if (isCh) tickEl.className = 'ch-tick';
+    tickEl.style.transform = 'rotate(' + (-135 + tv * 270).toFixed(2) + 'deg)';
+    ticksEl.appendChild(tickEl);
+  }
+
+  knob.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    knobActive = true;
+    dragging = true;
+    anim = null;
+    userTouched = true;
+    tune = tuneFromPointer(e);
+    try { knob.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  knob.addEventListener('pointermove', function(e){
+    if (!knobActive) return;
+    tune = tuneFromPointer(e);
+  });
+
+  function endKnob(){
+    knobActive = false;
+    dragging = false;
+  }
+
+  knob.addEventListener('pointerup', endKnob);
+  knob.addEventListener('pointercancel', endKnob);
+  knob.addEventListener('lostpointercapture', endKnob);
+
+  knob.addEventListener('wheel', function(e){
+    e.preventDefault();
+    userTouched = true;
+    anim = null;
+    tune = clamp(tune + (e.deltaY > 0 ? 1 : -1) * 0.022, 0, 1);
+  }, { passive:false });
+
+  knob.addEventListener('keydown', function(e){
+    var changed = false;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight'){
+      tune = clamp(tune + 0.02, 0, 1);
+      changed = true;
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft'){
+      tune = clamp(tune - 0.02, 0, 1);
+      changed = true;
+    } else if (e.key === 'Home'){
+      tune = 0;
+      changed = true;
+    } else if (e.key === 'End'){
+      tune = 1;
+      changed = true;
+    }
+    if (changed){
+      e.preventDefault();
+      userTouched = true;
+      anim = null;
+    }
+  });
+
+  chButtons.forEach(function(btn, i){
+    btn.addEventListener('click', function(){ goChannel(i); });
+  });
+
+  pwrBtn.addEventListener('click', togglePower);
+
+  raster.addEventListener('click', plantAt);
+
+  window.addEventListener('keydown', function(e){
+    if (e.repeat) return;
+    if (e.key === '1' || e.key === '2' || e.key === '3'){
+      goChannel(parseInt(e.key, 10) - 1);
+    } else if (e.key === ' ' || e.key === 'p' || e.key === 'P'){
+      if (e.key === ' ' && e.target && e.target.tagName === 'BUTTON') return;
+      e.preventDefault();
+      togglePower();
+    }
+  });
+
+  plants.push(makePlant(W * 0.20, H * 0.985, 0, 90210));
+  plants.push(makePlant(W * 0.50, H * 0.995, 1, 133713));
+  plants.push(makePlant(W * 0.79, H * 0.975, 2, 424242));
+  plants[0].growth = 0.14;
+  plants[1].growth = 0.04;
+  plants[2].growth = 0.09;
+
+  setTimeout(function(){
+    if (!userTouched) tuneTo(CH[0]);
+  }, 1100);
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tidal Ink — Suminagashi</title>
+<style>
+  :root {
+    --bone: #F2EDE4;
+    --indigo: #1F3A5F;
+    --rust: #B4552D;
+    --slate: #6C7A89;
+    --black: #121212;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: var(--bone);
+    color: var(--black);
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    padding: clamp(14px, 2.4vw, 30px);
+    gap: clamp(10px, 1.6vw, 20px);
+  }
+
+  /* subtle paper grain */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(31,58,95,0.025) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 70% 65%, rgba(180,85,45,0.025) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 45% 85%, rgba(18,18,18,0.02) 0 1px, transparent 1.5px);
+    background-size: 7px 7px, 11px 11px, 9px 9px;
+    z-index: 100;
+    mix-blend-mode: multiply;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    flex: 0 0 auto;
+  }
+
+  .title-block h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(26px, 4.2vw, 46px);
+    letter-spacing: 0.01em;
+    line-height: 1;
+    color: var(--indigo);
+  }
+
+  .title-block h1 em {
+    font-style: italic;
+    color: var(--rust);
+  }
+
+  .title-block .sub {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(9px, 1.05vw, 11px);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--slate);
+    margin-top: 8px;
+  }
+
+  .jp-mark {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(15px, 2vw, 22px);
+    color: var(--slate);
+    letter-spacing: 0.4em;
+    writing-mode: horizontal-tb;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr clamp(210px, 21vw, 280px);
+    gap: clamp(12px, 1.8vw, 24px);
+    align-items: stretch;
+  }
+
+  /* ---------- basin ---------- */
+  .basin-wrap {
+    position: relative;
+    min-height: 0;
+    border-radius: 4px;
+    background:
+      linear-gradient(180deg, #e9e3d7 0%, #efe9de 100%);
+    box-shadow:
+      inset 0 0 0 1px rgba(18,18,18,0.10),
+      inset 0 2px 18px rgba(31,58,95,0.10),
+      0 14px 40px -22px rgba(18,18,18,0.42);
+    overflow: hidden;
+  }
+
+  /* inner paper rim */
+  .basin-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border: 1px solid rgba(108,122,137,0.28);
+    border-radius: 2px;
+    pointer-events: none;
+    box-shadow: inset 0 0 24px rgba(31,58,95,0.06);
+    z-index: 3;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+    z-index: 1;
+  }
+
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: clamp(12px, 2.2vw, 22px);
+    transform: translateX(-50%);
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(9px, 1vw, 10.5px);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--slate);
+    background: rgba(242,237,228,0.72);
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(108,122,137,0.22);
+    pointer-events: none;
+    z-index: 4;
+    transition: opacity 0.9s ease;
+    white-space: nowrap;
+    backdrop-filter: blur(2px);
+  }
+  .hint.gone { opacity: 0; }
+
+  .corner-tag {
+    position: absolute;
+    top: clamp(14px, 2vw, 22px);
+    left: clamp(16px, 2.2vw, 26px);
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(8px, 0.95vw, 10px);
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--slate);
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0.8;
+  }
+
+  /* ---------- controls ---------- */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-left: 1px solid rgba(108,122,137,0.30);
+    padding-left: clamp(12px, 1.6vw, 22px);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(108,122,137,0.35) transparent;
+  }
+  .controls::-webkit-scrollbar { width: 4px; }
+  .controls::-webkit-scrollbar-thumb { background: rgba(108,122,137,0.35); border-radius: 2px; }
+
+  .ctrl-group {
+    padding: clamp(10px, 1.4vw, 16px) 0;
+    border-bottom: 1px solid rgba(108,122,137,0.18);
+  }
+  .ctrl-group:last-child { border-bottom: none; }
+  .ctrl-group:first-child { padding-top: 0; }
+
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(9px, 1vw, 10.5px);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--indigo);
+    margin-bottom: 11px;
+  }
+  .ctrl-label .val {
+    color: var(--rust);
+    letter-spacing: 0.05em;
+    font-size: clamp(10px, 1.1vw, 12px);
+    min-width: 2.6em;
+    text-align: right;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 2px;
+    background: rgba(31,58,95,0.22);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--bone);
+    border: 1.5px solid var(--indigo);
+    box-shadow: 0 0 0 3px rgba(242,237,228,0.9), 0 1px 4px rgba(18,18,18,0.22);
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); border-color: var(--rust); }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--bone);
+    border: 1.5px solid var(--indigo);
+    box-shadow: 0 0 0 3px rgba(242,237,228,0.9), 0 1px 4px rgba(18,18,18,0.22);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    background: rgba(31,58,95,0.22);
+    border-radius: 2px;
+  }
+
+  .rings-note {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(8px, 0.9vw, 9.5px);
+    letter-spacing: 0.06em;
+    color: var(--slate);
+    margin-top: 9px;
+    line-height: 1.5;
+    opacity: 0.85;
+  }
+
+  /* ink swatch selector */
+  .inks {
+    display: flex;
+    gap: 9px;
+    margin-top: 2px;
+  }
+  .ink {
+    width: clamp(24px, 3vw, 30px);
+    height: clamp(24px, 3vw, 30px);
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+    padding: 0;
+  }
+  .ink::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 5px rgba(0,0,0,0.28), inset 0 1px 2px rgba(255,255,255,0.28);
+  }
+  .ink:hover { transform: translateY(-2px); }
+  .ink.active {
+    border-color: var(--black);
+    box-shadow: 0 0 0 3px var(--bone), 0 0 0 4px rgba(18,18,18,0.35), 0 3px 8px rgba(18,18,18,0.2);
+  }
+  .ink[data-ink="indigo"] { background: radial-gradient(circle at 35% 30%, #3d6293, #1F3A5F 60%, #142840); }
+  .ink[data-ink="rust"]   { background: radial-gradient(circle at 35% 30%, #d0743f, #B4552D 60%, #7e3719); }
+  .ink[data-ink="slate"]  { background: radial-gradient(circle at 35% 30%, #8d99a5, #6C7A89 60%, #4b5763); }
+  .ink[data-ink="black"]  { background: radial-gradient(circle at 35% 30%, #444, #121212 60%, #000); }
+
+  .btn {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    padding: clamp(9px, 1.2vw, 12px) 14px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(9px, 1vw, 10.5px);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--indigo);
+    background: transparent;
+    border: 1px solid rgba(31,58,95,0.42);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+    outline: none;
+  }
+  .btn:hover, .btn:focus-visible {
+    background: var(--indigo);
+    color: var(--bone);
+    border-color: var(--indigo);
+  }
+  .btn:active { transform: translateY(1px); }
+
+  .btn.secondary {
+    color: var(--rust);
+    border-color: rgba(180,85,45,0.45);
+  }
+  .btn.secondary:hover, .btn.secondary:focus-visible {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: var(--bone);
+  }
+
+  .btn-row { display: flex; flex-direction: column; gap: 8px; }
+
+  .kbd-hint {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: clamp(8px, 0.9vw, 9.5px);
+    letter-spacing: 0.05em;
+    color: var(--slate);
+    line-height: 1.6;
+    margin-top: 11px;
+    opacity: 0.8;
+  }
+  .kbd-hint kbd {
+    font-family: inherit;
+    border: 1px solid rgba(108,122,137,0.4);
+    border-radius: 3px;
+    padding: 0 4px;
+    color: var(--indigo);
+    font-size: 0.95em;
+  }
+
+  /* ---------- mobile ---------- */
+  @media (max-width: 640px) {
+    main {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr auto;
+      gap: 12px;
+    }
+    .controls {
+      border-left: none;
+      border-top: 1px solid rgba(108,122,137,0.30);
+      padding-left: 0;
+      padding-top: 12px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0 14px;
+      overflow-y: visible;
+      max-height: 38vh;
+    }
+    .ctrl-group {
+      flex: 1 1 120px;
+      border-bottom: none;
+      padding: 6px 0;
+    }
+    .ctrl-group:first-child { padding-top: 6px; }
+    .ctrl-group.wide { flex-basis: 100%; }
+    .btn-row { flex-direction: row; }
+    .btn-row .btn { flex: 1; }
+    .jp-mark { display: none; }
+    .kbd-hint { display: none; }
+    .rings-note { display: none; }
+  }
+
+  @media (max-width: 360px) {
+    .ctrl-group { flex-basis: 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hint { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>Tidal <em>Ink</em></h1>
+    <div class="sub">Suminagashi &middot; A Marbling Basin</div>
+  </div>
+  <div class="jp-mark" aria-hidden="true">墨流し</div>
+</header>
+
+<main>
+  <div class="basin-wrap">
+    <div class="corner-tag" aria-hidden="true">水面 · water surface</div>
+    <canvas id="water" aria-label="Interactive suminagashi marbling basin. Click to drop ink, drag to comb the water." role="img"></canvas>
+    <div class="hint" id="hint">Click to drop ink &middot; drag to comb</div>
+  </div>
+
+  <aside class="controls" aria-label="Basin controls">
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Ink</span><span class="val" id="inkName">Indigo</span></div>
+      <div class="inks" role="radiogroup" aria-label="Ink colour">
+        <button class="ink active" data-ink="indigo" role="radio" aria-checked="true" aria-label="Indigo ink"></button>
+        <button class="ink" data-ink="rust" role="radio" aria-checked="false" aria-label="Rust ink"></button>
+        <button class="ink" data-ink="slate" role="radio" aria-checked="false" aria-label="Slate ink"></button>
+        <button class="ink" data-ink="black" role="radio" aria-checked="false" aria-label="Black ink"></button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="viscosity"><span>Viscosity</span><span class="val" id="viscVal">42</span></label>
+      <input type="range" id="viscosity" min="0" max="100" value="42" aria-label="Water viscosity">
+      <div class="rings-note">Thick water holds crisp rings; thin water lets ink drift far.</div>
+    </div>
+
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="rings"><span>Rings</span><span class="val" id="ringsVal">5</span></label>
+      <input type="range" id="rings" min="1" max="9" value="5" aria-label="Number of ink rings per drop">
+    </div>
+
+    <div class="ctrl-group wide">
+      <div class="btn-row">
+        <button class="btn" id="combBtn">Comb the surface</button>
+        <button class="btn secondary" id="resetBtn">Still the water</button>
+      </div>
+      <div class="kbd-hint">
+        <kbd>Space</kbd> comb &middot; <kbd>R</kbd> reset &middot; <kbd>1</kbd>–<kbd>4</kbd> inks
+      </div>
+    </div>
+
+  </aside>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("water");
+  const ctx = canvas.getContext("2d");
+  const basin = canvas.parentElement;
+
+  const PALETTE = {
+    indigo: [31, 58, 95],
+    rust:   [180, 85, 45],
+    slate:  [108, 122, 137],
+    black:  [18, 18, 18]
+  };
+  const INK_NAMES = { indigo: "Indigo", rust: "Rust", slate: "Slate", black: "Black" };
+
+  let W = 0, H = 0, DPR = 1;
+  let running = true;
+
+  /* ---------------- state ---------------- */
+  const state = {
+    ink: "indigo",
+    viscosity: 0.42,
+    ringCount: 5
+  };
+
+  let particles = [];
+  let ripples = [];
+  let combLines = [];        // animated comb strokes (visual only)
+  let flowTime = 0;
+  let lastInteraction = 0;
+  let hinted = false;
+
+  /* flow field is a sum of slow-rotating swirls. Each swirl lives and decays. */
+  let swirls = [];
+  const MAX_SWIRLS = 26;
+
+  function makeSwirl(x, y, strength) {
+    return {
+      x, y,
+      r: 80 + Math.random() * 220,
+      strength: strength || (0.6 + Math.random() * 1.2),
+      ang: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.5,
+      born: flowTime,
+      life: 5 + Math.random() * 7
+    };
+  }
+
+  function ensureSwirls() {
+    const base = Math.round(5 + 9 * (1 - state.viscosity));
+    while (swirls.length < base && swirls.length < MAX_SWIRLS) {
+      swirls.push(makeSwirl(
+        Math.random() * W,
+        Math.random() * H,
+        0.5 + Math.random() * 0.9
+      ));
+    }
+  }
+
+  /* ---------------- sizing ---------------- */
+  function resize() {
+    const rect = basin.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // keep the field populated
+    ensureSwirls();
+  }
+
+  /* ---------------- flow sampling ---------------- */
+  const flow = { x: 0, y: 0 };
+
+  function sampleFlow(px, py, t) {
+    let fx = 0, fy = 0;
+
+    // wandering ambient current (very slow)
+    const amb = 0.06 + 0.10 * (1 - state.viscosity);
+    fx += Math.sin(py * 0.0075 + t * 0.21) * amb;
+    fy += Math.cos(px * 0.0085 + t * 0.17) * amb;
+
+    // swirls
+    for (let i = 0; i < swirls.length; i++) {
+      const s = swirls[i];
+      const dx = px - s.x;
+      const dy = py - s.y;
+      const d2 = dx * dx + dy * dy;
+      const r2 = s.r * s.r;
+      if (d2 > r2 * 4.2) continue;
+      const falloff = Math.exp(-d2 / r2);
+      const age = t - s.born;
+      const decay = age > s.life ? Math.max(0, 1 - (age - s.life) / 3) : 1;
+      const inv = 1 / (Math.sqrt(d2) + 0.0001);
+      const sgn = s.spin >= 0 ? 1 : -1;
+      // tangential
+      fx += -dy * inv * falloff * s.strength * sgn * decay * 0.9;
+      fy +=  dx * inv * falloff * s.strength * sgn * decay * 0.9;
+      // gentle inward
+      fx += -dx * inv * falloff * s.strength * decay * 0.16;
+      fy += -dy * inv * falloff * s.strength * decay * 0.16;
+    }
+
+    flow.x = fx;
+    flow.y = fy;
+    return flow;
+  }
+
+  /* ---------------- particles (ink) ---------------- */
+  const MAX_PARTICLES = 2600;
+
+  function spawnRing(cx, cy, color) {
+    const n = state.ringCount;
+    const ringGap = 6 + 10 * (1 - state.viscosity);
+    const rise = 0.6 + 1.6 * (1 - state.viscosity);
+    const perRing = Math.max(10, Math.round(24 - n * 1.2));
+
+    for (let k = 0; k < n; k++) {
+      const radius = 5 + k * ringGap;
+      const count = Math.max(9, Math.round(perRing - k * 0.8));
+      const sz = 1.1 + (1 - k / n) * 1.7;
+      const a = 0.55 + (1 - k / n) * 0.4;
+
+      for (let i = 0; i < count; i++) {
+        if (particles.length >= MAX_PARTICLES) break;
+        const ang = (i / count) * Math.PI * 2 + Math.random() * 0.35 + k * 0.4;
+        const rr = radius * (0.94 + Math.random() * 0.12);
+        particles.push({
+          x: cx + Math.cos(ang) * rr,
+          y: cy + Math.sin(ang) * rr,
+          vx: Math.cos(ang) * rise,
+          vy: Math.sin(ang) * rise,
+          size: sz * (0.7 + Math.random() * 0.6),
+          color: color,
+          alpha: a,
+          age: 0,
+          life: 9 + Math.random() * 12,
+          seed: Math.random() * 1000
+        });
+      }
+    }
+  }
+
+  function combSurface(x0, y0, x1, y1) {
+    // nudge the particles along the comb direction and add a little curl
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len, ny = dy / len;
+    const reach = 14 + 34 * (1 - state.viscosity);
+    const push = 0.55 + 0.9 * (1 - state.viscosity);
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const ddx = p.x - x1;
+      const ddy = p.y - y1;
+      const d2 = ddx * ddx + ddy * ddy;
+      if (d2 > reach * reach) continue;
+      const falloff = 1 - Math.sqrt(d2) / reach;
+      p.vx += nx * push * falloff + (-ddy / reach) * 0.4 * falloff;
+      p.vy += ny * push * falloff + ( ddx / reach) * 0.4 * falloff;
+      p.alpha = Math.min(1, p.alpha + 0.012 * falloff);
+    }
+
+    // record a visual comb line that fades
+    combLines.push({ x0, y0, x1, y1, age: 0, life: 0.9 });
+    if (combLines.length > 40) combLines.shift();
+
+    lastInteraction = performance.now();
+    fadeHint();
+  }
+
+  /* ---------------- ripples (drop feedback) ---------------- */
+  function addRipple(x, y, color) {
+    ripples.push({
+      x, y, age: 0,
+      life: 1.6 + 1.2 * (1 - state.viscosity),
+      r: 2,
+      maxR: 40 + 130 * (1 - state.viscosity),
+      color
+    });
+  }
+
+  /* ---------------- updates ---------------- */
+  function updateParticles(dt) {
+    const visc = state.viscosity;
+    const drag = 0.86 + visc * 0.115;        // thicker water -> more drag
+    const speedScale = 18 * (1 - visc * 0.7); // thicker -> slower travel
+    const decayRate = 0.028 + visc * 0.02;    // alpha fade
+
+    const t = flowTime * 1.0;
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.age += dt;
+
+      const f = sampleFlow(p.x, p.y, t * 60);
+      p.vx += f.x * speedScale * dt * 60 * 0.016;
+      p.vy += f.y * speedScale * dt * 60 * 0.016;
+
+      p.vx *= Math.pow(drag, dt * 60);
+      p.vy *= Math.pow(drag, dt * 60);
+
+      p.x += p.vx * dt * 60 * 0.18;
+      p.y += p.vy * dt * 60 * 0.18;
+
+      const feather = 1 - decayRate * dt * (0.7 + 0.6 * (1 - visc));
+      p.alpha *= feather;
+
+      // drift out / die
+      if (
+        p.age > p.life ||
+        p.alpha < 0.01 ||
+        p.x < -60 || p.x > W + 60 ||
+        p.y < -60 || p.y > H + 60
+      ) {
+        particles.splice(i, 1);
+      }
+    }
+
+    // too many? trim oldest
+    if (particles.length > MAX_PARTICLES) {
+      particles.splice(0, particles.length - MAX_PARTICLES);
+    }
+  }
+
+  function updateFlow(dt) {
+    flowTime += dt;
+    for (let i = swirls.length - 1; i >= 0; i--) {
+      const s = swirls[i];
+      s.ang += s.spin * dt;
+      const age = flowTime - s.born;
+      if (age > s.life + 3.2) {
+        swirls.splice(i, 1);
+      }
+    }
+    ensureSwirls();
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      ripples[i].age += dt;
+      if (ripples[i].age > ripples[i].life) ripples.splice(i, 1);
+    }
+    for (let i = combLines.length - 1; i >= 0; i--) {
+      combLines[i].age += dt;
+      if (combLines[i].age > combLines[i].life) combLines.splice(i, 1);
+    }
+  }
+
+  /* ---------------- render ---------------- */
+  function render() {
+    // paper water: bone wash
+    ctx.clearRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    g.addColorStop(0, "#F2EDE4");
+    g.addColorStop(0.55, "#EDE6DA");
+    g.addColorStop(1, "#E7DFD1");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // faint concentric "water memory" rings in the basin
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = "rgba(108,122,137,0.09)";
+    ctx.lineWidth = 1;
+    const cxo = W * 0.62, cyo = H * 0.44;
+    for (let r = 30; r < Math.max(W, H); r += 46) {
+      ctx.beginPath();
+      ctx.arc(cxo, cyo, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // ripples (soft)
+    for (const rp of ripples) {
+      const p = rp.age / rp.life;
+      const ease = 1 - Math.pow(1 - p, 2.2);
+      const rad = rp.r + (rp.maxR - rp.r) * ease;
+      const a = (1 - p) * 0.34;
+      const c = PALETTE[rp.color] || PALETTE.indigo;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+      ctx.lineWidth = Math.max(0.6, 2.4 * (1 - p));
+      ctx.stroke();
+    }
+
+    // ink particles — render as soft, additive-ish dabs
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const c = PALETTE[p.color] || PALETTE.indigo;
+      const alpha = p.alpha * 0.9;
+      if (alpha <= 0.004) continue;
+
+      const wob = Math.sin(flowTime * 0.9 + p.seed) * 0.4;
+
+      // soft halo
+      const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 3.2 + wob);
+      gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${alpha * 0.7})`);
+      gr.addColorStop(0.5, `rgba(${c[0]},${c[1]},${c[2]},${alpha * 0.28})`);
+      gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 3.2 + wob, 0, Math.PI * 2);
+      ctx.fill();
+
+      // denser core
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${alpha * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // comb glints
+    for (const cl of combLines) {
+      const p = cl.age / cl.life;
+      const a = (1 - p) * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(cl.x0, cl.y0);
+      ctx.lineTo(cl.x1, cl.y1);
+      ctx.strokeStyle = `rgba(242,237,228,${a})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // vignette to seat the basin
+    const vg = ctx.createRadialGradient(W * 0.5, H * 0.44, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(31,58,95,0.10)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ---------------- loop ---------------- */
+  let lastT = performance.now();
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+
+    if (running) {
+      updateFlow(dt);
+      updateParticles(dt);
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- interaction ---------------- */
+  let pointerDown = false;
+  let lastX = 0, lastY = 0;
+  let moved = false;
+  let downX = 0, downY = 0;
+
+  function localPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function fadeHint() {
+    if (hinted) return;
+    hinted = true;
+    const hint = document.getElementById("hint");
+    if (hint) hint.classList.add("gone");
+  }
+
+  function dropInk(x, y) {
+    spawnRing(x, y, state.ink);
+    addRipple(x, y, state.ink);
+    // a little local swirl so it feels alive
+    if (swirls.length < MAX_SWIRLS) {
+      swirls.push(makeSwirl(x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, 0.9));
+    }
+    lastInteraction = performance.now();
+    fadeHint();
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    pointerDown = true;
+    moved = false;
+    const p = localPoint(e);
+    lastX = downX = p.x;
+    lastY = downY = p.y;
+    // don't drop on down; wait to see if it's a drag (comb) or a tap (ink)
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointerDown) return;
+    const p = localPoint(e);
+    const dx = p.x - lastX;
+    const dy = p.y - lastY;
+
+    if (!moved && Math.hypot(p.x - downX, p.y - downY) > 5) {
+      moved = true;
+    }
+    if (moved) {
+      combSurface(lastX, lastY, p.x, p.y);
+    }
+    lastX = p.x;
+    lastY = p.y;
+  });
+
+  function endPointer(e) {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (!moved) {
+      // a tap = drop ink (or multi-ring)
+      const p = localPoint(e);
+      dropInk(
+        Math.max(12, Math.min(W - 12, p.x)),
+        Math.max(12, Math.min(H - 12, p.y))
+      );
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", () => { pointerDown = false; });
+  canvas.addEventListener("pointerleave", () => { pointerDown = false; });
+
+  /* ---------------- controls ---------------- */
+  const inkBtns = Array.from(document.querySelectorAll(".ink"));
+  const inkName = document.getElementById("inkName");
+
+  function selectInk(name) {
+    state.ink = name;
+    inkName.textContent = INK_NAMES[name];
+    inkBtns.forEach(b => {
+      const on = b.dataset.ink === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+
+  inkBtns.forEach(b => {
+    b.addEventListener("click", () => selectInk(b.dataset.ink));
+  });
+
+  const viscSlider = document.getElementById("viscosity");
+  const viscVal = document.getElementById("viscVal");
+  viscSlider.addEventListener("input", () => {
+    state.viscosity = viscSlider.value / 100;
+    viscVal.textContent = viscSlider.value;
+  });
+
+  const ringsSlider = document.getElementById("rings");
+  const ringsVal = document.getElementById("ringsVal");
+  ringsSlider.addEventListener("input", () => {
+    state.ringCount = parseInt(ringsSlider.value, 10);
+    ringsVal.textContent = ringsSlider.value;
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", resetWater);
+
+  function resetWater() {
+    particles = [];
+    swirls = [];
+    ripples = [];
+    combLines = [];
+    ensureSwirls();
+    lastInteraction = performance.now();
+    // a single calm center ripple
+    addRipple(W * 0.5, H * 0.5, "indigo");
+  }
+
+  function combAll() {
+    // sweep a series of vertical comb strokes across the basin
+    const cols = Math.max(6, Math.round(W / 70));
+    const now = performance.now();
+    for (let i = 0; i <= cols; i++) {
+      const x = (i / cols) * W;
+      const off = Math.sin(i * 1.7) * 10;
+      combSurface(x + off, H * 0.14, x - off, H * 0.86);
+    }
+    addRipple(W * 0.5, H * 0.5, state.ink);
+    fadeHint();
+  }
+
+  document.getElementById("combBtn").addEventListener("click", combAll);
+
+  /* ---------------- keyboard ---------------- */
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON")) {
+      // allow space to still trigger comb when a button isn't focused
+      if (e.code === "Space" && e.target.tagName === "INPUT") return;
+    }
+    if (e.code === "Space") { e.preventDefault(); combAll(); }
+    else if (e.key === "r" || e.key === "R") { resetWater(); }
+    else if (e.key === "1") selectInk("indigo");
+    else if (e.key === "2") selectInk("rust");
+    else if (e.key === "3") selectInk("slate");
+    else if (e.key === "4") selectInk("black");
+  });
+
+  /* ---------------- init ---------------- */
+  function init() {
+    resize();
+    ensureSwirls();
+
+    // a gentle welcome: a single drop low centre after a beat
+    setTimeout(() => {
+      if (particles.length === 0) {
+        dropInk(W * 0.5, H * 0.52);
+      }
+    }, 600);
+
+    // seed a slow ambient drift so it is never fully still
+    setInterval(() => {
+      if (document.hidden) return;
+      if (swirls.length < MAX_SWIRLS && Math.random() < 0.5) {
+        swirls.push(makeSwirl(
+          Math.random() * W,
+          Math.random() * H,
+          0.4 + Math.random() * 0.8
+        ));
+      }
+    }, 2600);
+
+    requestAnimationFrame(loop);
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 90);
+  });
+
+  // pause heavy updates when hidden
+  document.addEventListener("visibilitychange", () => {
+    running = !document.hidden;
+    lastT = performance.now();
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

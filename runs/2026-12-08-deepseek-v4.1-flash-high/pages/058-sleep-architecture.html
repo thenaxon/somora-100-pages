@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B1026">
+<title>Sleep Architecture · 058</title>
+<style>
+  :root{
+    --midnight:#0B1026;
+    --mist:#E8ECF1;
+    --violet:#7B61FF;
+    --aqua:#00D9C0;
+    --amber:#FFB703;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --line: rgba(232,236,241,.09);
+  }
+  *{ box-sizing: border-box; }
+  html{ -webkit-text-size-adjust: 100%; }
+  body{
+    margin: 0;
+    min-height: 100vh;
+    background: var(--midnight);
+    color: var(--mist);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  button{ font: inherit; color: inherit; }
+
+  .ambient{
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: rgba(11,16,38,0);
+    transition: background-color 1.6s ease;
+  }
+  .ambient .blob{
+    position: absolute;
+    top: -32vmax;
+    right: -22vmax;
+    width: 78vmax;
+    height: 78vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, currentColor 0%, transparent 62%);
+    opacity: .34;
+    color: rgba(123,97,255,.55);
+    filter: blur(18px);
+    transition: color 1.6s ease;
+    will-change: color;
+  }
+  .ambient .blob.b2{
+    top: auto;
+    right: auto;
+    left: -34vmax;
+    bottom: -44vmax;
+    width: 66vmax;
+    height: 66vmax;
+    color: rgba(0,217,192,.5);
+    opacity: .14;
+  }
+  .grain{
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: .045;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  }
+
+  .shell{
+    position: relative;
+    z-index: 1;
+    width: min(1280px, 100%);
+    margin-inline: auto;
+    padding: clamp(18px, 3vw, 38px) clamp(14px, 3.2vw, 44px) 34px;
+  }
+
+  .top{
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px;
+    flex-wrap: wrap;
+    margin-bottom: clamp(20px, 3vw, 34px);
+  }
+  .eyebrow{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .24em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.55);
+  }
+  .pulse{
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--aqua);
+    animation: pulse 3.2s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%, 100%{ box-shadow: 0 0 0 0 rgba(0,217,192,.45); }
+    50%{ box-shadow: 0 0 0 7px rgba(0,217,192,0); }
+  }
+  h1{
+    margin: 14px 0 0;
+    font-size: clamp(34px, 5.6vw, 62px);
+    font-weight: 600;
+    letter-spacing: -.038em;
+    line-height: .92;
+  }
+  h1 span{
+    display: block;
+    background: linear-gradient(94deg, #E8ECF1 0%, #B8BEE0 42%, #7B61FF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  .controls{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 14px;
+  }
+  .date{
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.48);
+  }
+  .toggle{
+    position: relative;
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(232,236,241,.055);
+    border: 1px solid rgba(232,236,241,.1);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .thumb{
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(123,97,255,.38), rgba(123,97,255,.16));
+    border: 1px solid rgba(123,97,255,.5);
+    box-shadow: 0 4px 16px -6px rgba(123,97,255,.9);
+    transition: transform .45s cubic-bezier(.22,1,.36,1);
+  }
+  .toggle[data-mode="week"] .thumb{ transform: translateX(100%); }
+  .toggle button{
+    position: relative;
+    z-index: 1;
+    flex: 1 1 0;
+    min-width: 102px;
+    border: 0;
+    background: transparent;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.55);
+    cursor: pointer;
+    transition: color .3s ease;
+  }
+  .toggle button.is-active{ color: var(--mist); }
+  .toggle button:focus-visible{ outline: 2px solid rgba(123,97,255,.8); outline-offset: 2px; }
+
+  .main{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: clamp(14px, 2vw, 22px);
+    align-items: start;
+  }
+
+  .panel{
+    position: relative;
+    border-radius: 18px;
+    border: 1px solid rgba(232,236,241,.09);
+    background: linear-gradient(180deg, rgba(232,236,241,.055), rgba(232,236,241,.018));
+    box-shadow: 0 28px 70px -36px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+
+  .chart-panel{
+    --gutter: 48px;
+    --gapx: 8px;
+    padding: clamp(14px, 2vw, 20px);
+    min-width: 0;
+  }
+
+  .panel-head{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .panel-label{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.52);
+  }
+  .panel-label::before{
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 1px;
+    background: var(--violet);
+    box-shadow: 0 0 10px var(--violet);
+  }
+  .legend{ display: flex; flex-wrap: wrap; gap: 13px; }
+  .chip{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.5);
+    transition: opacity .35s ease, color .35s ease;
+  }
+  .chip .dot{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 8px -1px var(--c);
+  }
+  .chip.is-on{ color: var(--mist); }
+  .chip.is-off{ opacity: .36; }
+
+  .plot-wrap{
+    display: grid;
+    grid-template-columns: var(--gutter) minmax(0, 1fr);
+    grid-template-rows: 28px auto;
+    column-gap: var(--gapx);
+    row-gap: 6px;
+  }
+  .axis{ position: relative; grid-column: 2; grid-row: 1; height: 28px; }
+  .tick{
+    position: absolute;
+    top: 0;
+    height: 100%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .tick.at-zero{ transform: none; align-items: flex-start; }
+  .tick.at-end{ transform: translateX(-100%); align-items: flex-end; }
+  .tick-label{
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .05em;
+    color: rgba(232,236,241,.42);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .tick-line{ width: 1px; height: 6px; margin-top: auto; background: rgba(232,236,241,.16); }
+
+  .lane-labels{
+    grid-column: 1;
+    grid-row: 2;
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+  }
+  .lane-labels span{
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .1em;
+    color: rgba(232,236,241,.34);
+  }
+  .lane-labels i{
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--c);
+    flex: none;
+  }
+
+  .chart{
+    grid-column: 2;
+    grid-row: 2;
+    position: relative;
+    height: clamp(206px, 25vw, 300px);
+    border-radius: 12px;
+    background: rgba(11,16,38,.52);
+    border: 1px solid rgba(232,236,241,.075);
+    overflow: hidden;
+    touch-action: pan-y;
+    cursor: ew-resize;
+    outline: none;
+    isolation: isolate;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .chart:focus-visible{
+    box-shadow: 0 0 0 2px rgba(123,97,255,.7), 0 0 0 7px rgba(123,97,255,.14);
+  }
+  .lane-grid{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(232,236,241,.045) 0 1px, transparent 1px calc(100% / 19)),
+      repeating-linear-gradient(90deg, rgba(232,236,241,.075) 0 1px, transparent 1px calc(100% / 9.5)),
+      linear-gradient(180deg, rgba(232,236,241,.055) 0 1px, transparent 1px);
+    background-size: auto, auto, 100% 25%;
+  }
+
+  .bands{ position: absolute; inset: 0; transition: opacity .18s ease; }
+  .band{
+    position: absolute;
+    border-radius: 7px;
+    background-color: var(--c);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 58%);
+    border: 1px solid rgba(11,16,38,.28);
+    opacity: .68;
+    transform-origin: center;
+    box-shadow: 0 6px 14px -10px rgba(0,0,0,.9);
+    transition: opacity .4s ease, box-shadow .4s ease;
+    animation: bandIn .55s cubic-bezier(.22,1,.36,1) backwards;
+  }
+  .band.is-light{ opacity: .38; }
+  .band.is-active{
+    opacity: 1;
+    box-shadow: 0 0 22px -4px var(--c), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  @keyframes bandIn{
+    from{ opacity: 0; transform: scaleY(.35); }
+  }
+
+  .nowline{
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .nowline::before{
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -.5px;
+    width: 1px;
+    background: linear-gradient(180deg, rgba(232,236,241,.7), rgba(232,236,241,.22));
+    box-shadow: 0 0 9px rgba(232,236,241,.35);
+  }
+  .now-grip{
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 10px;
+    height: 3px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: var(--mist);
+    box-shadow: 0 0 10px rgba(232,236,241,.7);
+  }
+  .now-dot{
+    position: absolute;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--c, var(--violet));
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 4px rgba(255,255,255,.07), 0 0 16px var(--c, var(--violet));
+    transition: top .38s cubic-bezier(.22,1,.36,1), background-color .6s ease, box-shadow .6s ease;
+  }
+
+  .hr-strip{
+    position: relative;
+    margin-left: calc(var(--gutter) + var(--gapx));
+    margin-top: 7px;
+    height: 46px;
+  }
+  .hr-tag{
+    position: absolute;
+    left: -42px;
+    top: 5px;
+    width: 34px;
+    text-align: right;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .12em;
+    color: rgba(232,236,241,.32);
+  }
+  .hr-svg{ display: block; width: 100%; height: 46px; overflow: visible; }
+  .hr-line{
+    fill: none;
+    stroke: rgba(255,183,3,.72);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .hr-area{ fill: rgba(255,183,3,.07); }
+  .hr-base{ stroke: rgba(232,236,241,.08); stroke-dasharray: 2 5; vector-effect: non-scaling-stroke; }
+  .hr-dot{
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--amber);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px rgba(255,183,3,.85);
+    transition: top .35s ease, left .1s linear;
+    pointer-events: none;
+  }
+
+  .stats{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(232,236,241,.08);
+  }
+  .stat{ padding: 0 14px; border-left: 1px solid rgba(232,236,241,.08); min-width: 0; }
+  .stat:first-child{ padding-left: 0; border-left: 0; }
+  .stat .k{
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stat .v{
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: clamp(15px, 1.55vw, 19px);
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .stat .v small{
+    font-size: .6em;
+    letter-spacing: .05em;
+    color: rgba(232,236,241,.45);
+    margin-left: 2px;
+  }
+  .hint{
+    margin-top: 13px;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.3);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .hint kbd{
+    font-family: var(--mono);
+    font-size: 9px;
+    color: rgba(232,236,241,.55);
+    background: rgba(232,236,241,.07);
+    border: 1px solid rgba(232,236,241,.1);
+    border-radius: 4px;
+    padding: 1px 5px;
+    line-height: 1.3;
+  }
+
+  .detail{
+    padding: clamp(16px, 2vw, 22px);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .detail-head{ display: flex; align-items: center; justify-content: space-between; }
+  .micro{
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.42);
+  }
+  .live{ display: flex; align-items: center; gap: 6px; color: rgba(232,236,241,.5); }
+  .live-dot{
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--aqua);
+    box-shadow: 0 0 8px var(--aqua);
+    animation: pulse 2.6s ease-in-out infinite;
+  }
+
+  .stage-block{ display: flex; align-items: center; gap: 14px; }
+  .stage-orb{
+    position: relative;
+    flex: none;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background-color: var(--c, var(--violet));
+    background-image: radial-gradient(circle at 36% 30%, rgba(255,255,255,.5), transparent 58%);
+    box-shadow: 0 0 30px -6px var(--c, var(--violet)), inset 0 0 0 1px rgba(255,255,255,.28);
+    transition: background-color .7s ease, box-shadow .7s ease;
+  }
+  .stage-orb::before{
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 1px solid var(--c, var(--violet));
+    opacity: .25;
+    animation: orb 4.4s ease-in-out infinite;
+  }
+  @keyframes orb{
+    0%, 100%{ transform: scale(.94); opacity: .14; }
+    50%{ transform: scale(1.1); opacity: .4; }
+  }
+  .stage-name{
+    font-size: clamp(24px, 2.6vw, 29px);
+    font-weight: 600;
+    letter-spacing: -.025em;
+    line-height: 1.05;
+  }
+  .stage-sub{
+    margin-top: 5px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .04em;
+    color: rgba(232,236,241,.45);
+  }
+
+  .readouts{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 15px 0;
+    border-top: 1px solid rgba(232,236,241,.08);
+    border-bottom: 1px solid rgba(232,236,241,.08);
+  }
+  .readout .k{
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.4);
+  }
+  .readout .big{
+    margin-top: 7px;
+    font-family: var(--mono);
+    font-size: clamp(25px, 2.5vw, 30px);
+    letter-spacing: -.035em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout .big small{
+    font-size: 10px;
+    letter-spacing: .08em;
+    color: rgba(232,236,241,.42);
+    margin-left: 4px;
+  }
+
+  .wave-head{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .wave-head .micro:last-child{ color: rgba(232,236,241,.6); }
+  #wave{
+    display: block;
+    width: 100%;
+    height: 108px;
+    border-radius: 10px;
+    background: rgba(11,16,38,.45);
+    border: 1px solid rgba(232,236,241,.07);
+  }
+
+  .mix-title{ margin-bottom: 10px; }
+  #mixRows{ display: flex; flex-direction: column; gap: 9px; }
+  .mix-row{
+    display: grid;
+    grid-template-columns: 42px 1fr 32px;
+    align-items: center;
+    gap: 10px;
+  }
+  .mix-name{
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.46);
+  }
+  .mix-track{
+    height: 5px;
+    border-radius: 99px;
+    background: rgba(232,236,241,.075);
+    overflow: hidden;
+  }
+  .mix-fill{
+    height: 100%;
+    width: 0;
+    border-radius: 99px;
+    background-color: var(--c);
+    box-shadow: 0 0 10px -2px var(--c);
+    transition: width .75s cubic-bezier(.22,1,.36,1);
+  }
+  .mix-pct{
+    font-family: var(--mono);
+    font-size: 9.5px;
+    text-align: right;
+    color: rgba(232,236,241,.58);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .foot{
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(232,236,241,.06);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: rgba(232,236,241,.26);
+  }
+
+  @media (max-width: 940px){
+    .main{ grid-template-columns: minmax(0, 1fr); }
+    .controls{ align-items: flex-start; }
+    .detail{ order: 2; }
+  }
+  @media (max-width: 640px){
+    .top{ align-items: flex-start; gap: 18px; }
+    .controls{ align-items: stretch; width: 100%; }
+    .date{ padding-left: 2px; }
+    .toggle{ width: 100%; }
+    .toggle button{ min-width: 0; padding: 10px 12px; }
+    .chip{ font-size: 8.5px; }
+    .legend{ gap: 10px; }
+    .tick:nth-child(even) .tick-label{ display: none; }
+    .tick-label{ font-size: 8.5px; }
+    .stat .k{ font-size: 8px; letter-spacing: .13em; }
+  }
+  @media (max-width: 560px){
+    .chart-panel{ --gutter: 38px; --gapx: 7px; }
+    .stats{ grid-template-columns: 1fr 1fr; row-gap: 15px; }
+    .stat{ padding: 0 12px; }
+    .stat:nth-child(odd){ padding-left: 0; border-left: 0; }
+    .stat:nth-child(3){ padding-left: 0; border-left: 0; }
+    .tick:nth-child(4n+1) .tick-label{ display: inline; }
+    .tick:nth-child(even) .tick-label{ display: none; }
+    .lane-labels span{ font-size: 8px; gap: 4px; }
+    .hint{ font-size: 8px; letter-spacing: .1em; }
+    .foot{ margin-top: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .stage-orb::before, .pulse, .live-dot{ animation: none; }
+    .band{ animation: none; }
+    .thumb{ transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="ambient" id="ambient" aria-hidden="true">
+  <div class="blob" id="blob"></div>
+  <div class="blob b2"></div>
+</div>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="eyebrow"><span class="pulse"></span>Nocturnal study · 058</div>
+      <h1>Sleep<span>Architecture</span></h1>
+    </div>
+    <div class="controls">
+      <div class="date" id="dateLabel">Mon 07 — Tue 08 Dec · 22:00–07:30</div>
+      <div class="toggle" id="toggle" data-mode="night" role="group" aria-label="Data range">
+        <span class="thumb" aria-hidden="true"></span>
+        <button type="button" data-mode="night" class="is-active" aria-pressed="true">One night</button>
+        <button type="button" data-mode="week" aria-pressed="false">Week avg</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="panel chart-panel" aria-label="Night hypnogram">
+      <div class="panel-head">
+        <div class="panel-label">Hypnogram</div>
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="plot-wrap">
+        <div></div>
+        <div class="axis" id="axis" aria-hidden="true"></div>
+        <div class="lane-labels" id="laneLabels" aria-hidden="true"></div>
+        <div class="chart" id="chart" tabindex="0" role="slider"
+             aria-label="Scrub through the night"
+             aria-valuemin="0" aria-valuemax="570" aria-valuenow="415">
+          <div class="lane-grid" aria-hidden="true"></div>
+          <div class="bands" id="bands"></div>
+          <div class="nowline" id="nowline" aria-hidden="true">
+            <span class="now-grip"></span>
+            <span class="now-dot" id="nowDot"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hr-strip" aria-hidden="true">
+        <span class="hr-tag">HR</span>
+        <svg class="hr-svg" viewBox="0 0 1000 60" preserveAspectRatio="none">
+          <line class="hr-base" x1="0" y1="34" x2="1000" y2="34"></line>
+          <path class="hr-area" id="hrArea"></path>
+          <path class="hr-line" id="hrLine" vector-effect="non-scaling-stroke"></path>
+        </svg>
+        <span class="hr-dot" id="hrDot"></span>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="stat"><div class="k">Time asleep</div><div class="v" id="statAsleep">8h 25m</div></div>
+        <div class="stat"><div class="k">Efficiency</div><div class="v" id="statEff">89<small>%</small></div></div>
+        <div class="stat"><div class="k">Awake</div><div class="v" id="statWake">1h 05m</div></div>
+        <div class="stat"><div class="k">Avg heart rate</div><div class="v" id="statHr">58<small>bpm</small></div></div>
+      </div>
+
+      <div class="hint">Drag across the night · <kbd>←</kbd><kbd>→</kbd> to step</div>
+    </section>
+
+    <aside class="panel detail" aria-label="Current sleep stage">
+      <div class="detail-head">
+        <span class="micro">Stage detail</span>
+        <span class="micro live"><span class="live-dot"></span>Live</span>
+      </div>
+
+      <div class="stage-block">
+        <div class="stage-orb" id="orb" aria-hidden="true"></div>
+        <div>
+          <div class="stage-name" id="stageName">Deep</div>
+          <div class="stage-sub" id="stageSub">Since 04:40 · 15 of 30 min</div>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="readout">
+          <div class="k">Local time</div>
+          <div class="big" id="clockBig">04:55</div>
+        </div>
+        <div class="readout">
+          <div class="k">Heart rate</div>
+          <div class="big"><span id="hrBig">52</span><small>bpm</small></div>
+        </div>
+      </div>
+
+      <div class="wave">
+        <div class="wave-head">
+          <span class="micro">EEG simulation</span>
+          <span class="micro" id="waveBand">Delta</span>
+        </div>
+        <canvas id="wave" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="mix">
+        <div class="micro mix-title">Stage mix · share of night</div>
+        <div id="mixRows"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span>Simulated polysomnography</span>
+    <span>Piece 058 / 100 HTML Files</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var SPAN = 570;
+  var START = 22 * 60;
+  var ORDER = ['wake', 'rem', 'light', 'deep'];
+
+  var STAGES = {
+    wake:  { name: 'Wake',  color: '#FFB703', level: 0, hr: 73, wave: 'Alpha / beta',  tint: '255,183,3',  alpha: 0.070 },
+    rem:   { name: 'REM',   color: '#7B61FF', level: 1, hr: 63, wave: 'Theta / mixed', tint: '123,97,255', alpha: 0.100 },
+    light: { name: 'Light', color: '#00D9C0', level: 2, hr: 57, wave: 'Theta',         tint: '0,217,192',  alpha: 0.065 },
+    deep:  { name: 'Deep',  color: '#4E5BE8', level: 3, hr: 51, wave: 'Delta',         tint: '78,91,232',  alpha: 0.120 }
+  };
+
+  var WAVE = {
+    wake:  { amp: 0.34, freq: 10.5, noise: 0.60, speed: 5.2 },
+    rem:   { amp: 0.52, freq: 7.0,  noise: 0.45, speed: 3.4 },
+    light: { amp: 0.64, freq: 4.3,  noise: 0.24, speed: 2.1 },
+    deep:  { amp: 0.98, freq: 1.55, noise: 0.10, speed: 1.0 }
+  };
+
+  var RAW = {
+    night: [
+      [0, 20, 'wake'], [20, 40, 'light'], [40, 70, 'deep'], [70, 90, 'light'],
+      [90, 120, 'deep'], [120, 135, 'light'], [135, 160, 'rem'], [160, 190, 'light'],
+      [190, 220, 'deep'], [220, 240, 'light'], [240, 270, 'rem'], [270, 300, 'light'],
+      [300, 315, 'wake'], [315, 340, 'light'], [340, 370, 'rem'], [370, 400, 'light'],
+      [400, 430, 'deep'], [430, 450, 'light'], [450, 480, 'rem'], [480, 500, 'light'],
+      [500, 525, 'rem'], [525, 540, 'wake'], [540, 555, 'light'], [555, 570, 'wake']
+    ],
+    week: [
+      [0, 14, 'wake'], [14, 36, 'light'], [36, 78, 'deep'], [78, 98, 'light'],
+      [98, 132, 'deep'], [132, 152, 'light'], [152, 186, 'rem'], [186, 214, 'light'],
+      [214, 248, 'deep'], [248, 268, 'light'], [268, 304, 'rem'], [304, 334, 'light'],
+      [334, 366, 'rem'], [366, 396, 'light'], [396, 432, 'deep'], [432, 458, 'light'],
+      [458, 496, 'rem'], [496, 520, 'light'], [520, 552, 'rem'], [552, 564, 'light'],
+      [564, 570, 'wake']
+    ]
+  };
+
+  function toSegments(rows){
+    return rows.map(function(r){ return { s: r[0], e: r[1], stage: r[2] }; });
+  }
+  var DATA = { night: toSegments(RAW.night), week: toSegments(RAW.week) };
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  var ambient = $('ambient');
+  var blob = $('blob');
+  var chart = $('chart');
+  var axis = $('axis');
+  var laneLabels = $('laneLabels');
+  var bands = $('bands');
+  var nowline = $('nowline');
+  var nowDot = $('nowDot');
+  var legendEl = $('legend');
+  var orb = $('orb');
+  var stageName = $('stageName');
+  var stageSub = $('stageSub');
+  var clockBig = $('clockBig');
+  var hrBig = $('hrBig');
+  var waveBand = $('waveBand');
+  var mixRows = $('mixRows');
+  var statAsleep = $('statAsleep');
+  var statEff = $('statEff');
+  var statWake = $('statWake');
+  var statHr = $('statHr');
+  var hrLine = $('hrLine');
+  var hrArea = $('hrArea');
+  var hrDot = $('hrDot');
+  var toggle = $('toggle');
+  var dateLabel = $('dateLabel');
+  var toggleButtons = Array.prototype.slice.call(toggle.querySelectorAll('button'));
+
+  var mode = 'night';
+  var dataset = DATA.night;
+  var offset = 415;
+  var activeIdx = -1;
+  var lastStage = null;
+  var hrSeries = [];
+  var bandEls = [];
+  var dragging = false;
+  var modeToken = 0;
+  var modeTimer = 0;
+
+  function hexToRgb(hex){
+    var n = parseInt(hex.slice(1), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  var curWave = { amp: 0.98, freq: 1.55, noise: 0.10, speed: 1.0 };
+  var targetWave = WAVE.deep;
+  var curColor = hexToRgb('#4E5BE8');
+  var targetColor = hexToRgb('#4E5BE8');
+  var phase = 0;
+  var lastT = 0;
+
+  function fmt(off){
+    var total = Math.round(START + off) % 1440;
+    var h = Math.floor(total / 60);
+    var m = total % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function segIndexAt(off){
+    for (var i = 0; i < dataset.length; i++){
+      if (off < dataset[i].e) return i;
+    }
+    return dataset.length - 1;
+  }
+
+  function circadian(m){
+    return 3.0 * Math.sin((m / SPAN) * Math.PI * 2 + 2.2)
+         + 0.9 * Math.sin(m * 0.21)
+         + 0.4 * Math.sin(m * 0.63 + 1.0);
+  }
+
+  function buildHR(){
+    var modeAdj = mode === 'week' ? -1.5 : 0;
+    hrSeries = new Array(SPAN + 1);
+    for (var m = 0; m <= SPAN; m++){
+      var vsum = 0;
+      var wsum = 0;
+      for (var d = -6; d <= 6; d += 2){
+        var mm = Math.max(0, Math.min(SPAN, m + d));
+        var w = 1 - Math.abs(d) / 9;
+        var base = STAGES[dataset[segIndexAt(mm)].stage].hr + modeAdj;
+        vsum += base * w;
+        wsum += w;
+      }
+      hrSeries[m] = vsum / wsum + circadian(m);
+    }
+  }
+
+  function hrAt(off){
+    var m = Math.max(0, Math.min(SPAN, off));
+    var i = Math.floor(m);
+    var f = m - i;
+    var a = hrSeries[i] || 0;
+    var b = hrSeries[Math.min(SPAN, i + 1)] || a;
+    return a + (b - a) * f;
+  }
+
+  function hrY(v){
+    var t = Math.max(0, Math.min(1, (v - 45) / 35));
+    return 55 - t * 49;
+  }
+
+  function buildAxis(){
+    axis.innerHTML = '';
+    var offsets = [];
+    for (var o = 0; o <= 540; o += 60) offsets.push(o);
+    offsets.push(SPAN);
+    offsets.forEach(function(o){
+      var tick = document.createElement('div');
+      tick.className = 'tick';
+      tick.style.left = (o / SPAN * 100) + '%';
+      if (o === 0) tick.classList.add('at-zero');
+      if (o === SPAN) tick.classList.add('at-end');
+      if (o !== SPAN){
+        var label = document.createElement('span');
+        label.className = 'tick-label';
+        label.textContent = fmt(o);
+        tick.appendChild(label);
+      }
+      var line = document.createElement('span');
+      line.className = 'tick-line';
+      tick.appendChild(line);
+      axis.appendChild(tick);
+    });
+  }
+
+  function buildLaneLabels(){
+    laneLabels.innerHTML = '';
+    ORDER.forEach(function(k){
+      var span = document.createElement('span');
+      var dot = document.createElement('i');
+      dot.style.setProperty('--c', STAGES[k].color);
+      span.appendChild(dot);
+      span.appendChild(document.createTextNode(STAGES[k].name.toUpperCase()));
+      laneLabels.appendChild(span);
+    });
+  }
+
+  function buildLegend(){
+    legendEl.innerHTML = '';
+    ORDER.forEach(function(k){
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.dataset.stage = k;
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.setProperty('--c', STAGES[k].color);
+      chip.appendChild(dot);
+      chip.appendChild(document.createTextNode(STAGES[k].name));
+      legendEl.appendChild(chip);
+    });
+  }
+
+  function renderBands(){
+    bands.innerHTML = '';
+    bandEls = [];
+    activeIdx = -1;
+    dataset.forEach(function(seg, i){
+      var st = STAGES[seg.stage];
+      var band = document.createElement('div');
+      band.className = 'band' + (seg.stage === 'light' ? ' is-light' : '');
+      band.style.left = (seg.s / SPAN * 100) + '%';
+      band.style.width = ((seg.e - seg.s) / SPAN * 100) + '%';
+      band.style.top = (st.level * 25 + 5.4) + '%';
+      band.style.height = '14.2%';
+      band.style.setProperty('--c', st.color);
+      band.style.animationDelay = Math.min(i * 9, 200) + 'ms';
+      bands.appendChild(band);
+      bandEls.push(band);
+    });
+  }
+
+  function renderMix(){
+    var totals = { wake: 0, rem: 0, light: 0, deep: 0 };
+    dataset.forEach(function(seg){ totals[seg.stage] += seg.e - seg.s; });
+    mixRows.innerHTML = '';
+    ORDER.forEach(function(k){
+      var row = document.createElement('div');
+      row.className = 'mix-row';
+      var name = document.createElement('span');
+      name.className = 'mix-name';
+      name.textContent = STAGES[k].name;
+      var track = document.createElement('div');
+      track.className = 'mix-track';
+      var fill = document.createElement('div');
+      fill.className = 'mix-fill';
+      fill.style.setProperty('--c', STAGES[k].color);
+      var pct = document.createElement('span');
+      pct.className = 'mix-pct';
+      pct.textContent = Math.round(totals[k] / SPAN * 100) + '%';
+      track.appendChild(fill);
+      row.appendChild(name);
+      row.appendChild(track);
+      row.appendChild(pct);
+      mixRows.appendChild(row);
+      var target = Math.max(1.5, totals[k] / SPAN * 100);
+      requestAnimationFrame(function(){ fill.style.width = target + '%'; });
+    });
+  }
+
+  function renderStats(){
+    var asleep = 0;
+    var wake = 0;
+    dataset.forEach(function(seg){
+      if (seg.stage === 'wake') wake += seg.e - seg.s;
+      else asleep += seg.e - seg.s;
+    });
+    var sum = 0;
+    for (var m = 0; m <= SPAN; m++) sum += hrSeries[m];
+    var avg = Math.round(sum / (SPAN + 1));
+    statAsleep.innerHTML = Math.floor(asleep / 60) + 'h ' + String(asleep % 60).padStart(2, '0') + 'm';
+    statEff.innerHTML = Math.round(asleep / SPAN * 100) + '<small>%</small>';
+    statWake.innerHTML = Math.floor(wake / 60) + 'h ' + String(wake % 60).padStart(2, '0') + 'm';
+    statHr.innerHTML = avg + '<small>bpm</small>';
+  }
+
+  function renderHRStrip(){
+    var pts = [];
+    for (var m = 0; m <= SPAN; m += 2){
+      pts.push([m / SPAN * 1000, hrY(hrSeries[m])]);
+    }
+    var d = pts.map(function(p, i){
+      return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+    }).join(' ');
+    hrLine.setAttribute('d', d);
+    hrArea.setAttribute('d', d + ' L1000 60 L0 60 Z');
+    updateHRDot();
+  }
+
+  function updateHRDot(){
+    var v = hrAt(offset);
+    hrDot.style.left = (offset / SPAN * 100) + '%';
+    hrDot.style.top = (hrY(v) / 60 * 100) + '%';
+  }
+
+  function applyTint(stageKey){
+    var st = STAGES[stageKey];
+    ambient.style.backgroundColor = 'rgba(' + st.tint + ',' + st.alpha + ')';
+    blob.style.color = 'rgba(' + st.tint + ',0.55)';
+  }
+
+  function setOffset(v){
+    offset = Math.max(0, Math.min(SPAN, v));
+    var idx = segIndexAt(offset);
+    var seg = dataset[idx];
+    var st = STAGES[seg.stage];
+
+    nowline.style.left = (offset / SPAN * 100) + '%';
+
+    if (idx !== activeIdx){
+      if (bandEls[activeIdx]) bandEls[activeIdx].classList.remove('is-active');
+      if (bandEls[idx]) bandEls[idx].classList.add('is-active');
+      activeIdx = idx;
+      Array.prototype.forEach.call(legendEl.children, function(chip){
+        var on = chip.dataset.stage === seg.stage;
+        chip.classList.toggle('is-on', on);
+        chip.classList.toggle('is-off', !on);
+      });
+    }
+
+    nowDot.style.top = (st.level * 25 + 12.5) + '%';
+    nowDot.style.setProperty('--c', st.color);
+
+    if (lastStage !== seg.stage){
+      applyTint(seg.stage);
+      targetWave = WAVE[seg.stage];
+      targetColor = hexToRgb(st.color);
+      lastStage = seg.stage;
+    }
+
+    var clock = fmt(offset);
+    clockBig.textContent = clock;
+    chart.setAttribute('aria-valuenow', String(Math.round(offset)));
+    chart.setAttribute('aria-valuetext', clock + ', ' + (seg.stage === 'wake' ? 'awake' : st.name.toLowerCase() + ' sleep'));
+
+    stageName.textContent = st.name;
+    orb.style.setProperty('--c', st.color);
+    waveBand.textContent = st.wave;
+
+    var elapsed = Math.max(0, Math.min(seg.e - seg.s, offset - seg.s));
+    stageSub.textContent = 'Since ' + fmt(seg.s) + ' · ' + Math.round(elapsed) + ' of ' + Math.round(seg.e - seg.s) + ' min';
+
+    hrBig.textContent = String(Math.round(hrAt(offset)));
+    updateHRDot();
+  }
+
+  function setMode(next){
+    if (next === mode) return;
+    mode = next;
+    toggle.dataset.mode = mode;
+    toggleButtons.forEach(function(b){
+      var on = b.dataset.mode === mode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    dateLabel.textContent = mode === 'week'
+      ? '7-night average · 30 Nov — 06 Dec'
+      : 'Mon 07 — Tue 08 Dec · 22:00–07:30';
+
+    var token = ++modeToken;
+    clearTimeout(modeTimer);
+    bands.style.opacity = '0';
+    modeTimer = setTimeout(function(){
+      if (token !== modeToken) return;
+      dataset = DATA[mode];
+      buildHR();
+      renderBands();
+      renderMix();
+      renderStats();
+      renderHRStrip();
+      activeIdx = -1;
+      lastStage = null;
+      setOffset(offset);
+      bands.style.opacity = '1';
+    }, 190);
+  }
+
+  var cvs = $('wave');
+  var ctx = cvs.getContext('2d');
+  var cw = 0;
+  var ch = 0;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function sizeCanvas(){
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = cvs.clientWidth || 280;
+    ch = cvs.clientHeight || 108;
+    cvs.width = Math.round(cw * dpr);
+    cvs.height = Math.round(ch * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawWave(){
+    var W = cw;
+    var H = ch;
+    if (!W || !H) return;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232,236,241,0.055)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    var mid = H / 2;
+    ctx.moveTo(0, Math.round(mid) + 0.5);
+    ctx.lineTo(W, Math.round(mid) + 0.5);
+    for (var g = 1; g < 4; g++){
+      var gx = Math.round(W * g / 4) + 0.5;
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, H);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    var ampPx = H * 0.19 * curWave.amp;
+    var f = curWave.freq;
+    var steps = Math.max(140, Math.floor(W));
+    var pts = new Array(steps + 1);
+
+    for (var i = 0; i <= steps; i++){
+      var u = i / steps;
+      var v = Math.sin(u * Math.PI * 2 * f + phase);
+      v += Math.sin(u * Math.PI * 2 * f * 2.37 - phase * 0.8) * 0.32;
+      v += Math.sin(u * Math.PI * 2 * f * 0.52 + phase * 0.33) * 0.34;
+      v += curWave.noise * 0.5 * Math.sin(u * 211.7 + phase * 11.3) * Math.sin(u * 73.4 - phase * 4.7);
+      var taper = 0.84 + 0.16 * Math.sin(Math.PI * u);
+      pts[i] = [u * W, mid - v * ampPx * taper];
+    }
+
+    var r = Math.round(curColor.r);
+    var g2 = Math.round(curColor.g);
+    var b = Math.round(curColor.b);
+
+    var path = new Path2D();
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (var p = 1; p < pts.length; p++){
+      path.lineTo(pts[p][0], pts[p][1]);
+    }
+
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(' + r + ',' + g2 + ',' + b + ',0.16)';
+    ctx.lineWidth = 6;
+    ctx.stroke(path);
+    ctx.strokeStyle = 'rgba(' + r + ',' + g2 + ',' + b + ',0.95)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke(path);
+
+    var last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(' + r + ',' + g2 + ',' + b + ',1)';
+    ctx.shadowColor = 'rgba(' + r + ',' + g2 + ',' + b + ',0.9)';
+    ctx.shadowBlur = 10;
+    ctx.arc(W - 1.5, last[1], 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  function frame(t){
+    if (!lastT) lastT = t;
+    var dt = Math.min(0.05, (t - lastT) / 1000) || 0.016;
+    lastT = t;
+
+    var k = 1 - Math.exp(-dt * 3.0);
+    curWave.amp += (targetWave.amp - curWave.amp) * k;
+    curWave.freq += (targetWave.freq - curWave.freq) * k;
+    curWave.noise += (targetWave.noise - curWave.noise) * k;
+    curWave.speed += (targetWave.speed - curWave.speed) * k;
+    curColor.r += (targetColor.r - curColor.r) * k;
+    curColor.g += (targetColor.g - curColor.g) * k;
+    curColor.b += (targetColor.b - curColor.b) * k;
+
+    phase += dt * curWave.speed * (reduceMotion ? 0.35 : 1);
+    drawWave();
+    requestAnimationFrame(frame);
+  }
+
+  function offsetFromClientX(clientX){
+    var rect = chart.getBoundingClientRect();
+    var t = (clientX - rect.left) / rect.width;
+    return Math.max(0, Math.min(1, t)) * SPAN;
+  }
+
+  chart.addEventListener('pointerdown', function(e){
+    dragging = true;
+    try { chart.setPointerCapture(e.pointerId); } catch (err) {}
+    setOffset(offsetFromClientX(e.clientX));
+    chart.focus({ preventScroll: true });
+  });
+  chart.addEventListener('pointermove', function(e){
+    if (dragging) setOffset(offsetFromClientX(e.clientX));
+  });
+  chart.addEventListener('pointerup', function(e){
+    dragging = false;
+    try { chart.releasePointerCapture(e.pointerId); } catch (err) {}
+  });
+  chart.addEventListener('pointercancel', function(){ dragging = false; });
+
+  chart.addEventListener('keydown', function(e){
+    var d = 0;
+    if (e.key === 'ArrowLeft') d = -5;
+    else if (e.key === 'ArrowRight') d = 5;
+    else if (e.key === 'PageDown') d = -30;
+    else if (e.key === 'PageUp') d = 30;
+    else if (e.key === 'Home'){ e.preventDefault(); setOffset(0); return; }
+    else if (e.key === 'End'){ e.preventDefault(); setOffset(SPAN); return; }
+    if (d){
+      e.preventDefault();
+      setOffset(offset + (e.shiftKey ? d * 6 : d));
+    }
+  });
+
+  toggleButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){ setMode(btn.dataset.mode); });
+  });
+
+  var resizeTimer = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(sizeCanvas, 120);
+  });
+
+  buildAxis();
+  buildLaneLabels();
+  buildLegend();
+  buildHR();
+  renderBands();
+  renderMix();
+  renderStats();
+  renderHRStrip();
+  setOffset(offset);
+  sizeCanvas();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

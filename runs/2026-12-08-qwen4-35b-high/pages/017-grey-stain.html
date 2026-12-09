@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grey Stain</title>
+<style>
+  :root{
+    --agar:#dfe3d6;
+    --ink:#23312a;
+    --reagent:#7a1f2b;
+    --rinse:#f4f6ef;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--agar);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);
+  }
+  #dish{
+    position:fixed;inset:0;width:100vw;height:100vh;display:block;
+    touch-action:none;cursor:crosshair;
+  }
+  .panel{
+    position:fixed;top:14px;left:14px;z-index:5;
+    width:236px;
+    background:rgba(244,246,239,.88);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+    border:1px solid rgba(35,49,42,.28);
+    border-radius:10px;
+    padding:12px 14px 13px;
+    box-shadow:0 6px 24px rgba(35,49,42,.14);
+    font-size:11px;
+    user-select:none;-webkit-user-select:none;
+  }
+  .panel h1{
+    font-size:11px;font-weight:700;letter-spacing:.18em;
+    text-transform:uppercase;margin-bottom:2px;
+  }
+  .panel .sub{
+    font-size:10px;opacity:.62;letter-spacing:.06em;margin-bottom:10px;
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+  .chip{
+    font-family:inherit;font-size:10px;letter-spacing:.05em;
+    padding:4px 9px;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(35,49,42,.35);
+    background:transparent;color:var(--ink);
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  .chip:hover{background:rgba(35,49,42,.08)}
+  .chip.on{
+    background:var(--reagent);border-color:var(--reagent);color:var(--rinse);
+  }
+  .row{
+    display:grid;grid-template-columns:44px 1fr 46px;
+    align-items:center;gap:7px;margin-bottom:8px;
+  }
+  .row label{
+    font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;
+  }
+  .row output{
+    font-size:10px;font-variant-numeric:tabular-nums;text-align:right;opacity:.8;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;
+    background:transparent;cursor:pointer;accent-color:var(--reagent);
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;background:rgba(35,49,42,.4);border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:12px;height:12px;border-radius:50%;
+    background:var(--reagent);border:2px solid var(--rinse);
+    margin-top:-5px;box-shadow:0 1px 3px rgba(35,49,42,.4);
+  }
+  input[type=range]::-moz-range-track{
+    height:2px;background:rgba(35,49,42,.4);border-radius:2px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:10px;height:10px;border-radius:50%;
+    background:var(--reagent);border:2px solid var(--rinse);
+  }
+  #pause{
+    width:100%;margin-top:3px;
+    font-family:inherit;font-size:10px;font-weight:700;
+    letter-spacing:.22em;text-transform:uppercase;
+    padding:7px 0;border-radius:6px;cursor:pointer;
+    border:1px solid var(--ink);background:var(--ink);color:var(--rinse);
+    transition:background .15s;
+  }
+  #pause:hover{background:var(--reagent);border-color:var(--reagent)}
+  .legend{
+    position:fixed;right:14px;bottom:12px;z-index:5;
+    font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--ink);opacity:.55;pointer-events:none;text-align:right;
+    text-shadow:0 0 6px rgba(244,246,239,.9);
+  }
+  @media (max-width:620px){
+    .panel{
+      top:auto;left:8px;right:8px;bottom:8px;width:auto;
+      padding:10px 12px 11px;
+    }
+    .panel .sub{margin-bottom:8px}
+    .legend{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="dish"></canvas>
+
+<aside class="panel" aria-label="Simulation controls">
+  <h1>Grey Stain</h1>
+  <div class="sub">gray&ndash;scott membrane &middot; dish 017</div>
+  <div class="chips">
+    <button class="chip on" data-preset="coral">coral</button>
+    <button class="chip" data-preset="mitosis">mitosis</button>
+    <button class="chip" data-preset="worms">worms</button>
+    <button class="chip" data-preset="holes">holes</button>
+  </div>
+  <div class="row">
+    <label for="brush">brush</label>
+    <input id="brush" type="range" min="4" max="48" step="1" value="14">
+    <output id="brushOut">14px</output>
+  </div>
+  <div class="row">
+    <label for="feed">feed</label>
+    <input id="feed" type="range" min="0.010" max="0.090" step="0.0005" value="0.0545">
+    <output id="feedOut">0.0545</output>
+  </div>
+  <div class="row">
+    <label for="kill">kill</label>
+    <input id="kill" type="range" min="0.040" max="0.070" step="0.0005" value="0.062">
+    <output id="killOut">0.0620</output>
+  </div>
+  <button id="pause">Pause</button>
+</aside>
+
+<div class="legend">paint reagent to seed &middot; grey stain</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var cvs = document.getElementById('dish');
+  var ctx = cvs.getContext('2d');
+
+  var W = 0, H = 0, dpr = 1;
+  var gw = 0, gy = 0, cell = 2, n = 0;
+  var u, v, u2, v2;
+  var img = null, off = null, octx = null, lut = null;
+
+  var F = 0.0545, K = 0.062;
+  var DU = 0.2097, DV = 0.105;
+  var paused = false;
+  var brushPx = 14;
+  var stepsPerFrame = 10;
+
+  var PRESETS = {
+    coral:   [0.0545, 0.0620],
+    mitosis: [0.0367, 0.0649],
+    worms:   [0.0290, 0.0570],
+    holes:   [0.0140, 0.0540]
+  };
+
+  // ---------- colour LUT: two-chemical gradient, agar -> ink, reagent rim ----------
+  function buildLUT(){
+    var agar = [0xdf,0xe3,0xd6], ink = [0x23,0x31,0x2a];
+    var reagent = [0x7a,0x1f,0x2b], rinse = [0xf4,0xf6,0xef];
+    lut = new Uint8ClampedArray(65536*4);
+    for(var vi=0; vi<256; vi++){
+      var vv = vi/255;
+      var t = Math.min(1, vv/0.32);
+      var s = t*t*(3-2*t);
+      var band = Math.exp(-Math.pow((t-0.45)/0.15,2));
+      var a = band*0.55;
+      for(var ui=0; ui<256; ui++){
+        var uu = ui/255;
+        var o = ((ui<<8)|vi)<<2;
+        var r = agar[0]+(ink[0]-agar[0])*s;
+        var g = agar[1]+(ink[1]-agar[1])*s;
+        var b = agar[2]+(ink[2]-agar[2])*s;
+        r += (reagent[0]-r)*a; g += (reagent[1]-g)*a; b += (reagent[2]-b)*a;
+        var lift = (uu-0.30)*0.24; if(lift<0) lift=0; if(lift>0.16) lift=0.16;
+        r += (rinse[0]-r)*lift; g += (rinse[1]-g)*lift; b += (rinse[2]-b)*lift;
+        lut[o]=r; lut[o+1]=g; lut[o+2]=b; lut[o+3]=255;
+      }
+    }
+  }
+
+  // ---------- grid ----------
+  function buildGrid(){
+    W = window.innerWidth; H = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio||1, 2);
+    cvs.width  = Math.round(W*dpr);
+    cvs.height = Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.imageSmoothingEnabled = true;
+
+    cell = Math.max(2, Math.ceil(Math.sqrt((W*H)/65000)));
+    gw = Math.max(24, Math.ceil(W/cell));
+    gy = Math.max(24, Math.ceil(H/cell));
+    n = gw*gy;
+
+    u  = new Float32Array(n);
+    v  = new Float32Array(n);
+    u2 = new Float32Array(n);
+    v2 = new Float32Array(n);
+
+    off = document.createElement('canvas');
+    off.width = gw; off.height = gy;
+    octx = off.getContext('2d');
+    img = octx.createImageData(gw, gy);
+
+    stepsPerFrame = n < 45000 ? 12 : 9;
+    seed();
+  }
+
+  function paintDisk(cx, cy, r, val){
+    var r2 = r*r;
+    var x0 = Math.max(1, Math.floor(cx-r)), x1 = Math.min(gw-2, Math.ceil(cx+r));
+    var y0 = Math.max(1, Math.floor(cy-r)), y1 = Math.min(gy-2, Math.ceil(cy+r));
+    for(var y=y0;y<=y1;y++){
+      var dy = y-cy;
+      for(var x=x0;x<=x1;x++){
+        var dx = x-cx;
+        if(dx*dx+dy*dy <= r2){
+          var i = y*gw+x;
+          u[i] = 0.5; v[i] = val;
+        }
+      }
+    }
+  }
+
+  function seed(){
+    u.fill(1); v.fill(0);
+    var blobs = 7;
+    var r = Math.max(3, Math.min(gw,gy)*0.035);
+    for(var b=0;b<blobs;b++){
+      paintDisk(
+        gw*(0.15+Math.random()*0.7),
+        gy*(0.15+Math.random()*0.7),
+        r*(0.6+Math.random()*0.9), 1
+      );
+    }
+  }
+
+  // ---------- simulation ----------
+  function step(){
+    var wk = F + K;
+    for(var y=1; y<gy-1; y++){
+      var row = y*gw;
+      for(var x=1; x<gw-1; x++){
+        var i = row + x;
+        var up = u[i], vp = v[i];
+        var lu = 0.2*(u[i-1]+u[i+1]+u[i-gw]+u[i+gw])
+               + 0.05*(u[i-gw-1]+u[i-gw+1]+u[i+gw-1]+u[i+gw+1]) - up;
+        var lv = 0.2*(v[i-1]+v[i+1]+v[i-gw]+v[i+gw])
+               + 0.05*(v[i-gw-1]+v[i-gw+1]+v[i+gw-1]+v[i+gw+1]) - vp;
+        var uvv = up*vp*vp;
+        var nu = up + DU*lu - uvv + F*(1-up);
+        var nv = vp + DV*lv + uvv - wk*vp;
+        u2[i] = nu<0?0:(nu>1?1:nu);
+        v2[i] = nv<0?0:(nv>1?1:nv);
+      }
+    }
+    // wrap edges
+    var last = (gy-1)*gw;
+    for(var x2=1; x2<gw-1; x2++){
+      u2[x2]        = u2[gw+x2];
+      u2[last+x2]   = u2[last-gw+x2];
+      v2[x2]        = v2[gw+x2];
+      v2[last+x2]   = v2[last-gw+x2];
+    }
+    for(var y2=0; y2<gy; y2++){
+      var r0 = y2*gw;
+      u2[r0]      = u2[r0+1];
+      u2[r0+gw-1] = u2[r0+gw-2];
+      v2[r0]      = v2[r0+1];
+      v2[r0+gw-1] = v2[r0+gw-2];
+    }
+    var tu=u; u=u2; u2=tu;
+    var tv=v; v=v2; v2=tv;
+  }
+
+  function render(){
+    var d = img.data;
+    var p = 0;
+    for(var i=0;i<n;i++){
+      var uq = u[i]*255; if(uq<0)uq=0; else if(uq>255)uq=255;
+      var vq = v[i]*255; if(vq<0)vq=0; else if(vq>255)vq=255;
+      var o = (((uq|0)<<8)|(vq|0))<<2;
+      d[p++] = lut[o];
+      d[p++] = lut[o+1];
+      d[p++] = lut[o+2];
+      d[p++] = 255;
+    }
+    octx.putImageData(img,0,0);
+    ctx.drawImage(off, 0, 0, W, H);
+  }
+
+  function frame(){
+    if(!paused){
+      for(var s=0;s<stepsPerFrame;s++) step();
+    }
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- pointer ----------
+  var painting = false;
+  function toGrid(e){
+    var rect = cvs.getBoundingClientRect();
+    return [
+      (e.clientX-rect.left)/rect.width  * gw,
+      (e.clientY-rect.top )/rect.height * gy
+    ];
+  }
+  function brushCells(){ return Math.max(1.5, brushPx/cell*0.5); }
+  cvs.addEventListener('pointerdown', function(e){
+    painting = true;
+    cvs.setPointerCapture(e.pointerId);
+    var g = toGrid(e);
+    paintDisk(g[0], g[1], brushCells(), 1);
+    if(paused) render();
+    e.preventDefault();
+  });
+  cvs.addEventListener('pointermove', function(e){
+    if(!painting) return;
+    var g = toGrid(e);
+    paintDisk(g[0], g[1], brushCells(), 1);
+    if(paused) render();
+  });
+  function stopPaint(){ painting = false; }
+  cvs.addEventListener('pointerup', stopPaint);
+  cvs.addEventListener('pointercancel', stopPaint);
+
+  // ---------- controls ----------
+  var $ = function(id){ return document.getElementById(id); };
+  var feedIn = $('feed'), killIn = $('kill'), brushIn = $('brush');
+  var feedOut = $('feedOut'), killOut = $('killOut'), brushOut = $('brushOut');
+  var pauseBtn = $('pause');
+
+  feedIn.addEventListener('input', function(){
+    F = parseFloat(feedIn.value);
+    feedOut.textContent = F.toFixed(4);
+  });
+  killIn.addEventListener('input', function(){
+    K = parseFloat(killIn.value);
+    killOut.textContent = K.toFixed(4);
+  });
+  brushIn.addEventListener('input', function(){
+    brushPx = parseInt(brushIn.value,10);
+    brushOut.textContent = brushPx + 'px';
+  });
+  pauseBtn.addEventListener('click', function(){
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+  });
+
+  var chips = document.querySelectorAll('.chip');
+  chips.forEach(function(ch){
+    ch.addEventListener('click', function(){
+      chips.forEach(function(c){ c.classList.remove('on'); });
+      ch.classList.add('on');
+      var p = PRESETS[ch.dataset.preset];
+      F = p[0]; K = p[1];
+      feedIn.value = F; killIn.value = K;
+      feedOut.textContent = F.toFixed(4);
+      killOut.textContent = K.toFixed(4);
+      seed();
+      if(paused) render();
+    });
+  });
+
+  // ---------- resize ----------
+  var rzT = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(rzT);
+    rzT = setTimeout(buildGrid, 200);
+  });
+
+  buildLUT();
+  buildGrid();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

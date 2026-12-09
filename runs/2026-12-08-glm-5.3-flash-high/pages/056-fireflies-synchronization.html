@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Synchrony Field</title>
+<style>
+:root{
+  --night:#101820;
+  --grass:#1C2A1E;
+  --glow:#E8F26B;
+  --warm:#F2C14E;
+  --moon:#C9D4DC;
+  --cream:#EDE8DA;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night)}
+body{font-family:var(--sans);color:var(--cream)}
+#field{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+.panel{position:fixed;background:rgba(12,19,25,.74);border:1px solid rgba(237,232,218,.14);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 34px rgba(0,0,0,.4)}
+.explainer{top:16px;left:16px;max-width:340px;padding:14px 16px;font-size:13.5px;line-height:1.55}
+.explainer h1{margin:0 0 7px;font-size:15px;font-weight:600;letter-spacing:.05em;display:flex;align-items:center;gap:8px}
+.explainer h1 i{width:7px;height:7px;border-radius:50%;background:var(--glow);box-shadow:0 0 8px 2px rgba(232,242,107,.55);flex:none}
+.explainer p{margin:0;color:rgba(237,232,218,.85)}
+.meter{top:16px;right:16px;padding:10px 14px;display:flex;align-items:center;gap:12px}
+#ring{width:56px;height:56px;flex:none}
+.meter-right{text-align:right}
+.meter-num{font-family:var(--mono);font-size:30px;line-height:1;color:var(--glow)}
+.meter-num .pct{font-size:16px;margin-left:2px;color:rgba(237,232,218,.6)}
+.meter-label{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:rgba(237,232,218,.55);margin-top:5px}
+.controls{bottom:16px;right:16px;width:242px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:rgba(237,232,218,.72);margin-bottom:6px}
+.ctl label b{font-family:var(--mono);font-weight:400;color:var(--cream);font-size:12px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(237,232,218,.28);border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5.5px;border-radius:50%;background:var(--glow);border:none;box-shadow:0 0 8px rgba(232,242,107,.5)}
+input[type=range]::-moz-range-track{height:2px;background:rgba(237,232,218,.28);border-radius:1px}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--glow);border:none;box-shadow:0 0 8px rgba(232,242,107,.5)}
+.btns{display:flex;gap:8px}
+button{flex:1;font:inherit;font-size:12px;letter-spacing:.06em;padding:8px 10px;border-radius:7px;border:1px solid rgba(237,232,218,.25);background:rgba(237,232,218,.06);color:var(--cream);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+button:hover{background:rgba(237,232,218,.14)}
+button.on{border-color:rgba(232,242,107,.65);color:var(--glow)}
+.hint{position:fixed;bottom:16px;left:16px;max-width:225px;font-size:11.5px;line-height:1.55;color:rgba(237,232,218,.5)}
+@media (max-width:640px){
+  .explainer{max-width:min(62vw,300px);padding:11px 13px;font-size:12.5px}
+  .meter{padding:8px 11px;gap:9px}
+  .meter-num{font-size:22px}
+  .controls{width:min(46vw,242px);padding:11px 13px;gap:9px}
+  .hint{display:none}
+}
+@media (max-width:480px){
+  .meter{top:12px;right:12px}
+  #ring{width:40px;height:40px}
+  .meter-num{font-size:20px}
+  .explainer{top:72px;left:12px;right:12px;max-width:none;padding:10px 12px;font-size:12px}
+  .controls{left:12px;right:12px;bottom:12px;width:auto;flex-direction:column}
+}
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<header class="panel explainer">
+  <h1><i></i>The Synchrony Field</h1>
+  <p>Hundreds of fireflies, each with its own clock, flash at the top of their cycle — and every flash softly nudges its neighbours. Raise the coupling and a scattered sparkle becomes one slow heartbeat.</p>
+</header>
+
+<div class="panel meter">
+  <canvas id="ring"></canvas>
+  <div class="meter-right">
+    <div class="meter-num"><span id="pct">0</span><span class="pct">%</span></div>
+    <div class="meter-label">sync</div>
+  </div>
+</div>
+
+<div class="panel controls">
+  <div class="ctl">
+    <label>coupling <b id="kVal">62</b></label>
+    <input type="range" id="kSlider" min="0" max="100" value="62">
+  </div>
+  <div class="ctl">
+    <label>fireflies <b id="nVal">320</b></label>
+    <input type="range" id="nSlider" min="100" max="700" step="20" value="320">
+  </div>
+  <div class="btns">
+    <button id="disturb">disturb</button>
+    <button id="sound">sound: off</button>
+  </div>
+</div>
+
+<div class="hint">tap a firefly to reset its clock, then watch it drift back into the colony's rhythm.</div>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const RING = 56;
+
+const cv = document.getElementById('field');
+const ctx = cv.getContext('2d');
+const ring = document.getElementById('ring');
+const rctx = ring.getContext('2d');
+const pctEl = document.getElementById('pct');
+const kSlider = document.getElementById('kSlider');
+const nSlider = document.getElementById('nSlider');
+const kVal = document.getElementById('kVal');
+const nVal = document.getElementById('nVal');
+const disturbBtn = document.getElementById('disturb');
+const soundBtn = document.getElementById('sound');
+
+let W = 0, H = 0, DPR = 1;
+let skyGrad = null, vignette = null, moonGlow = null;
+let grassBack = null, grassFront = null;
+let stars = [], ripples = [];
+const flies = [];
+const state = { K: 1.6, targetN: 320, r: 0, psi: 0, flashCount: 0 };
+let armed = false, AC = null, master = null, lastBlip = 0;
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+function makeGlow(core, mid) {
+  const s = document.createElement('canvas');
+  s.width = s.height = 96;
+  const g = s.getContext('2d');
+  const grad = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  grad.addColorStop(0, 'rgba(255,255,240,0.95)');
+  grad.addColorStop(0.16, core);
+  grad.addColorStop(0.42, mid);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 96, 96);
+  return s;
+}
+const spriteCool = makeGlow('rgba(232,242,107,0.85)', 'rgba(232,242,107,0.20)');
+const spriteWarm = makeGlow('rgba(242,193,78,0.85)', 'rgba(242,193,78,0.20)');
+
+function makeFly() {
+  return {
+    x: rand(W * 0.03, W * 0.97),
+    y: rand(H * 0.12, H * 0.88),
+    ang: rand(0, TAU),
+    speed: rand(5, 16),
+    phase: rand(0, TAU),
+    omega: (TAU / 2.2) * rand(0.86, 1.14),
+    size: rand(0.7, 1.5),
+    warm: Math.random() < 0.16,
+    flash: 0,
+    wob: rand(0, TAU)
+  };
+}
+
+function syncPopulation() {
+  while (flies.length < state.targetN) flies.push(makeFly());
+  while (flies.length > state.targetN) flies.pop();
+}
+
+function grassLayer(height, ground, blades, density, maxLean) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, W);
+  c.height = Math.max(1, Math.ceil(height));
+  const g = c.getContext('2d');
+  const h = c.height;
+  g.fillStyle = ground;
+  g.beginPath();
+  g.moveTo(0, h);
+  g.lineTo(0, h - 3);
+  for (let x = 0; x <= W + 30; x += 30) {
+    g.quadraticCurveTo(x + 15, h - 3 - rand(0, 5), x + 30, h - 3);
+  }
+  g.lineTo(W, h);
+  g.closePath();
+  g.fill();
+  g.lineCap = 'round';
+  for (let x = -10; x < W + 10; x += density) {
+    const hgt = rand(h * 0.35, h * 0.95);
+    const lean = rand(-maxLean, maxLean);
+    g.strokeStyle = blades[(Math.random() * blades.length) | 0];
+    g.lineWidth = rand(1, 2.4);
+    g.beginPath();
+    g.moveTo(x, h + 2);
+    g.quadraticCurveTo(x + lean * 0.3, h - hgt * 0.6, x + lean, h - hgt);
+    g.stroke();
+  }
+  return c;
+}
+
+function buildScenery() {
+  skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrad.addColorStop(0, '#0B131B');
+  skyGrad.addColorStop(0.55, '#101820');
+  skyGrad.addColorStop(1, '#121B16');
+
+  vignette = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.78);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(4,8,12,0.55)');
+
+  const mx = W * 0.82, my = H * 0.16, mr = Math.min(W, H) * 0.055;
+  moonGlow = { x: mx, y: my, r: mr };
+  moonGlow.grad = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 6);
+  moonGlow.grad.addColorStop(0, 'rgba(201,212,220,0.16)');
+  moonGlow.grad.addColorStop(1, 'rgba(201,212,220,0)');
+
+  grassBack = grassLayer(Math.max(50, H * 0.11), '#20301F', ['#243826', '#1F3322', '#28402A'], 5, H * 0.03);
+  grassFront = grassLayer(Math.max(80, H * 0.17), '#16241A', ['#1C2A1E', '#182619', '#20301F'], 7, H * 0.05);
+
+  stars = [];
+  const n = Math.round(W * H / 14000);
+  for (let i = 0; i < n; i++) {
+    stars.push({ x: rand(0, W), y: rand(0, H * 0.5), r: rand(0.6, 1.6), a: rand(0.12, 0.5), tw: rand(0.4, 1.4), ph: rand(0, TAU) });
+  }
+}
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width = Math.round(W * DPR);
+  cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ring.width = Math.round(RING * DPR);
+  ring.height = Math.round(RING * DPR);
+  rctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  buildScenery();
+  for (const f of flies) {
+    f.x = Math.min(Math.max(f.x, 8), W - 8);
+    f.y = Math.min(Math.max(f.y, H * 0.06), H - 10);
+  }
+}
+
+function step(dt) {
+  let sr = 0, si = 0;
+  for (const f of flies) {
+    sr += Math.cos(f.phase);
+    si += Math.sin(f.phase);
+  }
+  const n = flies.length || 1;
+  const r = Math.min(1, Math.hypot(sr, si) / n);
+  const psi = Math.atan2(si, sr);
+  state.r = r;
+  state.psi = psi;
+
+  const K = state.K;
+  let flashes = 0;
+  for (const f of flies) {
+    const prev = f.phase;
+    f.phase += (f.omega + K * r * Math.sin(psi - f.phase) + (Math.random() - 0.5) * 0.06) * dt;
+    f.phase = ((f.phase % TAU) + TAU) % TAU;
+    if (f.phase < prev - Math.PI) { f.flash = 1; flashes++; }
+    else if (f.phase > prev + Math.PI) { f.flash = 0.7; flashes++; }
+
+    f.ang += (Math.random() - 0.5) * 1.6 * dt;
+    f.wob += dt * rand(1.5, 3);
+    f.x += Math.cos(f.ang) * f.speed * dt;
+    f.y += Math.sin(f.ang) * f.speed * 0.55 * dt + Math.sin(f.wob) * 2.5 * dt;
+    if (f.x < 8) { f.x = 8; f.ang = Math.PI - f.ang; }
+    if (f.x > W - 8) { f.x = W - 8; f.ang = Math.PI - f.ang; }
+    if (f.y < H * 0.06) { f.y = H * 0.06; f.ang = -f.ang; }
+    if (f.y > H - 10) { f.y = H - 10; f.ang = -f.ang; }
+
+    f.flash *= Math.exp(-dt * 5.5);
+    if (f.flash < 0.004) f.flash = 0;
+  }
+  state.flashCount = flashes;
+}
+
+function blip(strength, pitch) {
+  const t = AC.currentTime;
+  const o = AC.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(pitch, t);
+  o.frequency.exponentialRampToValueAtTime(pitch * 0.85, t + 0.25);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(strength, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.32);
+}
+
+function maybeBlip(now) {
+  if (!armed || !AC || AC.state !== 'running') return;
+  const c = state.flashCount;
+  if (c <= 0 || now - lastBlip < 0.09) return;
+  lastBlip = now;
+  const strength = 0.05 + 0.32 * Math.min(1, c / Math.max(10, flies.length * 0.12));
+  blip(strength, 430 + 250 * state.r);
+}
+
+function drawMoon() {
+  const { x, y, r, grad } = moonGlow;
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 6, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(201,212,220,0.85)';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#0C1319';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.38, y - r * 0.22, r * 0.92, 0, TAU);
+  ctx.fill();
+}
+
+function drawRipples(now) {
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const rp = ripples[i];
+    const age = now - rp.t0;
+    if (age > 0.9) { ripples.splice(i, 1); continue; }
+    const k = age / 0.9;
+    ctx.strokeStyle = 'rgba(237,232,218,' + (0.5 * (1 - k)).toFixed(3) + ')';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(rp.x, rp.y, 6 + k * 70, 0, TAU);
+    ctx.stroke();
+  }
+}
+
+function render(now) {
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#C9D4DC';
+  for (const s of stars) {
+    ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(now * s.tw + s.ph));
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+  }
+  ctx.globalAlpha = 1;
+
+  drawMoon();
+  ctx.drawImage(grassBack, 0, H - grassBack.height);
+
+  for (const f of flies) {
+    if (f.flash <= 0) continue;
+    const fl = f.flash;
+    const spr = f.warm ? spriteWarm : spriteCool;
+    const s = (10 + 34 * fl) * f.size * (0.85 + 0.3 * fl);
+    ctx.globalAlpha = Math.min(1, fl * fl * 0.95 + 0.05 * fl);
+    ctx.drawImage(spr, f.x - s, f.y - s, s * 2, s * 2);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.drawImage(grassFront, 0, H - grassFront.height);
+  drawRipples(now);
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function renderRing() {
+  const R = RING / 2;
+  rctx.clearRect(0, 0, RING, RING);
+  rctx.strokeStyle = 'rgba(237,232,218,0.18)';
+  rctx.lineWidth = 1;
+  rctx.beginPath();
+  rctx.arc(R, R, R - 3, 0, TAU);
+  rctx.stroke();
+  for (const f of flies) {
+    const x = R + Math.cos(f.phase) * (R - 5);
+    const y = R + Math.sin(f.phase) * (R - 5);
+    rctx.fillStyle = f.warm ? 'rgba(242,193,78,0.7)' : 'rgba(232,242,107,0.5)';
+    rctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+  rctx.fillStyle = 'rgba(237,232,218,0.9)';
+  rctx.beginPath();
+  rctx.arc(R + Math.cos(state.psi) * (R - 5), R + Math.sin(state.psi) * (R - 5), 2.2, 0, TAU);
+  rctx.fill();
+}
+
+let lastPct = -1, lastMeter = 0;
+function updateMeter() {
+  const now = performance.now();
+  if (now - lastMeter < 120) return;
+  lastMeter = now;
+  const pct = Math.round(state.r * 100);
+  if (pct !== lastPct) {
+    lastPct = pct;
+    pctEl.textContent = pct;
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  step(dt);
+  render(now / 1000);
+  renderRing();
+  maybeBlip(now / 1000);
+  updateMeter();
+  requestAnimationFrame(frame);
+}
+
+kSlider.addEventListener('input', () => {
+  state.K = (kSlider.value / 100) * 2.6;
+  kVal.textContent = kSlider.value;
+});
+nSlider.addEventListener('input', () => {
+  state.targetN = +nSlider.value;
+  nVal.textContent = nSlider.value;
+  syncPopulation();
+});
+disturbBtn.addEventListener('click', () => {
+  const n = Math.floor(flies.length * 0.2);
+  for (let i = 0; i < n; i++) {
+    const f = flies[(Math.random() * flies.length) | 0];
+    f.phase = Math.random() * TAU;
+    f.flash = 0;
+  }
+});
+soundBtn.addEventListener('click', () => {
+  if (!AC) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    AC = new Ctx();
+    master = AC.createGain();
+    master.gain.value = 0.6;
+    master.connect(AC.destination);
+  }
+  armed = !armed;
+  if (armed && AC.state === 'suspended') AC.resume();
+  soundBtn.textContent = 'sound: ' + (armed ? 'on' : 'off');
+  soundBtn.classList.toggle('on', armed);
+});
+cv.addEventListener('pointerdown', e => {
+  const x = e.clientX, y = e.clientY;
+  let best = null, bd = 26 * 26;
+  for (const f of flies) {
+    const dx = f.x - x, dy = f.y - y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (best) {
+    best.phase = Math.random() * TAU;
+    best.flash = 0;
+    ripples.push({ x: best.x, y: best.y, t0: performance.now() / 1000 });
+  }
+});
+window.addEventListener('resize', resize);
+
+resize();
+syncPopulation();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

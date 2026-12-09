@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spirograph Studio</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --paper:#fbf9f4;
+  --ink:#1d2430;
+  --pen:#d95d39;
+  --ghost:#d8d2c2;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--paper);
+  background-image:
+    linear-gradient(rgba(29,36,48,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(29,36,48,.045) 1px,transparent 1px);
+  background-size:26px 26px;
+  color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  min-height:100vh;
+}
+header{
+  max-width:1180px;margin:0 auto;padding:26px 16px 6px;
+  display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+}
+h1{font-size:clamp(24px,3.6vw,36px);letter-spacing:-.015em;font-weight:800}
+.tag{font-family:var(--mono);font-size:12px;color:rgba(29,36,48,.62)}
+main{
+  max-width:1180px;margin:0 auto;padding:14px 16px 30px;
+  display:grid;gap:18px;
+  grid-template-columns:292px minmax(0,1fr);
+  grid-template-areas:"panel stage" "presets presets";
+  align-items:start;
+}
+.panel{
+  grid-area:panel;
+  background:#fdfcf7;
+  border:2px solid var(--ink);
+  border-radius:16px;
+  box-shadow:6px 6px 0 rgba(29,36,48,.13);
+  padding:18px 18px 16px;
+}
+.panel h2{
+  font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+  color:rgba(29,36,48,.55);margin-bottom:14px;
+}
+.ctl{margin-bottom:13px}
+.ctl .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.ctl label{font-size:13px;font-weight:600}
+.ctl output{font-family:var(--mono);font-size:13px;font-weight:700;min-width:4ch;text-align:right}
+input[type=range]{
+  width:100%;height:30px;accent-color:var(--pen);cursor:pointer;background:transparent;
+}
+.ratio{
+  font-family:var(--mono);font-size:12px;line-height:1.5;
+  border:1.5px dashed var(--ghost);border-radius:10px;
+  padding:9px 11px;margin:15px 0;color:rgba(29,36,48,.78);
+  background:rgba(216,210,194,.16);
+}
+.btnrow{display:flex;gap:10px}
+.btnrow button{
+  flex:1;font:inherit;font-weight:700;font-size:13px;
+  padding:10px 8px;border:2px solid var(--ink);border-radius:11px;
+  background:var(--paper);color:var(--ink);cursor:pointer;
+  box-shadow:3px 3px 0 rgba(29,36,48,.16);
+  transition:transform .08s ease,box-shadow .08s ease;
+}
+.btnrow button:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 rgba(29,36,48,.18)}
+.btnrow button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(29,36,48,.18)}
+#randomise{background:var(--pen);color:var(--paper)}
+.stage{
+  grid-area:stage;display:flex;align-items:flex-start;justify-content:center;
+}
+.board{
+  position:relative;
+  width:min(100%,74vh);
+  aspect-ratio:1/1;
+  border:2px solid var(--ink);
+  border-radius:16px;
+  background:
+    radial-gradient(circle at 50% 42%,rgba(255,255,255,.55),rgba(255,255,255,0) 62%),
+    var(--paper);
+  box-shadow:6px 6px 0 rgba(29,36,48,.13),inset 0 0 46px rgba(29,36,48,.05);
+  overflow:hidden;
+  touch-action:manipulation;
+}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.presets{
+  grid-area:presets;
+  display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;
+  padding-top:2px;
+}
+.plabel{
+  font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:rgba(29,36,48,.5);margin-right:4px;
+}
+.chip{
+  display:inline-flex;align-items:baseline;gap:8px;
+  font:inherit;cursor:pointer;user-select:none;
+  padding:8px 15px;border:2px solid var(--ink);border-radius:999px;
+  background:#fdfcf7;box-shadow:3px 3px 0 rgba(29,36,48,.13);
+  transition:transform .08s ease,box-shadow .08s ease;
+}
+.chip b{font-size:13px;font-weight:700}
+.chip span{font-family:var(--mono);font-size:11px;color:rgba(29,36,48,.6)}
+.chip:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 rgba(29,36,48,.16)}
+.chip:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(29,36,48,.16)}
+@media(max-width:840px){
+  main{
+    grid-template-columns:1fr;
+    grid-template-areas:"stage" "panel" "presets";
+  }
+  .board{width:min(100%,92vw)}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Spirograph Studio</h1>
+  <p class="tag">hypotrochoid drawing machine &middot; toy box, est. 1965</p>
+</header>
+<main>
+  <aside class="panel" aria-label="Gear controls">
+    <h2>Gear box</h2>
+    <div class="ctl">
+      <div class="row"><label for="sR">Outer ring teeth</label><output id="oR">120</output></div>
+      <input type="range" id="sR" min="30" max="160" step="1" value="120">
+    </div>
+    <div class="ctl">
+      <div class="row"><label for="sr">Inner gear teeth</label><output id="or">45</output></div>
+      <input type="range" id="sr" min="8" max="159" step="1" value="45">
+    </div>
+    <div class="ctl">
+      <div class="row"><label for="sd">Pen hole distance</label><output id="od">28</output></div>
+      <input type="range" id="sd" min="0" max="160" step="1" value="28">
+    </div>
+    <div class="ctl">
+      <div class="row"><label for="ss">Crank speed</label><output id="os">45</output></div>
+      <input type="range" id="ss" min="5" max="100" step="1" value="45">
+    </div>
+    <div class="ratio" id="readout" aria-live="polite"></div>
+    <div class="btnrow">
+      <button id="randomise" type="button">Randomise</button>
+      <button id="clear" type="button">Clear paper</button>
+    </div>
+  </aside>
+
+  <section class="stage" aria-label="Drawing stage">
+    <div class="board" id="board">
+      <canvas id="ghost"></canvas>
+      <canvas id="ink"></canvas>
+      <canvas id="gear"></canvas>
+    </div>
+  </section>
+
+  <footer class="presets" aria-label="Preset gears">
+    <span class="plabel">Preset gears</span>
+    <button class="chip" type="button" data-r="90" data-i="30" data-p="30"><b>Deltoid</b><span>3:1</span></button>
+    <button class="chip" type="button" data-r="80" data-i="20" data-p="20"><b>Astroid</b><span>4:1</span></button>
+    <button class="chip" type="button" data-r="95" data-i="19" data-p="13"><b>Rose</b><span>5:1</span></button>
+    <button class="chip" type="button" data-r="91" data-i="52" data-p="30"><b>Lattice</b><span>7:4</span></button>
+    <button class="chip" type="button" data-r="72" data-i="45" data-p="26"><b>Fan</b><span>8:5</span></button>
+    <button class="chip" type="button" data-r="120" data-i="84" data-p="34"><b>Comet</b><span>10:7</span></button>
+  </footer>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var board=$('board');
+var ghostC=$('ghost'),inkC=$('ink'),gearC=$('gear');
+var gctx=ghostC.getContext('2d'),ictx=inkC.getContext('2d'),wctx=gearC.getContext('2d');
+var PEN=['#d95d39','#2f6f6a','#b98a2f','#3f5b8c'];
+var DEEP=['#823822','#1c4340','#6f531c','#263754'];
+var sR=$('sR'),sr=$('sr'),sd=$('sd'),ss=$('ss');
+var oR=$('oR'),oIn=$('or'),od=$('od'),os=$('os');
+var readout=$('readout');
+var S={R:120,r:45,d:28,speed:45};
+var colorIdx=0,size=0,sc=1,dpr=1;
+var progress=0,drawnT=0,phase='draw',rp=0,rDrawn=0;
+var lastNow=performance.now();
+
+function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){var t=a%b;a=b;b=t;}return a||1;}
+function closureT(){return 2*Math.PI*(S.r/gcd(S.R,S.r));}
+function pt(t){
+  var a=S.R-S.r,k=a/S.r,d=S.d;
+  return [a*Math.cos(t)+d*Math.cos(k*t),a*Math.sin(t)-d*Math.sin(k*t)];
+}
+function inkWidth(){return 2.9-2.0*S.speed/100;}
+
+function fit(){
+  var w=board.clientWidth;
+  if(!w)return;
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  var snap=null;
+  if(inkC.width>0&&inkC.height>0){
+    snap=document.createElement('canvas');
+    snap.width=inkC.width;snap.height=inkC.height;
+    snap.getContext('2d').drawImage(inkC,0,0);
+  }
+  size=w;
+  var cs=[ghostC,inkC,gearC],i;
+  for(i=0;i<cs.length;i++){cs[i].width=Math.round(w*dpr);cs[i].height=Math.round(w*dpr);}
+  gctx.setTransform(dpr,0,0,dpr,0,0);
+  ictx.setTransform(dpr,0,0,dpr,0,0);
+  wctx.setTransform(dpr,0,0,dpr,0,0);
+  if(snap){
+    ictx.save();ictx.setTransform(1,0,0,1,0,0);
+    ictx.drawImage(snap,0,0);ictx.restore();
+  }
+  sc=(w/2-16)/S.R;
+  drawGhost();
+}
+
+function drawGhost(){
+  gctx.clearRect(0,0,size,size);
+  var cx=size/2,cy=size/2,rr=S.R*sc;
+  gctx.strokeStyle='#d8d2c2';
+  gctx.lineWidth=2;
+  gctx.beginPath();gctx.arc(cx,cy,rr,0,7);gctx.stroke();
+  gctx.beginPath();gctx.arc(cx,cy,rr+7,0,7);gctx.stroke();
+  var n=S.R,gap=2*Math.PI*rr/n,tl=Math.min(9,gap*0.34),i,a;
+  gctx.lineWidth=2.4;
+  for(i=0;i<n;i++){
+    a=i/n*2*Math.PI;
+    gctx.beginPath();
+    gctx.moveTo(cx+Math.cos(a)*(rr-1),cy+Math.sin(a)*(rr-1));
+    gctx.lineTo(cx+Math.cos(a)*(rr-tl),cy+Math.sin(a)*(rr-tl));
+    gctx.stroke();
+  }
+}
+
+function clearInk(){
+  ictx.save();ictx.setTransform(1,0,0,1,0,0);
+  ictx.clearRect(0,0,inkC.width,inkC.height);
+  ictx.restore();
+}
+function resetDraw(){
+  progress=0;drawnT=0;rp=0;rDrawn=0;phase='draw';
+  clearInk();
+}
+
+function segmentPath(from,to,steps){
+  var cx=size/2,cy=size/2,i,t,p,dt=(to-from)/steps;
+  ictx.beginPath();
+  p=pt(from);ictx.moveTo(cx+p[0]*sc,cy+p[1]*sc);
+  for(i=1;i<=steps;i++){
+    t=from+dt*i;p=pt(t);
+    ictx.lineTo(cx+p[0]*sc,cy+p[1]*sc);
+  }
+  ictx.stroke();
+}
+
+function drawInk(){
+  var T=closureT(),t1=Math.min(1,progress)*T;
+  ictx.strokeStyle=PEN[colorIdx];
+  ictx.lineWidth=inkWidth();
+  ictx.lineCap='round';ictx.lineJoin='round';
+  ictx.globalAlpha=0.96;
+  if(t1>drawnT){
+    segmentPath(drawnT,t1,Math.min(3000,Math.max(2,Math.ceil((t1-drawnT)/0.012))));
+  }
+  drawnT=t1;
+  ictx.globalAlpha=1;
+}
+
+function drawRetrace(){
+  var T=closureT(),t1=rp*T;
+  ictx.strokeStyle=DEEP[colorIdx];
+  ictx.lineWidth=1.5;
+  ictx.lineCap='round';ictx.lineJoin='round';
+  ictx.globalAlpha=0.9;
+  if(t1>rDrawn){
+    segmentPath(rDrawn,t1,Math.min(3000,Math.max(2,Math.ceil((t1-rDrawn)/0.02))));
+    rDrawn=t1;
+  }
+  ictx.globalAlpha=1;
+}
+
+function drawGearLayer(t){
+  wctx.clearRect(0,0,size,size);
+  var cx=size/2,cy=size/2,a=S.R-S.r;
+  var gx=cx+a*Math.cos(t)*sc,gy=cy+a*Math.sin(t)*sc,gr=S.r*sc;
+  wctx.strokeStyle='rgba(216,210,194,.9)';
+  wctx.lineWidth=1.6;
+  wctx.beginPath();wctx.arc(gx,gy,gr,0,7);wctx.stroke();
+  var n=S.r,gap=2*Math.PI*gr/n,tl=Math.min(7,gap*0.32),i,an;
+  for(i=0;i<n;i++){
+    an=i/n*2*Math.PI;
+    wctx.beginPath();
+    wctx.moveTo(gx+Math.cos(an)*gr,gy+Math.sin(an)*gr);
+    wctx.lineTo(gx+Math.cos(an)*(gr+tl),gy+Math.sin(an)*(gr+tl));
+    wctx.stroke();
+  }
+  var p=pt(t),px=cx+p[0]*sc,py=cy+p[1]*sc;
+  wctx.beginPath();wctx.moveTo(gx,gy);wctx.lineTo(px,py);wctx.stroke();
+  wctx.fillStyle=PEN[colorIdx];
+  wctx.beginPath();wctx.arc(px,py,3.2,0,7);wctx.fill();
+  wctx.fillStyle='#d8d2c2';
+  wctx.beginPath();wctx.arc(gx,gy,2.4,0,7);wctx.fill();
+}
+
+function updateUI(){
+  oR.textContent=S.R;oIn.textContent=S.r;od.textContent=S.d;os.textContent=S.speed;
+  var g=gcd(S.R,S.r),turns=S.r/g,lobes=S.R/g;
+  readout.textContent='ratio '+S.R+' : '+S.r+' \u00b7 closes in '+turns+
+    (turns>1?' turns':' turn')+' \u00b7 '+lobes+(lobes>1?' lobes':' lobe');
+}
+function syncInputs(){
+  sR.value=S.R;sr.value=S.r;sd.value=S.d;ss.value=S.speed;
+  sr.max=S.R-1;
+  updateUI();
+}
+function regear(){
+  sc=(size/2-16)/S.R;
+  drawGhost();resetDraw();updateUI();
+}
+
+sR.addEventListener('input',function(){
+  S.R=+sR.value;
+  if(S.r>=S.R)S.r=S.R-1;
+  syncInputs();regear();
+});
+sr.addEventListener('input',function(){
+  S.r=+sr.value;syncInputs();regear();
+});
+sd.addEventListener('input',function(){
+  S.d=+sd.value;syncInputs();regear();
+});
+ss.addEventListener('input',function(){
+  S.speed=+ss.value;updateUI();
+});
+
+var chips=document.querySelectorAll('.chip');
+Array.prototype.forEach.call(chips,function(ch){
+  ch.addEventListener('click',function(){
+    S.R=+ch.dataset.r;S.r=+ch.dataset.i;S.d=+ch.dataset.p;
+    colorIdx=(colorIdx+1)%PEN.length;
+    syncInputs();regear();
+  });
+});
+
+$('randomise').addEventListener('click',function(){
+  var i,R0,r0,g,turns,d0;
+  for(i=0;i<80;i++){
+    R0=30+Math.floor(Math.random()*110);
+    r0=8+Math.floor(Math.random()*(R0-10));
+    g=gcd(R0,r0);turns=r0/g;
+    if(turns>24||turns<1)continue;
+    if(r0/R0<0.2)continue;
+    d0=Math.round(r0*(0.35+Math.random()*0.75));
+    S.R=R0;S.r=r0;S.d=d0;
+    break;
+  }
+  colorIdx=(colorIdx+1)%PEN.length;
+  syncInputs();regear();
+});
+
+$('clear').addEventListener('click',function(){resetDraw();});
+
+function frame(now){
+  var dt=Math.min(64,now-lastNow);lastNow=now;
+  var T=closureT();
+  if(phase==='draw'){
+    var secs=15-S.speed*0.115;
+    progress+=dt/1000/secs;
+    if(progress>=1){progress=1;phase='retrace';rp=0;rDrawn=0;}
+    drawInk();
+  }else{
+    rp+=dt/1100;
+    if(rp>=1){
+      rp=1;drawRetrace();
+      colorIdx=(colorIdx+1)%PEN.length;
+      phase='draw';progress=0;drawnT=0;
+    }else{
+      drawRetrace();
+    }
+  }
+  drawGearLayer((phase==='draw'?Math.min(progress,1):rp)*T);
+  requestAnimationFrame(frame);
+}
+
+new ResizeObserver(function(){fit();}).observe(board);
+syncInputs();
+fit();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

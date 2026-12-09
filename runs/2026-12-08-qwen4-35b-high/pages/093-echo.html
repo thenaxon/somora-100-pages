@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Echo</title>
+<style>
+  :root {
+    --board: #191c22;
+    --pad-a: #d95d39;
+    --pad-b: #2f6f6a;
+    --pad-c: #e8b04b;
+    --pad-d: #3f5b8c;
+    --glow: #f2e8d5;
+    --label: #9aa3ad;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    background: var(--board);
+    background-image:
+      radial-gradient(ellipse 120% 90% at 50% -10%, rgba(242,232,213,0.045), transparent 60%),
+      radial-gradient(ellipse 100% 80% at 50% 115%, rgba(0,0,0,0.5), transparent 65%);
+    color: var(--label);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .shell {
+    width: min(88vw, 560px, 78vh);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(14px, 3vh, 26px);
+  }
+
+  header {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 4px;
+  }
+
+  .brand {
+    font-weight: 700;
+    font-size: clamp(20px, 4.5vw, 30px);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--glow);
+    text-shadow: 0 0 18px rgba(242,232,213,0.25);
+  }
+  .brand span { color: var(--pad-a); }
+
+  .readout {
+    display: flex;
+    gap: clamp(12px, 3vw, 22px);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(12px, 2.6vw, 15px);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .readout b {
+    color: var(--glow);
+    font-weight: 600;
+    margin-left: 0.45em;
+  }
+  .readout .phase { color: var(--label); }
+
+  .board {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: clamp(10px, 2.6vw, 18px);
+    padding: clamp(10px, 2.6vw, 18px);
+    background: linear-gradient(160deg, #20242c, #14171c 70%);
+    border-radius: clamp(18px, 4vw, 30px);
+    box-shadow:
+      0 2px 0 rgba(242,232,213,0.06) inset,
+      0 -2px 0 rgba(0,0,0,0.45) inset,
+      0 18px 50px rgba(0,0,0,0.55);
+  }
+
+  .board::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: 0 0 0 rgba(242,232,213,0);
+    transition: box-shadow 0.6s ease;
+  }
+  .board.shimmer::after {
+    box-shadow: 0 0 70px 4px rgba(242,232,213,0.22), 0 0 0 2px rgba(242,232,213,0.35) inset;
+    transition: box-shadow 0.12s ease;
+  }
+
+  .pad {
+    position: relative;
+    border: none;
+    border-radius: clamp(14px, 3.4vw, 24px);
+    cursor: pointer;
+    outline-offset: 4px;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,0.16), transparent 55%),
+      var(--c);
+    box-shadow:
+      0 6px 0 rgba(0,0,0,0.35),
+      0 10px 22px rgba(0,0,0,0.35),
+      0 1px 0 rgba(255,255,255,0.18) inset;
+    filter: saturate(0.82) brightness(0.72);
+    transition: filter 0.28s ease, transform 0.09s ease, box-shadow 0.28s ease;
+    overflow: hidden;
+  }
+  .pad:focus-visible { outline: 2px solid var(--glow); }
+  .pad:nth-child(1) { --c: var(--pad-a); }
+  .pad:nth-child(2) { --c: var(--pad-b); }
+  .pad:nth-child(3) { --c: var(--pad-c); }
+  .pad:nth-child(4) { --c: var(--pad-d); }
+
+  .pad .dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 16%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,0,0,0.28), rgba(0,0,0,0.12));
+    box-shadow: 0 1px 0 rgba(255,255,255,0.2);
+    pointer-events: none;
+  }
+
+  /* soft radial bloom with chromatic fringe */
+  .pad .bloom {
+    position: absolute;
+    inset: -35%;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle, rgba(242,232,213,0.85) 0%, rgba(242,232,213,0.25) 32%, transparent 62%);
+    mix-blend-mode: screen;
+  }
+  .pad .bloom::before,
+  .pad .bloom::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: inherit;
+    opacity: 0.6;
+  }
+  .pad .bloom::before { transform: translate(-4%, -2%); filter: hue-rotate(-38deg) saturate(2.4); }
+  .pad .bloom::after  { transform: translate(4%, 2%);  filter: hue-rotate(34deg) saturate(2.4); }
+
+  .pad.lit {
+    filter: saturate(1.12) brightness(1.28);
+    box-shadow:
+      0 6px 0 rgba(0,0,0,0.35),
+      0 12px 34px rgba(0,0,0,0.4),
+      0 0 34px 2px color-mix(in srgb, var(--c) 65%, transparent),
+      0 1px 0 rgba(255,255,255,0.35) inset;
+    transform: translateY(1px) scale(0.995);
+  }
+  .pad.lit .bloom { animation: bloom 0.42s ease-out; }
+
+  @keyframes bloom {
+    0%   { opacity: 0; transform: scale(0.55); }
+    22%  { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.25); }
+  }
+
+  .pad.wrong {
+    animation: buzz 0.5s ease;
+    filter: saturate(0.4) brightness(0.45) sepia(0.4) hue-rotate(-30deg);
+  }
+  @keyframes buzz {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-7px); }
+    30% { transform: translateX(6px); }
+    45% { transform: translateX(-5px); }
+    60% { transform: translateX(4px); }
+    75% { transform: translateX(-2px); }
+  }
+
+  .board.locked .pad { cursor: default; }
+  .board.locked .pad:not(.lit):active { transform: none; }
+  .pad:active { transform: translateY(2px); }
+
+  .console {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+  }
+
+  .status {
+    font-size: clamp(12px, 2.8vw, 14px);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--label);
+    min-height: 1.4em;
+    transition: color 0.3s ease;
+  }
+  .status.good { color: var(--glow); }
+
+  #startBtn {
+    font-family: inherit;
+    font-size: clamp(13px, 3vw, 16px);
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--board);
+    background: var(--glow);
+    border: none;
+    border-radius: 999px;
+    padding: 0.85em 2.6em 0.85em 2.9em;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(242,232,213,0.18), 0 1px 0 rgba(255,255,255,0.6) inset;
+    transition: transform 0.12s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  }
+  #startBtn:hover { transform: translateY(-1px); box-shadow: 0 9px 26px rgba(242,232,213,0.26), 0 1px 0 rgba(255,255,255,0.6) inset; }
+  #startBtn:active { transform: translateY(1px); }
+  #startBtn.hidden { display: none; }
+
+  .hint {
+    font-size: clamp(10px, 2.4vw, 12px);
+    letter-spacing: 0.12em;
+    color: rgba(154,163,173,0.65);
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pad.lit .bloom { animation-duration: 0.01s; }
+    .pad.wrong { animation: none; }
+    .pad, #startBtn, .board::after { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">Echo<span>.</span></div>
+      <div class="readout">
+        <span class="phase">Round<b id="roundVal">0</b></span>
+        <span class="phase">Best<b id="bestVal">0</b></span>
+      </div>
+    </header>
+
+    <div class="board locked" id="board" aria-label="Simon board of four pads">
+      <button class="pad" data-i="0" aria-label="pad one"><span class="dot"></span><span class="bloom"></span></button>
+      <button class="pad" data-i="1" aria-label="pad two"><span class="dot"></span><span class="bloom"></span></button>
+      <button class="pad" data-i="2" aria-label="pad three"><span class="dot"></span><span class="bloom"></span></button>
+      <button class="pad" data-i="3" aria-label="pad four"><span class="dot"></span><span class="bloom"></span></button>
+    </div>
+
+    <div class="console">
+      <div class="status" id="status">Press start</div>
+      <button id="startBtn">Start</button>
+      <div class="hint">Watch the sequence, then repeat it. Keys 1–4 work too.</div>
+    </div>
+  </main>
+
+<script>
+(function () {
+  "use strict";
+
+  var NOTES = [261.63, 329.63, 392.00, 523.25]; // C E G C
+  var board = document.getElementById("board");
+  var pads = Array.prototype.slice.call(board.querySelectorAll(".pad"));
+  var statusEl = document.getElementById("status");
+  var roundEl = document.getElementById("roundVal");
+  var bestEl = document.getElementById("bestVal");
+  var startBtn = document.getElementById("startBtn");
+
+  var seq = [];
+  var playerPos = 0;
+  var round = 0;
+  var accepting = false;
+  var playing = false;
+  var timers = [];
+
+  var BEST_KEY = "echo.best.v1";
+  var best = 0;
+  try { best = parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+
+  var ctx = null;
+  function audio() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+
+  function tone(freq, dur, type, vol) {
+    var ac = audio();
+    if (!ac) return;
+    dur = dur || 0.34;
+    type = type || "sine";
+    vol = vol == null ? 0.22 : vol;
+    var t0 = ac.currentTime;
+    var osc = ac.createOscillator();
+    var osc2 = ac.createOscillator();
+    var gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    osc2.type = "triangle";
+    osc2.frequency.value = freq * 2;
+    var g2 = ac.createGain();
+    g2.gain.value = 0.18;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    osc2.connect(g2);
+    g2.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(t0); osc2.start(t0);
+    osc.stop(t0 + dur + 0.05);
+    osc2.stop(t0 + dur + 0.05);
+  }
+
+  function buzzSound() {
+    var ac = audio();
+    if (!ac) return;
+    var t0 = ac.currentTime;
+    var osc = ac.createOscillator();
+    var gain = ac.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(110, t0);
+    osc.frequency.exponentialRampToValueAtTime(55, t0 + 0.5);
+    gain.gain.setValueAtTime(0.16, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.6);
+  }
+
+  function shimmerSound() {
+    [0, 1, 2, 3].forEach(function (i) {
+      schedule(i * 110, function () {
+        tone(NOTES[i] * 2, 0.3, "sine", 0.12);
+      });
+    });
+  }
+
+  function schedule(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function setStatus(text, good) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("good", !!good);
+  }
+
+  function flash(i, dur) {
+    var pad = pads[i];
+    pad.classList.remove("lit");
+    void pad.offsetWidth; // restart animation
+    pad.classList.add("lit");
+    tone(NOTES[i], dur || 0.34);
+    schedule((dur || 0.34) * 1000 + 90, function () {
+      pad.classList.remove("lit");
+    });
+  }
+
+  function speed() {
+    return Math.max(240, 620 - round * 26);
+  }
+
+  function playback() {
+    accepting = false;
+    playing = true;
+    board.classList.add("locked");
+    setStatus("Watch");
+    var step = speed();
+    var on = Math.max(180, step - 160);
+    seq.forEach(function (padIdx, n) {
+      schedule(n * step + 60, function () { flash(padIdx, on / 1000); });
+    });
+    schedule(seq.length * step + 320, function () {
+      playing = false;
+      accepting = true;
+      playerPos = 0;
+      board.classList.remove("locked");
+      setStatus("Your turn");
+    });
+  }
+
+  function nextRound() {
+    round++;
+    roundEl.textContent = round;
+    if (round > best) {
+      best = round;
+      bestEl.textContent = best;
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
+    }
+    seq.push(Math.floor(Math.random() * 4));
+    // perfect round: shimmer wave across all four pads
+    if (round > 1) {
+      board.classList.add("shimmer");
+      shimmerSound();
+      schedule(650, function () { board.classList.remove("shimmer"); });
+      [0, 1, 2, 3].forEach(function (i) {
+        schedule(120 + i * 130, function () { flash(i, 0.22); });
+      });
+      schedule(120 + 3 * 130 + 500, playback);
+    } else {
+      playback();
+    }
+  }
+
+  function gameOver(i) {
+    accepting = false;
+    board.classList.add("locked");
+    var pad = pads[i];
+    pad.classList.add("wrong");
+    buzzSound();
+    setStatus("Round " + round + " — " + (round >= best && round > 1 ? "a fine run" : "the echo faded"), false);
+    schedule(900, function () { pad.classList.remove("wrong"); });
+    schedule(1200, function () {
+      seq = [];
+      round = 0;
+      roundEl.textContent = 0;
+      startBtn.classList.remove("hidden");
+      setStatus("Press start");
+    });
+  }
+
+  function press(i) {
+    if (!accepting || playing) return;
+    if (i === seq[playerPos]) {
+      flash(i, 0.28);
+      playerPos++;
+      if (playerPos === seq.length) {
+        accepting = false;
+        board.classList.add("locked");
+        setStatus("Perfect", true);
+        schedule(750, nextRound);
+      }
+    } else {
+      gameOver(i);
+    }
+  }
+
+  pads.forEach(function (pad, i) {
+    pad.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      press(i);
+    });
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var map = { "1": 0, "2": 1, "3": 2, "4": 3, q: 0, w: 1, e: 2, r: 3 };
+    var k = e.key.toLowerCase();
+    if (k in map) { press(map[k]); return; }
+    if (k === " " || k === "enter") {
+      if (!startBtn.classList.contains("hidden")) startBtn.click();
+    }
+  });
+
+  startBtn.addEventListener("click", function () {
+    audio();
+    startBtn.classList.add("hidden");
+    seq = [];
+    round = 0;
+    roundEl.textContent = 0;
+    nextRound();
+  });
+})();
+</script>
+</body>
+</html>

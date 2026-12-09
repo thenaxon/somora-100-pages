@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Moire Toy</title>
+<style>
+:root{--red:#e63946;--cyan:#00a6fb}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#000}
+body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+#field{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}
+#field.dragging{cursor:grabbing}
+#breathe{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;
+  background:radial-gradient(ellipse 130% 95% at 50% 50%,rgba(255,255,255,.6),rgba(255,255,255,0) 68%)}
+.brand{position:fixed;top:12px;left:0;right:0;text-align:center;pointer-events:none;z-index:5}
+.brand h1{font-size:13px;font-weight:600;letter-spacing:.44em;text-indent:.44em;opacity:.85}
+.brand p{font-size:8.5px;letter-spacing:.3em;text-indent:.3em;opacity:.4;margin-top:4px}
+.pod{position:fixed;z-index:10;width:168px;background:rgba(0,0,0,.76);border:1px solid rgba(255,255,255,.16);
+  border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  touch-action:none;padding-bottom:11px;transition:border-color .25s,box-shadow .25s}
+.pod.active{border-color:rgba(255,255,255,.62);box-shadow:0 14px 40px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+.head{display:flex;align-items:center;gap:7px;padding:9px 12px;cursor:grab;border-bottom:1px solid rgba(255,255,255,.1)}
+.head:active{cursor:grabbing}
+.dot{width:8px;height:8px;border-radius:50%;background:#666;flex:none;box-shadow:0 0 6px currentColor}
+.head b{font-size:10px;letter-spacing:.22em;font-weight:700}
+.head .ang{margin-left:auto;font-size:9px;opacity:.55;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:7px;padding:10px 12px 0}
+.pats{gap:6px}
+.pats button{flex:1;height:30px;background:#0e0e0e;border:1px solid rgba(255,255,255,.18);border-radius:8px;
+  cursor:pointer;display:grid;place-items:center;color:#fff;transition:background .15s,color .15s}
+.pats button .ic{width:14px;height:14px;display:block}
+.ic.lines{background:repeating-linear-gradient(currentColor 0 2px,transparent 2px 5px)}
+.ic.circles{background:radial-gradient(circle,currentColor 0 1.6px,transparent 1.6px 3.4px,currentColor 3.4px 5px,transparent 5px)}
+.ic.grid{background:repeating-linear-gradient(currentColor 0 1.6px,transparent 1.6px 5px),
+  repeating-linear-gradient(90deg,currentColor 0 1.6px,transparent 1.6px 5px)}
+.pats button.on{background:#fff;color:#000;border-color:#fff}
+.dials{gap:16px;justify-content:flex-start}
+.dial{position:relative;width:52px;height:52px;border-radius:50%;flex:none;cursor:grab;
+  background:radial-gradient(circle at 50% 40%,#1e1e1e,#050505 72%);border:1px solid rgba(255,255,255,.24)}
+.dial:active{cursor:grabbing}
+.dial .nd{position:absolute;left:50%;top:5px;width:2px;height:17px;margin-left:-1px;border-radius:1px;
+  background:var(--cyan);transform-origin:50% 21px;box-shadow:0 0 5px rgba(0,166,251,.7)}
+.dial .cap{position:absolute;left:0;right:0;bottom:5px;text-align:center;font-size:7px;letter-spacing:.2em;
+  font-style:normal;opacity:.5}
+.readout{font-size:8.5px;opacity:.62;line-height:1.65;font-variant-numeric:tabular-nums;letter-spacing:.06em;flex:1;text-align:right}
+.modes button{flex:1;height:30px;background:#0e0e0e;border:1px solid rgba(255,255,255,.18);border-radius:8px;
+  color:#fff;font-size:9px;letter-spacing:.16em;cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
+.modes button.on{background:#fff;color:#000;border-color:#fff}
+#lockBadge{margin:10px 12px 0;text-align:center;font-size:8px;letter-spacing:.32em;text-indent:.32em;
+  color:var(--cyan);border:1px dashed rgba(0,166,251,.55);border-radius:8px;padding:7px 0;opacity:0;transition:opacity .5s}
+#lockBadge.on{opacity:1;animation:lockpulse 4.5s ease-in-out infinite}
+@keyframes lockpulse{50%{box-shadow:0 0 14px rgba(0,166,251,.35)}}
+@media (max-width:560px){
+  .pod{width:150px}
+  .dials{gap:12px}
+  .readout{display:none}
+  .brand h1{font-size:11px}
+}
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+<div id="breathe"></div>
+<div class="brand"><h1>MOIRÉ TOY</h1><p>TWO LAYERS · ONE INTERFERENCE</p></div>
+
+<div class="pod" id="podA" data-layer="A">
+  <div class="head"><i class="dot" style="color:var(--red);background:var(--red)"></i><b>LAYER A</b><span class="ang"></span></div>
+  <div class="row pats">
+    <button data-pat="lines" class="on" title="Lines"><span class="ic lines"></span></button>
+    <button data-pat="circles" title="Circles"><span class="ic circles"></span></button>
+    <button data-pat="grid" title="Grid"><span class="ic grid"></span></button>
+  </div>
+  <div class="row dials">
+    <div class="dial" data-dial="rot"><span class="nd"></span><em class="cap">ROT</em></div>
+    <div class="dial" data-dial="sca"><span class="nd"></span><em class="cap">SCA</em></div>
+    <div class="readout"></div>
+  </div>
+</div>
+
+<div class="pod" id="podB" data-layer="B">
+  <div class="head"><i class="dot" style="color:var(--cyan);background:var(--cyan)"></i><b>LAYER B</b><span class="ang"></span></div>
+  <div class="row pats">
+    <button data-pat="lines" class="on" title="Lines"><span class="ic lines"></span></button>
+    <button data-pat="circles" title="Circles"><span class="ic circles"></span></button>
+    <button data-pat="grid" title="Grid"><span class="ic grid"></span></button>
+  </div>
+  <div class="row dials">
+    <div class="dial" data-dial="rot"><span class="nd"></span><em class="cap">ROT</em></div>
+    <div class="dial" data-dial="sca"><span class="nd"></span><em class="cap">SCA</em></div>
+    <div class="readout"></div>
+  </div>
+</div>
+
+<div class="pod" id="podM">
+  <div class="head"><i class="dot"></i><b>FIELD</b></div>
+  <div class="row modes">
+    <button id="blendBtn">MOIRÉ</button>
+    <button id="invBtn">INVERT</button>
+  </div>
+  <div id="lockBadge">SUPER-PATTERN</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
+var breathe=document.getElementById('breathe'),lockBadge=document.getElementById('lockBadge');
+var W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  clampPods();
+}
+window.addEventListener('resize',resize);
+
+var L={
+  A:{type:'lines',a:0,   scale:16,x:0,y:0},
+  B:{type:'lines',a:5.2, scale:17,x:0,y:0}
+};
+var active='A',mode='moire',invert=false,alignT=0;
+
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function sdiff(a,b){var d=(a-b)%360;if(d>180)d-=360;if(d<-180)d+=360;return d;}
+
+function drawLayer(l,color,t,lock){
+  var s=Math.max(4,l.scale);
+  if(lock>0.5)s*=1+Math.sin(t/1400)*0.004*lock;
+  var extra=lock>0.7?Math.sin(t/2600)*0.22*lock:0;
+  ctx.save();
+  ctx.strokeStyle=color;
+  ctx.lineWidth=Math.max(0.6,s*0.5);
+  ctx.translate(W/2+l.x,H/2+l.y);
+  ctx.rotate((l.a+extra)*Math.PI/180);
+  var R=Math.hypot(W,H)/2+s*2,i;
+  if(l.type==='lines'){
+    for(i=-R;i<=R;i+=s){ctx.beginPath();ctx.moveTo(-R,i);ctx.lineTo(R,i);ctx.stroke();}
+  }else if(l.type==='grid'){
+    for(i=-R;i<=R;i+=s){
+      ctx.beginPath();ctx.moveTo(-R,i);ctx.lineTo(R,i);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(i,-R);ctx.lineTo(i,R);ctx.stroke();
+    }
+  }else{
+    for(i=s*0.5;i<R;i+=s){ctx.beginPath();ctx.arc(0,0,i,0,6.2832);ctx.stroke();}
+  }
+  ctx.restore();
+}
+
+function alignment(){
+  var a=L.A,b=L.B;
+  if(a.type!==b.type)return 0;
+  var ss=clamp(1-Math.abs(Math.log2(a.scale/b.scale))/0.18,0,1);
+  var as=1;
+  if(a.type==='lines'||a.type==='grid'){
+    var mod=a.type==='grid'?90:180;
+    var d=Math.abs(sdiff(a.a,b.a));d=Math.min(d,mod-d);
+    as=clamp(1-d/9,0,1);
+  }
+  return ss*as;
+}
+
+var frame=function(t){
+  var target=alignment();
+  alignT+=(target-alignT)*0.07;
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  var cA=mode==='moire'?'#ffffff':'#e63946';
+  var cB=mode==='moire'?'#ffffff':'#00a6fb';
+  ctx.globalCompositeOperation='source-over';
+  drawLayer(L.A,cA,t,alignT);
+  ctx.globalCompositeOperation=mode==='moire'?'difference':'lighter';
+  drawLayer(L.B,cB,t,alignT);
+  if(invert){
+    ctx.globalCompositeOperation='difference';
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  }
+  ctx.globalCompositeOperation='source-over';
+  var ph=alignT>0.5?(Math.sin(t/950)*0.5+0.5):0;
+  breathe.style.opacity=alignT>0.5?((alignT-0.5)/0.5)*(0.04+0.17*ph):0;
+  lockBadge.classList.toggle('on',alignT>0.75);
+  syncUI();
+  requestAnimationFrame(frame);
+};
+
+/* ---------- UI wiring ---------- */
+var pods={A:document.getElementById('podA'),B:document.getElementById('podB')};
+var zTop=20;
+function setActive(k){active=k;pods.A.classList.toggle('active',k==='A');pods.B.classList.toggle('active',k==='B');}
+
+function syncUI(){
+  ['A','B'].forEach(function(k){
+    var pod=pods[k],l=L[k];
+    pod.querySelector('.ang').textContent=Math.round(((l.a%360)+360)%360)+'°';
+    pod.querySelector('.readout').textContent=
+      '×'+l.scale.toFixed(1)+'  '+Math.round(l.x)+','+Math.round(l.y);
+    var nr=pod.querySelector('[data-dial=rot] .nd');nr.style.transform='rotate('+l.a+'deg)';
+    var ns=pod.querySelector('[data-dial=sca] .nd');
+    ns.style.transform='rotate('+((l.scale-4)/236*300-150)+'deg)';
+  });
+}
+
+['A','B'].forEach(function(k){
+  var pod=pods[k],l=L[k];
+  var pats=pod.querySelectorAll('.pats button');
+  pats.forEach(function(btn){
+    btn.addEventListener('click',function(e){e.stopPropagation();
+      l.type=btn.getAttribute('data-pat');
+      pats.forEach(function(b){b.classList.toggle('on',b===btn);});
+    });
+  });
+  pod.addEventListener('pointerdown',function(){zTop++;pod.style.zIndex=zTop;});
+  var head=pod.querySelector('.head');
+  head.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    var sx=e.clientX,sy=e.clientY,px=parseFloat(pod.style.left)||pod.offsetLeft,py=parseFloat(pod.style.top)||pod.offsetTop,moved=false;
+    function mv(ev){
+      var dx=ev.clientX-sx,dy=ev.clientY-sy;
+      if(Math.abs(dx)+Math.abs(dy)>4)moved=true;
+      if(moved){
+        pod.style.left=clamp(px+dx,4,W-pod.offsetWidth-4)+'px';
+        pod.style.top=clamp(py+dy,4,H-pod.offsetHeight-4)+'px';
+      }
+    }
+    function up(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);
+      if(!moved)setActive(k);}
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+  });
+  /* dials */
+  pod.querySelectorAll('.dial').forEach(function(dial){
+    var kind=dial.getAttribute('data-dial');
+    dial.addEventListener('pointerdown',function(e){
+      e.preventDefault();e.stopPropagation();
+      setActive(k);
+      var r=dial.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+      var last=Math.atan2(e.clientY-cy,e.clientX-cx)*180/Math.PI;
+      var s0=l.scale,total=0;
+      function mv(ev){
+        var cur=Math.atan2(ev.clientY-cy,ev.clientX-cx)*180/Math.PI;
+        var d=sdiff(cur,last);last=cur;
+        if(kind==='rot'){l.a+=d;}
+        else{total+=d;l.scale=clamp(s0*Math.exp(total*0.006),4,240);}
+      }
+      function up(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);}
+      window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+    });
+  });
+});
+
+var blendBtn=document.getElementById('blendBtn'),invBtn=document.getElementById('invBtn');
+blendBtn.addEventListener('click',function(){
+  mode=mode==='moire'?'neon':'moire';
+  blendBtn.textContent=mode==='moire'?'MOIRÉ':'NEON';
+  blendBtn.classList.toggle('on',mode==='neon');
+});
+invBtn.addEventListener('click',function(){
+  invert=!invert;invBtn.classList.toggle('on',invert);
+});
+
+/* ---------- field drag / double tap ---------- */
+var lastTap=0;
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  canvas.classList.add('dragging');
+  var l=L[active],sx=e.clientX,sy=e.clientY,ox=l.x,oy=l.y,moved=false;
+  function mv(ev){
+    var dx=ev.clientX-sx,dy=ev.clientY-sy;
+    if(Math.abs(dx)+Math.abs(dy)>4)moved=true;
+    l.x=ox+dx;l.y=oy+dy;
+  }
+  function up(){
+    canvas.classList.remove('dragging');
+    window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);
+    if(!moved){
+      var now=performance.now();
+      if(now-lastTap<320){invert=!invert;invBtn.classList.toggle('on',invert);lastTap=0;}
+      else lastTap=now;
+    }
+  }
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+});
+
+/* ---------- keyboard nudges ---------- */
+window.addEventListener('keydown',function(e){
+  var l=L[active],k=e.key;
+  if(k==='ArrowLeft')l.x-=8;else if(k==='ArrowRight')l.x+=8;
+  else if(k==='ArrowUp')l.y-=8;else if(k==='ArrowDown')l.y+=8;
+  else if(k==='q'||k==='Q')l.a-=1;else if(k==='e'||k==='E')l.a+=1;
+  else if(k==='-')l.scale=clamp(l.scale*0.94,4,240);
+  else if(k==='=')l.scale=clamp(l.scale*1.06,4,240);
+  else if(k==='1')setActive('A');else if(k==='2')setActive('B');
+  else return;
+  e.preventDefault();
+});
+
+function place(el,x,y){
+  el.style.left=clamp(x,4,Math.max(4,W-el.offsetWidth-4))+'px';
+  el.style.top=clamp(y,4,Math.max(4,H-el.offsetHeight-4))+'px';
+}
+var placed=false;
+function clampPods(){
+  if(!placed)return;
+  [pods.A,pods.B,document.getElementById('podM')].forEach(function(el){
+    var x=parseFloat(el.style.left),y=parseFloat(el.style.top);
+    el.style.left=clamp(isNaN(x)?4:x,4,Math.max(4,W-el.offsetWidth-4))+'px';
+    el.style.top=clamp(isNaN(y)?4:y,4,Math.max(4,H-el.offsetHeight-4))+'px';
+  });
+}
+
+pods.A.classList.add('active');
+resize();
+place(pods.A,12,58);
+place(pods.B,12,58+pods.A.offsetHeight+14);
+var podM=document.getElementById('podM');
+place(podM,W-podM.offsetWidth-12,58);
+placed=true;
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

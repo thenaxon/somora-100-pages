@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>094 — Deep Time Clock</title>
+<style>
+  :root {
+    --void: #0E0E0E;
+    --bone: #E6E6E6;
+    --brass: #C9A227;
+    --teal: #1F6F8B;
+    --olive: #99C24D;
+    --hair: rgba(230, 230, 230, 0.12);
+    --hair-soft: rgba(230, 230, 230, 0.07);
+    --dim: rgba(230, 230, 230, 0.50);
+    --faint: rgba(230, 230, 230, 0.22);
+    --accent: #47A3C0;
+    --font: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    min-height: 100%;
+    background: var(--void);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100svh;
+    overflow-x: hidden;
+    color: var(--bone);
+    font-family: var(--font);
+    -webkit-tap-highlight-color: transparent;
+    background:
+      radial-gradient(120% 78% at 50% 2%, #171a1c 0%, #111315 34%, #0E0E0E 66%, #090909 100%);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  #sky {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 50% 43%, transparent 0%, rgba(14, 14, 14, 0.10) 48%, rgba(14, 14, 14, 0.72) 100%);
+  }
+
+  .vignette::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.14;
+    background-image: linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 100% 3px;
+    mix-blend-mode: screen;
+  }
+
+  .shell {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 1440px;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0 auto;
+    padding: clamp(14px, 2.5vw, 30px) clamp(14px, 4vw, 54px) clamp(16px, 2.6vh, 28px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .masthead {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    padding-bottom: clamp(10px, 1.8vh, 18px);
+    border-bottom: 1px solid var(--hair);
+  }
+
+  .masthead::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: clamp(42px, 6vw, 80px);
+    height: 1px;
+    background: linear-gradient(90deg, var(--brass), transparent);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: clamp(9px, 1.6vw, 16px);
+    min-width: 0;
+  }
+
+  .seal {
+    position: relative;
+    flex: 0 0 auto;
+    width: clamp(23px, 2.5vw, 34px);
+    aspect-ratio: 1;
+    border: 1px solid rgba(201, 162, 39, 0.62);
+    border-radius: 50%;
+  }
+
+  .seal::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(201, 162, 39, 0.26);
+    border-radius: 50%;
+  }
+
+  .seal::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--brass);
+    box-shadow: 0 0 9px rgba(201, 162, 39, 0.85);
+    transform: translate(-50%, -50%);
+  }
+
+  .brand-text { min-width: 0; }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(0.68rem, 1.12vw, 0.92rem);
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    line-height: 1.15;
+    white-space: nowrap;
+    color: var(--bone);
+  }
+
+  h1 em {
+    font-style: normal;
+    color: var(--brass);
+  }
+
+  .brand-sub {
+    margin: 6px 0 0;
+    max-width: 44ch;
+    font-size: clamp(0.42rem, 0.64vw, 0.52rem);
+    letter-spacing: 0.18em;
+    line-height: 1.65;
+    color: var(--dim);
+  }
+
+  .local {
+    flex: 0 0 auto;
+    padding-top: 2px;
+    text-align: right;
+    line-height: 1.4;
+  }
+
+  .local-label {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    font-size: clamp(0.38rem, 0.57vw, 0.46rem);
+    letter-spacing: 0.18em;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+
+  .live-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #47A3C0;
+    box-shadow: 0 0 7px rgba(71, 163, 192, 0.8);
+  }
+
+  .local-time {
+    display: block;
+    margin-top: 4px;
+    font-size: clamp(0.62rem, 1vw, 0.79rem);
+    letter-spacing: 0.12em;
+    font-variant-numeric: tabular-nums;
+    color: var(--bone);
+    white-space: nowrap;
+  }
+
+  .local-date {
+    display: block;
+    margin-top: 2px;
+    font-size: clamp(0.38rem, 0.56vw, 0.45rem);
+    letter-spacing: 0.14em;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+
+  .stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(8px, 2.4vh, 26px) 0;
+  }
+
+  .side-note {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    font-size: 0.45rem;
+    letter-spacing: 0.26em;
+    line-height: 1;
+    color: rgba(230, 230, 230, 0.18);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .side-note.left { left: clamp(0px, 1.3vw, 20px); }
+  .side-note.right { right: clamp(0px, 1.3vw, 20px); }
+  .side-note.right span { color: rgba(201, 162, 39, 0.28); }
+
+  .clock-shell {
+    position: relative;
+    flex: 0 0 auto;
+    width: min(88vw, 64vh, 720px);
+    aspect-ratio: 1 / 1;
+    isolation: isolate;
+  }
+
+  .clock-shell::before {
+    content: "";
+    position: absolute;
+    inset: 3%;
+    z-index: -1;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 48%, rgba(31, 111, 139, 0.13) 0%, rgba(31, 111, 139, 0.035) 42%, transparent 69%);
+    filter: blur(15px);
+  }
+
+  #dial {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  .reticle {
+    position: absolute;
+    inset: -1.6%;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0.8;
+  }
+
+  .reticle i {
+    position: absolute;
+    width: clamp(10px, 2vmin, 18px);
+    height: clamp(10px, 2vmin, 18px);
+    border: 0 solid rgba(230, 230, 230, 0.24);
+  }
+
+  .reticle i:nth-child(1) { left: 0; top: 0; border-left-width: 1px; border-top-width: 1px; }
+  .reticle i:nth-child(2) { right: 0; top: 0; border-right-width: 1px; border-top-width: 1px; }
+  .reticle i:nth-child(3) { left: 0; bottom: 0; border-left-width: 1px; border-bottom-width: 1px; }
+  .reticle i:nth-child(4) { right: 0; bottom: 0; border-right-width: 1px; border-bottom-width: 1px; }
+
+  .hub {
+    position: absolute;
+    inset: 31.5%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2%;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .hub-scale {
+    font-size: clamp(0.42rem, 0.78vw, 0.54rem);
+    letter-spacing: 0.18em;
+    color: var(--brass);
+    white-space: nowrap;
+  }
+
+  .hub-line {
+    width: clamp(16px, 3.2vmin, 28px);
+    height: 1px;
+    margin: clamp(5px, 1vh, 9px) 0;
+    background: linear-gradient(90deg, transparent, rgba(201, 162, 39, 0.58), transparent);
+  }
+
+  .hub-value {
+    max-width: 100%;
+    font-size: clamp(1.02rem, 3.9vmin, 1.7rem);
+    letter-spacing: 0.01em;
+    line-height: 1;
+    color: var(--bone);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .hub-unit {
+    margin-left: 0.34em;
+    font-size: 0.42em;
+    letter-spacing: 0.1em;
+    color: var(--dim);
+    vertical-align: 0.24em;
+  }
+
+  .hub-unit:empty { display: none; }
+
+  .hub-sub {
+    max-width: 100%;
+    margin-top: clamp(5px, 1vh, 9px);
+    font-size: clamp(0.39rem, 0.7vw, 0.5rem);
+    letter-spacing: 0.09em;
+    line-height: 1.55;
+    color: var(--dim);
+    white-space: pre-line;
+  }
+
+  .console {
+    flex: 0 0 auto;
+    width: min(100%, 780px);
+    margin: 0 auto;
+    padding-top: clamp(4px, 1.2vh, 11px);
+  }
+
+  .console-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 8px;
+    font-size: clamp(0.41rem, 0.66vw, 0.51rem);
+    letter-spacing: 0.15em;
+    line-height: 1.5;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .mode-out {
+    color: var(--accent);
+    transition: color 0.4s ease;
+    white-space: nowrap;
+  }
+
+  .console-meta {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .console-meta .sep {
+    margin: 0 0.55em;
+    color: rgba(230, 230, 230, 0.24);
+  }
+
+  .scales {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--hair);
+    border-bottom: 1px solid var(--hair);
+    background: rgba(230, 230, 230, 0.008);
+  }
+
+  .scale {
+    position: relative;
+    appearance: none;
+    min-width: 0;
+    border: 0;
+    border-left: 1px solid var(--hair);
+    border-radius: 0;
+    padding: clamp(7px, 1.4vh, 12px) clamp(7px, 1vw, 13px) clamp(7px, 1.2vh, 11px);
+    background: transparent;
+    color: var(--dim);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.25s ease, background 0.25s ease;
+  }
+
+  .scale:first-child { border-left: 0; }
+
+  .scale[data-scale="seconds"] { --c: #47A3C0; }
+  .scale[data-scale="days"]    { --c: #A8CF58; }
+  .scale[data-scale="years"]   { --c: #E6E6E6; }
+  .scale[data-scale="cosmic"]  { --c: #D4AF37; }
+
+  .scale::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1px;
+    height: 2px;
+    background: transparent;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .scale:hover {
+    color: var(--bone);
+    background: rgba(230, 230, 230, 0.027);
+  }
+
+  .scale.is-active {
+    color: var(--bone);
+    background: linear-gradient(180deg, rgba(230, 230, 230, 0.045), transparent 72%);
+  }
+
+  .scale.is-active::before {
+    background: var(--c);
+    box-shadow: 0 0 14px var(--c);
+  }
+
+  .scale-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: clamp(0.38rem, 0.58vw, 0.47rem);
+    letter-spacing: 0.15em;
+    color: rgba(230, 230, 230, 0.34);
+  }
+
+  .scale.is-active .scale-top { color: var(--c); }
+
+  .scale-mark {
+    width: 5px;
+    height: 5px;
+    border: 1px solid currentColor;
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .scale.is-active .scale-mark {
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+
+  .scale-name {
+    display: block;
+    margin-top: clamp(5px, 1vh, 8px);
+    font-size: clamp(0.52rem, 0.77vw, 0.66rem);
+    letter-spacing: 0.12em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .scale.is-active .scale-name { color: var(--c); }
+
+  .scale-sub {
+    display: block;
+    margin-top: 4px;
+    font-size: clamp(0.37rem, 0.56vw, 0.45rem);
+    letter-spacing: 0.05em;
+    color: rgba(230, 230, 230, 0.27);
+    white-space: nowrap;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    padding-top: clamp(8px, 1.4vh, 12px);
+  }
+
+  .action {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid var(--hair);
+    border-radius: 0;
+    padding: 8px 10px;
+    background: transparent;
+    color: var(--dim);
+    font-family: inherit;
+    font-size: clamp(0.42rem, 0.64vw, 0.5rem);
+    letter-spacing: 0.13em;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+  }
+
+  .action:hover {
+    color: var(--bone);
+    border-color: rgba(230, 230, 230, 0.3);
+    background: rgba(230, 230, 230, 0.028);
+  }
+
+  .action-led {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(230, 230, 230, 0.3);
+    border-radius: 50%;
+    background: transparent;
+    transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+
+  #pauseBtn { --led: #C9A227; }
+  #labelsBtn { --led: #99C24D; }
+  #syncBtn { --led: #C9A227; }
+  #syncBtn .action-led { border-color: rgba(201, 162, 39, 0.42); }
+
+  .action[aria-pressed="true"] {
+    color: var(--bone);
+    border-color: rgba(230, 230, 230, 0.24);
+  }
+
+  .action[aria-pressed="true"] .action-led {
+    background: var(--led);
+    border-color: var(--led);
+    box-shadow: 0 0 8px var(--led);
+  }
+
+  .hint {
+    margin-left: auto;
+    font-size: clamp(0.39rem, 0.58vw, 0.47rem);
+    letter-spacing: 0.13em;
+    color: rgba(230, 230, 230, 0.27);
+    white-space: nowrap;
+  }
+
+  button:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: rgba(201, 162, 39, 0.35);
+    color: var(--bone);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 1100px) {
+    .side-note { display: none; }
+  }
+
+  @media (max-width: 620px) {
+    .local-date { display: none; }
+    .console-head {
+      font-size: 0.4rem;
+      letter-spacing: 0.11em;
+    }
+    .console-meta .sep { margin: 0 0.35em; }
+    .scale { padding: 8px 7px; }
+    .scale-sub { display: none; }
+    .actions { gap: 6px; }
+    .action { padding: 7px 8px; font-size: 0.41rem; }
+    .hint {
+      flex-basis: 100%;
+      margin-left: 0;
+      padding-top: 2px;
+      font-size: 0.38rem;
+    }
+    .hint-extra { display: none; }
+  }
+
+  @media (max-width: 520px) {
+    .brand-sub { display: none; }
+  }
+
+  @media (max-width: 390px) {
+    .shell {
+      padding-left: 12px;
+      padding-right: 12px;
+      padding-top: 12px;
+    }
+    h1 { letter-spacing: 0.16em; }
+    .local-label { font-size: 0.36rem; }
+    .local-time { font-size: 0.59rem; }
+    .console-head { font-size: 0.37rem; }
+    .scale-name { letter-spacing: 0.06em; }
+    .scale-top { font-size: 0.35rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="seal" aria-hidden="true"></span>
+        <div class="brand-text">
+          <h1>DEEP TIME <em>CLOCK</em></h1>
+          <p class="brand-sub">A TIME-LAPSE INSTRUMENT / FOUR TEMPOS / 094</p>
+        </div>
+      </div>
+      <div class="local">
+        <span class="local-label"><i class="live-dot" aria-hidden="true"></i> LOCAL NOW</span>
+        <span class="local-time" id="localTime">00:00:00</span>
+        <span class="local-date" id="localDate">01 JAN 2026</span>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="Deep time clock dial">
+      <div class="side-note left" aria-hidden="true"><span>MULTI-SCALE OBSERVATION</span></div>
+
+      <div class="clock-shell" id="clockShell">
+        <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <canvas id="dial" role="img" aria-label="A four-ring clock with seconds, days, years and cosmic time scales. Drag the outer ring to scrub through the selected scale."></canvas>
+        <div class="hub">
+          <div class="hub-scale" id="hubScale">01 / SECONDS</div>
+          <div class="hub-line" aria-hidden="true"></div>
+          <div class="hub-value"><span id="hubValue">--:--:--</span><span class="hub-unit" id="hubUnit"></span></div>
+          <div class="hub-sub" id="hubSub">MINUTE CYCLE</div>
+        </div>
+      </div>
+
+      <div class="side-note right" aria-hidden="true"><span>ONE MOMENT · FOUR TEMPOS</span></div>
+    </section>
+
+    <section class="console" aria-label="Clock controls">
+      <div class="console-head">
+        <span class="mode-out" id="modeOut">SCALE 01 / SECONDS</span>
+        <span class="console-meta">
+          <span id="relationOut">1 MINUTE / 60 S</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="warpOut">WARP ×1</span>
+        </span>
+      </div>
+
+      <div class="scales" role="group" aria-label="Time scale">
+        <button type="button" class="scale is-active" data-scale="seconds" aria-pressed="true" aria-label="Seconds scale">
+          <span class="scale-top"><span class="idx">01</span><span class="scale-mark" aria-hidden="true"></span></span>
+          <span class="scale-name">SECONDS</span>
+          <span class="scale-sub">60 S / REV</span>
+        </button>
+        <button type="button" class="scale" data-scale="days" aria-pressed="false" aria-label="Days scale">
+          <span class="scale-top"><span class="idx">02</span><span class="scale-mark" aria-hidden="true"></span></span>
+          <span class="scale-name">DAYS</span>
+          <span class="scale-sub">24 S / REV</span>
+        </button>
+        <button type="button" class="scale" data-scale="years" aria-pressed="false" aria-label="Years scale">
+          <span class="scale-top"><span class="idx">03</span><span class="scale-mark" aria-hidden="true"></span></span>
+          <span class="scale-name">YEARS</span>
+          <span class="scale-sub">60 S / REV</span>
+        </button>
+        <button type="button" class="scale" data-scale="cosmic" aria-pressed="false" aria-label="Cosmic time scale">
+          <span class="scale-top"><span class="idx">04</span><span class="scale-mark" aria-hidden="true"></span></span>
+          <span class="scale-name">COSMIC</span>
+          <span class="scale-sub">150 S / REV</span>
+        </button>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="action" id="pauseBtn" aria-pressed="false" aria-label="Pause clock">
+          <span class="action-led" aria-hidden="true"></span><span id="pauseLabel">PAUSE</span>
+        </button>
+        <button type="button" class="action" id="labelsBtn" aria-pressed="true" aria-label="Toggle dial labels">
+          <span class="action-led" aria-hidden="true"></span><span id="labelsLabel">LABELS ON</span>
+        </button>
+        <button type="button" class="action" id="syncBtn" aria-label="Re-anchor to the present moment">
+          <span class="action-led" aria-hidden="true"></span><span>SYNC NOW</span>
+        </button>
+        <span class="hint">DRAG OUTER RING TO SCRUB<span class="hint-extra"> · SPACE TO PAUSE</span></span>
+      </div>
+    </section>
+
+    <p class="sr-only">Select seconds, days, years, or cosmic time. The selected ring is shown in colour. Drag the outer ring to scrub through that scale. Pause stops the selected time-lapse. Labels can be hidden. Press 1 to 4 to change scale, space to pause, L for labels, and R to re-anchor to now.</p>
+  </main>
+
+<script>
+(() => {
+  "use strict";
+
+  const TAU = Math.PI * 2;
+  const YEAR_MS = 31557600000;
+  const YEAR_SECONDS = 31557600;
+  const COSMIC_YEARS = 250e6;
+  const COSMIC_PHASE0 = 0.163;
+  const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+  const prefersReduced = window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const SCALES = {
+    seconds: {
+      idx: "01", name: "SECONDS",
+      cycleYears: 1 / 525960,
+      rate: 1 / YEAR_SECONDS,
+      density: 0.22,
+      accent: "#47A3C0",
+      relation: "1 MINUTE / 60 S"
+    },
+    days: {
+      idx: "02", name: "DAYS",
+      cycleYears: 1 / 365.25,
+      rate: 1 / (365.25 * 24),
+      density: 0.40,
+      accent: "#A8CF58",
+      relation: "1 DAY / 24 S"
+    },
+    years: {
+      idx: "03", name: "YEARS",
+      cycleYears: 1,
+      rate: 1 / 60,
+      density: 0.68,
+      accent: "#E6E6E6",
+      relation: "1 YEAR / 60 S"
+    },
+    cosmic: {
+      idx: "04", name: "COSMIC",
+      cycleYears: COSMIC_YEARS,
+      rate: COSMIC_YEARS / 150,
+      density: 1,
+      accent: "#D4AF37",
+      relation: "250 MYR / 150 S"
+    }
+  };
+
+  const RINGS = [
+    {
+      key: "seconds", frac: 0.57, color: "#47A3C0",
+      ticks: 60, major: 5,
+      labels: [
+        { f: 0, t: "0" }, { f: 0.25, t: "15" },
+        { f: 0.5, t: "30" }, { f: 0.75, t: "45" }
+      ]
+    },
+    {
+      key: "days", frac: 0.70, color: "#A8CF58",
+      ticks: 24, major: 6,
+      labels: [
+        { f: 0, t: "00" }, { f: 0.25, t: "06" },
+        { f: 0.5, t: "12" }, { f: 0.75, t: "18" }
+      ]
+    },
+    {
+      key: "years", frac: 0.83, color: "#E6E6E6",
+      ticks: 48, major: 4,
+      labels: Array.from({ length: 12 }, (_, i) => ({
+        f: (i + 0.5) / 12,
+        t: String(i + 1)
+      }))
+    },
+    {
+      key: "cosmic", frac: 0.96, color: "#D4AF37",
+      ticks: 25, major: 5,
+      labels: [
+        { f: 0, t: "0" }, { f: 0.2, t: "50" },
+        { f: 0.4, t: "100" }, { f: 0.6, t: "150" },
+        { f: 0.8, t: "200" }
+      ]
+    }
+  ];
+
+  const el = {
+    localTime: document.getElementById("localTime"),
+    localDate: document.getElementById("localDate"),
+    hubScale: document.getElementById("hubScale"),
+    hubValue: document.getElementById("hubValue"),
+    hubUnit: document.getElementById("hubUnit"),
+    hubSub: document.getElementById("hubSub"),
+    modeOut: document.getElementById("modeOut"),
+    relationOut: document.getElementById("relationOut"),
+    warpOut: document.getElementById("warpOut"),
+    pauseBtn: document.getElementById("pauseBtn"),
+    pauseLabel: document.getElementById("pauseLabel"),
+    labelsBtn: document.getElementById("labelsBtn"),
+    labelsLabel: document.getElementById("labelsLabel"),
+    syncBtn: document.getElementById("syncBtn"),
+    shell: document.getElementById("clockShell")
+  };
+
+  const state = {
+    mode: "seconds",
+    paused: false,
+    labels: true,
+    labelAlpha: 1,
+    anchor: null,
+    simYears: 0,
+    scrubYears: 0,
+    density: SCALES.seconds.density,
+    targetDensity: SCALES.seconds.density,
+    pulse: 1,
+    hoverOuter: false,
+    dragging: false,
+    lastPointerAngle: null,
+    pointerTheta: null,
+    lastTs: 0,
+    lastUI: 0
+  };
+
+  const scaleButtons = Array.from(document.querySelectorAll(".scale"));
+
+  function mod(n, m) {
+    return ((n % m) + m) % m;
+  }
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function timeString(d) {
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+
+  function dateString(d) {
+    return pad2(d.getDate()) + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+  }
+
+  function dayOfYear(d) {
+    const start = new Date(d.getFullYear(), 0, 1);
+    return (d - start) / 86400000 + 1;
+  }
+
+  function nowAnchor() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const yearStart = new Date(y, 0, 1);
+    const yearEnd = new Date(y + 1, 0, 1);
+    const yearFraction = (d - yearStart) / (yearEnd - yearStart);
+    const dayFraction = (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000) / 86400;
+    const secondFraction = (d.getSeconds() + d.getMilliseconds() / 1000) / 60;
+    return {
+      ms: d.getTime(),
+      yearNumber: y + yearFraction,
+      yearFraction: yearFraction,
+      dayFraction: dayFraction,
+      secondFraction: secondFraction
+    };
+  }
+
+  function getPhases() {
+    const a = state.anchor;
+    if (!a) {
+      return { seconds: 0, days: 0, years: 0, cosmic: COSMIC_PHASE0 };
+    }
+    const dy = state.simYears + state.scrubYears;
+    return {
+      seconds: mod(a.secondFraction + dy * YEAR_SECONDS / 60, 1),
+      days: mod(a.dayFraction + dy * 365.25, 1),
+      years: mod(a.yearFraction + dy, 1),
+      cosmic: mod(COSMIC_PHASE0 + dy / COSMIC_YEARS, 1)
+    };
+  }
+
+  function rgba(hex, alpha) {
+    const n = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
+  }
+
+  function polar(r, theta) {
+    return { x: Math.sin(theta) * r, y: -Math.cos(theta) * r };
+  }
+
+  function formatWarp(n) {
+    const trim = (v) => {
+      if (v >= 100) return String(Math.round(v));
+      if (v >= 10) return v.toFixed(1).replace(/\.0$/, "");
+      return v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+    };
+    if (n >= 1e12) return "×" + trim(n / 1e12) + "T";
+    if (n >= 1e9) return "×" + trim(n / 1e9) + "B";
+    if (n >= 1e6) return "×" + trim(n / 1e6) + "M";
+    if (n >= 1e3) return "×" + trim(n / 1e3) + "K";
+    if (n >= 1) return "×" + trim(n);
+    return "×" + n.toPrecision(2);
+  }
+
+  function updateUI() {
+    const s = SCALES[state.mode];
+    const phases = getPhases();
+    const dy = state.simYears + state.scrubYears;
+    const simDate = new Date(state.anchor.ms + dy * YEAR_MS);
+    const validDate = !isNaN(simDate.getTime());
+
+    setText(el.hubScale, s.idx + " / " + s.name);
+    setText(el.modeOut, "SCALE " + s.idx + " / " + s.name);
+    setText(el.relationOut, s.relation);
+    setText(el.warpOut, "WARP " + formatWarp(s.rate * YEAR_SECONDS));
+
+    if (state.mode === "seconds") {
+      setText(el.hubValue, timeString(simDate));
+      setText(el.hubUnit, "");
+      setText(el.hubSub, validDate
+        ? dateString(simDate) + " · " + pad2(Math.floor(phases.seconds * 60)) + "/60"
+        : "MINUTE CYCLE");
+    } else if (state.mode === "days") {
+      setText(el.hubValue, dayOfYear(simDate).toFixed(2));
+      setText(el.hubUnit, "DOY");
+      setText(el.hubSub, validDate
+        ? timeString(simDate) + " · " + MONTHS[simDate.getMonth()] + " " + pad2(simDate.getDate())
+        : "DAY CYCLE");
+    } else if (state.mode === "years") {
+      setText(el.hubValue, (state.anchor.yearNumber + dy).toFixed(2));
+      setText(el.hubUnit, "YR");
+      setText(el.hubSub, validDate
+        ? MONTHS[simDate.getMonth()] + " " + pad2(simDate.getDate()) + " · DOY " + Math.floor(dayOfYear(simDate))
+        : "YEAR CYCLE");
+    } else {
+      setText(el.hubValue, (phases.cosmic * 250).toFixed(1));
+      setText(el.hubUnit, "MYR");
+      setText(el.hubSub,
+        "GALACTIC " + phases.cosmic.toFixed(3) + "\n" +
+        "EARTH " + (4.54 + dy / 1e9).toFixed(3) + " GYR"
+      );
+    }
+
+    const live = new Date();
+    setText(el.localTime, timeString(live));
+    setText(el.localDate, dateString(live));
+  }
+
+  function syncNow() {
+    state.anchor = nowAnchor();
+    state.simYears = 0;
+    state.scrubYears = 0;
+    state.pulse = 1;
+    updateUI();
+  }
+
+  function setMode(mode) {
+    if (!SCALES[mode]) return;
+    state.mode = mode;
+    state.anchor = nowAnchor();
+    state.simYears = 0;
+    state.scrubYears = 0;
+    state.pulse = 1;
+    state.targetDensity = SCALES[mode].density;
+    state.dragging = false;
+    state.lastPointerAngle = null;
+    el.shell.classList.remove("is-scrubbing");
+    document.documentElement.style.setProperty("--accent", SCALES[mode].accent);
+
+    scaleButtons.forEach((btn) => {
+      const active = btn.dataset.scale === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    updateUI();
+  }
+
+  function togglePause() {
+    state.paused = !state.paused;
+    el.pauseBtn.setAttribute("aria-pressed", state.paused ? "true" : "false");
+    el.pauseBtn.setAttribute("aria-label", state.paused ? "Resume clock" : "Pause clock");
+    setText(el.pauseLabel, state.paused ? "RESUME" : "PAUSE");
+    state.lastTs = performance.now();
+  }
+
+  function toggleLabels() {
+    state.labels = !state.labels;
+    el.labelsBtn.setAttribute("aria-pressed", state.labels ? "true" : "false");
+    el.labelsBtn.setAttribute("aria-label", state.labels ? "Hide dial labels" : "Show dial labels");
+    setText(el.labelsLabel, state.labels ? "LABELS ON" : "LABELS OFF");
+  }
+
+  /* ---------- star field ---------- */
+
+  const sky = document.getElementById("sky");
+  const sctx = sky.getContext("2d");
+  let skyW = 0;
+  let skyH = 0;
+  const stars = [];
+
+  function makeStars() {
+    stars.length = 0;
+    const count = 820;
+    for (let i = 0; i < count; i++) {
+      const tint = Math.random();
+      stars.push({
+        x: Math.random(),
+        y: Math.random(),
+        size: 0.35 + Math.pow(Math.random(), 3) * 1.7,
+        rank: Math.random(),
+        alpha: 0.16 + Math.random() * 0.68,
+        phase: Math.random() * TAU,
+        twinkle: 0.12 + Math.random() * 0.58,
+        color: tint > 0.925 ? "201,162,39" : tint > 0.79 ? "71,163,192" : "230,230,230"
+      });
+    }
+  }
+
+  function resizeSky() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    skyW = Math.max(1, window.innerWidth);
+    skyH = Math.max(1, window.innerHeight);
+    sky.width = Math.round(skyW * dpr);
+    sky.height = Math.round(skyH * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawSky(t) {
+    if (!skyW || !skyH) return;
+    sctx.clearRect(0, 0, skyW, skyH);
+    const density = state.density;
+
+    if (density > 0.035) {
+      sctx.save();
+      sctx.translate(skyW * 0.5, skyH * 0.44);
+      sctx.rotate(-0.54);
+      const g = sctx.createLinearGradient(0, -skyH * 0.24, 0, skyH * 0.24);
+      g.addColorStop(0, "rgba(31,111,139,0)");
+      g.addColorStop(0.44, "rgba(31,111,139," + (0.058 * density).toFixed(3) + ")");
+      g.addColorStop(0.55, "rgba(201,162,39," + (0.018 * density).toFixed(3) + ")");
+      g.addColorStop(1, "rgba(31,111,139,0)");
+      sctx.fillStyle = g;
+      sctx.fillRect(-skyW, -skyH * 0.24, skyW * 2, skyH * 0.48);
+      sctx.restore();
+    }
+
+    for (let i = 0; i < stars.length; i++) {
+      const st = stars[i];
+      const edge = 0.075;
+      let visible = (density - (st.rank - edge)) / (edge * 2);
+      if (visible <= 0) continue;
+      if (visible > 1) visible = 1;
+      const twinkle = prefersReduced
+        ? 0.82
+        : 0.62 + 0.38 * Math.sin(t * st.twinkle + st.phase);
+      const a = st.alpha * visible * twinkle;
+      if (a < 0.012) continue;
+      const drift = prefersReduced ? 0 : Math.sin(t * 0.04 + st.phase) * 0.8;
+      const x = st.x * skyW + drift;
+      const y = st.y * skyH;
+      sctx.globalAlpha = a;
+      sctx.fillStyle = "rgb(" + st.color + ")";
+      if (st.size < 0.85) {
+        sctx.fillRect(x, y, 1, 1);
+      } else {
+        sctx.beginPath();
+        sctx.arc(x, y, st.size * 0.5, 0, TAU);
+        sctx.fill();
+      }
+      if (st.size > 1.35 && visible > 0.62 && !prefersReduced) {
+        sctx.globalAlpha = a * 0.32;
+        sctx.strokeStyle = "rgb(" + st.color + ")";
+        sctx.lineWidth = 0.6;
+        const arm = st.size * 2.4;
+        sctx.beginPath();
+        sctx.moveTo(x - arm, y);
+        sctx.lineTo(x + arm, y);
+        sctx.moveTo(x, y - arm);
+        sctx.lineTo(x, y + arm);
+        sctx.stroke();
+      }
+    }
+    sctx.globalAlpha = 1;
+  }
+
+  /* ---------- dial ---------- */
+
+  const dial = document.getElementById("dial");
+  const ctx = dial.getContext("2d");
+  let dialW = 0;
+  let dialH = 0;
+
+  function resizeDial() {
+    const rect = el.shell.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    dialW = rect.width;
+    dialH = rect.height;
+    dial.width = Math.max(1, Math.round(dialW * dpr));
+    dial.height = Math.max(1, Math.round(dialH * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function speedFor(key) {
+    return Math.abs(360 * SCALES[state.mode].rate / SCALES[key].cycleYears);
+  }
+
+  function drawHand(ring, phase, active, speed, R, rHub) {
+    const r = R * ring.frac;
+    const baseR = rHub + 2;
+    const tipR = r - Math.max(4, R * 0.012);
+    const theta = phase * TAU;
+    const color = ring.color;
+    const span = Math.min(TAU * 0.21, (speed / 360) * TAU * (active ? 0.82 : 0.58));
+
+    if (span > 0.004) {
+      const echoes = 8;
+      for (let k = 1; k <= echoes; k++) {
+        const eTheta = theta - span * (k / echoes);
+        const p1 = polar(baseR, eTheta);
+        const p2 = polar(tipR, eTheta);
+        ctx.strokeStyle = rgba(color, (active ? 0.18 : 0.09) * Math.pow(1 - k / echoes, 2));
+        ctx.lineWidth = active ? 1.1 : 0.8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+    }
+
+    const p1 = polar(baseR, theta);
+    const p2 = polar(tipR, theta);
+    ctx.save();
+    ctx.strokeStyle = rgba(color, active ? 0.96 : 0.43);
+    ctx.lineWidth = active ? 1.9 : 1;
+    ctx.lineCap = "round";
+    if (active) {
+      ctx.shadowBlur = 11;
+      ctx.shadowColor = rgba(color, 0.78);
+    }
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.restore();
+
+    if (active) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.shadowBlur = 9;
+      ctx.shadowColor = rgba(color, 0.85);
+      ctx.beginPath();
+      ctx.arc(p2.x, p2.y, 2.1, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(p1.x, p1.y, 2.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawBlurHand(ring, phase, speed, R) {
+    const r = R * ring.frac;
+    const intensity = Math.min(1, 0.32 + Math.log10(Math.max(1, speed / 120)) / 3.2);
+    ctx.save();
+    ctx.strokeStyle = rgba(ring.color, 0.11 + 0.10 * intensity);
+    ctx.lineWidth = 2.4 + 1.5 * intensity;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = rgba(ring.color, 0.34);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.setLineDash([1.4, Math.max(5, 12 - 6 * intensity)]);
+    ctx.lineDashOffset = -phase * TAU * 42;
+    ctx.strokeStyle = rgba(ring.color, 0.18 + 0.13 * intensity);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = rgba(ring.color, 0.045 + 0.05 * intensity);
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 3; k++) {
+      const th = phase * TAU + k * TAU / 3;
+      const q1 = polar(r * 0.74, th);
+      const q2 = polar(r, th);
+      ctx.beginPath();
+      ctx.moveTo(q1.x, q1.y);
+      ctx.lineTo(q2.x, q2.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDial(t) {
+    if (!dialW || !dialH) return;
+    ctx.clearRect(0, 0, dialW, dialH);
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+    ctx.setLineDash([]);
+
+    const size = Math.min(dialW, dialH);
+    const R = size * 0.5 - Math.max(10, size * 0.035);
+    const rHub = R * 0.38;
+    const phases = getPhases();
+    const labelAlpha = state.labelAlpha;
+    const labelFs = Math.max(7, Math.min(10, R * 0.033));
+    const labelOffset = Math.max(8, Math.min(15, R * 0.048));
+
+    ctx.save();
+    ctx.translate(dialW * 0.5, dialH * 0.5);
+
+    const disc = ctx.createRadialGradient(0, 0, rHub * 0.2, 0, 0, R);
+    disc.addColorStop(0, "rgba(14,14,14,0.96)");
+    disc.addColorStop(0.5, "rgba(16,18,19,0.91)");
+    disc.addColorStop(0.9, "rgba(14,14,14,0.67)");
+    disc.addColorStop(1, "rgba(14,14,14,0)");
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(230,230,230,0.07)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.995, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(201,162,39,0.20)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.975, 0, TAU);
+    ctx.stroke();
+
+    for (let i = 0; i < 36; i++) {
+      const th = (i / 36) * TAU;
+      const a = polar(R * 0.995, th);
+      const b = polar(R * 0.986, th);
+      ctx.strokeStyle = "rgba(230,230,230,0.06)";
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "rgba(230,230,230,0.038)";
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 4; i++) {
+      const th = i * TAU / 4;
+      const a = polar(rHub, th);
+      const b = polar(R * 0.965, th);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    for (const ring of RINGS) {
+      const active = ring.key === state.mode;
+      const r = R * ring.frac;
+      const color = ring.color;
+      const speed = speedFor(ring.key);
+
+      ctx.strokeStyle = active ? rgba(color, 0.26) : "rgba(230,230,230,0.075)";
+      ctx.lineWidth = active ? 1.15 : 0.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
+
+      for (let i = 0; i < ring.ticks; i++) {
+        const major = i % ring.major === 0;
+        const th = (i / ring.ticks) * TAU;
+        const len = major ? Math.max(6, R * 0.030) : Math.max(3, R * 0.016);
+        const a = polar(r, th);
+        const b = polar(r - len, th);
+        ctx.strokeStyle = active
+          ? rgba(color, major ? 0.84 : 0.30)
+          : rgba(color, major ? 0.32 : 0.105);
+        ctx.lineWidth = major ? (active ? 1.1 : 0.8) : 0.6;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      if ((active || speed < 2) && phases[ring.key] > 0.0015) {
+        ctx.save();
+        ctx.strokeStyle = active ? rgba(color, 0.62) : rgba(color, 0.16);
+        ctx.lineWidth = active ? 1.7 : 0.9;
+        if (active) {
+          ctx.shadowBlur = 7;
+          ctx.shadowColor = rgba(color, 0.45);
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + phases[ring.key] * TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const hubGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, rHub);
+    hubGrad.addColorStop(0, "#111314");
+    hubGrad.addColorStop(0.82, "#0E0E0E");
+    hubGrad.addColorStop(1, "#0B0B0B");
+    ctx.fillStyle = hubGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rHub, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(201,162,39,0.34)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, rHub, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(230,230,230,0.055)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, rHub * 0.94, 0, TAU);
+    ctx.stroke();
+
+    for (const ring of RINGS) {
+      if (ring.key === state.mode) continue;
+      const phase = phases[ring.key];
+      const speed = speedFor(ring.key);
+      if (speed > 120) drawBlurHand(ring, phase, speed, R);
+      else drawHand(ring, phase, false, speed, R, rHub);
+    }
+
+    const activeRing = RINGS.find((r) => r.key === state.mode);
+    drawHand(activeRing, phases[activeRing.key], true, speedFor(activeRing.key), R, rHub);
+
+    if (labelAlpha > 0.015) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = labelFs + "px " + FONT_STACK;
+      ctx.lineJoin = "round";
+      for (const ring of RINGS) {
+        const active = ring.key === state.mode;
+        const r = R * ring.frac;
+        const fill = active ? rgba(ring.color, 0.92 * labelAlpha) : "rgba(230,230,230," + (0.38 * labelAlpha).toFixed(3) + ")";
+        for (const label of ring.labels) {
+          const p = polar(r - labelOffset, label.f * TAU);
+          ctx.strokeStyle = "rgba(14,14,14," + (0.88 * labelAlpha).toFixed(3) + ")";
+          ctx.lineWidth = Math.max(2, labelFs * 0.55);
+          ctx.strokeText(label.t, p.x, p.y);
+          ctx.fillStyle = fill;
+          ctx.fillText(label.t, p.x, p.y);
+        }
+      }
+    }
+
+    if (state.dragging || state.hoverOuter) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(201,162,39,0.46)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.985, 0, TAU);
+      ctx.stroke();
+      if (state.pointerTheta !== null) {
+        const q = polar(R * 0.985, state.pointerTheta);
+        const q2 = polar(R * 0.955, state.pointerTheta);
+        ctx.strokeStyle = "rgba(201,162,39,0.55)";
+        ctx.beginPath();
+        ctx.moveTo(q2.x, q2.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+        ctx.fillStyle = "#D4AF37";
+        ctx.shadowBlur = 7;
+        ctx.shadowColor = "rgba(201,162,39,0.8)";
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 2.2, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (state.pulse > 0.015) {
+      const p = 1 - state.pulse;
+      const rr = rHub + p * (R * 0.98 - rHub);
+      ctx.save();
+      ctx.strokeStyle = "rgba(201,162,39," + (0.15 * state.pulse).toFixed(3) + ")";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* ---------- interaction ---------- */
+
+  function pointerInfo(e) {
+    const rect = dial.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const size = Math.min(rect.width, rect.height);
+    const R = size * 0.5 - Math.max(10, size * 0.035);
+    return {
+      theta: Math.atan2(dx, -dy),
+      dist: dist,
+      R: R
+    };
+  }
+
+  function shortAngle(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+
+  dial.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const info = pointerInfo(e);
+    if (info.dist > info.R * 0.87) {
+      state.dragging = true;
+      state.hoverOuter = true;
+      state.lastPointerAngle = info.theta;
+      state.pointerTheta = info.theta;
+      el.shell.classList.add("is-scrubbing");
+      dial.style.cursor = "grabbing";
+      if (dial.setPointerCapture) {
+        try { dial.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      e.preventDefault();
+    }
+  });
+
+  dial.addEventListener("pointermove", (e) => {
+    const info = pointerInfo(e);
+    state.pointerTheta = info.theta;
+
+    if (state.dragging) {
+      if (state.lastPointerAngle !== null) {
+        const delta = shortAngle(info.theta - state.lastPointerAngle);
+        state.scrubYears += (delta / TAU) * SCALES[state.mode].cycleYears;
+      }
+      state.lastPointerAngle = info.theta;
+      e.preventDefault();
+      return;
+    }
+
+    state.hoverOuter = info.dist > info.R * 0.87;
+    dial.style.cursor = state.hoverOuter ? "grab" : "default";
+  });
+
+  function endDrag(e) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    state.lastPointerAngle = null;
+    el.shell.classList.remove("is-scrubbing");
+    dial.style.cursor = state.hoverOuter ? "grab" : "default";
+    if (dial.releasePointerCapture && e && e.pointerId !== undefined) {
+      try { dial.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+  }
+
+  dial.addEventListener("pointerup", endDrag);
+  dial.addEventListener("pointercancel", endDrag);
+
+  dial.addEventListener("pointerleave", () => {
+    if (!state.dragging) {
+      state.hoverOuter = false;
+      state.pointerTheta = null;
+      dial.style.cursor = "default";
+    }
+  });
+
+  scaleButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.scale));
+  });
+
+  el.pauseBtn.addEventListener("click", togglePause);
+  el.labelsBtn.addEventListener("click", toggleLabels);
+  el.syncBtn.addEventListener("click", syncNow);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
+    const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+    const interactive = tag === "button" || tag === "a" || tag === "input" || tag === "textarea" || tag === "select";
+
+    if (e.code === "Space") {
+      if (interactive) return;
+      e.preventDefault();
+      togglePause();
+      return;
+    }
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+    const k = e.key.toLowerCase();
+    if (k === "l") {
+      toggleLabels();
+    } else if (k === "r") {
+      syncNow();
+    } else if (e.key >= "1" && e.key <= "4") {
+      const order = ["seconds", "days", "years", "cosmic"];
+      setMode(order[Number(e.key) - 1]);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    resizeSky();
+    resizeDial();
+  });
+
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = performance.now();
+      return;
+    }
+    const now = performance.now();
+    if (hiddenAt && !state.paused && !state.dragging) {
+      const awaySeconds = Math.max(0, (now - hiddenAt) / 1000);
+      state.simYears += awaySeconds * SCALES[state.mode].rate;
+    }
+    hiddenAt = 0;
+    state.lastTs = now;
+  });
+
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(resizeDial);
+    ro.observe(el.shell);
+  }
+
+  /* ---------- main loop ---------- */
+
+  function frame(ts) {
+    if (!state.lastTs) state.lastTs = ts;
+    const dt = Math.min(0.05, Math.max(0, (ts - state.lastTs) / 1000));
+    state.lastTs = ts;
+
+    if (!state.paused && !state.dragging) {
+      state.simYears += dt * SCALES[state.mode].rate;
+    }
+
+    state.density += (state.targetDensity - state.density) * Math.min(1, dt * 1.9);
+    state.labelAlpha += ((state.labels ? 1 : 0) - state.labelAlpha) * Math.min(1, dt * 11);
+    state.pulse *= Math.exp(-dt * 2.3);
+
+    const t = ts * 0.001;
+    drawSky(t);
+    drawDial(t);
+
+    if (ts - state.lastUI > 90) {
+      updateUI();
+      state.lastUI = ts;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- init ---------- */
+
+  makeStars();
+  resizeSky();
+  resizeDial();
+  state.anchor = nowAnchor();
+  state.simYears = 0;
+  state.scrubYears = 0;
+  state.density = SCALES.seconds.density;
+  state.targetDensity = SCALES.seconds.density;
+  document.documentElement.style.setProperty("--accent", SCALES.seconds.accent);
+  updateUI();
+  state.lastTs = performance.now();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

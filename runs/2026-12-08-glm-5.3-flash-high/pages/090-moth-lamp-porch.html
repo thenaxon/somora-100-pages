@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#141B18">
+<title>Porch Light, Late August</title>
+<style>
+  :root{
+    --night:#141B18; --wood:#4A3A2E; --core:#F2D06B; --halo:#E8A33D;
+    --dust:#6B675E; --moon:#C9D4DC; --fly:#D8F26B;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; overflow:hidden; background:var(--night);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  canvas#yard{ position:fixed; inset:0; display:block; cursor:crosshair; }
+
+  .remember{
+    position:fixed; top:clamp(16px,4.5vh,44px); left:clamp(16px,4.5vw,48px);
+    pointer-events:none; user-select:none; max-width:min(72vw,520px);
+  }
+  .remember h1{
+    margin:0; font-family:Georgia,"Times New Roman","Palatino Linotype",serif;
+    font-weight:400; font-size:clamp(19px,3.4vw,34px); line-height:1.15;
+    letter-spacing:.02em; color:var(--moon);
+    text-shadow:0 2px 14px rgba(0,0,0,.65);
+  }
+  .remember p{
+    margin:.55em 0 0; font-family:Georgia,"Times New Roman",serif; font-style:italic;
+    font-size:clamp(12px,1.6vw,16px); line-height:1.4; color:#8d9189;
+    text-shadow:0 1px 8px rgba(0,0,0,.6);
+  }
+
+  .dock{
+    position:fixed; left:50%; bottom:clamp(12px,3vh,30px); transform:translateX(-50%);
+    display:flex; align-items:center; gap:14px; padding:10px 18px;
+    background:rgba(16,22,19,.6); border:1px solid rgba(232,163,61,.2);
+    border-radius:999px; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    box-shadow:0 6px 24px rgba(0,0,0,.45);
+  }
+  .dock label{
+    font-size:11px; font-weight:600; letter-spacing:.16em; text-transform:uppercase;
+    color:#cbb98a; user-select:none;
+  }
+  .dock .hint{ font-size:11px; color:#6f756c; white-space:nowrap; user-select:none; }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:clamp(110px,30vw,240px);
+    height:22px; background:transparent; cursor:pointer; margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px; border-radius:2px;
+    background:linear-gradient(90deg,var(--halo) 0%,rgba(107,103,94,.45) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--core); margin-top:-6.5px;
+    box-shadow:0 0 10px rgba(242,208,107,.8),0 0 2px rgba(0,0,0,.6);
+  }
+  input[type=range]::-moz-range-track{
+    height:3px; border-radius:2px;
+    background:linear-gradient(90deg,var(--halo) 0%,rgba(107,103,94,.45) 100%);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px; height:16px; border:none; border-radius:50%;
+    background:var(--core); box-shadow:0 0 10px rgba(242,208,107,.8);
+  }
+  @media (max-width:520px){
+    .dock{ gap:10px; padding:9px 14px; }
+    .dock .hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="yard"></canvas>
+
+<header class="remember">
+  <h1>Porch Light, Late August</h1>
+  <p>for everything that chose the bulb over the moon</p>
+</header>
+
+<div class="dock">
+  <label for="lamp">Lamp</label>
+  <input id="lamp" type="range" min="0" max="100" value="72" aria-label="Lamp brightness">
+  <span class="hint">click the yard &mdash; free a firefly</span>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('yard');
+const ctx = cv.getContext('2d');
+const dustCv = document.createElement('canvas');
+const dctx = dustCv.getContext('2d');
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let W = 0, H = 0, DPR = 1, railY = 0, stars = [], vignette = null;
+const lamp = { x: 0, y: 0, i: 0.72, t: 0.72 };
+const moths = [];
+const flies = [];
+
+function edgeAnchor() {
+  const m = 36, side = Math.floor(Math.random() * 4);
+  if (side === 0) return { x: rand(m, m + 70), y: rand(m, H - m) };
+  if (side === 1) return { x: rand(W - m - 70, W - m), y: rand(m, H - m) };
+  if (side === 2) return { x: rand(m, W - m), y: rand(m, m + 70) };
+  return { x: rand(m, W - m), y: rand(railY - 70, H - m) };
+}
+
+function spawnMoths() {
+  const n = clamp(Math.round(W * H / 42000), 12, 20);
+  const pers = ['spiral', 'looper', 'darter', 'wander'];
+  for (let i = 0; i < n; i++) {
+    const p = pers[i % 4];
+    moths.push({
+      x: rand(W * .3, W * .7), y: rand(H * .25, H * .7),
+      vx: rand(-.4, .4), vy: rand(-.4, .4),
+      pers: p, ph: rand(0, TAU), s: rand(2.2, 4.2),
+      r0: rand(28, 120), a1: rand(.6, 1.1), a2: rand(.8, 1.3),
+      p1: rand(0, TAU), p2: rand(0, TAU),
+      sp: p === 'darter' ? rand(1.7, 2.3) : p === 'spiral' ? rand(1.4, 2.0) : rand(1.1, 1.7),
+      ang: rand(0, TAU), spin: rand(.02, .05) * (Math.random() < .5 ? -1 : 1),
+      dart: rand(1, 4), darting: 0, laneX: rand(W * .15, W * .85),
+      anchor: edgeAnchor(), curious: null, lit: 0
+    });
+  }
+}
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  dustCv.width = W * DPR; dustCv.height = H * DPR;
+  dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  lamp.x = W / 2;
+  lamp.y = Math.max(64, H * .16);
+  railY = H - clamp(H * .13, 64, 110);
+  vignette = ctx.createRadialGradient(W / 2, H * .45, Math.min(W, H) * .32, W / 2, H * .5, Math.hypot(W, H) * .62);
+  vignette.addColorStop(0, 'rgba(6,10,8,0)');
+  vignette.addColorStop(1, 'rgba(6,10,8,.5)');
+  stars = [];
+  const ns = clamp(Math.round(W * H / 16000), 40, 90);
+  for (let i = 0; i < ns; i++) {
+    stars.push({ x: rand(0, W), y: rand(0, H * .6), r: rand(.4, 1.2), tw: rand(.0006, .002), p: rand(0, TAU) });
+  }
+  for (const m of moths) m.anchor = edgeAnchor();
+}
+
+function coneF(x, y) {
+  const dy = y - lamp.y;
+  if (dy < 0) return 0;
+  const half = 30 + dy * .55;
+  return Math.max(0, 1 - Math.abs(x - lamp.x) / half);
+}
+
+function spawnFly(x, y, t) {
+  const f = { x, y, vx: rand(-.5, .5), vy: rand(-.5, .5), ph: rand(0, TAU), life: 1, age: 0 };
+  flies.push(f);
+  if (flies.length > 3) flies.shift();
+  let best = null, bd = 1e18;
+  for (const m of moths) {
+    const d = (m.x - x) ** 2 + (m.y - y) ** 2;
+    if (d < bd) { bd = d; best = m; }
+  }
+  if (best) best.curious = { f, until: t + 9000, orb: rand(0, TAU) };
+}
+
+function updateFly(f, dt, t) {
+  f.age += dt * 16.7;
+  f.vx += Math.sin(t * .002 + f.ph) * .05 * dt;
+  f.vy += Math.cos(t * .0017 + f.ph * 2) * .05 * dt;
+  if (f.x < 24) f.vx += .06 * dt;
+  if (f.x > W - 24) f.vx -= .06 * dt;
+  if (f.y < 60) f.vy += .06 * dt;
+  if (f.y > H - 130) f.vy -= .06 * dt;
+  const sp = Math.hypot(f.vx, f.vy);
+  if (sp > .9) { f.vx *= .9 / sp; f.vy *= .9 / sp; }
+  f.x += f.vx * dt; f.y += f.vy * dt;
+  if (f.age > 13000) f.life = Math.max(0, 1 - (f.age - 13000) / 2500);
+}
+
+function update(m, dt, t) {
+  const L = lamp.i;
+  let tx, ty, spd;
+  if (m.curious && m.curious.f.life > 0 && t < m.curious.until) {
+    const f = m.curious.f;
+    m.curious.orb += .09 * dt;
+    const or = 24 + 9 * Math.sin(t * .002 + m.p1);
+    tx = f.x + Math.cos(m.curious.orb) * or;
+    ty = f.y + Math.sin(m.curious.orb) * or;
+    spd = m.sp * 1.9;
+  } else {
+    m.curious = null;
+    if (m.pers === 'spiral') {
+      m.ang += m.spin * dt * (.4 + L);
+      const r = m.r0 * (1.15 - .75 * L) + Math.sin(t * .003 + m.p1) * 14;
+      tx = lamp.x + Math.cos(m.ang) * r;
+      ty = lamp.y + 20 + Math.sin(m.ang) * r * .8;
+      spd = m.sp * (.7 + L * .8);
+    } else if (m.pers === 'looper') {
+      const k = .25 + 1.05 * L;
+      tx = lamp.x + Math.sin(t * .0011 * m.a2 + m.p1) * W * .16 * k * m.a1;
+      ty = lamp.y + 40 + Math.sin(t * .0017 * m.a1 + m.p2) * H * .13 * k;
+      spd = m.sp * (.6 + L * .9);
+    } else if (m.pers === 'darter') {
+      m.dart -= dt * .016;
+      if (m.darting > 0) {
+        m.darting -= dt * .016;
+        tx = lamp.x + Math.cos(m.p1 + t * .002) * 42;
+        ty = lamp.y + 30 + Math.sin(t * .003) * 28;
+        spd = m.sp * 3;
+      } else {
+        m.laneX += Math.sin(t * .0006 + m.p2) * .45 * dt;
+        tx = clamp(m.laneX, 20, W - 20);
+        ty = railY - 8 - ((m.p1 * 7) % 22);
+        spd = m.sp * .9;
+        if (m.dart <= 0 && L > .12) {
+          m.darting = 45; m.dart = rand(140, 420); m.p1 = rand(0, TAU);
+        }
+      }
+    } else {
+      const k = .3 + .7 * L;
+      tx = lamp.x + Math.sin(t * .0009 + m.p1) * W * .22 * k + Math.sin(t * .0031 + m.p2) * 30;
+      ty = lamp.y + 60 + Math.cos(t * .0013 + m.p2) * H * .18 * k;
+      spd = m.sp * (.55 + L * .7);
+    }
+    const dis = Math.pow(1 - L, 1.4) * .9;
+    if (dis > .02) {
+      tx = tx * (1 - dis) + m.anchor.x * dis;
+      ty = ty * (1 - dis) + m.anchor.y * dis;
+    }
+  }
+  let ax = tx - m.x, ay = ty - m.y;
+  const d = Math.hypot(ax, ay) || 1;
+  ax /= d; ay /= d;
+  ax += Math.sin(t * .01 + m.p2) * .25;
+  ay += Math.cos(t * .012 + m.p1) * .25;
+  const nl = Math.hypot(ax, ay) || 1;
+  const dvx = ax / nl * spd, dvy = ay / nl * spd;
+  m.vx += (dvx - m.vx) * .07 * dt;
+  m.vy += (dvy - m.vy) * .07 * dt;
+  m.x += m.vx * dt; m.y += m.vy * dt;
+  if (m.x < 10) { m.x = 10; m.vx = Math.abs(m.vx); }
+  if (m.x > W - 10) { m.x = W - 10; m.vx = -Math.abs(m.vx); }
+  if (m.y < 14) { m.y = 14; m.vy = Math.abs(m.vy); }
+  if (m.y > H - 16) { m.y = H - 16; m.vy = -Math.abs(m.vy); }
+  const sn = Math.hypot(m.vx, m.vy);
+  m.ph += (.26 + sn * .05 + L * .14) * dt;
+  m.lit = coneF(m.x, m.y) * Math.pow(L, .8);
+}
+
+function spawnDust(m) {
+  const a = Math.min(.45, .028 + .4 * m.lit);
+  const k = Math.min(1, m.lit * 1.2);
+  const r = Math.round(107 + (242 - 107) * k);
+  const g = Math.round(103 + (208 - 103) * k);
+  const b = Math.round(94 + (107 - 94) * k);
+  dctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')';
+  dctx.beginPath();
+  dctx.arc(m.x - m.vx * 2 + rand(-3, 3), m.y - m.vy * 2 + rand(-3, 3), rand(.6, 1.6), 0, TAU);
+  dctx.fill();
+}
+
+function drawMoth(m) {
+  const ang = Math.atan2(m.vy, m.vx);
+  const s = m.s, flap = Math.sin(m.ph);
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.rotate(ang + Math.PI / 2);
+  ctx.globalAlpha = .72 + .28 * m.lit;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.rotate(side * (.3 + flap * .55));
+    ctx.fillStyle = '#2A2622';
+    ctx.beginPath();
+    ctx.ellipse(side * s * 1.4, -s * .2, s * 1.7, s * 1.3, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(107,103,94,.5)';
+    ctx.beginPath();
+    ctx.ellipse(side * s * 2.3, -s * .45, s * .7, s * .55, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#2A2622';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, s * .55, s * 1.7, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -s * 1.9, s * .45, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#2A2622';
+  ctx.lineWidth = .6;
+  ctx.beginPath();
+  ctx.moveTo(-s * .2, -s * 2.2); ctx.quadraticCurveTo(-s * .9, -s * 3.1, -s * 1.4, -s * 3.4);
+  ctx.moveTo(s * .2, -s * 2.2); ctx.quadraticCurveTo(s * .9, -s * 3.1, s * 1.4, -s * 3.4);
+  ctx.stroke();
+  if (m.lit > .12) {
+    ctx.strokeStyle = 'rgba(242,208,107,' + (m.lit * .5).toFixed(2) + ')';
+    ctx.lineWidth = .8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 2, s * 2.2, 0, 0, TAU);
+    ctx.stroke();
+  } else if (lamp.i < .25) {
+    ctx.strokeStyle = 'rgba(201,212,220,.16)';
+    ctx.lineWidth = .7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 2, s * 2.2, 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function render(t) {
+  const L = lamp.i;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#141B18');
+  sky.addColorStop(1, '#19251F');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const s of stars) {
+    const a = .25 + .35 * (0.5 + 0.5 * Math.sin(t * s.tw + s.p));
+    ctx.fillStyle = 'rgba(201,212,220,' + a.toFixed(2) + ')';
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+  }
+
+  const mx = W * .82, my = H * .15, mr = Math.min(W, H) * .04 + 8;
+  let g = ctx.createRadialGradient(mx, my, mr * .5, mx, my, mr * 3.2);
+  g.addColorStop(0, 'rgba(201,212,220,.14)');
+  g.addColorStop(1, 'rgba(201,212,220,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(mx - mr * 3.2, my - mr * 3.2, mr * 6.4, mr * 6.4);
+  ctx.fillStyle = '#C9D4DC';
+  ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(20,27,24,.12)';
+  ctx.beginPath(); ctx.arc(mx - mr * .3, my + mr * .2, mr * .28, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx + mr * .35, my - mr * .3, mr * .18, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = '#111A15';
+  ctx.beginPath();
+  ctx.ellipse(W * .06, H * .58, W * .12, H * .24, .2, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(W * .95, H * .52, W * .1, H * .2, -.15, 0, TAU);
+  ctx.fill();
+
+  if (L > .01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const spread = .55, yb = H;
+    const cg = ctx.createLinearGradient(0, lamp.y, 0, yb);
+    cg.addColorStop(0, 'rgba(232,163,61,' + (.2 * L).toFixed(3) + ')');
+    cg.addColorStop(1, 'rgba(232,163,61,0)');
+    ctx.fillStyle = cg;
+    const b0 = 26, b1 = b0 + (yb - lamp.y) * spread;
+    ctx.beginPath();
+    ctx.moveTo(lamp.x - b0, lamp.y);
+    ctx.lineTo(lamp.x + b0, lamp.y);
+    ctx.lineTo(lamp.x + b1, yb);
+    ctx.lineTo(lamp.x - b1, yb);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = .9;
+  ctx.drawImage(dustCv, 0, 0, W, H);
+  ctx.restore();
+
+  const barH = Math.max(8, H * .012);
+  ctx.fillStyle = '#33281F';
+  ctx.fillRect(0, railY, W, barH);
+  const bgap = Math.max(26, W / 38);
+  for (let x = bgap * .5; x < W; x += bgap) ctx.fillRect(x, railY + barH, 5, H - railY - barH);
+  ctx.fillRect(0, H - Math.max(10, H * .02), W, Math.max(10, H * .02));
+  if (L > .02) {
+    const wg = ctx.createRadialGradient(lamp.x, railY, 0, lamp.x, railY, W * .45);
+    wg.addColorStop(0, 'rgba(242,208,107,' + (.35 * L).toFixed(3) + ')');
+    wg.addColorStop(1, 'rgba(242,208,107,0)');
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, railY - 2, W, barH + 4);
+  }
+
+  ctx.strokeStyle = '#1E1A16';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(lamp.x, 0);
+  ctx.lineTo(lamp.x, lamp.y - 6);
+  ctx.stroke();
+  if (L > .01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gr = (H * .35) * (.35 + .65 * L) + 40;
+    g = ctx.createRadialGradient(lamp.x, lamp.y + 10, 4, lamp.x, lamp.y + 10, gr);
+    g.addColorStop(0, 'rgba(242,208,107,' + (.5 * L).toFixed(3) + ')');
+    g.addColorStop(.35, 'rgba(232,163,61,' + (.18 * L).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(232,163,61,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(lamp.x - gr, lamp.y + 10 - gr, gr * 2, gr * 2);
+    ctx.restore();
+  }
+  ctx.fillStyle = '#241D16';
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - 26, lamp.y - 6);
+  ctx.lineTo(lamp.x + 26, lamp.y - 6);
+  ctx.lineTo(lamp.x + 16, lamp.y + 16);
+  ctx.lineTo(lamp.x - 16, lamp.y + 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(242,208,107,' + (.55 * L).toFixed(3) + ')';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - 16, lamp.y + 16);
+  ctx.lineTo(lamp.x + 16, lamp.y + 16);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(242,208,107,' + (.85 * L).toFixed(3) + ')';
+  ctx.beginPath();
+  ctx.arc(lamp.x, lamp.y + 11, 4.5 + 3 * L, 0, TAU);
+  ctx.fill();
+
+  for (const m of moths) drawMoth(m);
+
+  for (const f of flies) {
+    const pu = .6 + .4 * Math.sin(t * .006 + f.ph);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fr = 10 + 8 * pu;
+    g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, fr);
+    g.addColorStop(0, 'rgba(216,242,107,' + (.55 * f.life * pu).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(216,242,107,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(f.x - fr, f.y - fr, fr * 2, fr * 2);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(216,242,107,' + (.9 * f.life).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 1.6, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, W, H);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 16.667, .2, 3) * (RM ? .35 : 1);
+  last = now;
+  const t = now;
+  lamp.i += (lamp.t - lamp.i) * .05 * dt;
+
+  dctx.globalCompositeOperation = 'destination-out';
+  dctx.fillStyle = 'rgba(0,0,0,.04)';
+  dctx.fillRect(0, 0, W, H);
+  dctx.globalCompositeOperation = 'lighter';
+
+  for (const m of moths) { update(m, dt, t); spawnDust(m); }
+  for (let i = flies.length - 1; i >= 0; i--) {
+    updateFly(flies[i], dt, t);
+    if (flies[i].life <= 0) flies.splice(i, 1);
+  }
+  render(t);
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('lamp').addEventListener('input', e => {
+  lamp.t = e.target.value / 100;
+});
+cv.addEventListener('pointerdown', e => spawnFly(e.clientX, e.clientY, performance.now()));
+window.addEventListener('resize', resize);
+
+resize();
+spawnMoths();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Physarum Transit Authority</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #100E0C; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+    color: #E8E4DC;
+    -webkit-user-select: none; user-select: none;
+  }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #scrim {
+    position: fixed; inset: 0; background: #100E0C; opacity: 0;
+    transition: opacity .8s ease; pointer-events: none; z-index: 1;
+  }
+  #metro {
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2;
+    opacity: 0; transition: opacity .8s ease; pointer-events: none;
+  }
+  body.metro-on #scrim { opacity: .58; }
+  body.metro-on #metro { opacity: 1; }
+  #vignette {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(120% 120% at 50% 45%, rgba(16,14,12,0) 52%, rgba(16,14,12,.55) 100%);
+  }
+
+  #title { position: fixed; top: 18px; left: 18px; z-index: 10; max-width: min(72vw, 560px); pointer-events: none; }
+  #title .eyebrow {
+    font-size: 10px; letter-spacing: .22em; color: #E8C44A;
+    margin-bottom: 6px; white-space: nowrap;
+  }
+  #title h1 {
+    font-size: clamp(17px, 2.6vw, 27px); font-weight: 500; letter-spacing: .01em;
+    line-height: 1.2; color: #E8E4DC;
+  }
+  #title h1 em { font-style: italic; font-weight: 400; color: #B87F2E; }
+  #hint {
+    margin-top: 10px; font-size: 10px; letter-spacing: .08em;
+    color: rgba(232,228,220,.5); transition: opacity 1.2s ease;
+  }
+  #hint.gone { opacity: 0; }
+
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px;
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(16,14,12,.86);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border-top: 1px solid rgba(232,228,220,.14);
+  }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .lbl { font-size: 9px; letter-spacing: .18em; color: rgba(232,228,220,.55); }
+  .seg {
+    font-family: inherit; font-size: 11px; letter-spacing: .06em;
+    color: #E8E4DC; background: transparent;
+    border: 1px solid rgba(232,228,220,.32); border-radius: 3px;
+    padding: 5px 11px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .seg:hover { border-color: rgba(232,228,220,.7); }
+  .seg.active { background: #E8E4DC; color: #100E0C; border-color: #E8E4DC; }
+  #metroBtn { padding: 5px 14px; }
+  #metroBtn.active { background: #E8C44A; border-color: #E8C44A; color: #100E0C; }
+  #evap { width: 110px; accent-color: #E8C44A; cursor: pointer; }
+  #stats { margin-left: auto; font-size: 11px; letter-spacing: .04em; color: rgba(232,228,220,.85); white-space: nowrap; }
+  #stats b { font-weight: 400; color: #E8C44A; }
+  #stats .sp { color: rgba(232,228,220,.3); padding: 0 6px; }
+  @media (max-width: 480px) {
+    #title { top: 12px; left: 12px; }
+    #bar { gap: 8px 14px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+    #evap { width: 84px; }
+    #stats { font-size: 10px; }
+    #hint { display: none; }
+  }
+
+  .tube { fill: none; stroke: #E8E4DC; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .casing { fill: none; stroke: #100E0C; stroke-width: 9.5; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
+  .st-outer { fill: #100E0C; stroke: #E8E4DC; stroke-width: 1.7; }
+  .st-core { fill: #6BC48F; }
+  .pop { transform-box: fill-box; transform-origin: center; animation: pop .55s cubic-bezier(.2,1.6,.4,1) backwards; }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+</style>
+</head>
+<body>
+
+<canvas id="view"></canvas>
+<div id="scrim"></div>
+<svg id="metro" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g id="gLines"></g>
+  <g id="gStations"></g>
+</svg>
+<div id="vignette"></div>
+
+<header id="title">
+  <div class="eyebrow mono">PHYSARUM TRANSIT AUTHORITY &middot; SPECIMEN 038</div>
+  <h1>Line Diagram after <em>Physarum polycephalum</em></h1>
+  <div id="hint" class="mono">click / tap the dish to feed the colony a new station</div>
+</header>
+
+<footer id="bar">
+  <div class="grp">
+    <span class="lbl mono">FOODS</span>
+    <button class="seg mono" data-f="3">3</button>
+    <button class="seg mono active" data-f="5">5</button>
+    <button class="seg mono" data-f="8">8</button>
+  </div>
+  <div class="grp">
+    <span class="lbl mono">EVAPORATION</span>
+    <input id="evap" type="range" min="0.90" max="0.993" step="0.001" value="0.972" aria-label="trail evaporation rate">
+  </div>
+  <div class="grp">
+    <button id="metroBtn" class="seg mono" aria-pressed="false">DRAW METRO</button>
+  </div>
+  <div id="stats" class="mono">
+    AGENTS <b id="stA">0</b><span class="sp">|</span>TRAIL MASS <b id="stM">0.0k</b><span class="sp">|</span>STATIONS <b id="stF">5</b>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const canvas = document.getElementById('view');
+  const ctx = canvas.getContext('2d');
+  const simCanvas = document.createElement('canvas');
+  const sctx = simCanvas.getContext('2d');
+  const svg = document.getElementById('metro');
+  const gLines = document.getElementById('gLines');
+  const gStations = document.getElementById('gStations');
+  const SVGNS = 'http://www.w3.org/2000/svg';
+
+  let W = 0, H = 0, field = null, tmp = null, attract = null;
+  let img = null, u32 = null;
+  let X = null, Y = null, A = null, N = 0;
+  let decay = 0.972, dpr = 1;
+  const cover = { s: 1, ox: 0, oy: 0 };
+  let trailMass = 0;
+
+  const SENSOR_DIST = 9, SENSOR_ANGLE = 0.48, TURN = 0.34, SPEED = 1.05, JITTER = 0.12, DEPOSIT = 0.85;
+
+  const PRESETS = {
+    3: [[.30,.34],[.70,.34],[.50,.72]],
+    5: [[.24,.28],[.76,.28],[.20,.70],[.80,.70],[.50,.50]],
+    8: [[.50,.20],[.76,.35],[.76,.65],[.50,.80],[.24,.65],[.24,.35],[.40,.45],[.62,.55]]
+  };
+  let foods = PRESETS[5].map(f => f.slice());
+  let foodsPx = [];
+  let topologyKey = '';
+
+  const lut = new Uint32Array(256);
+  (() => {
+    const stops = [[0,16,14,12],[0.22,42,30,18],[0.5,124,84,38],[0.75,232,196,74],[1,247,234,176]];
+    for (let i = 0; i < 256; i++) {
+      const t = i / 255;
+      let a = stops[0], b = stops[stops.length - 1];
+      for (let s = 0; s < stops.length - 1; s++) {
+        if (t >= stops[s][0] && t <= stops[s + 1][0]) { a = stops[s]; b = stops[s + 1]; break; }
+      }
+      const f = (t - a[0]) / ((b[0] - a[0]) || 1);
+      const r = (a[1] + (b[1] - a[1]) * f) | 0;
+      const g = (a[2] + (b[2] - a[2]) * f) | 0;
+      const bl = (a[3] + (b[3] - a[3]) * f) | 0;
+      lut[i] = (255 << 24) | (bl << 16) | (g << 8) | r;
+    }
+  })();
+
+  function resize() {
+    const dw = window.innerWidth, dh = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    canvas.width = Math.round(dw * dpr);
+    canvas.height = Math.round(dh * dpr);
+    const aspect = dw / dh;
+    H = Math.round(Math.sqrt(140000 / aspect));
+    W = Math.round(H * aspect);
+    W = Math.max(240, Math.min(900, W));
+    H = Math.max(240, Math.min(900, H));
+    field = new Float32Array(W * H);
+    tmp = new Float32Array(W * H);
+    attract = new Float32Array(W * H);
+    simCanvas.width = W; simCanvas.height = H;
+    img = sctx.createImageData(W, H);
+    u32 = new Uint32Array(img.data.buffer);
+    spawnAgents();
+    updateFoodsPx();
+    buildAttract();
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    if (metroOn) traceMetro(true);
+  }
+
+  function spawnAgents() {
+    N = Math.max(2500, Math.min(9000, Math.round(W * H * 0.055)));
+    X = new Float32Array(N); Y = new Float32Array(N); A = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      X[i] = Math.random() * W; Y[i] = Math.random() * H; A[i] = Math.random() * TAU;
+    }
+  }
+
+  function updateFoodsPx() {
+    foodsPx = foods.map(f => [f[0] * W, f[1] * H]);
+  }
+
+  function buildAttract() {
+    attract.fill(0);
+    const sigma = 15, sig2 = 2 * sigma * sigma, amp = 1.5, rad = 45;
+    for (const [fx, fy] of foodsPx) {
+      const x0 = Math.max(0, Math.floor(fx - rad)), x1 = Math.min(W - 1, Math.ceil(fx + rad));
+      const y0 = Math.max(0, Math.floor(fy - rad)), y1 = Math.min(H - 1, Math.ceil(fy + rad));
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - fy;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - fx;
+          attract[y * W + x] += amp * Math.exp(-(dx * dx + dy * dy) / sig2);
+        }
+      }
+    }
+  }
+
+  function implantFood() {
+    const r = 3, v = 3.2;
+    for (const [fx, fy] of foodsPx) {
+      const x0 = Math.max(0, fx - r | 0), x1 = Math.min(W - 1, fx + r | 0);
+      const y0 = Math.max(0, fy - r | 0), y1 = Math.min(H - 1, fy + r | 0);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = x - fx, dy = y - fy;
+        if (dx * dx + dy * dy <= r * r) {
+          const i = y * W + x;
+          if (field[i] < v) field[i] = v;
+        }
+      }
+    }
+  }
+
+  function step() {
+    const sd = SENSOR_DIST, sa = SENSOR_ANGLE;
+    for (let i = 0; i < N; i++) {
+      let x = X[i], y = Y[i], a = A[i];
+      const ca = Math.cos(sa), saS = Math.sin(sa);
+      const fx = Math.cos(a), fy = Math.sin(a);
+      let sx = x + fx * sd, sy = y + fy * sd;
+      sx = sx < 0 ? 0 : sx >= W ? W - 1 : sx; sy = sy < 0 ? 0 : sy >= H ? H - 1 : sy;
+      const cf = field[(sy | 0) * W + (sx | 0)] + attract[(sy | 0) * W + (sx | 0)];
+      sx = x + Math.cos(a - sa) * sd; sy = y + Math.sin(a - sa) * sd;
+      sx = sx < 0 ? 0 : sx >= W ? W - 1 : sx; sy = sy < 0 ? 0 : sy >= H ? H - 1 : sy;
+      const cl = field[(sy | 0) * W + (sx | 0)] + attract[(sy | 0) * W + (sx | 0)];
+      sx = x + Math.cos(a + sa) * sd; sy = y + Math.sin(a + sa) * sd;
+      sx = sx < 0 ? 0 : sx >= W ? W - 1 : sx; sy = sy < 0 ? 0 : sy >= H ? H - 1 : sy;
+      const cr = field[(sy | 0) * W + (sx | 0)] + attract[(sy | 0) * W + (sx | 0)];
+      if (cf > cl && cf > cr) { }
+      else if (cl > cr) a -= TURN;
+      else if (cr > cl) a += TURN;
+      else a += (Math.random() - 0.5) * 2 * JITTER;
+      a += (Math.random() - 0.5) * JITTER;
+      x += Math.cos(a) * SPEED; y += Math.sin(a) * SPEED;
+      if (x < 0 || x >= W || y < 0 || y >= H) {
+        x = Math.random() * W; y = Math.random() * H; a = Math.random() * TAU;
+      }
+      X[i] = x; Y[i] = y; A[i] = a;
+      const di = (y | 0) * W + (x | 0);
+      const v = field[di] + DEPOSIT;
+      field[di] = v > 6 ? 6 : v;
+    }
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let x = 0; x < W; x++) {
+        const xl = x > 0 ? x - 1 : 0, xr = x < W - 1 ? x + 1 : x;
+        tmp[row + x] = (field[row + xl] + field[row + x] + field[row + xr]) * 0.33333;
+      }
+    }
+    for (let y = 0; y < H; y++) {
+      const yu = (y > 0 ? y - 1 : y) * W, ym = y * W, yd = (y < H - 1 ? y + 1 : y) * W;
+      for (let x = 0; x < W; x++) {
+        const i = ym + x;
+        const v = (tmp[yu + x] + tmp[ym + x] + tmp[yd + x]) * 0.33333;
+        const d = field[i] * decay;
+        field[i] = v > d ? v : d;
+      }
+    }
+    implantFood();
+  }
+
+  function render() {
+    trailMass = 0;
+    for (let i = 0, n = W * H; i < n; i++) {
+      const v = field[i];
+      trailMass += v;
+      let k = (v * 58) | 0;
+      if (k > 255) k = 255;
+      u32[i] = lut[k];
+    }
+    sctx.putImageData(img, 0, 0);
+    const dw = canvas.width, dh = canvas.height;
+    const s = Math.max(dw / W, dh / H);
+    cover.s = s;
+    cover.ox = (dw - W * s) / 2;
+    cover.oy = (dh - H * s) / 2;
+    ctx.fillStyle = '#100E0C';
+    ctx.fillRect(0, 0, dw, dh);
+    ctx.drawImage(simCanvas, cover.ox, cover.oy, W * s, H * s);
+    for (const [fx, fy] of foodsPx) {
+      const px = cover.ox + fx * s, py = cover.oy + fy * s;
+      const r = 11 * s;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, 'rgba(107,196,143,0.85)');
+      g.addColorStop(0.4, 'rgba(107,196,143,0.25)');
+      g.addColorStop(1, 'rgba(107,196,143,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+    }
+  }
+
+  let metroOn = false, metroTimer = 0, needTrace = false;
+  let metroAnims = [];
+
+  function dijkstra(src, cost, prev, dist) {
+    const n = W && Math.ceil(W / 6) * Math.ceil(H / 6);
+    dist.fill(1e9); prev.fill(-1);
+    const hd = [0], hn = [src];
+    dist[src] = 0;
+    const push = (d, node) => {
+      hd.push(d); hn.push(node);
+      let i = hd.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (hd[p] <= hd[i]) break;
+        const td = hd[p]; hd[p] = hd[i]; hd[i] = td;
+        const tn = hn[p]; hn[p] = hn[i]; hn[i] = tn;
+        i = p;
+      }
+    };
+    while (hd.length) {
+      const d = hd[0], c = hn[0];
+      const ld = hd.pop(), ln = hn.pop();
+      if (hd.length) {
+        hd[0] = ld; hn[0] = ln;
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < hd.length && hd[l] < hd[m]) m = l;
+          if (r < hd.length && hd[r] < hd[m]) m = r;
+          if (m === i) break;
+          const td = hd[i]; hd[i] = hd[m]; hd[m] = td;
+          const tn = hn[i]; hn[i] = hn[m]; hn[m] = tn;
+          i = m;
+        }
+      }
+      if (d > dist[c]) continue;
+      const cx = c % gw, cy = (c / gw) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue;
+        const nb = ny * gw + nx;
+        const nd = d + cost[nb] + 0.02;
+        if (nd < dist[nb]) { dist[nb] = nd; prev[nb] = c; push(nd, nb); }
+      }
+    }
+  }
+
+  let gw = 0, gh = 0;
+
+  function simplify(pts) {
+    if (pts.length < 3) return pts;
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = out[out.length - 1], b = pts[i], c = pts[i + 1];
+      const v1x = b[0] - a[0], v1y = b[1] - a[1], v2x = c[0] - b[0], v2y = c[1] - b[1];
+      const cross = Math.abs(v1x * v2y - v1y * v2x);
+      const dot = v1x * v2x + v1y * v2y;
+      if (Math.atan2(cross, dot) > 0.22) out.push(b);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+
+  function chaikin(p) {
+    if (p.length < 3) return p;
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1];
+      q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      q.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    q.push(p[p.length - 1]);
+    return q;
+  }
+
+  function traceMetro(animate) {
+    const cs = 6;
+    gw = Math.max(2, Math.ceil(W / cs));
+    gh = Math.max(2, Math.ceil(H / cs));
+    const nc = gw * gh;
+    const cellV = new Float32Array(nc), cnt = new Float32Array(nc);
+    for (let y = 0; y < H; y++) {
+      const cyr = ((y / cs) | 0) * gw;
+      for (let x = 0; x < W; x++) {
+        const c = cyr + ((x / cs) | 0);
+        cellV[c] += field[y * W + x]; cnt[c]++;
+      }
+    }
+    for (let c = 0; c < nc; c++) cellV[c] = cellV[c] / (cnt[c] || 1);
+    const cost = new Float32Array(nc);
+    for (let c = 0; c < nc; c++) cost[c] = 1 / (cellV[c] + 0.05);
+    const cells = foodsPx.map(([fx, fy]) =>
+      Math.min(gh - 1, Math.max(0, (fy / cs) | 0)) * gw + Math.min(gw - 1, Math.max(0, (fx / cs) | 0)));
+    const prev = new Int32Array(nc), dist = new Float32Array(nc);
+    const candidates = [];
+    for (let fi = 0; fi < cells.length; fi++) {
+      dijkstra(cells[fi], cost, prev, dist);
+      for (let fj = 0; fj < cells.length; fj++) {
+        if (fj === fi) continue;
+        const path = [];
+        let c = cells[fj], guard = 0;
+        while (c !== -1 && guard++ < nc) { path.push(c); if (c === cells[fi]) break; c = prev[c]; }
+        if (path[path.length - 1] !== cells[fi] || path.length < 5) continue;
+        let minV = 1e9;
+        for (const cc of path) if (cellV[cc] < minV) minV = cellV[cc];
+        candidates.push({ fi, fj, path: path.slice().reverse(), score: minV - path.length * 0.0005 });
+      }
+    }
+    const perSource = new Map();
+    for (const cand of candidates) {
+      if (!perSource.has(cand.fi)) perSource.set(cand.fi, []);
+      perSource.get(cand.fi).push(cand);
+    }
+    for (const list of perSource.values()) list.sort((a, b) => b.score - a.score);
+    const edgeUse = new Map(), pairDone = new Set();
+    const lines = [];
+    const budget = Math.min(10, Math.round(foods.length * 1.6));
+    for (let fi = 0; fi < cells.length && lines.length < budget; fi++) {
+      const list = perSource.get(fi) || [];
+      let taken = 0;
+      for (const cand of list) {
+        if (taken >= 2 || lines.length >= budget) break;
+        const pk = Math.min(cand.fi, cand.fj) + '_' + Math.max(cand.fi, cand.fj);
+        if (pairDone.has(pk)) continue;
+        if (cand.score < 0.12) continue;
+        const edges = [];
+        let overlap = 0, maxUse = 0;
+        for (let i = 1; i < cand.path.length; i++) {
+          const a = cand.path[i - 1], b = cand.path[i];
+          const ek = Math.min(a, b) * 100000 + Math.max(a, b);
+          edges.push(ek);
+          const u = edgeUse.get(ek) || 0;
+          if (u > 0) overlap++;
+          if (u > maxUse) maxUse = u;
+        }
+        if (overlap / edges.length > 0.34 || maxUse >= 2) continue;
+        for (const ek of edges) edgeUse.set(ek, (edgeUse.get(ek) || 0) + 1);
+        pairDone.add(pk);
+        lines.push(cand);
+        taken++;
+      }
+    }
+    gLines.textContent = '';
+    metroAnims = [];
+    let idx = 0;
+    for (const line of lines) {
+      let pts = line.path.filter((_, i) => i % 2 === 0 || i === line.path.length - 1)
+        .map(c => [((c % gw) + 0.5) * cs, (((c / gw) | 0) + 0.5) * cs]);
+      pts = chaikin(chaikin(simplify(pts)));
+      if (pts.length < 2) continue;
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) {
+        len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      }
+      let d = 'M' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1);
+      for (let i = 1; i < pts.length; i++) d += 'L' + pts[i][0].toFixed(1) + ' ' + pts[i][1].toFixed(1);
+      const pc = document.createElementNS(SVGNS, 'path');
+      pc.setAttribute('d', d); pc.setAttribute('class', 'casing');
+      const pt = document.createElementNS(SVGNS, 'path');
+      pt.setAttribute('d', d); pt.setAttribute('class', 'tube');
+      gLines.appendChild(pc); gLines.appendChild(pt);
+      if (animate) {
+        for (const el of [pc, pt]) {
+          el.style.strokeDasharray = len;
+          el.style.strokeDashoffset = len;
+        }
+        metroAnims.push({ els: [pc, pt], len, t0: performance.now() + idx * 150 });
+      }
+      idx++;
+    }
+    if (animate) {
+      gStations.textContent = '';
+      foodsPx.forEach(([fx, fy], i) => {
+        const outer = document.createElementNS(SVGNS, 'circle');
+        outer.setAttribute('cx', fx.toFixed(1)); outer.setAttribute('cy', fy.toFixed(1));
+        outer.setAttribute('r', '6'); outer.setAttribute('class', 'st-outer pop');
+        outer.style.animationDelay = (i * 90) + 'ms';
+        const core = document.createElementNS(SVGNS, 'circle');
+        core.setAttribute('cx', fx.toFixed(1)); core.setAttribute('cy', fy.toFixed(1));
+        core.setAttribute('r', '2.4'); core.setAttribute('class', 'st-core pop');
+        core.style.animationDelay = (i * 90 + 120) + 'ms';
+        gStations.appendChild(outer); gStations.appendChild(core);
+      });
+    }
+  }
+
+  function updateMetroAnims(now) {
+    for (let i = metroAnims.length - 1; i >= 0; i--) {
+      const a = metroAnims[i];
+      let p = (now - a.t0) / 1300;
+      if (p < 0) p = 0;
+      if (p >= 1) {
+        for (const el of a.els) el.style.strokeDashoffset = 0;
+        metroAnims.splice(i, 1);
+        continue;
+      }
+      const e = 1 - Math.pow(1 - p, 3);
+      const off = a.len * (1 - e);
+      for (const el of a.els) el.style.strokeDashoffset = off;
+    }
+  }
+
+  function topology() {
+    return foods.map(f => f[0].toFixed(3) + ',' + f[1].toFixed(3)).join(';');
+  }
+
+  const evap = document.getElementById('evap');
+  evap.addEventListener('input', () => { decay = parseFloat(evap.value); });
+
+  const metroBtn = document.getElementById('metroBtn');
+  metroBtn.addEventListener('click', () => {
+    metroOn = !metroOn;
+    metroBtn.classList.toggle('active', metroOn);
+    metroBtn.setAttribute('aria-pressed', String(metroOn));
+    document.body.classList.toggle('metro-on', metroOn);
+    if (metroOn) traceMetro(true);
+  });
+
+  document.querySelectorAll('.seg[data-f]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.seg[data-f]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      foods = PRESETS[btn.dataset.f].map(f => f.slice());
+      updateFoodsPx(); buildAttract();
+      topologyKey = topology();
+      if (metroOn) traceMetro(true);
+    });
+  });
+
+  const hint = document.getElementById('hint');
+  let hinted = false;
+  canvas.addEventListener('pointerdown', e => {
+    if (!hinted) { hinted = true; hint.classList.add('gone'); }
+    const rect = canvas.getBoundingClientRect();
+    const xdev = (e.clientX - rect.left) / rect.width * canvas.width;
+    const ydev = (e.clientY - rect.top) / rect.height * canvas.height;
+    const xs = (xdev - cover.ox) / cover.s, ys = (ydev - cover.oy) / cover.s;
+    const nx = Math.max(0.04, Math.min(0.96, xs / W));
+    const ny = Math.max(0.04, Math.min(0.96, ys / H));
+    for (const f of foods) {
+      if (Math.hypot((f[0] - nx) * W, (f[1] - ny) * H) < 14) return;
+    }
+    if (foods.length >= 14) return;
+    foods.push([nx, ny]);
+    updateFoodsPx(); buildAttract();
+    document.querySelectorAll('.seg[data-f]').forEach(b => b.classList.remove('active'));
+    topologyKey = topology();
+    if (metroOn) traceMetro(true);
+  });
+
+  window.addEventListener('resize', () => {
+    clearTimeout(resize._t);
+    resize._t = setTimeout(resize, 150);
+  });
+
+  const stA = document.getElementById('stA'), stM = document.getElementById('stM'), stF = document.getElementById('stF');
+  let statTimer = 0;
+
+  let last = performance.now(), acc = 0;
+  function loop(now) {
+    const dt = Math.min(100, now - last);
+    last = now;
+    acc += dt;
+    let steps = 0;
+    while (acc >= 16.6 && steps < 2) { step(); acc -= 16.6; steps++; }
+    if (acc > 40) acc = 0;
+    render();
+    if (metroOn) {
+      updateMetroAnims(now);
+      metroTimer += dt;
+      const topoChanged = topology() !== topologyKey;
+      if (topoChanged || metroTimer > 2500) {
+        topologyKey = topology();
+        metroTimer = 0;
+        traceMetro(topoChanged);
+      }
+    }
+    statTimer += dt;
+    if (statTimer > 400) {
+      statTimer = 0;
+      stA.textContent = N;
+      stM.textContent = (trailMass / 1000).toFixed(1) + 'k';
+      stF.textContent = foods.length;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  topologyKey = topology();
+  for (let i = 0; i < 40; i++) step();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

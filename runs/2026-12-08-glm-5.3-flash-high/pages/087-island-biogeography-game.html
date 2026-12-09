@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Islands, Eventually</title>
+<style>
+:root{
+  --sea:#BFD9E0; --sand:#E0CFA0; --high:#7D8C6E; --forest:#4E7E46; --ash:#6B6152;
+  --cream:#F2EFE6; --paper:#EDE8DA; --ink:#39322A; --ink-soft:#6E6557; --rule:#C9C0AC;
+  --c1:#C44536; --c2:#4E7E96; --c3:#B8862C; --c4:#8E5C7A;
+  --serif:Georgia,'Iowan Old Style','Palatino Linotype','Book Antiqua',serif;
+  --sans:'Avenir Next','Segoe UI',system-ui,Helvetica,Arial,sans-serif;
+  --mono:'SF Mono','Cascadia Mono',Menlo,Consolas,'Liberation Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--cream);
+  color:var(--ink);
+  font-family:var(--serif);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  background-image:radial-gradient(ellipse at 50% -20%,rgba(255,255,255,.55),transparent 60%);
+}
+header{
+  flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  padding:14px 22px 10px;border-bottom:1px solid var(--rule);
+}
+h1{font-size:clamp(20px,3.2vw,30px);font-weight:400;letter-spacing:.01em;line-height:1}
+h1 em{font-style:italic;color:var(--c1)}
+.tag{font-size:12px;color:var(--ink-soft);font-style:italic;margin-top:4px}
+#chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.chip{
+  display:flex;align-items:baseline;gap:7px;padding:5px 11px 6px;
+  border:1px solid var(--rule);background:var(--paper);
+  font-family:var(--sans);font-size:11px;letter-spacing:.04em;text-transform:uppercase;
+}
+.chip .dot{width:9px;height:9px;border-radius:50%;align-self:center;flex:none;box-shadow:0 0 0 1px rgba(57,50,42,.25) inset}
+.chip b{font-weight:600;color:var(--ink)}
+.chip .n{font-family:var(--mono);font-size:13px;min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+.chip .forms{font-size:9px;color:var(--ink-soft);letter-spacing:.06em}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 335px;gap:18px;padding:14px 22px 16px;min-height:0}
+#mapcol{display:flex;flex-direction:column;min-height:0;min-width:0}
+#controls{flex:none;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.picker{display:flex;border:1px solid var(--ink);background:var(--paper)}
+.picker button{
+  appearance:none;border:none;background:transparent;cursor:pointer;
+  font-family:var(--sans);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+  padding:7px 12px;display:flex;align-items:center;gap:7px;color:var(--ink);
+  border-right:1px solid var(--rule);
+}
+.picker button:last-child{border-right:none}
+.picker button .sw{width:10px;height:10px;border-radius:50%;flex:none}
+.picker button.sel{color:var(--cream)}
+.picker button.sel .sw{box-shadow:0 0 0 1px rgba(242,239,230,.7)}
+.seg{display:flex;border:1px solid var(--ink);background:var(--paper)}
+.seg button{
+  appearance:none;border:none;background:transparent;cursor:pointer;color:var(--ink);
+  font-family:var(--sans);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;padding:7px 11px;
+  border-right:1px solid var(--rule);
+}
+.seg button:last-child{border-right:none}
+.seg button.sel{background:var(--ink);color:var(--cream)}
+.seg .lbl{font-family:var(--sans);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);align-self:center;padding:0 4px 0 9px}
+#meteor{
+  margin-left:auto;appearance:none;cursor:pointer;border:1px solid var(--ash);
+  background:var(--ash);color:var(--cream);font-family:var(--sans);
+  font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;padding:8px 16px;
+}
+#meteor:not(:disabled):hover{background:#54493c}
+#meteor:disabled{opacity:.45;cursor:default}
+#frame{
+  flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  background:var(--paper);border:1px solid var(--ink);padding:10px;
+  box-shadow:0 0 0 4px var(--cream),0 0 0 5px var(--rule),0 14px 34px rgba(57,50,42,.16);
+  position:relative;
+}
+canvas#map{display:block;cursor:default}
+#tip{
+  position:absolute;pointer-events:none;display:none;z-index:5;
+  background:var(--ink);color:var(--cream);font-family:var(--sans);font-size:11px;
+  padding:5px 9px;letter-spacing:.03em;max-width:240px;line-height:1.5;
+  box-shadow:0 4px 12px rgba(57,50,42,.3);
+}
+#tip .tn{font-family:var(--serif);font-style:italic;font-size:12.5px;letter-spacing:.02em}
+#tip .tc{font-family:var(--mono);font-size:10.5px;opacity:.85}
+#cap{flex:none;margin-top:9px;font-size:11.5px;font-style:italic;color:var(--ink-soft);display:flex;justify-content:space-between;gap:12px}
+#cap .mono{font-family:var(--mono);font-style:normal;font-size:10px;letter-spacing:.08em}
+#logwrap{display:flex;flex-direction:column;min-height:0;background:var(--paper);border:1px solid var(--rule);padding:13px 15px 10px;
+  background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 21px,rgba(57,50,42,.05) 21px,rgba(57,50,42,.05) 22px)}
+#logwrap h2{
+  font-family:var(--sans);font-weight:600;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--ink-soft);display:flex;justify-content:space-between;align-items:baseline;
+  border-bottom:1px solid var(--ink);padding-bottom:7px;margin-bottom:6px;
+}
+#date{font-family:var(--mono);font-size:10px;letter-spacing:.04em;text-transform:none;color:var(--ink-soft)}
+#log{flex:1;min-height:0;overflow-y:auto;list-style:none;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+#log li{font-size:13px;line-height:22px;padding:0 2px;border-bottom:1px solid rgba(57,50,42,.07);animation:entry .55s ease}
+#log li .yr{font-family:var(--mono);font-size:9.5px;color:#948a78;margin-right:.55em;letter-spacing:.02em}
+#log li i{font-style:italic}
+#log li.bad{color:#8a3324}
+#log li.glow{background:linear-gradient(90deg,rgba(217,164,65,.16),transparent);box-shadow:inset 2px 0 0 var(--c3)}
+@keyframes entry{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+#ticker{display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);color:var(--cream);
+  font-size:12.5px;font-style:italic;padding:9px 14px 10px;line-height:1.45;
+  box-shadow:0 -4px 14px rgba(57,50,42,.3)}
+#ticker .yr{font-family:var(--mono);font-style:normal;font-size:9.5px;opacity:.65;margin-right:.5em}
+#ticker span.anim{display:inline-block;animation:entry .4s ease}
+@media (max-width:900px){
+  body{overflow:auto;height:auto}
+  header{padding:12px 14px 10px;flex-direction:column;align-items:flex-start;gap:9px}
+  #chips{justify-content:flex-start}
+  main{display:block;padding:12px 14px 64px}
+  #controls{gap:9px}
+  #meteor{margin-left:auto}
+  #frame{padding:8px;height:auto}
+  #cap{margin-top:7px;font-size:11px}
+  #logwrap{display:none}
+  #ticker{display:block}
+  .picker button{padding:7px 9px;font-size:10px}
+  .seg button{padding:7px 8px;font-size:10px}
+}
+@media (min-width:901px) and (max-height:520px){body{overflow:auto;height:auto}main{min-height:480px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Islands, <em>Eventually</em></h1>
+    <p class="tag">a naturalist's war-game of colonization, competition &amp; divergence</p>
+  </div>
+  <div id="chips"></div>
+</header>
+<main>
+  <section id="mapcol">
+    <div id="controls">
+      <div class="picker" id="picker"></div>
+      <div class="seg" id="seg"><span class="lbl">seasons</span></div>
+      <button id="meteor">Meteor</button>
+    </div>
+    <div id="frame">
+      <canvas id="map"></canvas>
+      <div id="tip"></div>
+    </div>
+    <p id="cap"><span>Click an island to release the chosen species. Isolated populations slowly diverge into new forms.</span><span class="mono">chart n° 087 · mare incognitum</span></p>
+  </section>
+  <aside id="logwrap">
+    <h2>Naturalist's log <span id="date">yr 1 · spring</span></h2>
+    <ol id="log"></ol>
+  </aside>
+</main>
+<div id="ticker"><span id="tickline"></span></div>
+<script>
+(function(){
+'use strict';
+var GW=120,GH=80,NCELL=GW*GH;
+var SEA=0,SAND=1,FOREST=2,HIGH=3,ASH=4;
+var TERR_COL={1:[224,207,160],2:[78,126,70],3:[125,140,110],4:[107,97,82]};
+var TERR_K={1:5,2:11,3:7,4:1.6};
+var SEASONS=['spring','summer','autumn','winter'];
+var SPECIES=[
+ {name:'finch',plural:'finches',noun:'finch',color:'#C44536',spread:.30,r:.38,app:.70,raft:1.25,size:.8,hab:{1:.7,2:1.35,3:.8,4:.3}},
+ {name:'lizard',plural:'lizards',noun:'lizard',color:'#4E7E96',spread:.20,r:.30,app:1.0,raft:.7,size:.95,hab:{1:1.25,2:.9,3:1.1,4:.4}},
+ {name:'tortoise',plural:'tortoises',noun:'tortoise',color:'#D9A441',spread:.09,r:.16,app:1.45,raft:.35,size:1.25,hab:{1:.85,2:.95,3:1.35,4:.2}},
+ {name:'fruit bat',plural:'fruit bats',noun:'bat',color:'#8E5C7A',spread:.26,r:.34,app:.75,raft:1.7,size:.75,hab:{1:.6,2:1.4,3:.7,4:.3}}
+];
+var ADJ=['slate-backed','ash-winged','dusk','pale-throated','copper','dwarf','giant','tawny','brindle','long-billed','pale-bellied','storm','ember','moss','ghost','sable','rusty','ivory'];
+var ISLNAMES=['Marta','Roca','Perdiz','Nube','Sal','Corazón','Vigía','Paloma','Duende','Ancla','Ceniza','Bruma','Lagarto','Farallón','Tortuga','Orquídea'];
+var SPEEDS=[0,650,300,130],SPEED_NAMES=['still','drift','brisk','rapid'];
+
+var terrain=new Uint8Array(NCELL),elev=new Float32Array(NCELL),isle=new Int16Array(NCELL),isleFert=[];
+var jit=new Float32Array(NCELL);
+var pop=SPECIES.map(function(){return new Float32Array(NCELL)});
+var vari=SPECIES.map(function(){return new Uint8Array(NCELL)});
+var variants=SPECIES.map(function(s){return [{css:s.color,diverged:false,name:null}]});
+var islands=[],trackers={},usedNames={},tick=0,speed=2,selected=0,dirty=true,anyGlow=false;
+var dots=[],flashes=[],scorchQ=[],colonyQ=[],prevTotals=[0,0,0,0],sumsByIsle=[];
+var canvas=document.getElementById('map'),ctx=canvas.getContext('2d');
+var terrainCv=document.createElement('canvas'),tctx=terrainCv.getContext('2d');
+var frame=document.getElementById('frame'),tip=document.getElementById('tip');
+var MQ=window.matchMedia('(max-width:900px)');
+var hoverIsle=-1;
+
+function hexHsl(hex){
+  var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+  var mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn,h=0,l=(mx+mn)/2,s=d===0?0:d/(1-Math.abs(2*l-1));
+  if(d!==0){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}
+  return [h,s,l];
+}
+function hslCss(h,s,l){return 'hsl('+((h%360)+360)%360+','+Math.round(Math.min(1,s)*100)+'%,'+Math.round(Math.max(0,Math.min(1,l))*100)+'%)';}
+function shade(rgb,f){
+  var r=rgb[0],g=rgb[1],b=rgb[2];
+  if(f>0){r+=(255-r)*f;g+=(255-g)*f;b+=(255-b)*f;}else{r*=1+f;g*=1+f;b*=1+f;}
+  return 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')';
+}
+function noiseMaker(scale){
+  var gw=Math.ceil(GW/scale)+2,gh=Math.ceil(GH/scale)+2,g=new Float32Array(gw*gh),i;
+  for(i=0;i<g.length;i++)g[i]=Math.random();
+  return function(x,y){
+    var fx=x/scale,fy=y/scale,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0;
+    tx=tx*tx*(3-2*tx);ty=ty*ty*(3-2*ty);
+    var a=g[y0*gw+x0],b=g[y0*gw+x0+1],c=g[(y0+1)*gw+x0],d=g[(y0+1)*gw+x0+1];
+    return a+(b-a)*tx+(c-a)*ty+(a-b-c+d)*tx*ty;
+  };
+}
+function inB(x,y){return x>=0&&y>=0&&x<GW&&y<GH;}
+
+function makeWorld(){
+  var n1=noiseMaker(9),n2=noiseMaker(4),seeds=[],c,r,x,y,i,idx;
+  for(r=0;r<3;r++)for(c=0;c<4;c++){
+    if(Math.random()<0.88)seeds.push({
+      x:(c+0.5)/4*GW+(Math.random()-0.5)*GW/4*0.55,
+      y:(r+0.5)/3*GH+(Math.random()-0.5)*GH/3*0.55,
+      R:8+Math.random()*9
+    });
+  }
+  for(y=0;y<GH;y++)for(x=0;x<GW;x++){
+    idx=y*GW+x;var v=0,s,dx,dy,d;
+    for(i=0;i<seeds.length;i++){
+      s=seeds[i];dx=x-s.x;dy=y-s.y;d=Math.sqrt(dx*dx+dy*dy);
+      if(d<s.R){var u=1-d/s.R;if(u>v)v=u;}
+    }
+    var nz=n1(x,y)*0.55+n2(x,y)*0.35;
+    elev[idx]=v>0?v*(0.72+0.58*nz)+0.06*nz:nz*0.28;
+    terrain[idx]=elev[idx]>0.42?(elev[idx]<0.52?SAND:elev[idx]<0.78?FOREST:HIGH):SEA;
+    isle[idx]=-1;jit[idx]=Math.random()*0.14-0.07;
+  }
+  var seen=new Uint8Array(NCELL),list=[],q,head;
+  for(idx=0;idx<NCELL;idx++){
+    if(seen[idx]||terrain[idx]===SEA)continue;
+    var cells=[];q=[idx];seen[idx]=1;head=0;
+    while(head<q.length){
+      var cur=q[head++],cx=cur%GW,cy=(cur/GW)|0;cells.push(cur);
+      var nb=[cur-1,cur+1,cur-GW,cur+GW],conds=[cx>0,cx<GW-1,cy>0,cy<GH-1];
+      for(i=0;i<4;i++)if(conds[i]&&terrain[nb[i]]!==SEA&&!seen[nb[i]]){seen[nb[i]]=1;q.push(nb[i]);}
+    }
+    list.push(cells);
+  }
+  var names=ISLNAMES.slice().sort(function(){return Math.random()-0.5});
+  islands=[];
+  for(i=0;i<list.length;i++){
+    if(list[i].length<22){
+      for(q=0;q<list[i].length;q++){terrain[list[i][q]]=SEA;elev[list[i][q]]=0;}
+      continue;
+    }
+    var area=list[i].length,sx=0,sy=0,maxE=0;
+    for(q=0;q<area;q++){sx+=list[i][q]%GW;sy+=((list[i][q]/GW)|0);if(elev[list[i][q]]>maxE)maxE=elev[list[i][q]];}
+    var isleObj={id:islands.length,cells:list[i],coast:[],area:area,
+      cx:sx/area,cy:sy/area,maxE:maxE,
+      name:names[islands.length%names.length],
+      volcano:maxE>1.02&&area>85,fert:0.85+Math.random()*0.3};
+    for(q=0;q<area;q++)isle[list[i][q]]=isleObj.id;
+    islands.push(isleObj);
+  }
+  for(i=0;i<islands.length;i++){
+    var io=islands[i];
+    for(q=0;q<io.cells.length;q++){
+      idx=io.cells[q];var cx2=idx%GW,cy2=(idx/GW)|0,edge=false;
+      if(cx2>0&&terrain[idx-1]===SEA)edge=true;
+      if(cx2<GW-1&&terrain[idx+1]===SEA)edge=true;
+      if(cy2>0&&terrain[idx-GW]===SEA)edge=true;
+      if(cy2<GH-1&&terrain[idx+GW]===SEA)edge=true;
+      if(edge)io.coast.push(idx);
+      if(io.volcano&&elev[idx]>io.maxE-0.13)terrain[idx]=ASH;
+    }
+    if(!io.coast.length)io.coast=io.cells.slice();
+    io.near=islands.filter(function(o){return o.id!==io.id;})
+      .map(function(o){var dx=o.cx-io.cx,dy=o.cy-io.cy;return {o:o,d:Math.sqrt(dx*dx+dy*dy)};})
+      .filter(function(p){return p.d<58;}).sort(function(a,b){return a.d-b.d;});
+  }
+  isleFert=islands.map(function(o){return o.fert;});
+}
+
+function key(sp,il){return sp+'|'+il;}
+function tracker(sp,il,variant){
+  var k=key(sp,il);
+  if(!trackers[k])trackers[k]={sp:sp,il:il,pop:0,meter:0,lastImm:-99,variant:variant||0,diverged:false};
+  return trackers[k];
+}
+function islandPop(sp,il){
+  var s=0,cells=islands[il].cells,i,idx;
+  for(i=0;i<cells.length;i++){idx=cells[i];if(pop[sp][idx]>0)s+=pop[sp][idx];}
+  return s;
+}
+function dominantVariant(sp,il){
+  var counts={},cells=islands[il].cells,i,idx,best=0,bc=0;
+  for(i=0;i<cells.length;i++){idx=cells[i];if(pop[sp][idx]>0){var v=vari[sp][idx];counts[v]=(counts[v]||0)+1;if(counts[v]>bc){bc=counts[v];best=v;}}}
+  return best;
+}
+function yrStamp(){return 'yr '+(1+(tick>>2))+' · '+SEASONS[tick&3];}
+function log(html,cls){
+  var ol=document.getElementById('log'),li=document.createElement('li');
+  if(cls)li.className=cls;
+  li.innerHTML='<span class="yr">'+yrStamp()+'</span>'+html;
+  ol.insertBefore(li,ol.firstChild);
+  while(ol.children.length>110)ol.removeChild(ol.lastChild);
+  var tl=document.getElementById('tickline');
+  tl.innerHTML='';var sp2=document.createElement('span');sp2.className='anim';
+  sp2.innerHTML='<span class="yr">'+yrStamp()+'</span>'+html;tl.appendChild(sp2);
+}
+function spName(sp){return '<i style="color:'+SPECIES[sp].color+'">'+SPECIES[sp].plural+'</i>';}
+function uniqueSubName(sp,io){
+  var tries=0,n;
+  do{n=ADJ[(Math.random()*ADJ.length)|0]+' '+io.name.toLowerCase()+' '+SPECIES[sp].noun;tries++;}
+  while(usedNames[n]&&tries<40);
+  usedNames[n]=1;return n;
+}
+function diverge(sp,il,tr){
+  var io=islands[il];
+  if(variants[sp].length>=12)return;
+  tr.diverged=true;tr.meter=0;
+  var base=hexHsl(SPECIES[sp].color),lvl=variants[sp].length;
+  var hue=base[0]+lvl*(lvl%2?1:-1)*(36+Math.random()*40);
+  var css=hslCss(hue,base[1]*0.92,Math.max(0.18,Math.min(0.72,base[2]+(Math.random()*0.14-0.07))));
+  var name=uniqueSubName(sp,io);
+  variants[sp].push({css:css,diverged:true,name:name});
+  var newV=variants[sp].length-1,cells=io.cells,i,idx;
+  for(i=0;i<cells.length;i++){idx=cells[i];if(pop[sp][idx]>0)vari[sp][idx]=newV;}
+  tr.variant=newV;
+  log('on Isla '+io.name+' the '+spName(sp)+' diverge — the &#8216;'+name+'&#8217; appears','glow');
+}
+
+function seedArrival(sp,il,n,silent){
+  var io=islands[il],cell=io.coast[(Math.random()*io.coast.length)|0];
+  var tr=tracker(sp,il,dominantVariant(sp,il));
+  pop[sp][cell]+=n;vari[sp][cell]=tr.variant;
+  tr.lastImm=tick;tr.meter*=0.4;
+  if(!silent)log('a raft of '+spName(sp)+' reaches Isla '+io.name+' — '+n+' arrive');
+  return cell;
+}
+
+function tick(){
+  tick++;
+  var sp,o,i,idx,t,sp2;
+  for(sp=0;sp<4;sp++){
+    var S=SPECIES[sp],P=pop[sp],hab=S.hab,r=S.r,app=S.app;
+    for(idx=0;idx<NCELL;idx++){
+      var n=P[idx];if(n<=0)continue;
+      t=terrain[idx];if(t===SEA){P[idx]=0;continue;}
+      var others=0;
+      for(o=0;o<4;o++)if(o!==sp)others+=pop[o][idx]*SPECIES[o].app;
+      var Keff=TERR_K[t]*hab[t]*isleFert[isle[idx]];
+      var g=r*n*(1-(n*app+others*1.25)/Keff);
+      if(g<-0.5*n)g=-0.5*n;
+      n+=g+(Math.random()-0.5)*0.5;
+      var cap=Keff/app*1.25;
+      if(n>cap)n=cap;
+      P[idx]=n<0.6?0:n;
+    }
+  }
+  for(sp=0;sp<4;sp++){
+    var S2=SPECIES[sp],P2=pop[sp],ch=S2.spread*0.55;
+    for(idx=0;idx<NCELL;idx++){
+      var n2=P2[idx];if(n2<2)continue;
+      if(Math.random()<ch){
+        var k=n2*0.16;if(k<0.7)continue;
+        var dir=(Math.random()*8)|0,dx=[1,-1,0,0,1,1,-1,-1][dir],dy=[0,0,1,-1,1,-1,1,-1][dir];
+        var x=idx%GW+dx,y=((idx/GW)|0)+dy;
+        if(!inB(x,y))continue;
+        var nidx=y*GW+x;
+        if(terrain[nidx]===SEA)continue;
+        P2[idx]-=k;P2[nidx]+=k;
+      }
+    }
+  }
+  for(sp=0;sp<4;sp++){
+    var S3=SPECIES[sp];
+    for(i=0;i<islands.length;i++){
+      var io=islands[i],ip=islandPop(sp,i);
+      if(ip<4||Math.random()>=0.012*S3.raft)continue;
+      if(!io.near.length)continue;
+      var tgt=io.near[(Math.random()*Math.min(3,io.near.length))|0].o;
+      seedArrival(sp,tgt.id,4+((Math.random()*10)|0));
+    }
+  }
+  sumsByIsle=islands.map(function(){return [0,0,0,0];});
+  for(sp=0;sp<4;sp++)for(i=0;i<islands.length;i++)sumsByIsle[i][sp]=islandPop(sp,i);
+  for(sp=0;sp<4;sp++)for(i=0;i<islands.length;i++){
+    var s=sumsByIsle[i][sp],tr=trackers[key(sp,i)],io2=islands[i];
+    if(s>0){
+      if(!tr){tr=tracker(sp,i,dominantVariant(sp,i));tr.pop=0;}
+      if(tr.pop<=0&&prevTotals[sp]>0)log(spName(sp)+' return to Isla '+io2.name);
+      tr.pop=s;
+      if(tick-tr.lastImm>10&&s>=28){
+        tr.meter+=0.9+s/160;
+        if(tr.meter>=40)diverge(sp,i,tr);
+      }
+    }else if(tr&&tr.pop>0){
+      tr.pop=0;
+      log('the '+spName(sp)+' of Isla '+io2.name+' die out — extinct');
+    }
+  }
+  var totals=[0,0,0,0];
+  for(sp=0;sp<4;sp++){for(i=0;i<islands.length;i++)totals[sp]+=sumsByIsle[i][sp];
+    if(prevTotals[sp]>0&&totals[sp]===0)log('the last '+spName(sp)+' are gone from the archipelago','bad');
+    prevTotals[sp]=totals[sp];
+  }
+  for(i=scorchQ.length-1;i>=0;i--){
+    if(tick>=scorchQ[i].at){terrain[scorchQ[i].idx]=scorchQ[i].back;scorchQ.splice(i,1);drawTerrain();}
+  }
+  for(i=colonyQ.length-1;i>=0;i--){
+    if(tick>=colonyQ[i].at){
+      var target=colonyQ[i].il;colonyQ.splice(i,1);
+      var src=islands.filter(function(io3,j){return sumsByIsle[j][0]+sumsByIsle[j][1]+sumsByIsle[j][2]+sumsByIsle[j][3]>0;})
+        .map(function(io3){var dx=io3.cx-islands[target].cx,dy=io3.cy-islands[target].cy;return {io:io3,d:Math.sqrt(dx*dx+dy*dy)};})
+        .sort(function(a,b){return a.d-b.d;}).slice(0,3);
+      var fromSp=src.length?src[(Math.random()*src.length)|0].io.id:-1,which;
+      if(fromSp>=0){
+        var present=[];for(sp2=0;sp2<4;sp2++)if(sumsByIsle[fromSp][sp2]>0)present.push(sp2);
+        which=present.length?present[(Math.random()*present.length)|0]:(Math.random()*4)|0;
+      }else which=(Math.random()*4)|0;
+      var nCol=6+((Math.random()*8)|0);
+      seedArrival(which,target,nCol,true);
+      log('colonists reach Isla '+islands[target].name+' — '+nCol+' '+SPECIES[which].plural+' arrive');
+    }
+  }
+  if(Math.random()<0.0035){
+    var cand=[],j2;
+    for(j2=0;j2<islands.length;j2++)if(sumsByIsle[j2][0]+sumsByIsle[j2][1]+sumsByIsle[j2][2]+sumsByIsle[j2][3]>0)cand.push(j2);
+    if(cand.length)strike(cand[(Math.random()*cand.length)|0],true);
+  }
+  document.getElementById('date').textContent=yrStamp();
+  updateChips();buildDots();dirty=true;
+}
+
+function strike(il,natural){
+  var io=islands[il],i,idx,sp;
+  flashes.push({cx:io.cx,cy:io.cy,t0:performance.now(),dur:1400,max:20});
+  for(sp=0;sp<4;sp++)for(i=0;i<io.cells.length;i++){idx=io.cells[i];pop[sp][idx]=0;}
+  for(i=0;i<io.cells.length;i++){
+    idx=io.cells[i];
+    if(terrain[idx]!==SEA){scorchQ.push({idx:idx,back:terrain[idx],at:tick+9+((Math.random()*8)|0)});terrain[idx]=ASH;}
+  }
+  for(sp=0;sp<4;sp++)delete trackers[key(sp,il)];
+  colonyQ.push({il:il,at:tick+8+((Math.random()*8)|0)});
+  log(natural?'a meteor falls from a clear sky — Isla '+io.name+' burns':'a meteor falls on Isla '+io.name+' — the island burns','bad');
+  drawTerrain();buildDots();dirty=true;
+}
+
+function buildDots(){
+  dots=[];anyGlow=false;
+  var sp,i,idx,x,y,n,v,cs=canvas.width/GW;
+  for(sp=0;sp<4;sp++){
+    var S=SPECIES[sp],P=pop[sp],V=variants[sp];
+    for(idx=0;idx<NCELL;idx++){
+      n=P[idx];if(n<1)continue;
+      if(terrain[idx]===SEA)continue;
+      x=idx%GW;y=(idx/GW)|0;v=V[vari[sp][idx]];
+      var jx=((idx*7)%5-2)*cs*0.05,jy=((idx*13)%5-2)*cs*0.05;
+      var d={x:(x+0.5)*cs+jx,y:(y+0.5)*cs+jy,
+        r:cs*(0.26+0.18*Math.min(1,n/9))*S.size,
+        css:v.css,glow:v.diverged?v.css:null,ph:idx*0.37};
+      if(d.glow)anyGlow=true;
+      dots.push(d);
+    }
+  }
+}
+
+function drawTerrain(){
+  var cs=canvas.width/GW,i,idx,x,y,t;
+  terrainCv.width=canvas.width;terrainCv.height=canvas.height;
+  tctx.fillStyle='#BFD9E0';tctx.fillRect(0,0,terrainCv.width,terrainCv.height);
+  for(idx=0;idx<NCELL;idx++){
+    if(terrain[idx]!==SEA&&elev[idx]>0.30){
+      x=idx%GW;y=(idx/GW)|0;
+      tctx.fillStyle='rgba(255,255,255,.26)';tctx.fillRect(x*cs,y*cs,cs+0.5,cs+0.5);
+    }
+  }
+  tctx.strokeStyle='rgba(57,50,42,.07)';tctx.lineWidth=1;tctx.beginPath();
+  for(x=20;x<GW;x+=20){tctx.moveTo(x*cs,0);tctx.lineTo(x*cs,terrainCv.height);}
+  for(y=20;y<GH;y+=20){tctx.moveTo(0,y*cs);tctx.lineTo(terrainCv.width,y*cs);}
+  tctx.stroke();
+  for(idx=0;idx<NCELL;idx++){
+    t=terrain[idx];if(t===SEA)continue;
+    x=idx%GW;y=(idx/GW)|0;
+    tctx.fillStyle=shade(TERR_COL[t],jit[idx]);
+    tctx.fillRect(x*cs,y*cs,cs+0.5,cs+0.5);
+  }
+  tctx.strokeStyle='rgba(74,62,44,.5)';tctx.lineWidth=Math.max(1,cs*0.14);tctx.beginPath();
+  for(idx=0;idx<NCELL;idx++){
+    if(terrain[idx]===SEA)continue;
+    x=idx%GW;y=(idx/GW)|0;
+    if(x>0&&terrain[idx-1]===SEA){tctx.moveTo(x*cs,y*cs);tctx.lineTo(x*cs,(y+1)*cs);}
+    if(x<GW-1&&terrain[idx+1]===SEA){tctx.moveTo((x+1)*cs,y*cs);tctx.lineTo((x+1)*cs,(y+1)*cs);}
+    if(y>0&&terrain[idx-GW]===SEA){tctx.moveTo(x*cs,y*cs);tctx.lineTo((x+1)*cs,y*cs);}
+    if(y<GH-1&&terrain[idx+GW]===SEA){tctx.moveTo(x*cs,(y+1)*cs);tctx.lineTo((x+1)*cs,(y+1)*cs);}
+  }
+  tctx.stroke();
+  tctx.textAlign='center';tctx.textBaseline='middle';
+  for(i=0;i<islands.length;i++){
+    var io=islands[i];if(io.area<60)continue;
+    tctx.font='italic '+Math.max(9,cs*4.4)+'px Georgia,serif';
+    tctx.lineWidth=cs*1.4;tctx.strokeStyle='rgba(242,239,230,.85)';
+    tctx.strokeText('Isla '+io.name,io.cx*cs,io.cy*cs);
+    tctx.fillStyle='rgba(57,50,42,.75)';
+    tctx.fillText('Isla '+io.name,io.cx*cs,io.cy*cs);
+  }
+  var rx=(GW-7.5)*cs,ry=(7.5)*cs,R=cs*3.2;
+  tctx.strokeStyle='rgba(57,50,42,.5)';tctx.lineWidth=Math.max(1,cs*0.16);
+  tctx.beginPath();tctx.arc(rx,ry,R,0,Math.PI*2);tctx.stroke();
+  tctx.beginPath();tctx.moveTo(rx-R*1.2,ry);tctx.lineTo(rx+R*1.2,ry);tctx.moveTo(rx,ry-R*1.2);tctx.lineTo(rx,ry+R*1.2);tctx.stroke();
+  tctx.fillStyle='rgba(57,50,42,.6)';
+  tctx.beginPath();tctx.moveTo(rx,ry-R*1.05);tctx.lineTo(rx+R*0.24,ry);tctx.lineTo(rx,ry);tctx.closePath();tctx.fill();
+  tctx.font=Math.max(8,cs*2.8)+'px Georgia,serif';tctx.fillText('N',rx,ry-R*1.8);
+  tctx.textAlign='left';
+  tctx.font=Math.max(8,cs*2.6)+'px Menlo,Consolas,monospace';
+  tctx.fillStyle='rgba(57,50,42,.4)';
+  tctx.fillText('chart n° 087 · mare incognitum',cs*2,(GH-1.4)*cs);
+}
+
+function sizeCanvas(){
+  var pad=MQ.matches?16:20,w,h;
+  var bw=frame.clientWidth-pad,bh=frame.clientHeight-pad;
+  if(MQ.matches||bh<60){w=bw;h=w*GH/GW;}
+  else{var s=Math.min(bw/GW,bh/GH);w=s*GW;h=s*GH;}
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.style.width=w+'px';canvas.style.height=h+'px';
+  canvas.width=Math.max(2,Math.round(w*dpr));canvas.height=Math.max(2,Math.round(h*dpr));
+  drawTerrain();buildDots();dirty=true;
+}
+
+function render(now){
+  var cs=canvas.width/GW,i,e,age;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(terrainCv,0,0);
+  if(hoverIsle>=0&&islands[hoverIsle]){
+    ctx.fillStyle='rgba(242,239,230,.18)';
+    var cells=islands[hoverIsle].cells;
+    for(i=0;i<cells.length;i++){
+      var idx=cells[i];
+      ctx.fillRect((idx%GW)*cs,((idx/GW)|0)*cs,cs+0.5,cs+0.5);
+    }
+  }
+  ctx.globalAlpha=0.88;
+  for(i=0;i<dots.length;i++){
+    e=dots[i];
+    if(e.glow){ctx.shadowColor=e.glow;ctx.shadowBlur=cs*2.4*(0.75+0.25*Math.sin(now*0.004+e.ph));}
+    else ctx.shadowBlur=0;
+    ctx.fillStyle=e.css;
+    ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.shadowBlur=0;ctx.globalAlpha=1;
+  for(i=flashes.length-1;i>=0;i--){
+    var f=flashes[i];age=(now-f.t0)/f.dur;
+    if(age>=1){flashes.splice(i,1);continue;}
+    var fx=f.cx*cs,fy=f.cy*cs,fr=cs*(1.5+age*f.max);
+    ctx.strokeStyle='rgba(242,239,230,'+(0.9*(1-age))+')';
+    ctx.lineWidth=cs*(1.2*(1-age)+0.3);
+    ctx.beginPath();ctx.arc(fx,fy,fr,0,Math.PI*2);ctx.stroke();
+    if(age<0.25){
+      ctx.fillStyle='rgba(255,244,214,'+(0.8*(1-age/0.25))+')';
+      ctx.beginPath();ctx.arc(fx,fy,cs*3*(1-age*2),0,Math.PI*2);ctx.fill();
+    }
+  }
+}
+
+function updateChips(){
+  var i,sp,tot;
+  for(sp=0;sp<4;sp++){
+    tot=0;for(i=0;i<islands.length;i++)tot+=sumsByIsle[i]?(sumsByIsle[i][sp]||0):0;
+    if(sumsByIsle.length===0)tot=prevTotals[sp];
+    chipEls[sp].querySelector('.n').textContent=Math.round(tot);
+    var f=variants[sp].length-1;
+    chipEls[sp].querySelector('.forms').textContent=f>0?f+(f===1?' form':' forms'):'';
+  }
+}
+
+function cellIsle(e){
+  var r=canvas.getBoundingClientRect();
+  var x=Math.floor((e.clientX-r.left)/r.width*GW),y=Math.floor((e.clientY-r.top)/r.height*GH);
+  if(!inB(x,y))return -1;
+  var idx=y*GW+x;
+  return isle[idx];
+}
+
+function release(il){
+  var io=islands[il],sp=selected,S=SPECIES[sp];
+  var cell=(Math.random()<0.6&&io.coast.length)?io.coast[(Math.random()*io.coast.length)|0]:io.cells[(Math.random()*io.cells.length)|0];
+  var tr=trackers[key(sp,il)];
+  if(!tr)tr=tracker(sp,il,dominantVariant(sp,il));
+  pop[sp][cell]+=12;vari[sp][cell]=tr.variant;
+  tr.lastImm=tick;tr.meter*=0.5;
+  log('released 12 '+spName(sp)+' on Isla '+io.name);
+  flashes.push({cx:cell%GW+0.5,cy:((cell/GW)|0)+0.5,t0:performance.now(),dur:700,max:5});
+  sumsByIsle[il][sp]=islandPop(sp,il);
+  buildDots();updateChips();dirty=true;
+}
+
+var chipEls=[],pickerBtns=[];
+function buildUI(){
+  var chips=document.getElementById('chips'),i;
+  for(i=0;i<4;i++){
+    var c=document.createElement('div');c.className='chip';
+    c.innerHTML='<span class="dot" style="background:'+SPECIES[i].color+'"></span><b>'+SPECIES[i].plural+'</b><span class="n">0</span><span class="forms"></span>';
+    chips.appendChild(c);chipEls.push(c);
+  }
+  var pk=document.getElementById('picker');
+  for(i=0;i<4;i++){
+    (function(i){
+      var b=document.createElement('button');
+      b.innerHTML='<span class="sw" style="background:'+SPECIES[i].color+'"></span>'+SPECIES[i].plural;
+      if(i===selected){b.classList.add('sel');b.style.background=SPECIES[i].color;}
+      b.addEventListener('click',function(){
+        selected=i;
+        pickerBtns.forEach(function(p,j){p.classList.toggle('sel',j===i);p.style.background=j===i?SPECIES[j].color:'transparent';});
+      });
+      pk.appendChild(b);pickerBtns.push(b);
+    })(i);
+  }
+  var seg=document.getElementById('seg');
+  for(i=0;i<4;i++){
+    (function(i){
+      var b=document.createElement('button');b.textContent=SPEED_NAMES[i];
+      if(i===speed)b.classList.add('sel');
+      b.addEventListener('click',function(){
+        speed=i;
+        Array.prototype.forEach.call(seg.querySelectorAll('button'),function(x,j){x.classList.toggle('sel',j===speed);});
+      });
+      seg.appendChild(b);
+    })(i);
+  }
+  var mb=document.getElementById('meteor');
+  mb.addEventListener('click',function(){
+    if(mb.disabled||!islands.length)return;
+    var il=(Math.random()*islands.length)|0;
+    strike(il,false);
+    mb.disabled=true;mb.textContent='cooling';
+    setTimeout(function(){mb.disabled=false;mb.textContent='Meteor';},15000);
+  });
+}
+
+canvas.addEventListener('pointermove',function(e){
+  var il=cellIsle(e);hoverIsle=il;dirty=true;
+  canvas.style.cursor=il>=0?'pointer':'default';
+  if(il>=0){
+    var io=islands[il],parts=[],sp;
+    for(sp=0;sp<4;sp++){
+      var s=sumsByIsle[il]?(sumsByIsle[il][sp]||0):0;
+      if(s>=1)parts.push(Math.round(s)+' '+SPECIES[sp].plural);
+    }
+    tip.innerHTML='<span class="tn">Isla '+io.name+'</span><br><span class="tc">'+(parts.length?parts.join(' · '):'uninhabited')+(io.volcano?' · volcanic':'')+'</span>';
+    tip.style.display='block';
+    var fr=frame.getBoundingClientRect(),cr=canvas.getBoundingClientRect();
+    var lx=e.clientX-fr.left+14,ly=e.clientY-fr.top+12;
+    if(lx>fr.width-190)lx-=210;if(ly>fr.height-70)ly-=80;
+    tip.style.left=lx+'px';tip.style.top=ly+'px';
+  }else tip.style.display='none';
+});
+canvas.addEventListener('pointerleave',function(){hoverIsle=-1;tip.style.display='none';dirty=true;});
+canvas.addEventListener('click',function(e){
+  var il=cellIsle(e);
+  if(il>=0)release(il);
+});
+
+makeWorld();
+buildUI();
+sizeCanvas();
+window.addEventListener('resize',sizeCanvas);
+if(MQ.addEventListener)MQ.addEventListener('change',sizeCanvas);
+log('the survey begins — '+islands.length+' islands charted');
+var firstIl=(Math.random()*islands.length)|0;
+seedArrival(0,firstIl,12);
+sumsByIsle=islands.map(function(){return [0,0,0,0];});
+sumsByIsle[firstIl][0]=islandPop(0,firstIl);
+prevTotals[0]=sumsByIsle[firstIl][0];
+buildDots();updateChips();
+
+var last=performance.now(),acc=0;
+function loop(now){
+  var dt=Math.min(250,now-last);last=now;
+  if(speed>0){acc+=dt;while(acc>=SPEEDS[speed]){acc-=SPEEDS[speed];tick();}}
+  if(dirty||flashes.length||anyGlow){render(now);dirty=false;}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epicycles — Harmonograph Nº 004</title>
+<style>
+:root{
+  --paper:#EFF3F6;
+  --ink:#2B5D8C;
+  --red:#D14B3A;
+  --grid:#C9D4DC;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--paper)}
+#c{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+
+#panel{
+  position:fixed;top:18px;left:18px;width:256px;
+  background:rgba(239,243,246,.93);
+  border:1px solid var(--ink);
+  box-shadow:5px 5px 0 rgba(43,93,140,.16);
+  color:var(--ink);
+  font-family:var(--sans);
+}
+#panel header{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:10px 12px 8px;border-bottom:1px solid var(--ink);
+}
+#panel h1{font-size:15px;font-weight:600;letter-spacing:.3em}
+#panel header small{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;opacity:.75}
+#panel .body{padding:11px 12px 12px}
+.instr{font-size:11.5px;line-height:1.5;margin-bottom:10px}
+
+.seg{display:flex;border:1px solid var(--ink);margin-bottom:11px}
+.seg button{
+  flex:1;padding:6px 0;border:0;background:transparent;color:var(--ink);
+  font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;
+}
+.seg button + button{border-left:1px solid var(--ink)}
+.seg button.on{background:var(--ink);color:var(--paper)}
+
+.sl{display:grid;grid-template-columns:56px 1fr 46px;gap:8px;align-items:center;margin:7px 0}
+.sl label{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase}
+.sl output{font-family:var(--mono);font-size:11px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;cursor:ew-resize}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4.5px;background:var(--paper);border:1.5px solid var(--ink);border-radius:0}
+input[type=range]::-moz-range-track{height:2px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:10px;height:10px;background:var(--paper);border:1.5px solid var(--ink);border-radius:0}
+
+.acts{display:flex;gap:8px;margin-top:11px}
+.acts button{
+  flex:1;padding:7px 0;border:1px solid var(--ink);background:transparent;color:var(--ink);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;border-radius:0;
+}
+.acts button:active{background:var(--ink);color:var(--paper)}
+#seedBtn{border-color:var(--red);color:var(--red)}
+#seedBtn:active{background:var(--red);color:var(--paper)}
+
+.readout{
+  font-family:var(--mono);font-size:10.5px;line-height:1.65;white-space:pre;
+  border-top:1px dashed var(--ink);margin-top:11px;padding-top:8px;
+}
+.hint{font-family:var(--mono);font-size:9px;letter-spacing:.04em;opacity:.55;margin-top:7px}
+
+#toast{
+  position:fixed;top:18px;right:18px;padding:8px 13px;
+  background:var(--paper);border:1px solid var(--ink);color:var(--ink);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;
+  opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .25s;pointer-events:none;
+}
+#toast.show{opacity:1;transform:none}
+
+@media (max-width:640px){
+  #panel{top:auto;bottom:10px;left:10px;right:10px;width:auto}
+  #panel .body{padding:8px 10px 10px}
+  .instr{font-size:10.5px;margin-bottom:7px}
+  .sl{margin:4px 0}
+  .readout,.hint{display:none}
+  .seg{margin-bottom:8px}
+  #toast{top:12px;right:12px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<aside id="panel">
+  <header>
+    <h1>EPICYCLES</h1>
+    <small>Nº 004 · harmonograph</small>
+  </header>
+  <div class="body">
+    <p class="instr">Move your pointer — the anchor chases it loosely while three chained arms swing and draw. Switch to auto and the anchor orbits on its own.</p>
+
+    <div class="seg" role="group" aria-label="mode">
+      <button type="button" data-m="follow" class="on">follow me</button>
+      <button type="button" data-m="auto">auto-play</button>
+    </div>
+
+    <div class="sl"><label for="l1">arm 1</label><input type="range" id="l1" min="20" max="200" step="1" value="90"><output id="l1v"></output></div>
+    <div class="sl"><label for="l2">arm 2</label><input type="range" id="l2" min="20" max="200" step="1" value="62"><output id="l2v"></output></div>
+    <div class="sl"><label for="l3">arm 3</label><input type="range" id="l3" min="10" max="200" step="1" value="44"><output id="l3v"></output></div>
+    <div class="sl"><label for="w1">speed 1</label><input type="range" id="w1" min="-3" max="3" step="0.01" value="1.1"><output id="w1v"></output></div>
+    <div class="sl"><label for="w2">speed 2</label><input type="range" id="w2" min="-3" max="3" step="0.01" value="-1.75"><output id="w2v"></output></div>
+
+    <div class="acts">
+      <button type="button" id="seedBtn">copy pattern seed</button>
+      <button type="button" id="clearBtn">clear</button>
+    </div>
+
+    <div class="readout" id="readout"></div>
+    <div class="hint">[A] mode · [C] clear trail · seed → url #hash</div>
+  </div>
+</aside>
+
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+"use strict";
+const TAU = Math.PI * 2;
+const COL = { ink:"#2B5D8C", red:"#D14B3A", paper:"#EFF3F6", grid:"#C9D4DC", gridMajor:"#B6C4CE" };
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const gridCv = document.createElement("canvas");
+const trail = document.createElement("canvas");
+const tctx = trail.getContext("2d");
+
+let W = 0, H = 0, DPR = 1, CX = 0, CY = 0;
+
+const S = { l1:90, l2:62, l3:44, w1:1.10, w2:-1.75, mode:"follow" };
+const st = { x:0, y:0, vx:0, vy:0, a1:0.4, a2:1.9, a3:3.6, t:0, px:null, py:null };
+let pointer = null;
+
+const $ = id => document.getElementById(id);
+const sliders = { l1:$("l1"), l2:$("l2"), l3:$("l3"), w1:$("w1"), w2:$("w2") };
+const outs    = { l1:$("l1v"), l2:$("l2v"), l3:$("l3v"), w1:$("w1v"), w2:$("w2v") };
+const readout = $("readout");
+const toastEl = $("toast");
+
+const fmtLen = v => String(Math.round(v)).padStart(3,"0");
+const fmtSpd = v => (v < 0 ? "\u2212" : "+") + Math.abs(v).toFixed(2);
+const fmtPos = v => (v < 0 ? "\u2212" : "+") + String(Math.round(Math.abs(v))).padStart(4,"0");
+
+function buildGrid(){
+  gridCv.width = W * DPR; gridCv.height = H * DPR;
+  const g = gridCv.getContext("2d");
+  g.setTransform(DPR,0,0,DPR,0,0);
+  g.fillStyle = COL.paper;
+  g.fillRect(0,0,W,H);
+  g.lineWidth = 1;
+  g.strokeStyle = COL.grid;
+  g.beginPath();
+  for(let x=24; x<W; x+=24){ g.moveTo(x+.5,0); g.lineTo(x+.5,H); }
+  for(let y=24; y<H; y+=24){ g.moveTo(0,y+.5); g.lineTo(W,y+.5); }
+  g.stroke();
+  g.strokeStyle = COL.gridMajor;
+  g.beginPath();
+  for(let x=120; x<W; x+=120){ g.moveTo(x+.5,0); g.lineTo(x+.5,H); }
+  for(let y=120; y<H; y+=120){ g.moveTo(0,y+.5); g.lineTo(W,y+.5); }
+  g.stroke();
+  g.strokeStyle = COL.ink;
+  g.globalAlpha = .5;
+  g.beginPath();
+  g.moveTo(CX, CY-8); g.lineTo(CX, CY+8);
+  g.moveTo(CX-8, CY); g.lineTo(CX+8, CY);
+  g.stroke();
+  g.globalAlpha = 1;
+}
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  CX = W/2; CY = H/2;
+  let snap = null;
+  if (trail.width > 0){
+    snap = document.createElement("canvas");
+    snap.width = trail.width; snap.height = trail.height;
+    snap.getContext("2d").drawImage(trail, 0, 0);
+  }
+  canvas.width = W*DPR; canvas.height = H*DPR;
+  canvas.style.width = W+"px"; canvas.style.height = H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  trail.width = W*DPR; trail.height = H*DPR;
+  tctx.setTransform(DPR,0,0,DPR,0,0);
+  if (snap){
+    tctx.save();
+    tctx.setTransform(1,0,0,1,0,0);
+    tctx.drawImage(snap, 0, 0, trail.width, trail.height);
+    tctx.restore();
+  }
+  buildGrid();
+  if (st.px === null){ st.x = CX; st.y = CY; }
+}
+
+canvas.addEventListener("pointermove", e => { pointer = { x:e.clientX, y:e.clientY }; });
+canvas.addEventListener("pointerdown", e => { pointer = { x:e.clientX, y:e.clientY }; });
+
+function w3(){ return S.w2 * 0.382; }
+
+function clearTrail(){
+  tctx.clearRect(0,0,W,H);
+}
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now - last)/1000, 0.05);
+  last = now;
+  st.t += dt;
+
+  let tx, ty;
+  if (S.mode === "follow"){
+    tx = pointer ? pointer.x : CX;
+    ty = pointer ? pointer.y : CY;
+  } else {
+    const R = Math.min(W,H) * 0.22;
+    tx = CX + Math.cos(st.t * 0.5) * R;
+    ty = CY + Math.sin(st.t * 0.5) * R;
+  }
+  st.vx += ((tx - st.x) * 46 - st.vx * 7.5) * dt;
+  st.vy += ((ty - st.y) * 46 - st.vy * 7.5) * dt;
+  st.x += st.vx * dt;
+  st.y += st.vy * dt;
+
+  st.a1 = (st.a1 + S.w1 * dt) % TAU;
+  st.a2 = (st.a2 + S.w2 * dt) % TAU;
+  st.a3 = (st.a3 + w3() * dt) % TAU;
+
+  const j1x = st.x  + Math.cos(st.a1) * S.l1;
+  const j1y = st.y  + Math.sin(st.a1) * S.l1;
+  const j2x = j1x   + Math.cos(st.a2) * S.l2;
+  const j2y = j1y   + Math.sin(st.a2) * S.l2;
+  const px  = j2x   + Math.cos(st.a3) * S.l3;
+  const py  = j2y   + Math.sin(st.a3) * S.l3;
+
+  tctx.globalCompositeOperation = "destination-in";
+  tctx.fillStyle = "rgba(0,0,0,0.995)";
+  tctx.fillRect(0,0,W,H);
+  tctx.globalCompositeOperation = "source-over";
+
+  if (st.px !== null){
+    const dx = px - st.px, dy = py - st.py;
+    if (dx*dx + dy*dy < 6400){
+      tctx.strokeStyle = "rgba(43,93,140,0.9)";
+      tctx.lineWidth = 1.5;
+      tctx.lineCap = "round";
+      tctx.beginPath();
+      tctx.moveTo(st.px, st.py);
+      tctx.lineTo(px, py);
+      tctx.stroke();
+    }
+  }
+  st.px = px; st.py = py;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.drawImage(gridCv, 0, 0, W, H);
+  ctx.drawImage(trail, 0, 0, W, H);
+  drawMachine(j1x, j1y, j2x, j2y, px, py);
+
+  readout.textContent =
+    "A  x " + fmtPos(st.x) + "  y " + fmtPos(st.y) + "\n" +
+    "P  x " + fmtPos(px)   + "  y " + fmtPos(py)   + "\n" +
+    "\u03C9  " + fmtSpd(S.w1) + "  " + fmtSpd(S.w2) + "  w3 " + fmtSpd(w3()) + "\n" +
+    "\u03B8  " + st.a1.toFixed(2) + "  " + st.a2.toFixed(2) + "  " + st.a3.toFixed(2);
+
+  requestAnimationFrame(frame);
+}
+
+function circle(x, y, r){
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.stroke();
+}
+function dot(x, y, r, col){
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+function drawMachine(j1x, j1y, j2x, j2y, px, py){
+  ctx.save();
+  ctx.strokeStyle = COL.ink;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.28;
+  circle(st.x, st.y, S.l1);
+  circle(j1x, j1y, S.l2);
+  circle(j2x, j2y, S.l3);
+  ctx.globalAlpha = 1;
+
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(st.x, st.y);
+  ctx.lineTo(j1x, j1y);
+  ctx.lineTo(j2x, j2y);
+  ctx.lineTo(px, py);
+  ctx.stroke();
+
+  const joints = [[st.x,st.y],[j1x,j1y],[j2x,j2y]];
+  for (const [x,y] of joints) dot(x, y, 2.2, COL.ink);
+  circle(st.x, st.y, 6);
+
+  dot(px, py, 3.2, COL.red);
+  ctx.strokeStyle = COL.red;
+  ctx.lineWidth = 1.2;
+  circle(px, py, 7.5);
+  ctx.beginPath();
+  ctx.moveTo(px-11, py); ctx.lineTo(px-8.5, py);
+  ctx.moveTo(px+8.5, py); ctx.lineTo(px+11, py);
+  ctx.moveTo(px, py-11); ctx.lineTo(px, py-8.5);
+  ctx.moveTo(px, py+8.5); ctx.lineTo(px, py+11);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function syncUI(){
+  for (const k in sliders){
+    sliders[k].value = S[k];
+    outs[k].textContent = (k[0] === "l") ? fmtLen(S[k]) : fmtSpd(S[k]);
+  }
+  document.querySelectorAll(".seg button").forEach(b =>
+    b.classList.toggle("on", b.dataset.m === S.mode));
+}
+
+for (const k in sliders){
+  sliders[k].addEventListener("input", () => {
+    S[k] = parseFloat(sliders[k].value);
+    outs[k].textContent = (k[0] === "l") ? fmtLen(S[k]) : fmtSpd(S[k]);
+  });
+}
+
+document.querySelectorAll(".seg button").forEach(b =>
+  b.addEventListener("click", () => { S.mode = b.dataset.m; syncUI(); }));
+
+function seedHash(){
+  return "#l1=" + Math.round(S.l1) +
+         "&l2=" + Math.round(S.l2) +
+         "&l3=" + Math.round(S.l3) +
+         "&w1=" + S.w1.toFixed(2) +
+         "&w2=" + S.w2.toFixed(2) +
+         "&m=" + S.mode;
+}
+function applyHash(){
+  if (location.hash.length < 2) return;
+  const p = new URLSearchParams(location.hash.slice(1));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  for (const k of ["l1","l2","l3","w1","w2"]){
+    if (p.has(k)){
+      const v = parseFloat(p.get(k));
+      if (isFinite(v)) S[k] = clamp(v, parseFloat(sliders[k].min), parseFloat(sliders[k].max));
+    }
+  }
+  const m = p.get("m");
+  if (m === "auto" || m === "follow") S.mode = m;
+}
+
+let toastTimer = 0;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+}
+function fallbackCopy(text){
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch(e) {}
+  ta.remove();
+}
+function copyText(text){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+$("seedBtn").addEventListener("click", () => {
+  const h = seedHash();
+  let ok = true;
+  try { history.replaceState(null, "", h); }
+  catch(e) { try { location.hash = h; } catch(e2) { ok = false; } }
+  copyText(location.href);
+  toast(ok ? "SEED COPIED \u00B7 URL UPDATED" : "URL HASH SET");
+});
+$("clearBtn").addEventListener("click", () => { clearTrail(); toast("TRAIL CLEARED"); });
+
+addEventListener("keydown", e => {
+  if (e.target && e.target.tagName === "INPUT") return;
+  if (e.key === "a" || e.key === "A"){
+    S.mode = S.mode === "follow" ? "auto" : "follow";
+    syncUI();
+  }
+  if (e.key === "c" || e.key === "C"){ clearTrail(); toast("TRAIL CLEARED"); }
+});
+
+addEventListener("resize", resize);
+
+applyHash();
+resize();
+syncUI();
+st.x = CX; st.y = CY;
+pointer = { x:CX, y:CY };
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

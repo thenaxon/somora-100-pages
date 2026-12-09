@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knot Untangler</title>
+<style>
+  :root{
+    --parchment:#F4F1DE;
+    --slate:#3D405B;
+    --terracotta:#E07A5F;
+    --sage:#81B29A;
+    --sand:#F2CC8F;
+    --ink:#2b2d42;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{
+    background:
+      radial-gradient(circle at 30% 20%, #fbf9ee 0%, transparent 55%),
+      radial-gradient(circle at 75% 85%, #ece8d0 0%, transparent 50%),
+      var(--parchment);
+    color:var(--slate);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    height:100dvh;
+    overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+  }
+  /* subtle paper grain */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    pointer-events:none;
+    opacity:.06;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(61,64,91,.7) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(61,64,91,.7) 0 1px, transparent 1px 3px);
+    mix-blend-mode:multiply;
+    z-index:0;
+  }
+
+  header{
+    position:relative;
+    z-index:5;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:14px clamp(14px,3vw,28px);
+    border-bottom:1px solid rgba(61,64,91,.16);
+    background:linear-gradient(180deg, rgba(244,241,222,.92), rgba(244,241,222,.55));
+    backdrop-filter:blur(1px);
+    flex-wrap:wrap;
+  }
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:12px;
+    min-width:0;
+  }
+  .brand h1{
+    font-size:clamp(1.05rem,2.4vw,1.5rem);
+    font-weight:750;
+    letter-spacing:.02em;
+    line-height:1;
+    white-space:nowrap;
+  }
+  .brand .sub{
+    font-family:ui-monospace, "SF Mono", Menlo, monospace;
+    font-size:.66rem;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:rgba(61,64,91,.55);
+    white-space:nowrap;
+  }
+  .stats{
+    display:flex;
+    align-items:center;
+    gap:clamp(12px,2.5vw,26px);
+    font-family:ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .stat{ display:flex; flex-direction:column; gap:2px; line-height:1; }
+  .stat .k{
+    font-size:.55rem;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(61,64,91,.5);
+  }
+  .stat .v{
+    font-size:clamp(.95rem,2vw,1.15rem);
+    font-weight:600;
+    color:var(--slate);
+    font-variant-numeric:tabular-nums;
+    transition:color .25s;
+  }
+  .stat.flash .v{ color:var(--terracotta); }
+  .stat .v small{ font-size:.6em; opacity:.5; font-weight:400; }
+
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  button{
+    font-family:ui-monospace, "SF Mono", Menlo, monospace;
+    font-size:.72rem;
+    letter-spacing:.08em;
+    color:var(--slate);
+    background:rgba(255,255,255,.5);
+    border:1px solid rgba(61,64,91,.28);
+    border-radius:999px;
+    padding:8px 15px;
+    cursor:pointer;
+    transition:background .18s, transform .12s, box-shadow .18s;
+    -webkit-user-select:none; user-select:none;
+  }
+  button:hover{ background:rgba(255,255,255,.9); box-shadow:0 2px 8px rgba(61,64,91,.12); }
+  button:active{ transform:scale(.96); }
+  button.solid{
+    background:var(--slate);
+    color:var(--parchment);
+    border-color:var(--slate);
+  }
+  button.solid:hover{ background:#4c5075; }
+  button:disabled{ opacity:.45; cursor:default; transform:none; box-shadow:none; }
+
+  main{
+    position:relative;
+    flex:1;
+    min-height:0;
+    overflow:hidden;
+  }
+  canvas{
+    display:block;
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    touch-action:none;
+    cursor:grab;
+  }
+  canvas.grabbing{ cursor:grabbing; }
+  canvas.pointing{ cursor:pointer; }
+
+  /* hint strip */
+  .hint{
+    position:absolute;
+    left:50%;
+    bottom:clamp(10px,2.5vh,22px);
+    transform:translateX(-50%);
+    z-index:4;
+    font-family:ui-monospace, monospace;
+    font-size:.66rem;
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:rgba(61,64,91,.55);
+    background:rgba(244,241,222,.78);
+    border:1px solid rgba(61,64,91,.14);
+    padding:7px 16px;
+    border-radius:999px;
+    white-space:nowrap;
+    pointer-events:none;
+    transition:opacity .5s;
+    max-width:92vw;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  @media (max-width:560px){
+    .hint{ font-size:.56rem; letter-spacing:.08em; }
+    .brand .sub{ display:none; }
+  }
+  @media (max-width:430px){
+    header{ padding:10px 12px; gap:8px; }
+    .brand h1{ font-size:1rem; }
+    .stats{ gap:14px; }
+    .stat .k{ font-size:.5rem; }
+    button{ padding:7px 11px; font-size:.66rem; }
+    .hint{ max-width:88vw; }
+  }
+
+  /* win overlay */
+  .win{
+    position:absolute;
+    inset:0;
+    z-index:8;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    background:radial-gradient(circle at 50% 45%, rgba(244,241,222,.35), rgba(244,241,222,.82));
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .6s ease;
+  }
+  .win.show{ opacity:1; pointer-events:auto; }
+  .win-card{
+    text-align:center;
+    background:rgba(250,248,238,.94);
+    border:1px solid rgba(61,64,91,.15);
+    border-radius:20px;
+    padding:clamp(24px,5vw,42px) clamp(26px,6vw,54px);
+    box-shadow:0 24px 60px -20px rgba(61,64,91,.35);
+    transform:translateY(14px) scale(.97);
+    transition:transform .6s cubic-bezier(.2,.9,.3,1.2);
+    max-width:340px;
+  }
+  .win.show .win-card{ transform:translateY(0) scale(1); }
+  .win-card .knotmark{
+    font-size:clamp(2.2rem,7vw,3rem);
+    color:var(--sage);
+    line-height:1;
+    margin-bottom:10px;
+  }
+  .win-card h2{
+    font-size:clamp(1.3rem,4vw,1.8rem);
+    letter-spacing:.01em;
+    margin-bottom:8px;
+  }
+  .win-card p{
+    font-size:.82rem;
+    line-height:1.5;
+    color:rgba(61,64,91,.7);
+    margin-bottom:20px;
+  }
+  .win-card .tally{
+    font-family:ui-monospace, monospace;
+    font-size:.78rem;
+    color:rgba(61,64,91,.8);
+    margin-bottom:20px;
+    letter-spacing:.05em;
+  }
+  .win-card .tally b{ color:var(--terracotta); font-size:1.05rem; }
+
+  footer{
+    position:relative;
+    z-index:4;
+    display:none;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Knot Untangler</h1>
+      <span class="sub">a study in over &amp; under</span>
+    </div>
+    <div class="stats">
+      <div class="stat" id="statMoves">
+        <span class="k">Moves</span>
+        <span class="v" id="moves">0</span>
+      </div>
+      <div class="stat" id="statTime">
+        <span class="k">Time</span>
+        <span class="v" id="clock">00:00</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="resetBtn" class="solid" title="Shuffle a new knot (R)">New Knot</button>
+      <button id="undoBtn" title="Undo last move (Z)">Undo</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="canvas" aria-label="Interactive knot puzzle. Click a crossing to flip it over or under. Drag to rotate, scroll to zoom."></canvas>
+    <div class="hint" id="hint">flip crossings so over &amp; under alternate · drag to rotate · scroll to zoom</div>
+
+    <div class="win" id="win">
+      <div class="win-card">
+        <div class="knotmark">&#8734;</div>
+        <h2>Untangled.</h2>
+        <p>The last crossing slipped free and the rope lies calm and taut.</p>
+        <div class="tally"><b id="winMoves">0</b> moves &nbsp;·&nbsp; <b id="winTime">00:00</b></div>
+        <button id="againBtn" class="solid">Tie a new knot</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+  const movesEl = document.getElementById('moves');
+  const clockEl = document.getElementById('clock');
+  const winEl = document.getElementById('win');
+  const hintEl = document.getElementById('hint');
+
+  const COL = {
+    parchment:'#F4F1DE',
+    slate:'#3D405B',
+    terracotta:'#E07A5F',
+    sage:'#81B29A',
+    sand:'#F2CC8F'
+  };
+
+  /* ----------------------------------------------------------------
+     GEOMETRY STATE
+     The knot is a closed loop defined as a smooth Catmull-Rom spline
+     sampled into many points. Crossings are computed from the sampled
+     polyline of the *base* shape. Each crossing has an over/under bit.
+     A "solved" knot = crossings ordered consistently (all strand A over
+     or a consistent alternation that reads as unknotted).
+  ---------------------------------------------------------------- */
+
+  let DPR = 1, CW = 0, CH = 0;
+  let view = { rot: -0.18, zoom: 1, panX: 0, panY: 0 };
+  let lastLoop = null;   // last drawn screen-space loop, for hit testing
+
+  // Base control points live in a normalized [-1,1] space, scaled to fit.
+  let controls = [];      // array of {x,y}
+  let samples = [];       // densely sampled points {x,y,t}
+  let crossings = [];     // { i, j, x, y, angle, over:boolean, aIdx, bIdx }
+  let segments = [];      // precomputed strand segments between crossings
+
+  let board = { cx:0, cy:0, scale:1 };
+
+  let moves = 0;
+  let solvedTime = 0;
+  let startTime = 0;
+  let running = false;
+  let won = false;
+  let history = [];
+
+  // motion
+  let relax = 0;          // 0..1 relaxation progress when solved
+  let snapT = 0;          // snap animation timer
+  let winTimer = null;    // pending win-overlay reveal
+  let intro = 0;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- deterministic-ish shape generation ---------- */
+  // The base loop is a star polygon (pentagram / heptagram) traced in
+  // star order, then smoothed with Chaikin corner-cutting. Tracing in
+  // star order is what produces real self-crossings rather than a
+  // simple sunburst outline.
+
+  function makeKnot(){
+    // coprime (n, skip) pairs guarantee a single, self-crossing loop
+    const configs = [[5,2],[5,2],[7,2],[7,3]];
+    const cfg = configs[(Math.random()*configs.length)|0];
+    const n = cfg[0], skip = cfg[1];
+    const seed = Math.random()*Math.PI*2;
+    const baseR = 0.70;
+    const verts = [];
+    for(let i=0;i<n;i++){
+      const a = seed + i*2*Math.PI/n;
+      const rr = baseR + (Math.random()-0.5)*0.10;
+      verts.push({ x:Math.cos(a)*rr, y:Math.sin(a)*rr });
+    }
+    // walk the vertices in star order (stepping by `skip`)
+    const ordered = [];
+    let idx = 0;
+    for(let i=0;i<n;i++){
+      const v = verts[idx];
+      ordered.push({
+        x: v.x + (Math.random()-0.5)*0.045,
+        y: v.y + (Math.random()-0.5)*0.045
+      });
+      idx = (idx + skip) % n;
+    }
+    return ordered;
+  }
+
+  // Chaikin corner cutting: repeatedly bevel each corner of the closed
+  // polygon, converging on a smooth quadratic B-spline without the
+  // overshoot that can add spurious crossings.
+  function chaikin(pts, iters){
+    let p = pts.map(q=>({x:q.x, y:q.y}));
+    for(let it=0; it<iters; it++){
+      const out = [];
+      const n = p.length;
+      for(let i=0;i<n;i++){
+        const a = p[i], b = p[(i+1)%n];
+        out.push({ x:a.x*0.75 + b.x*0.25, y:a.y*0.75 + b.y*0.25 });
+        out.push({ x:a.x*0.25 + b.x*0.75, y:a.y*0.25 + b.y*0.75 });
+      }
+      p = out;
+    }
+    return p;
+  }
+
+  function buildSamples(iters){
+    const pts = chaikin(controls, iters || 6);
+    const L = pts.length;
+    samples = pts.map((q,i)=>({ x:q.x, y:q.y, t:i/L }));
+  }
+
+  /* ---------- crossing detection ---------- */
+  function segIntersect(a,b,c,d){
+    const r = {x:b.x-a.x, y:b.y-a.y};
+    const s = {x:d.x-c.x, y:d.y-c.y};
+    const den = r.x*s.y - r.y*s.x;
+    if(Math.abs(den) < 1e-9) return null;
+    const t = ((c.x-a.x)*s.y - (c.y-a.y)*s.x)/den;
+    const u = ((c.x-a.x)*r.y - (c.y-a.y)*r.x)/den;
+    if(t>0.001 && t<0.999 && u>0.001 && u<0.999) return {t,u};
+    return null;
+  }
+
+  function detectCrossings(){
+    crossings = [];
+    // convert crossing candidates from the smooth sampled polyline
+    // (work in normalized space, then everything else positions later)
+    const N = samples.length;
+    const step = 1;
+    for(let i=0;i<N;i+=step){
+      const a = samples[i], b = samples[(i+1)%N];
+      for(let j=i+3;j<N;j++){
+        // skip near-adjacent along the loop
+        if(j-i < 4) continue;
+        if(i===0 && j >= N-3) continue;
+        const c = samples[j], d = samples[(j+1)%N];
+        const hit = segIntersect(a,b,c,d);
+        if(hit){
+          const x = a.x + (b.x-a.x)*hit.t;
+          const y = a.y + (b.y-a.y)*hit.t;
+          const ang = Math.atan2(d.y-c.y, d.x-c.x);
+          const aAng = Math.atan2(b.y-a.y, b.x-a.x);
+          crossings.push({
+            i, j, x, y,
+            ta: samples[i].t + (samples[(i+1)%N].t - samples[i].t)*hit.t,
+            tb: samples[j].t + (samples[(j+1)%N].t - samples[j].t)*hit.u,
+            angle: ang,
+            aAngle: aAng,
+            over: Math.random() < 0.5,
+            id: crossings.length
+          });
+        }
+      }
+    }
+    // merge duplicate/very-close crossings from dense sampling
+    const merged = [];
+    for(const c of crossings){
+      let dup = false;
+      for(const m of merged){
+        if(Math.hypot(c.x-m.x, c.y-m.y) < 0.04){ dup = true; break; }
+      }
+      if(!dup) merged.push(c);
+    }
+    // cap crossing count so puzzle stays sane
+    merged.sort((p,q)=> Math.hypot(p.x,p.y)-Math.hypot(q.x,q.y));
+    crossings = merged.slice(0, Math.min(merged.length, 7));
+    crossings.forEach((c,idx)=>{ c.id = idx; c.over = Math.random()<0.5; });
+  }
+
+  /* ---------- Does the over/under pattern read as untangled? ---------- */
+  // A knot is "solved" when, tracing the loop, crossings occur in a
+  // consistent alternating over/under sequence AND their spatial order
+  // along the loop matches the opposite strand's order (i.e. the
+  // crossing signs form a coherent unknot pattern). We define a simple
+  // but satisfying rule: the over/under bits, sorted by position along
+  // the loop, must alternate (over, under, over, under ...).
+  function isSolved(){
+    if(crossings.length < 2) return true;
+    const ordered = crossings.slice().sort((a,b)=> a.ta - b.ta);
+    // consistency score: when is each crossing "over"?
+    const bits = ordered.map(c=> c.over ? 1 : 0);
+    // the loop is untangled when bits, traversed around, alternate.
+    let alt = true;
+    for(let i=1;i<bits.length;i++){
+      if(bits[i] === bits[i-1]){ alt=false; break; }
+    }
+    // also allow fully consistent (all same) if even count? no — must alternate.
+    return alt;
+  }
+
+  function countDisordered(){
+    const ordered = crossings.slice().sort((a,b)=> a.ta - b.ta);
+    let bad = 0;
+    for(let i=1;i<ordered.length;i++){
+      if(ordered[i].over === ordered[i-1].over) bad++;
+    }
+    return bad;
+  }
+
+  // ids of crossings whose over/under matches an immediate neighbour
+  // along the rope — these are the ones still breaking the alternation.
+  function badCrossingIds(){
+    const ordered = crossings.slice().sort((a,b)=> a.ta - b.ta);
+    const bad = new Set();
+    for(let i=1;i<ordered.length;i++){
+      if(ordered[i].over === ordered[i-1].over){
+        bad.add(ordered[i].id);
+        bad.add(ordered[i-1].id);
+      }
+    }
+    return bad;
+  }
+
+  /* ----------------------------------------------------------------
+     RENDER
+  ---------------------------------------------------------------- */
+
+  function layout(){
+    CW = stage.clientWidth;
+    CH = stage.clientHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(CW*DPR);
+    canvas.height = Math.round(CH*DPR);
+    canvas.style.width = CW+'px';
+    canvas.style.height = CH+'px';
+    board.cx = CW/2;
+    board.cy = CH/2;
+    board.scale = Math.min(CW, CH) * 0.46;
+  }
+
+  function worldToScreen(px, py){
+    // normalized -> screen with rotation / zoom / pan
+    let x = px * board.scale;
+    let y = py * board.scale;
+    const c = Math.cos(view.rot), s = Math.sin(view.rot);
+    let rx = x*c - y*s;
+    let ry = x*s + y*c;
+    rx *= view.zoom;
+    ry *= view.zoom;
+    return { x: board.cx + rx + view.panX, y: board.cy + ry + view.panY };
+  }
+  function screenToWorld(sx, sy){
+    let rx = (sx - board.cx - view.panX)/view.zoom;
+    let ry = (sy - board.cy - view.panY)/view.zoom;
+    const c = Math.cos(-view.rot), s = Math.sin(-view.rot);
+    let x = rx*c - ry*s;
+    let y = rx*s + ry*c;
+    return { x: x/board.scale, y: y/board.scale };
+  }
+
+  // relaxation easing: when solved, the loop gently expands toward a
+  // relaxed circle and the wobble flattens.
+  function relaxedPoint(smp, k){
+    // target: a calm circle of radius r0, offset by the original angle
+    const ang = Math.atan2(smp.y, smp.x);
+    const r0 = 0.58;
+    const tx = Math.cos(ang)*r0;
+    const ty = Math.sin(ang)*r0;
+    return {
+      x: smp.x*(1-k) + tx*k,
+      y: smp.y*(1-k) + ty*k
+    };
+  }
+
+  function drawRopePath(points, offset){
+    // draw a smooth path through screen points; offset used for shadow pass
+    ctx.beginPath();
+    const p0 = points[0];
+    ctx.moveTo(p0.x+offset, p0.y+offset);
+    for(let i=1;i<points.length;i++){
+      const p = points[i];
+      ctx.lineTo(p.x+offset, p.y+offset);
+    }
+    ctx.closePath();
+  }
+
+  function draw(){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,CW,CH);
+
+    if(!samples.length) return;
+
+    const k = relax * 0.85;   // flatten toward circle as solved
+    const wobble = Math.sin(performance.now()*0.0011) * 0.006 * (won?0:1);
+
+    // build screen-space loop points (with relaxation + breathing)
+    const loop = [];
+    for(let i=0;i<samples.length;i++){
+      const s = samples[i];
+      const rp = relaxedPoint(s, k);
+      // gentle breathing
+      const breathe = 1 + wobble*(0.5+0.5*Math.sin(i*0.4 + performance.now()*0.0008));
+      loop.push(worldToScreen(rp.x*breathe, rp.y*breathe));
+    }
+    lastLoop = loop;
+
+    // ---------- soft drop shadow of whole knot ----------
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    drawRopePath(loop, 4);
+    ctx.strokeStyle = 'rgba(61,64,91,0.11)';
+    ctx.lineWidth = Math.max(16, board.scale*0.085);
+    ctx.stroke();
+    ctx.restore();
+
+    // ---------- rope base (dark underlay) ----------
+    const ropeW = Math.max(11, Math.min(22, board.scale*0.070));
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    drawRopePath(loop, 0);
+    ctx.strokeStyle = 'rgba(61,64,91,0.35)';
+    ctx.lineWidth = ropeW + 4;
+    ctx.stroke();
+    ctx.restore();
+
+    // ---------- rope body with soft cylindrical shading ----------
+    // We draw the rope in segments, then layer crossings on top with
+    // proper over/under occlusion.
+    drawRopeWithCrossings(loop, ropeW, k);
+
+    // ---------- crossing markers ----------
+    drawCrossingMarkers(loop);
+
+    // ---------- solved glow ----------
+    if(relax > 0.02){
+      ctx.save();
+      ctx.globalAlpha = relax*0.5;
+      drawRopePath(loop, 0);
+      ctx.strokeStyle = 'rgba(129,178,154,0.9)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([2, 10]);
+      ctx.lineDashOffset = -performance.now()*0.02;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawRopeWithCrossings(loop, ropeW, k){
+    const N = loop.length;
+    // sort crossings by their screen depth heuristic: use ta so drawing
+    // order is stable, then override occlusion at each crossing.
+    // We render the base rope first as a shaded tube...
+    const gradCol = COL.terracotta;
+
+    // ---- main tube using two parallel strokes to fake cylindrical light
+    function tube(pass){
+      ctx.save();
+      ctx.lineJoin='round'; ctx.lineCap='round';
+      ctx.beginPath();
+      const p0 = loop[0];
+      ctx.moveTo(p0.x,p0.y);
+      for(let i=1;i<N;i++) ctx.lineTo(loop[i].x, loop[i].y);
+      ctx.closePath();
+      if(pass==='base'){
+        ctx.strokeStyle = shade(gradCol, -0.28);
+        ctx.lineWidth = ropeW;
+        ctx.stroke();
+      } else if(pass==='mid'){
+        ctx.strokeStyle = gradCol;
+        ctx.lineWidth = ropeW*0.72;
+        ctx.stroke();
+      } else if(pass==='hi'){
+        ctx.strokeStyle = shade(gradCol, 0.42);
+        ctx.lineWidth = ropeW*0.20;
+        ctx.globalAlpha = 0.85;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    }
+    tube('base'); tube('mid'); tube('hi');
+
+    // ---- now, for each crossing, occlude so that the "over" strand
+    // paints on top of the "under" strand. We approximate by drawing a
+    // short over-strand chip at each crossing.
+    for(const c of crossings){
+      const fade = 1 - relax*1.1;
+      if(fade <= 0.02) continue;
+      const p = crossingScreenPos(c);
+      // draw a little rounded occluding shadow ring at the crossing so
+      // the top strand visibly sits above the lower one.
+      const r = ropeW*0.9;
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      // align the relief with whichever strand currently passes over
+      ctx.rotate(c.over ? c.aAngle : c.angle);
+      ctx.globalAlpha = fade;
+      // shadow under the over-strand
+      ctx.beginPath();
+      ctx.ellipse(0, ropeW*0.28, r*1.18, ropeW*0.62, 0, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(61,64,91,0.10)';
+      ctx.fill();
+
+      // tiny highlight ridge to sell the crossing relief
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r*0.95, ropeW*0.42, 0, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,250,235,0.16)';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function lerpRelax(c, k){
+    const ang = Math.atan2(c.y, c.x);
+    const r0 = 0.58;
+    return {
+      x: c.x*(1-k) + Math.cos(ang)*r0*k,
+      y: c.y*(1-k) + Math.sin(ang)*r0*k
+    };
+  }
+
+  // screen position of a crossing, derived from the drawn loop so that
+  // hit-testing and rendering agree exactly.
+  function crossingScreenPos(c){
+    if(lastLoop && lastLoop.length){
+      const L = lastLoop.length;
+      let idx = Math.round((((c.ta % 1)+1)%1) * L) % L;
+      return lastLoop[idx];
+    }
+    const rp = lerpRelax(c, relax*0.85);
+    return worldToScreen(rp.x, rp.y);
+  }
+
+  function drawCrossingMarkers(loop){
+    const now = performance.now();
+    const pulse = 0.5 + 0.5*Math.sin(now*0.004);
+    // markers fade away as the knot relaxes taut
+    const baseAlpha = Math.max(0, 1 - relax*1.15);
+    if(baseAlpha <= 0.02) return;
+    const bad = badCrossingIds();
+
+    for(const c of crossings){
+      const p = crossingScreenPos(c);
+
+      const isOver = c.over;
+      const baseR = Math.max(9, Math.min(15, board.scale*0.055));
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = baseAlpha;
+
+      // hover/selected ring
+      const hovered = hoverId === c.id;
+      // outer halo
+      ctx.beginPath();
+      ctx.arc(0,0, baseR*1.5, 0, Math.PI*2);
+      ctx.fillStyle = hovered
+        ? 'rgba(242,204,143,0.35)'
+        : 'rgba(244,241,222,0.0)';
+      ctx.fill();
+
+      // disc
+      ctx.beginPath();
+      ctx.arc(0,0, baseR, 0, Math.PI*2);
+      ctx.fillStyle = isOver ? COL.slate : COL.sage;
+      ctx.globalAlpha = 0.92*baseAlpha;
+      ctx.fill();
+      ctx.globalAlpha = baseAlpha;
+
+      // ring
+      ctx.beginPath();
+      ctx.arc(0,0, baseR, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(255,252,240,0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // glyph: over = solid bump (∧), under = dot (•)
+      ctx.strokeStyle = COL.parchment;
+      ctx.fillStyle = COL.parchment;
+      if(isOver){
+        ctx.lineWidth = Math.max(1.6, baseR*0.16);
+        ctx.lineCap='round';
+        ctx.beginPath();
+        ctx.moveTo(-baseR*0.38, baseR*0.28);
+        ctx.lineTo(0, -baseR*0.30);
+        ctx.lineTo(baseR*0.38, baseR*0.28);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, baseR*0.02, baseR*0.30, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // soft dashed rim marks a crossing that still breaks the alternation
+      if(bad.has(c.id)){
+        ctx.beginPath();
+        ctx.arc(0,0, baseR*1.30 + pulse*1.2, 0, Math.PI*2);
+        ctx.strokeStyle = `rgba(224,122,95,${0.35+0.30*pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([3,4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /* ---------- color helper ---------- */
+  function shade(hex, amt){
+    // hex like #RRGGBB; amt -1..1
+    const n = parseInt(hex.slice(1),16);
+    let r = (n>>16)&255, g=(n>>8)&255, b=n&255;
+    if(amt>=0){
+      r = r + (255-r)*amt;
+      g = g + (255-g)*amt;
+      b = b + (255-b)*amt;
+    } else {
+      const f = 1+amt;
+      r*=f; g*=f; b*=f;
+    }
+    return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+  }
+
+  /* ----------------------------------------------------------------
+     INTERACTION
+  ---------------------------------------------------------------- */
+
+  let hoverId = -1;
+  let drag = null;
+  let pinch = null;
+
+  function pickCrossing(sx, sy){
+    let best = -1, bestD = Infinity;
+    const hitR = Math.max(22, Math.min(34, board.scale*0.12));
+    for(const c of crossings){
+      const p = crossingScreenPos(c);
+      const d = Math.hypot(p.x-sx, p.y-sy);
+      if(d < hitR && d < bestD){ bestD = d; best = c.id; }
+    }
+    return best;
+  }
+
+  function toggleCrossing(id){
+    const c = crossings.find(x=>x.id===id);
+    if(!c || won) return;
+    history.push({ type:'flip', id, prev:c.over });
+    if(history.length>200) history.shift();
+    c.over = !c.over;
+    moves++;
+    movesEl.textContent = moves;
+    pulseStat('statMoves');
+    ensureRunning();
+    // push any pending relax back toward un-solved
+    if(!isSolved()){
+      relax = Math.max(0, relax - 0.4);
+    }
+    checkSolved();
+    render();
+  }
+
+  function undo(){
+    if(!history.length || won) return;
+    const h = history.pop();
+    if(h.type==='flip'){
+      const c = crossings.find(x=>x.id===h.id);
+      if(c) c.over = h.prev;
+      moves = Math.max(0, moves-1);
+      movesEl.textContent = moves;
+    }
+    relax = Math.max(0, relax-0.4);
+    checkSolved();
+    render();
+  }
+
+  /* ---------- solved handling ---------- */
+  function checkSolved(){
+    if(won) return;
+    if(crossings.length < 2 || isSolved()){
+      win();
+    }
+  }
+
+  function win(){
+    // capture the final time before stopping the clock
+    if(running) solvedTime = (performance.now()-startTime)/1000;
+    running = false;
+    won = true;
+    clockEl.textContent = fmt(solvedTime);
+    document.getElementById('winMoves').textContent = moves;
+    document.getElementById('winTime').textContent = fmt(solvedTime);
+    hintEl.style.opacity = '0';
+    // animate relaxation
+    snapT = 0;
+    // show overlay after the snap settles
+    clearTimeout(winTimer);
+    winTimer = setTimeout(()=>{ winEl.classList.add('show'); }, reduceMotion? 200 : 900);
+    // burst
+    startSnapBurst();
+  }
+
+  function startSnapBurst(){
+    // trigger a brief scale "snap" via requestAnimationFrame driven relax
+    relax = 0.001;
+    snapT = performance.now();
+    ensureRunning();
+  }
+
+  /* ----------------------------------------------------------------
+     Timer
+  ---------------------------------------------------------------- */
+  function ensureRunning(){
+    if(!running && !won){
+      running = true;
+      startTime = performance.now() - (solvedTime*1000);
+      lastClockPaint = 0;
+    }
+  }
+  function elapsed(){
+    if(!startTime) return 0;
+    if(running) return (performance.now()-startTime)/1000;
+    return solvedTime;
+  }
+  function fmt(s){
+    s = Math.max(0, Math.floor(s));
+    const m = Math.floor(s/60);
+    const r = s%60;
+    return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0');
+  }
+  let lastClockPaint = 0;
+
+  function pulseStat(id){
+    const el = document.getElementById(id);
+    el.classList.add('flash');
+    setTimeout(()=>el.classList.remove('flash'), 260);
+  }
+
+  /* ----------------------------------------------------------------
+     LOOP
+  ---------------------------------------------------------------- */
+  function tick(now){
+    // timer
+    if(running){
+      const e = elapsed();
+      if(now - lastClockPaint > 200){
+        clockEl.textContent = fmt(e);
+        lastClockPaint = now;
+      }
+    }
+
+    // intro fade
+    if(intro < 1){ intro = Math.min(1, intro + 0.02); }
+
+    // solved relaxation animation
+    if(won){
+      const t = Math.min(1, (now - snapT)/1400);
+      // ease out with overshoot
+      const e = t<0.5
+        ? 4*t*t*t
+        : 1 - Math.pow(-2*t+2,3)/2;
+      // a little overshoot then settle
+      const over = Math.sin(t*Math.PI)*0.06*(1-t);
+      relax = Math.min(1, e + over);
+      if(t>=1) relax = 1;
+    }
+
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  /* ----------------------------------------------------------------
+     EVENTS
+  ---------------------------------------------------------------- */
+  function getPos(e){
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX-rect.left, y: e.clientY-rect.top };
+  }
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    if(won) return;
+    canvas.setPointerCapture(e.pointerId);
+    const p = getPos(e);
+    const id = pickCrossing(p.x,p.y);
+    if(id>=0){
+      // toggle on release (click) — but store
+      drag = { mode:'click', id, startX:p.x, startY:p.y, moved:false };
+      canvas.classList.add('pointing');
+    } else {
+      drag = { mode:'rotate', lastX:p.x, lastY:p.y };
+      canvas.classList.add('grabbing');
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e)=>{
+    const p = getPos(e);
+    if(!drag){
+      // hover
+      if(!won){
+        const id = pickCrossing(p.x,p.y);
+        if(id !== hoverId){
+          hoverId = id;
+          canvas.classList.toggle('pointing', id>=0);
+        }
+      }
+      return;
+    }
+    if(drag.mode==='click'){
+      if(Math.hypot(p.x-drag.startX, p.y-drag.startY) > 8){
+        drag.mode='rotate';
+        drag.lastX=p.x; drag.lastY=p.y;
+        canvas.classList.remove('pointing');
+        canvas.classList.add('grabbing');
+      }
+    }
+    if(drag.mode==='rotate'){
+      const dx = p.x-drag.lastX;
+      // rotate the knot about its own centre
+      view.rot += dx*0.0075;
+      drag.lastX=p.x; drag.lastY=p.y;
+    }
+  });
+
+  function endDrag(e){
+    if(!drag) return;
+    if(drag.mode==='click'){
+      const id = drag.id;
+      toggleCrossing(id);
+    }
+    drag = null;
+    canvas.classList.remove('grabbing');
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', ()=>{ drag=null; canvas.classList.remove('grabbing'); });
+
+  canvas.addEventListener('pointerleave', ()=>{
+    if(!drag){ hoverId=-1; canvas.classList.remove('pointing'); }
+  });
+
+  // wheel zoom, anchored on the cursor
+  canvas.addEventListener('wheel', (e)=>{
+    e.preventDefault();
+    const p = getPos(e);
+    const z0 = view.zoom;
+    const z1 = clamp(view.zoom*Math.exp(-e.deltaY*0.0014), 0.45, 4.2);
+    if(z1 === z0) return;
+    // pan so the world point under the cursor stays put:
+    // pan_new = pan_old + (p - C - pan_old) * (1 - z1/z0)
+    const f = 1 - z1/z0;
+    view.panX += (p.x - board.cx - view.panX) * f;
+    view.panY += (p.y - board.cy - view.panY) * f;
+    view.zoom = z1;
+  }, {passive:false});
+
+  // pinch zoom (two pointers)
+  const active = new Map();
+  canvas.addEventListener('pointerdown', (e)=>{ active.set(e.pointerId, getPos(e)); }, true);
+  canvas.addEventListener('pointerup', (e)=>{ active.delete(e.pointerId); if(active.size<2) pinch=null; }, true);
+  canvas.addEventListener('pointercancel', (e)=>{ active.delete(e.pointerId); if(active.size<2) pinch=null; }, true);
+  canvas.addEventListener('pointermove', (e)=>{
+    if(!active.has(e.pointerId)) active.set(e.pointerId, getPos(e));
+    active.set(e.pointerId, getPos(e));
+    if(active.size===2){
+      const pts = [...active.values()];
+      const d = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      if(!pinch){ pinch = { d, zoom:view.zoom }; }
+      else {
+        const factor = d/pinch.d;
+        view.zoom = clamp(pinch.zoom*factor, 0.45, 4.2);
+        render();
+      }
+      drag = null; // cancel single drag while pinching
+    }
+  }, true);
+
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  function render(){ draw(); }
+
+  /* ----------------------------------------------------------------
+     RESET / NEW
+  ---------------------------------------------------------------- */
+  function newKnot(){
+    moves = 0; movesEl.textContent = '0';
+    history = [];
+    won = false;
+    clearTimeout(winTimer);
+    winEl.classList.remove('show');
+    hintEl.style.opacity = '1';
+    solvedTime = 0; startTime = 0; running = false;
+    clockEl.textContent = '00:00';
+    relax = 0;
+    hoverId = -1;
+
+    // generate controls until we have a good crossing count (3..6)
+    let attempt = 0;
+    do {
+      controls = makeKnot();
+      buildSamples(6);
+      detectCrossings();
+      // if heavy smoothing ever softened away the crossings, back off
+      if(crossings.length < 2){ buildSamples(4); detectCrossings(); }
+      if(crossings.length < 2){ buildSamples(2); detectCrossings(); }
+      attempt++;
+    } while(crossings.length < 3 && attempt < 12);
+
+    // ensure we have at least 2
+    if(crossings.length < 2){
+      // fallback: a fixed pentagram, guaranteed to self-cross
+      const R = 0.7, verts = [];
+      for(let i=0;i<5;i++){
+        const a = i*2*Math.PI/5;
+        verts.push({ x:Math.cos(a)*R, y:Math.sin(a)*R });
+      }
+      controls = [];
+      let idx = 0;
+      for(let i=0;i<5;i++){
+        controls.push({ x:verts[idx].x, y:verts[idx].y });
+        idx = (idx+2)%5;
+      }
+      buildSamples(4);
+      detectCrossings();
+    }
+    // randomize over/under but avoid an already-solved state
+    for(let guard=0; guard<30; guard++){
+      crossings.forEach(c=> c.over = Math.random()<0.5);
+      if(crossings.length<2 || !isSolved()) break;
+    }
+
+    view.rot = -0.18 + (Math.random()-0.5)*0.3;
+    view.zoom = 1;
+    view.panX = 0; view.panY = 0;
+
+    draw();
+  }
+
+  document.getElementById('resetBtn').addEventListener('click', ()=>{ newKnot(); });
+  document.getElementById('againBtn').addEventListener('click', ()=>{ newKnot(); });
+  document.getElementById('undoBtn').addEventListener('click', undo);
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.target.tagName==='INPUT') return;
+    if(e.key==='r'||e.key==='R'){ newKnot(); }
+    else if(e.key==='z'||e.key==='Z'){ undo(); }
+    else if(e.key==='0'){ view.zoom=1; view.panX=0; view.panY=0; view.rot=-0.18; render(); }
+  });
+
+  let rT;
+  window.addEventListener('resize', ()=>{
+    clearTimeout(rT);
+    rT = setTimeout(()=>{ layout(); draw(); }, 80);
+  });
+  // ensure a correct first layout even if the viewport settled late
+  window.addEventListener('load', ()=>{ layout(); draw(); });
+
+  /* ----------------------------------------------------------------
+     BOOT
+  ---------------------------------------------------------------- */
+  layout();
+  newKnot();
+  // intro draw
+  intro = 0;
+  requestAnimationFrame(tick);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ant Atelier — Langton's Ant Studio</title>
+<style>
+  :root{
+    --paper:#fdfdf8;
+    --grid:#dbe4ee;
+    --ink-red:#e63946;
+    --ink-blue:#457b9d;
+    --ink-sand:#f4a261;
+    --ink-teal:#2a9d8f;
+    --text:#1d2733;
+    --text-dim:#51606e;
+    --text-faint:#8a97a5;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    background:#e9ede9;
+    color:var(--text);
+    display:flex;flex-direction:column;
+    height:100dvh;min-height:100vh;
+    overflow:hidden;
+  }
+  header{
+    display:flex;justify-content:space-between;align-items:baseline;
+    gap:10px;flex-wrap:wrap;
+    padding:12px 18px 8px;
+  }
+  h1{
+    margin:0;
+    font:italic 600 23px/1.1 Georgia,"Times New Roman",serif;
+    letter-spacing:.4px;
+  }
+  h1 em{font-style:italic;color:var(--ink-red)}
+  h1 small{
+    display:block;font:500 9px/1.4 ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.24em;text-transform:uppercase;color:var(--text-faint);
+    margin-top:3px;
+  }
+  .hud{
+    display:flex;gap:16px;flex-wrap:wrap;
+    font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  .hud b{color:var(--text);font-weight:700;letter-spacing:.05em}
+  main{
+    flex:1;display:flex;min-height:0;
+    padding:4px 18px 18px;gap:14px;
+  }
+  #stage{
+    flex:1;position:relative;min-width:0;min-height:0;
+    border:1px solid var(--grid);border-radius:12px;
+    background:var(--paper);
+    box-shadow:0 14px 38px rgba(29,39,51,.10), 0 2px 6px rgba(29,39,51,.06);
+    overflow:hidden;
+    touch-action:none;
+    cursor:crosshair;
+  }
+  #stage[data-brush="ants"]{cursor:copy}
+  #stage[data-brush="erase"]{cursor:cell}
+  #view{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .corner{
+    position:absolute;width:9px;height:9px;pointer-events:none;
+    border-color:rgba(230,57,70,.5);border-style:solid;border-width:0;
+  }
+  .corner.tl{top:6px;left:6px;border-top-width:2px;border-left-width:2px}
+  .corner.tr{top:6px;right:6px;border-top-width:2px;border-right-width:2px}
+  .corner.bl{bottom:6px;left:6px;border-bottom-width:2px;border-left-width:2px}
+  .corner.br{bottom:6px;right:6px;border-bottom-width:2px;border-right-width:2px}
+  #rail{
+    width:274px;flex:none;
+    background:#fff;border:1px solid var(--grid);border-radius:12px;
+    padding:12px 14px 18px 20px;
+    position:relative;
+    overflow-y:auto;overscroll-behavior:contain;
+    box-shadow:0 14px 38px rgba(29,39,51,.08);
+  }
+  #rail::before{
+    content:"";position:absolute;left:8px;top:12px;bottom:12px;width:2px;
+    background:rgba(230,57,70,.35);border-radius:2px;
+  }
+  #handle{
+    display:none;
+    width:calc(100% + 6px);margin:-12px -3px 6px -20px;
+    padding:12px 16px;
+    background:none;border:0;cursor:pointer;
+    font:600 11px ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.2em;text-transform:uppercase;color:var(--text);
+    text-align:left;
+  }
+  #handle span{float:right;transition:transform .3s;color:var(--ink-red)}
+  #rail.open #handle span{transform:rotate(180deg)}
+  .sec{margin-bottom:6px}
+  .sec h2{
+    font-size:9px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--text-faint);margin:16px 0 8px;font-weight:700;
+  }
+  .lbl{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text-dim);margin:10px 0 3px;
+  }
+  .lbl b{font-size:12px;color:var(--text);letter-spacing:0}
+  input[type=range]{
+    width:100%;margin:4px 0 2px;accent-color:var(--ink-red);height:20px;
+    background:transparent;
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    font:600 11px/1 ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.12em;
+    padding:6px 10px;border:1px solid var(--grid);border-radius:999px;
+    background:var(--paper);color:#33414f;cursor:pointer;
+    transition:background .15s,color .15s,border-color .15s,transform .08s;
+  }
+  .chip:hover{border-color:#b9c8d8}
+  .chip:active{transform:scale(.95)}
+  .chip.on{background:var(--text);color:var(--paper);border-color:var(--text)}
+  .chip[data-ink="0"].on{background:var(--ink-red);border-color:var(--ink-red)}
+  .chip[data-ink="1"].on{background:var(--ink-blue);border-color:var(--ink-blue)}
+  .chip[data-ink="2"].on{background:var(--ink-sand);border-color:var(--ink-sand);color:#1d2733}
+  .chip[data-ink="3"].on{background:var(--ink-teal);border-color:var(--ink-teal)}
+  .rulein{
+    width:100%;margin-top:8px;
+    font:700 14px ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.3em;text-transform:uppercase;
+    padding:8px 10px;border:1px solid var(--grid);border-radius:8px;
+    background:var(--paper);color:var(--text);
+  }
+  .rulein:focus{outline:2px solid rgba(230,57,70,.4);border-color:var(--ink-red)}
+  .btnrow{display:flex;gap:7px;margin-top:10px}
+  .btn{
+    flex:1;
+    font:600 11px ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.12em;text-transform:uppercase;
+    padding:9px 6px;border-radius:8px;cursor:pointer;
+    border:1px solid var(--grid);background:var(--paper);color:var(--text);
+    transition:background .15s,color .15s,transform .08s;
+  }
+  .btn:hover{border-color:#b9c8d8}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--text);color:var(--paper);border-color:var(--text)}
+  .btn.primary.paused{background:var(--ink-red);border-color:var(--ink-red)}
+  .btn.danger:hover{border-color:var(--ink-red);color:var(--ink-red)}
+  .hint{
+    margin-top:16px;font-size:9.5px;line-height:1.7;color:var(--text-faint);
+    letter-spacing:.03em;border-top:1px dashed var(--grid);padding-top:10px;
+  }
+  .hint b{color:var(--text-dim)}
+  @media (max-width:880px){
+    header{padding:10px 12px 6px}
+    h1{font-size:19px}
+    main{padding:2px 10px 0;gap:0}
+    #rail{
+      position:fixed;left:0;right:0;bottom:0;width:auto;
+      border-radius:16px 16px 0 0;border-bottom:0;
+      max-height:74dvh;
+      transform:translateY(calc(100% - 46px));
+      transition:transform .3s cubic-bezier(.2,.75,.25,1);
+      box-shadow:0 -12px 44px rgba(29,39,51,.22);
+      z-index:10;padding-bottom:22px;
+    }
+    #rail.open{transform:translateY(0)}
+    #handle{display:block}
+    body{height:100vh}
+  }
+  @media (max-width:400px){
+    .hud{gap:10px;font-size:9px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ant <em>Atelier</em><small>langton's ant studio · piece 079</small></h1>
+  <div class="hud">
+    <span>steps <b id="hudSteps">0</b></span>
+    <span>ants <b id="hudAnts">0</b></span>
+    <span>rule <b id="hudRule">RL</b></span>
+    <span>fps <b id="hudFps">60</b></span>
+  </div>
+</header>
+<main>
+  <div id="stage" data-brush="blocks">
+    <canvas id="view"></canvas>
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+  </div>
+  <aside id="rail">
+    <button id="handle" type="button">Controls <span>▾</span></button>
+
+    <div class="sec">
+      <h2>Colony</h2>
+      <div class="lbl"><span>Ants</span><b id="antNum">220</b></div>
+      <input id="antRange" type="range" min="1" max="1000" step="1" value="220" aria-label="Ant count">
+      <div class="btnrow">
+        <button class="btn" id="btnSeed" type="button">Reseed</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Turn Rule</h2>
+      <div class="chips" id="ruleChips">
+        <button class="chip on" data-rule="RL" type="button">RL</button>
+        <button class="chip" data-rule="RRLL" type="button">RRLL</button>
+        <button class="chip" data-rule="RLRLRR" type="button">RLRLRR</button>
+        <button class="chip" data-rule="RRRLLL" type="button">RRRLLL</button>
+        <button class="chip" data-rule="RRRLRR" type="button">RRRLRR</button>
+        <button class="chip" data-rule="RLRRLL" type="button">RLRRLL</button>
+        <button class="chip" id="chipRecurse" data-ink="1" type="button">recurse</button>
+      </div>
+      <input class="rulein" id="ruleIn" type="text" value="RL" spellcheck="false"
+             maxlength="24" aria-label="Custom turn rule, R and L only">
+    </div>
+
+    <div class="sec">
+      <h2>Brush</h2>
+      <div class="chips" id="brushChips">
+        <button class="chip on" data-ink="0" data-brush="blocks" type="button">blocks</button>
+        <button class="chip" data-ink="1" data-brush="ants" type="button">drop ants</button>
+        <button class="chip" data-ink="3" data-brush="erase" type="button">erase</button>
+      </div>
+      <div class="lbl"><span>Brush size</span><b id="brushNum">2</b></div>
+      <input id="brushRange" type="range" min="1" max="5" step="1" value="2" aria-label="Brush radius">
+    </div>
+
+    <div class="sec">
+      <h2>Colour</h2>
+      <div class="chips" id="colorChips">
+        <button class="chip on" data-ink="0" data-color="rotate" type="button">rotate</button>
+        <button class="chip" data-ink="1" data-color="ink" type="button">ink</button>
+        <button class="chip" data-ink="3" data-color="state" type="button">state</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Playback</h2>
+      <div class="lbl"><span>Speed</span><b id="speedNum">90 /s</b></div>
+      <input id="speedRange" type="range" min="5" max="400" step="5" value="90" aria-label="Steps per second">
+      <div class="btnrow">
+        <button class="btn primary" id="btnRun" type="button">❚❚ pause</button>
+        <button class="btn" id="btnStep" type="button">step</button>
+      </div>
+      <div class="btnrow">
+        <button class="btn danger" id="btnClear" type="button">clear</button>
+        <button class="btn" id="btnSave" type="button">save png</button>
+      </div>
+    </div>
+
+    <p class="hint">
+      <b>drag</b> on the paper to paint blocks · switch to <b>drop ants</b>
+      to seed a colony where you click · <b>switch the rule mid-run</b> and
+      the old artwork stays behind as a ghost while the new rule overpaints.
+      <b>space</b> runs/pauses · <b>s</b> steps.
+    </p>
+  </aside>
+</main>
+<script>
+(function(){
+'use strict';
+var INKS=['#e63946','#457b9d','#f4a261','#2a9d8f'];
+var INK_RGB=[[230,57,70],[69,123,157],[244,162,97],[42,157,143]];
+var DX=[0,1,0,-1], DY=[-1,0,1,0];
+var MAXA=1000, BLOCK=255, MAXS=63;
+
+var stage=document.getElementById('stage');
+var view=document.getElementById('view');
+var vctx=view.getContext('2d');
+var bg=mk(), ghost=mk(), stain=mk(), phos=mk();
+function mk(){var c=document.createElement('canvas');return c;}
+var bctx=bg.getContext('2d'), gctx=ghost.getContext('2d'),
+    sctx=stain.getContext('2d'), pctx=phos.getContext('2d');
+
+var hudSteps=document.getElementById('hudSteps'),
+    hudAnts=document.getElementById('hudAnts'),
+    hudRule=document.getElementById('hudRule'),
+    hudFps=document.getElementById('hudFps');
+var antRange=document.getElementById('antRange'), antNum=document.getElementById('antNum'),
+    speedRange=document.getElementById('speedRange'), speedNum=document.getElementById('speedNum'),
+    brushRange=document.getElementById('brushRange'), brushNum=document.getElementById('brushNum'),
+    ruleIn=document.getElementById('ruleIn'), rail=document.getElementById('rail'),
+    handle=document.getElementById('handle');
+
+var CELL=7, dpr=1, W=0, H=0, cols=0, rows=0, ox=0, oy=0;
+var cell=null;
+var ants=[];
+var rule='RL', ruleCode=new Int8Array([1,-1]), recurse=false;
+var colorMode='rotate', brushMode='blocks', brushSize=2;
+var running=true, speed=90, steps=0, painted=0, acc=0, last=0, fps=60, frameN=0;
+
+function rgba(c,a){return 'rgba('+INK_RGB[c][0]+','+INK_RGB[c][1]+','+INK_RGB[c][2]+','+a+')';}
+function rnd4(){return (Math.random()*4)|0;}
+
+function compileRule(src){
+  var chars=[], up=(src||'').toUpperCase(), i;
+  for(i=0;i<up.length;i++){ if(up[i]==='R'||up[i]==='L') chars.push(up[i]==='R'?1:-1); }
+  if(!chars.length){ chars=[1,-1]; }
+  ruleCode=new Int8Array(chars);
+  rule=chars.map(function(v){return v>0?'R':'L';}).join('');
+  ruleIn.value=rule;
+  hudRule.textContent=rule+(recurse?'·R':'');
+}
+
+function layout(){
+  var w=stage.clientWidth, h=stage.clientHeight;
+  if(w<10||h<10) return;
+  CELL = w<480 ? 6 : 7;
+  dpr = Math.min(2, window.devicePixelRatio||1);
+  var nc=Math.floor((w-2)/CELL), nr=Math.floor((h-2)/CELL);
+  if(nc<4||nr<4) return;
+  ox=Math.floor((w-nc*CELL)/2); oy=Math.floor((h-nr*CELL)/2);
+  var all=[view,bg,ghost,stain,phos], i;
+  for(i=0;i<all.length;i++){
+    all[i].width=Math.round(w*dpr); all[i].height=Math.round(h*dpr);
+  }
+  vctx.setTransform(dpr,0,0,dpr,0,0);
+  bctx.setTransform(dpr,0,0,dpr,0,0);
+  gctx.setTransform(dpr,0,0,dpr,0,0);
+  sctx.setTransform(dpr,0,0,dpr,0,0);
+  pctx.setTransform(dpr,0,0,dpr,0,0);
+  if(cell){
+    var old=cell, oc=cols, or=rows;
+    cell=new Uint8Array(nc*nr);
+    var cy=Math.min(or,nr), cx=Math.min(oc,nc), y, x;
+    for(y=0;y<cy;y++)for(x=0;x<cx;x++) cell[y*nc+x]=old[y*oc+x];
+    for(i=0;i<ants.length;i++){
+      var a=ants[i];
+      a.x=((a.x%nc)+nc)%nc; a.y=((a.y%nr)+nr)%nr;
+    }
+  } else {
+    cell=new Uint8Array(nc*nr);
+  }
+  cols=nc; rows=nr; W=w; H=h;
+  gctx.clearRect(0,0,W,H); sctx.clearRect(0,0,W,H); pctx.clearRect(0,0,W,H);
+  buildBg();
+  if(!ants.length) setCount(+antRange.value);
+}
+
+function buildBg(){
+  bctx.globalCompositeOperation='source-over';
+  bctx.fillStyle='#fdfdf8';
+  bctx.fillRect(0,0,W,H);
+  var x,y,i;
+  bctx.lineWidth=1;
+  for(i=0;i<=cols;i++){
+    x=ox+i*CELL+.5;
+    bctx.strokeStyle=(i%5===0)?'#c9d6e4':'#dbe4ee';
+    bctx.beginPath();bctx.moveTo(x,oy+.5);bctx.lineTo(x,oy+rows*CELL-.5);bctx.stroke();
+  }
+  for(i=0;i<=rows;i++){
+    y=oy+i*CELL+.5;
+    bctx.strokeStyle=(i%5===0)?'#c9d6e4':'#dbe4ee';
+    bctx.beginPath();bctx.moveTo(ox+.5,y);bctx.lineTo(ox+cols*CELL-.5,y);bctx.stroke();
+  }
+}
+
+function spawnRandom(n){
+  if(!cell||cols<1||rows<1) return;
+  var guard=0;
+  while(ants.length<n && guard<n*40){
+    guard++;
+    var x=(Math.random()*cols)|0, y=(Math.random()*rows)|0;
+    if(cell[y*cols+x]===BLOCK) continue;
+    ants.push({x:x,y:y,dir:rnd4(),col:rnd4(),n:rnd4(),mem:0});
+  }
+}
+function setCount(n){
+  n=Math.max(0,Math.min(MAXA,n|0));
+  if(ants.length>n) ants.length=n;
+  else spawnRandom(n);
+  hudAnts.textContent=ants.length;
+}
+
+function antCol(a,s){
+  if(colorMode==='ink') return a.col;
+  if(colorMode==='state') return s&3;
+  return a.n&3;
+}
+
+function paintCell(i,a,s){
+  var nl=cell[i];
+  var x=ox+(i%cols)*CELL, y=oy+((i/cols)|0)*CELL;
+  sctx.globalAlpha=Math.min(.48,.045+Math.min(nl,10)*.02);
+  sctx.fillStyle=INKS[antCol(a,s)];
+  sctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+  sctx.globalAlpha=1;
+  painted++;
+}
+
+function stepAnt(a){
+  var i=a.y*cols+a.x;
+  var s=cell[i];
+  if(s===BLOCK){ a.dir=(a.dir+2)&3; return; }
+  var L=ruleCode.length;
+  var idx=recurse?((s+a.mem)%L):(s%L);
+  a.mem=idx;
+  a.dir=(a.dir+ruleCode[idx])&3;
+  var nx=a.x+DX[a.dir], ny=a.y+DY[a.dir];
+  if(nx<0)nx=cols-1; else if(nx>=cols)nx=0;
+  if(ny<0)ny=rows-1; else if(ny>=rows)ny=0;
+  var j=ny*cols+nx;
+  if(cell[j]===BLOCK){
+    a.dir=(a.dir+2)&3;
+    nx=a.x+DX[a.dir]; ny=a.y+DY[a.dir];
+    if(nx<0)nx=cols-1; else if(nx>=cols)nx=0;
+    if(ny<0)ny=rows-1; else if(ny>=rows)ny=0;
+    j=ny*cols+nx;
+    if(cell[j]===BLOCK) return;
+  }
+  cell[i]=(s<MAXS)?s+1:0;
+  a.x=nx; a.y=ny; a.n=(a.n+1)&1023;
+  paintCell(i,a,s);
+}
+
+function runSub(n){
+  var alpha=Math.max(.16,.55/Math.sqrt(n));
+  var s,k;
+  for(s=0;s<n;s++){
+    for(k=0;k<ants.length;k++) stepAnt(ants[k]);
+    pctx.globalCompositeOperation='lighter';
+    for(k=0;k<ants.length;k++){
+      var a=ants[k];
+      pctx.fillStyle=rgba(antCol(a,0),alpha);
+      pctx.fillRect(ox+a.x*CELL-CELL*.25, oy+a.y*CELL-CELL*.25, CELL*1.5, CELL*1.5);
+    }
+    pctx.globalCompositeOperation='source-over';
+    steps++;
+  }
+}
+
+function snapshotGhost(){
+  if(painted>0){
+    gctx.globalCompositeOperation='destination-out';
+    gctx.fillStyle='rgba(0,0,0,0.12)';
+    gctx.fillRect(0,0,W,H);
+    gctx.globalCompositeOperation='source-over';
+    gctx.globalAlpha=.5;
+    gctx.drawImage(stain,0,0,W,H);
+    gctx.globalAlpha=.85;
+    gctx.drawImage(phos,0,0,W,H);
+    gctx.globalAlpha=1;
+    sctx.clearRect(0,0,W,H);
+    pctx.clearRect(0,0,W,H);
+    painted=0;
+  }
+}
+
+function drawScene(ctx){
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+  ctx.drawImage(bg,0,0,W,H);
+  ctx.globalAlpha=.4;
+  ctx.drawImage(ghost,0,0,W,H);
+  ctx.globalAlpha=1;
+  ctx.drawImage(stain,0,0,W,H);
+  ctx.globalCompositeOperation='lighter';
+  ctx.drawImage(phos,0,0,W,H);
+  ctx.globalCompositeOperation='source-over';
+  var x,y,row;
+  ctx.fillStyle='#39434f';
+  for(y=0;y<rows;y++){
+    row=y*cols;
+    for(x=0;x<cols;x++){
+      if(cell[row+x]===BLOCK) ctx.fillRect(ox+x*CELL,oy+y*CELL,CELL,CELL);
+    }
+  }
+  ctx.fillStyle='#5b6672';
+  for(y=0;y<rows;y++){
+    row=y*cols;
+    for(x=0;x<cols;x++){
+      if(cell[row+x]===BLOCK) ctx.fillRect(ox+x*CELL+1,oy+y*CELL+1,CELL-2,2);
+    }
+  }
+  var i,a,px,py,c;
+  for(i=0;i<ants.length;i++){
+    a=ants[i];
+    var st=cell[a.y*cols+a.x];
+    c=antCol(a,st===BLOCK?0:st);
+    px=ox+a.x*CELL+CELL/2; py=oy+a.y*CELL+CELL/2;
+    ctx.save();
+    ctx.translate(px,py);
+    ctx.rotate(a.dir*Math.PI/2);
+    ctx.fillStyle=INKS[c];
+    ctx.beginPath();
+    ctx.moveTo(CELL*.58,0);
+    ctx.lineTo(-CELL*.42,CELL*.42);
+    ctx.lineTo(-CELL*.16,0);
+    ctx.lineTo(-CELL*.42,-CELL*.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function frame(t){
+  if(!last) last=t;
+  var dt=Math.min(.05,(t-last)/1000);
+  last=t;
+  if(dt>0) fps=fps*.92+(1/dt)*.08;
+  if(running && cols>0){
+    acc+=speed*dt;
+    var n=acc|0;
+    if(n>8){n=8;acc=0;} else acc-=n;
+    if(n>0) runSub(n);
+  } else {
+    acc=0;
+  }
+  if(cols>0){
+    pctx.globalCompositeOperation='destination-out';
+    pctx.fillStyle='rgba(0,0,0,0.13)';
+    pctx.fillRect(0,0,W,H);
+    gctx.globalCompositeOperation='destination-out';
+    gctx.fillStyle='rgba(0,0,0,0.003)';
+    gctx.fillRect(0,0,W,H);
+    pctx.globalCompositeOperation='source-over';
+    gctx.globalCompositeOperation='source-over';
+    drawScene(vctx);
+  }
+  if(++frameN%12===0){
+    hudSteps.textContent=steps.toLocaleString();
+    hudAnts.textContent=ants.length;
+    hudFps.textContent=Math.round(fps);
+  }
+  requestAnimationFrame(frame);
+}
+
+function applyRule(src,doGhost){
+  compileRule(src);
+  setActive('#ruleChips .chip[data-rule]',rule);
+  if(doGhost!==false) snapshotGhost();
+}
+function setActive(sel,val){
+  var els=document.querySelectorAll(sel),i;
+  for(i=0;i<els.length;i++) els[i].classList.toggle('on',els[i].dataset.rule===val||els[i].dataset.brush===val||els[i].dataset.color===val);
+}
+
+/* ---- pointer painting ---- */
+var dragging=false;
+function evCell(e){
+  var r=stage.getBoundingClientRect();
+  return {
+    x:Math.floor((e.clientX-r.left-ox)/CELL),
+    y:Math.floor((e.clientY-r.top-oy)/CELL)
+  };
+}
+function paintAt(p){
+  if(!cell) return;
+  var r=brushSize, x,y,dx,dy,i;
+  if(brushMode==='ants'){
+    var cx=Math.max(0,Math.min(cols-1,p.x)), cy=Math.max(0,Math.min(rows-1,p.y));
+    if(ants.length<MAXA && cell[cy*cols+cx]!==BLOCK){
+      ants.push({x:cx,y:cy,dir:rnd4(),col:rnd4(),n:rnd4(),mem:0});
+      hudAnts.textContent=ants.length;
+      antRange.value=ants.length; antNum.textContent=ants.length;
+    }
+    return;
+  }
+  for(dy=-r;dy<=r;dy++)for(dx=-r;dx<=r;dx++){
+    x=p.x+dx; y=p.y+dy;
+    if(x<0||y<0||x>=cols||y>=rows) continue;
+    if(dx*dx+dy*dy>r*r+1) continue;
+    i=y*cols+x;
+    if(brushMode==='blocks') cell[i]=BLOCK;
+    else cell[i]=0;
+  }
+}
+stage.addEventListener('pointerdown',function(e){
+  dragging=true;
+  try{stage.setPointerCapture(e.pointerId);}catch(err){}
+  paintAt(evCell(e));
+  e.preventDefault();
+});
+stage.addEventListener('pointermove',function(e){ if(dragging) paintAt(evCell(e)); });
+window.addEventListener('pointerup',function(){dragging=false;});
+window.addEventListener('pointercancel',function(){dragging=false;});
+
+/* ---- controls ---- */
+function wireChipGroup(sel,attr,fn){
+  var box=document.querySelector(sel);
+  box.addEventListener('click',function(e){
+    var t=e.target.closest('.chip');
+    if(!t||!box.contains(t))return;
+    setActive(sel+' .chip', t.dataset[attr]);
+    fn(t);
+  });
+}
+document.getElementById('ruleChips').addEventListener('click',function(e){
+  var t=e.target.closest('.chip');
+  if(!t)return;
+  if(t.id==='chipRecurse'){
+    recurse=!recurse;
+    t.classList.toggle('on',recurse);
+    compileRule(rule);
+    snapshotGhost();
+    return;
+  }
+  applyRule(t.dataset.rule);
+});
+ruleIn.addEventListener('change',function(){ applyRule(ruleIn.value); });
+ruleIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ruleIn.blur();} });
+
+wireChipGroup('#brushChips','brush',function(t){
+  brushMode=t.dataset.brush;
+  stage.dataset.brush=brushMode;
+});
+wireChipGroup('#colorChips','color',function(t){ colorMode=t.dataset.color; });
+
+antRange.addEventListener('input',function(){
+  antNum.textContent=antRange.value;
+  setCount(+antRange.value);
+});
+speedRange.addEventListener('input',function(){
+  speed=+speedRange.value;
+  speedNum.textContent=speed+' /s';
+});
+brushRange.addEventListener('input',function(){
+  brushSize=+brushRange.value;
+  brushNum.textContent=brushSize;
+});
+
+var btnRun=document.getElementById('btnRun');
+function setRun(v){
+  running=v;
+  btnRun.textContent=v?'❚❚ pause':'▶ run';
+  btnRun.classList.toggle('paused',!v);
+}
+btnRun.addEventListener('click',function(){ setRun(!running); });
+document.getElementById('btnStep').addEventListener('click',function(){
+  setRun(false);
+  runSub(1);
+});
+document.getElementById('btnSeed').addEventListener('click',function(){
+  ants.length=0;
+  spawnRandom(+antRange.value);
+  hudAnts.textContent=ants.length;
+});
+document.getElementById('btnClear').addEventListener('click',function(){
+  cell.fill(0);
+  ants.length=0;
+  steps=0;painted=0;acc=0;
+  gctx.clearRect(0,0,W,H);
+  sctx.clearRect(0,0,W,H);
+  pctx.clearRect(0,0,W,H);
+  setCount(+antRange.value);
+  hudSteps.textContent='0';
+});
+document.getElementById('btnSave').addEventListener('click',function(){
+  var t=document.createElement('canvas');
+  t.width=view.width; t.height=view.height;
+  var tc=t.getContext('2d');
+  tc.setTransform(dpr,0,0,dpr,0,0);
+  drawScene(tc);
+  var a=document.createElement('a');
+  a.download='ant-atelier-'+Date.now()+'.png';
+  a.href=t.toDataURL('image/png');
+  a.click();
+});
+handle.addEventListener('click',function(){ rail.classList.toggle('open'); });
+
+window.addEventListener('keydown',function(e){
+  var tag=(e.target.tagName||'').toLowerCase();
+  if(tag==='input'||tag==='textarea') return;
+  if(e.code==='Space'){ e.preventDefault(); setRun(!running); }
+  else if(e.key==='s'||e.key==='S'){ setRun(false); runSub(1); }
+});
+
+new ResizeObserver(function(){ layout(); }).observe(stage);
+
+compileRule('RL');
+layout();
+if(!ants.length) setCount(+antRange.value);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

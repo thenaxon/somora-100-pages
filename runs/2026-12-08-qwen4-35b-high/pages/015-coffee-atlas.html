@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coffee Atlas — Port Merrow</title>
+<style>
+:root{
+  --crema:#f3ead9;
+  --espresso:#2a1e17;
+  --roast:#8a5a33;
+  --foam:#d9c7a8;
+  --teal:#2f6f6a;
+  --card:#faf4e7;
+  --ink-soft:rgba(42,30,23,.62);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:radial-gradient(1100px 520px at 50% -140px,#f9f2e3,var(--crema));
+  color:var(--espresso);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:30px 20px 44px}
+
+/* ---------- masthead ---------- */
+.kicker{font:700 11px system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--teal)}
+h1{font:italic 700 clamp(34px,6vw,56px)/1.05 Georgia,serif;margin:10px 0 12px}
+.intro{font:16px/1.65 Georgia,serif;max-width:62ch;color:rgba(42,30,23,.85);margin:0 0 18px}
+.rule{border:none;border-top:2px dashed var(--foam);margin:20px 0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+  border:1.5px solid var(--foam);background:transparent;color:var(--espresso);
+  font:600 13px/1 system-ui,sans-serif;cursor:pointer;
+  transition:opacity .25s,border-color .25s,transform .15s;
+}
+.chip:hover{border-color:var(--teal);transform:translateY(-1px)}
+.chip[aria-pressed="false"]{opacity:.4;border-style:dashed}
+.chip .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.chip .n{font-weight:700;color:var(--ink-soft)}
+.hint{margin-left:auto;font:italic 12px Georgia,serif;color:var(--ink-soft)}
+
+/* ---------- cards ---------- */
+.card{
+  background:var(--card);border:1px solid var(--foam);border-radius:14px;
+  padding:18px;box-shadow:inset 0 1px 0 #fff,0 10px 24px rgba(42,30,23,.07);
+  animation:rise .7s cubic-bezier(.2,.7,.3,1) backwards;
+}
+.hero{animation-delay:.1s}
+.grid .card:nth-child(1){animation-delay:.35s}
+.grid .card:nth-child(2){animation-delay:.45s}
+.grid .card:nth-child(3){animation-delay:.55s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.card h2{margin:0;font:700 15px/1.3 system-ui,sans-serif;letter-spacing:.02em}
+.card h2::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--teal);margin-right:8px}
+.sub{margin:0;font:12px system-ui,sans-serif;color:var(--ink-soft)}
+.note{margin:10px 0 0;font:12px system-ui,sans-serif;color:var(--ink-soft)}
+
+/* ---------- scatter map ---------- */
+.scarewrap{overflow-x:auto}
+#map{display:block;width:100%;height:auto;min-width:620px}
+#map .grid-l{stroke:var(--foam);stroke-width:1;opacity:.85}
+#map .axis{stroke:rgba(42,30,23,.4);stroke-width:1.4}
+#map .tick{fill:rgba(42,30,23,.55);font:500 12px system-ui,sans-serif}
+#map .axis-title{fill:rgba(42,30,23,.7);font:600 12px system-ui,sans-serif;letter-spacing:.06em}
+.bean{cursor:pointer;transition:opacity .35s;animation:drop .85s cubic-bezier(.3,.7,.4,1) backwards;animation-delay:calc(var(--i)*22ms + 250ms);outline:none}
+@keyframes drop{
+  0%{transform:translateY(-95px);opacity:0}
+  55%{transform:translateY(7px);opacity:1}
+  72%{transform:translateY(-8px)}
+  86%{transform:translateY(3px)}
+  100%{transform:translateY(0)}
+}
+.bean.off{opacity:.06;pointer-events:none}
+.bean .shape{transform-box:fill-box;transform-origin:center;transition:transform .18s;stroke:rgba(42,30,23,.18);stroke-width:1}
+.bean:hover .shape,.bean:focus-visible .shape{transform:scale(1.45)}
+.bean:focus-visible .shape{stroke:var(--teal);stroke-width:2}
+.bean.pinned .shape{stroke:var(--teal);stroke-width:2.5}
+.halo{display:none;fill:none;stroke:var(--teal);stroke-width:1.5;stroke-dasharray:4 5;transform-box:fill-box;transform-origin:center;animation:spin 9s linear infinite}
+.bean.pinned .halo{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- tooltip ---------- */
+.tip{
+  position:fixed;left:0;top:0;z-index:50;pointer-events:none;visibility:hidden;opacity:0;
+  background:var(--espresso);color:var(--crema);padding:10px 12px;border-radius:10px;
+  font:12px/1.5 system-ui,sans-serif;box-shadow:0 12px 30px rgba(42,30,23,.35);
+  max-width:240px;transition:opacity .15s;
+}
+.tip.on{opacity:1}
+.tip b{font:italic 700 14px Georgia,serif;display:block;margin-bottom:4px}
+.tip .tr{display:flex;justify-content:space-between;gap:16px}
+.tip .muted{color:var(--foam)}
+
+/* ---------- small multiples ---------- */
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:16px}
+.hours{display:flex;gap:5px;margin-top:6px}
+.hcol{flex:1;display:flex;flex-direction:column;gap:6px;border-radius:6px;padding:3px 1px 2px;transition:background .25s;min-width:0}
+.hcol.lit{background:rgba(47,111,106,.14)}
+.stack{display:flex;flex-direction:column-reverse;justify-content:flex-start;height:130px}
+.seg{width:100%;margin:1px 0;border-radius:2px;transition:height .5s cubic-bezier(.3,.8,.3,1)}
+.hl{flex:none;text-align:center;font:600 10px system-ui,sans-serif;color:var(--ink-soft);transition:color .2s;overflow:hidden}
+.hcol.lit .hl{color:var(--teal)}
+.milk{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.mrow{display:grid;grid-template-columns:58px 1fr 26px;align-items:center;gap:8px;padding:5px 6px;border-radius:8px;transition:background .25s}
+.mrow.lit{background:rgba(47,111,106,.14)}
+.mlab{font:600 11px system-ui,sans-serif;color:var(--ink-soft)}
+.mbar{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--roast),var(--espresso));transition:width .5s cubic-bezier(.3,.8,.3,1);min-width:2px}
+.mrow.lit .mbar{background:linear-gradient(90deg,var(--teal),#4c938c)}
+.mcnt{font:700 12px system-ui,sans-serif;text-align:right}
+
+/* ---------- spotlight ---------- */
+.spot-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{font:700 10.5px system-ui,sans-serif;color:#fff;padding:4px 10px;border-radius:999px;letter-spacing:.06em;text-transform:uppercase}
+.unpin{border:1px solid var(--foam);background:none;border-radius:8px;font:600 11px system-ui,sans-serif;color:var(--ink-soft);cursor:pointer;padding:5px 9px;transition:color .2s,border-color .2s}
+.unpin:hover{border-color:var(--teal);color:var(--teal)}
+.spot-name{font:italic 700 22px/1.2 Georgia,serif;margin:10px 0 3px}
+.spot-meta{font:12.5px/1.5 system-ui,sans-serif;color:var(--ink-soft);margin-bottom:12px}
+.srow{display:grid;grid-template-columns:86px 1fr 70px;gap:10px;align-items:center;margin:9px 0}
+.slab{font:600 10.5px system-ui,sans-serif;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em}
+.track{height:8px;background:rgba(217,199,168,.55);border-radius:4px;overflow:hidden}
+.fill{display:block;height:100%;background:var(--teal);border-radius:4px}
+.sval{font:700 12px system-ui,sans-serif;text-align:right}
+.strip{display:flex;gap:3px;align-items:flex-end;height:36px;margin-top:14px}
+.tick{flex:1;background:var(--foam);border-radius:2px;height:9px;transition:height .3s}
+.tick.pk{background:var(--teal);height:100%}
+.spot-note{font:italic 12px/1.5 Georgia,serif;color:var(--ink-soft);margin:12px 0 0}
+
+footer{margin-top:26px;text-align:center;font:12px system-ui,sans-serif;color:var(--ink-soft)}
+
+@media (max-width:560px){
+  .wrap{padding:22px 12px 36px}
+  .intro{font-size:15px}
+  .card{padding:14px}
+  .stack{height:104px}
+  .hl{font-size:9px}
+  .srow{grid-template-columns:72px 1fr 60px}
+  .hint{margin-left:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  .bean,.card{animation:none}
+  .halo{animation:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="kicker">Port Merrow &middot; Urban Almanac &middot; No. 15</div>
+    <h1>Coffee Atlas</h1>
+    <p class="intro">Somewhere on a mapless coast sits Port Merrow, a city that measures its day in cups.
+    This almanac plots forty of its cafés — each bean one café — by how darkly they roast and how
+    boldly they charge. Hover a bean to read it; click to pin it to the counter below.</p>
+    <hr class="rule">
+    <div class="toolbar">
+      <div class="chips" id="chips" role="group" aria-label="Filter cafés by brew style"></div>
+      <span class="hint">hover to inspect &middot; click to pin &middot; esc releases</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero" aria-label="Scatter map of cafés">
+      <div class="card-head">
+        <h2>Roast vs. price</h2>
+        <p class="sub">one bean = one café &middot; bean width &asymp; milk tolerance &middot; shape = style</p>
+      </div>
+      <div class="scarewrap">
+        <svg id="map" viewBox="0 0 920 540" role="img" aria-label="Scatter map of forty Port Merrow cafés, plotted by roast level against price per cup"></svg>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Small-multiple charts">
+      <article class="card">
+        <div class="card-head">
+          <h2>Peak hours</h2>
+          <p class="sub">cafés whose crowd peaks each hour, stacked by style</p>
+        </div>
+        <div class="hours" id="hours"></div>
+        <p class="note" id="hoursNote"></p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>Milk tolerance</h2>
+          <p class="sub">how far past black each café will let you go</p>
+        </div>
+        <div class="milk" id="milk"></div>
+        <p class="note" id="milkNote"></p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>The counter</h2>
+          <p class="sub">pinned café, or the city at large</p>
+        </div>
+        <div id="spotBody"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer>Piece 015 &middot; Coffee Atlas &middot; fictional Port Merrow data, generated inline &middot; one file, no external resources</footer>
+</div>
+
+<div class="tip" id="tip" aria-hidden="true"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- seeded data ---------------- */
+function mulberry(seed){
+  return function(){
+    seed|=0; seed=seed+0x6D2B79F5|0;
+    var t=Math.imul(seed^seed>>>15,1|seed);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+var rand=mulberry(20261208);
+function between(a,b){return a+rand()*(b-a)}
+function shuffle(arr){
+  for(var i=arr.length-1;i>0;i--){
+    var j=Math.floor(rand()*(i+1)),t=arr[i];arr[i]=arr[j];arr[j]=t;
+  }
+  return arr;
+}
+
+var STYLES={
+  espresso:{label:"Espresso", color:"#8a5a33", price:[3.9,6.2], roast:[52,88], milk:[45,95], n:16},
+  filter:  {label:"Filter",   color:"#2f6f6a", price:[2.8,5.2], roast:[8,44],  milk:[5,55],  n:14},
+  cold:    {label:"Cold brew",color:"#2a1e17", price:[4.2,6.8], roast:[46,82], milk:[25,75], n:10}
+};
+
+var FIRST=["Copper","Harbor","Velvet","Morning","Paper","Lantern","Drift","Ember","Sable","Juniper",
+           "Kettle","Marlow","Quill","Rust","Salt","Tern","Wren","Zephyr","Beacon","Cinder"];
+var SECOND=["Bean Co.","Roastery","Café","Espresso Bar","Filter Room","Brewhouse","Kiosk","Coffee Lab","Alcove","Reading Room"];
+var pairs=[];
+FIRST.forEach(function(a){SECOND.forEach(function(b){pairs.push(a+" "+b)})});
+shuffle(pairs);
+
+var styleOrder=[];
+Object.keys(STYLES).forEach(function(k){
+  for(var i=0;i<STYLES[k].n;i++)styleOrder.push(k);
+});
+shuffle(styleOrder);
+
+var cafes=styleOrder.map(function(style,i){
+  var s=STYLES[style];
+  var price=Math.round(between(s.price[0],s.price[1])*20)/20;
+  var roast=Math.round(between(s.roast[0],s.roast[1]));
+  var milk=Math.round(between(s.milk[0],s.milk[1]));
+  var r=rand(),hour;
+  if(r<0.45)hour=7+Math.floor(rand()*5);
+  else if(r<0.85)hour=11+Math.floor(rand()*5);
+  else hour=15+Math.floor(rand()*4);
+  hour=Math.max(7,Math.min(18,hour));
+  return {id:i,name:pairs[i],style:style,price:price,roast:roast,milk:milk,hour:hour,el:null};
+});
+
+var active={espresso:true,filter:true,cold:true};
+var pinned=null,hovered=null;
+
+/* ---------------- helpers ---------------- */
+function fmtH(h){return h<12?h+"a":(h===12?"12p":(h-12)+"p")}
+function roastWord(r){return r<34?"light roast":(r<67?"medium roast":"dark roast")}
+function milkWord(m){return m<25?"drunk black":(m<50?"light splash":(m<75?"standard pour":"latter of the land"))}
+function busiest(list){
+  var h={};list.forEach(function(c){h[c.hour]=(h[c.hour]||0)+1});
+  var best=null;
+  for(var k=7;k<=18;k++){if(h[k]&&(best===null||h[k]>h[best]))best=k}
+  return best===null?null:{h:best,n:h[best]};
+}
+function activeCafes(){return cafes.filter(function(c){return active[c.style]})}
+
+/* ---------------- scatter map ---------------- */
+var NS="http://www.w3.org/2000/svg";
+var mapSvg=document.getElementById("map");
+var W=920,H=540,ML=64,MR=22,MT=26,MB=54;
+function X(p){return ML+(p-2.4)/(7.6-2.4)*(W-ML-MR)}
+function Y(r){return MT+(1-r/100)*(H-MT-MB)}
+function el(n,at,parent){
+  var e=document.createElementNS(NS,n);
+  for(var k in at)e.setAttribute(k,at[k]);
+  if(parent)parent.appendChild(e);
+  return e;
+}
+
+[3,4,5,6,7].forEach(function(p){
+  el("line",{x1:X(p),y1:MT,x2:X(p),y2:H-MB,"class":"grid-l"},mapSvg);
+  var t=el("text",{x:X(p),y:H-MB+22,"text-anchor":"middle","class":"tick"},mapSvg);
+  t.textContent="$"+p;
+});
+[0,25,50,75,100].forEach(function(r){
+  el("line",{x1:ML,y1:Y(r),x2:W-MR,y2:Y(r),"class":"grid-l"},mapSvg);
+  var t=el("text",{x:ML-10,y:Y(r)+4,"text-anchor":"end","class":"tick"},mapSvg);
+  t.textContent=r===0?"light":(r===100?"dark":r);
+});
+el("line",{x1:ML,y1:H-MB,x2:W-MR,y2:H-MB,"class":"axis"},mapSvg);
+el("line",{x1:ML,y1:MT,x2:ML,y2:H-MB,"class":"axis"},mapSvg);
+var xt=el("text",{x:(ML+W-MR)/2,y:H-12,"text-anchor":"middle","class":"axis-title"},mapSvg);
+xt.textContent="price per cup →";
+var yt=el("text",{x:0,y:0,"text-anchor":"middle","class":"axis-title",
+  transform:"translate(18 "+((MT+H-MB)/2)+") rotate(-90)"},mapSvg);
+yt.textContent="roast · light → dark";
+
+var layer=el("g",{},mapSvg);
+cafes.forEach(function(c,i){
+  var g=el("g",{"class":"bean",tabindex:0,role:"button",
+    "aria-label":c.name+", "+STYLES[c.style].label+", $"+c.price.toFixed(2)},layer);
+  g.style.setProperty("--i",i);
+  var x=X(c.price),y=Y(c.roast),r=5+c.milk*0.045,shape;
+  if(c.style==="espresso"){
+    shape=el("circle",{cx:x,cy:y,r:r,"class":"shape",fill:STYLES.espresso.color},g);
+  }else if(c.style==="filter"){
+    var s=r*0.95;
+    shape=el("rect",{x:x-s,y:y-s,width:s*2,height:s*2,"class":"shape",
+      fill:STYLES.filter.color,transform:"rotate(45 "+x+" "+y+")"},g);
+  }else{
+    shape=el("ellipse",{cx:x,cy:y,rx:r*0.72,ry:r*1.1,"class":"shape",fill:STYLES.cold.color},g);
+  }
+  el("circle",{cx:x,cy:y,r:r+6,"class":"halo"},g);
+  c.el=g;
+  g.addEventListener("pointerenter",function(ev){onEnter(c,ev)});
+  g.addEventListener("pointermove",function(ev){moveTip(ev)});
+  g.addEventListener("pointerleave",function(){onLeave()});
+  g.addEventListener("click",function(){togglePin(c)});
+  g.addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();togglePin(c)}
+  });
+});
+
+/* ---------------- tooltip ---------------- */
+var tip=document.getElementById("tip");
+function showTip(c){
+  tip.innerHTML="<b>"+c.name+"</b>"+
+    "<div class='tr'><span class='muted'>Style</span><span>"+STYLES[c.style].label+"</span></div>"+
+    "<div class='tr'><span class='muted'>Price</span><span>$"+c.price.toFixed(2)+"</span></div>"+
+    "<div class='tr'><span class='muted'>Roast</span><span>"+roastWord(c.roast)+"</span></div>"+
+    "<div class='tr'><span class='muted'>Milk</span><span>"+milkWord(c.milk)+"</span></div>"+
+    "<div class='tr'><span class='muted'>Peak</span><span>"+fmtH(c.hour)+"</span></div>";
+  tip.classList.add("on");
+  tip.style.visibility="visible";
+}
+function moveTip(ev){
+  var pad=14,r=tip.getBoundingClientRect();
+  var x=ev.clientX+pad,y=ev.clientY+pad;
+  if(x+r.width>window.innerWidth-8)x=ev.clientX-r.width-pad;
+  if(y+r.height>window.innerHeight-8)y=ev.clientY-r.height-pad;
+  tip.style.left=x+"px";tip.style.top=y+"px";
+}
+function hideTip(){tip.classList.remove("on");tip.style.visibility="hidden"}
+
+/* ---------------- chart linkage ---------------- */
+var hoursEl=document.getElementById("hours"),cols=[],hls=[];
+for(var h=7;h<=18;h++){
+  var col=document.createElement("div");col.className="hcol";
+  var stack=document.createElement("div");stack.className="stack";
+  ["espresso","filter","cold"].forEach(function(st){
+    var s=document.createElement("div");
+    s.className="seg";s.style.background=STYLES[st].color;
+    s.setAttribute("data-st",st);
+    stack.appendChild(s);
+  });
+  var lab=document.createElement("div");lab.className="hl";lab.textContent=fmtH(h);
+  col.appendChild(stack);col.appendChild(lab);
+  hoursEl.appendChild(col);
+  cols.push(col);hls.push(lab);
+}
+
+var milkEl=document.getElementById("milk"),mrows=[];
+[[0,20],[21,40],[41,60],[61,80],[81,100]].forEach(function(b){
+  var row=document.createElement("div");row.className="mrow";
+  var lab=document.createElement("div");lab.className="mlab";lab.textContent=b[0]+"–"+b[1];
+  var barw=document.createElement("div");barw.className="mbarwrap";
+  var bar=document.createElement("div");bar.className="mbar";
+  barw.appendChild(bar);
+  var cnt=document.createElement("div");cnt.className="mcnt";cnt.textContent="0";
+  row.appendChild(lab);row.appendChild(barw);row.appendChild(cnt);
+  milkEl.appendChild(row);
+  mrows.push({row:row,bar:bar,cnt:cnt});
+});
+
+function lightCafe(c){
+  cols.forEach(function(n){n.classList.remove("lit")});
+  hls.forEach(function(n){n.classList.remove("lit")});
+  mrows.forEach(function(m){m.row.classList.remove("lit")});
+  if(!c)return;
+  var hi=c.hour-7;
+  cols[hi].classList.add("lit");hls[hi].classList.add("lit");
+  mrows[Math.min(4,Math.floor(c.milk/20))].row.classList.add("lit");
+}
+
+/* ---------------- chart updates ---------------- */
+var hoursNote=document.getElementById("hoursNote");
+var milkNote=document.getElementById("milkNote");
+
+function updateHours(act){
+  var counts=[];
+  for(var i=0;i<12;i++)counts.push({espresso:0,filter:0,cold:0,tot:0});
+  act.forEach(function(c){var b=counts[c.hour-7];b[c.style]++;b.tot++});
+  var max=1;
+  counts.forEach(function(b){if(b.tot>max)max=b.tot});
+  counts.forEach(function(b,i){
+    ["espresso","filter","cold"].forEach(function(st){
+      var seg=cols[i].querySelector('[data-st="'+st+'"]');
+      seg.style.height=(b[st]/max*100)+"%";
+    });
+  });
+  var bs=busiest(act);
+  hoursNote.textContent=act.length
+    ? "Busiest at "+fmtH(bs.h)+" — "+bs.n+" café"+(bs.n>1?"s":"")+" peak there."
+    : "No cafés shown — flip a chip back on.";
+}
+
+function updateMilk(act){
+  var counts=[0,0,0,0,0];
+  act.forEach(function(c){counts[Math.min(4,Math.floor(c.milk/20))]++});
+  var max=1;
+  counts.forEach(function(n){if(n>max)max=n});
+  counts.forEach(function(n,i){
+    mrows[i].bar.style.width=(n/max*100)+"%";
+    mrows[i].cnt.textContent=n;
+  });
+  if(act.length){
+    var avg=Math.round(act.reduce(function(s,c){return s+c.milk},0)/act.length);
+    milkNote.textContent="City average tolerance: "+avg+" / 100 — "+milkWord(avg)+".";
+  }else{
+    milkNote.textContent="No cafés shown.";
+  }
+}
+
+/* ---------------- spotlight ---------------- */
+var spotEl=document.getElementById("spotBody");
+function meter(label,frac,valText){
+  return "<div class='srow'><span class='slab'>"+label+"</span>"+
+    "<span class='track'><span class='fill' style='width:"+Math.round(Math.max(0,Math.min(1,frac))*100)+"%'></span></span>"+
+    "<span class='sval'>"+valText+"</span></div>";
+}
+function strip(hour){
+  var out="<div class='strip'>";
+  for(var k=7;k<=18;k++)out+="<span class='tick"+(k===hour?" pk":"")+"'></span>";
+  return out+"</div>";
+}
+function renderSpot(c,mode){
+  if(!c){
+    var act=activeCafes();
+    if(!act.length){
+      spotEl.innerHTML="<h3 class='spot-name'>An empty saucer</h3>"+
+        "<p class='spot-note'>Every style is filtered out. Flip a chip back on to refill the cup.</p>";
+      return;
+    }
+    var avgP=act.reduce(function(s,k){return s+k.price},0)/act.length;
+    var avgM=Math.round(act.reduce(function(s,k){return s+k.milk},0)/act.length);
+    var bs=busiest(act);
+    var cheap=act.reduce(function(m,k){return k.price<m.price?k:m},act[0]);
+    spotEl.innerHTML=
+      "<div class='spot-top'><span class='badge' style='background:var(--espresso)'>City pulse</span></div>"+
+      "<h3 class='spot-name'>Port Merrow, per cup</h3>"+
+      meter("Avg price",avgP/8,"$"+avgP.toFixed(2))+
+      meter("Milk tol.",avgM/100,avgM+" / 100")+
+      meter("Peak",bs?(bs.h-7)/11:0,bs?fmtH(bs.h):"—")+
+      "<p class='spot-note'>Best value: <b>"+cheap.name+"</b> at $"+cheap.price.toFixed(2)+
+      ".<br>Hover a bean to preview · click to pin it here.</p>";
+    return;
+  }
+  var s=STYLES[c.style];
+  spotEl.innerHTML=
+    "<div class='spot-top'>"+
+      "<span class='badge' style='background:"+s.color+"'>"+s.label+"</span>"+
+      (pinned===c?"<button class='unpin' id='unpinBtn'>unpin ×</button>":"")+
+    "</div>"+
+    "<h3 class='spot-name'>"+c.name+"</h3>"+
+    "<div class='spot-meta'>$"+c.price.toFixed(2)+" · "+roastWord(c.roast)+
+      " · drinks peak at "+fmtH(c.hour)+" · "+milkWord(c.milk)+"</div>"+
+    meter("Roast",c.roast/100,c.roast+" / 100")+
+    meter("Milk",c.milk/100,c.milk+" / 100")+
+    meter("Price",c.price/8,"$"+c.price.toFixed(2))+
+    strip(c.hour)+
+    (mode==="preview"?"<p class='spot-note'>Hovering — click the bean to pin it.</p>":"");
+  var ub=document.getElementById("unpinBtn");
+  if(ub)ub.addEventListener("click",unpin);
+}
+
+/* ---------------- interaction ---------------- */
+function onEnter(c,ev){
+  hovered=c;
+  lightCafe(c);
+  showTip(c);
+  moveTip(ev);
+  if(!pinned)renderSpot(c,"preview");
+}
+function onLeave(){
+  hideTip();
+  hovered=null;
+  if(pinned){lightCafe(pinned)}
+  else{lightCafe(null);renderSpot(null)}
+}
+function togglePin(c){
+  if(!active[c.style])return;
+  pinned=(pinned===c)?null:c;
+  cafes.forEach(function(k){k.el.classList.toggle("pinned",k===pinned)});
+  renderSpot(pinned);
+  lightCafe(pinned||hovered);
+}
+function unpin(){
+  pinned=null;
+  cafes.forEach(function(k){k.el.classList.remove("pinned")});
+  renderSpot(null);
+  lightCafe(hovered);
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")unpin()});
+
+/* ---------------- filter chips ---------------- */
+var chipsEl=document.getElementById("chips");
+Object.keys(STYLES).forEach(function(k){
+  var s=STYLES[k];
+  var n=cafes.filter(function(c){return c.style===k}).length;
+  var b=document.createElement("button");
+  b.className="chip";
+  b.setAttribute("aria-pressed","true");
+  b.innerHTML="<span class='dot' style='background:"+s.color+"'></span>"+s.label+
+    "<span class='n'>"+n+"</span>";
+  b.addEventListener("click",function(){
+    active[k]=!active[k];
+    b.setAttribute("aria-pressed",String(active[k]));
+    applyFilters();
+  });
+  chipsEl.appendChild(b);
+});
+
+function applyFilters(){
+  cafes.forEach(function(c){c.el.classList.toggle("off",!active[c.style])});
+  if(pinned&&!active[pinned.style]){
+    pinned=null;
+    cafes.forEach(function(k){k.el.classList.remove("pinned")});
+  }
+  updateCharts();
+}
+function updateCharts(){
+  var act=activeCafes();
+  updateHours(act);
+  updateMilk(act);
+  if(!pinned)renderSpot(null);
+}
+
+updateCharts();
+renderSpot(null);
+})();
+</script>
+</body>
+</html>

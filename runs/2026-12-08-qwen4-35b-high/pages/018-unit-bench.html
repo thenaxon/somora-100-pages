@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unit Bench</title>
+<style>
+  :root{
+    --steel:#eef1f4;
+    --ink:#1c2430;
+    --brass:#b08d3f;
+    --rust:#b23a2a;
+    --ok:#3f7d4e;
+    --panel-hi:#f8fafb;
+    --panel-lo:#e4e9ee;
+    --line:#c6cfd8;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sys:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:var(--sys);
+    color:var(--ink);
+    background-color:var(--steel);
+    background-image:
+      radial-gradient(120% 90% at 50% -10%, rgba(255,255,255,.75), transparent 60%),
+      linear-gradient(rgba(28,36,48,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(28,36,48,.045) 1px, transparent 1px);
+    background-size:auto, 28px 28px, 28px 28px;
+    min-height:100vh;
+    padding:clamp(14px,3vw,40px) clamp(10px,3vw,32px) 48px;
+  }
+  .wrap{max-width:960px;margin:0 auto}
+
+  header{
+    display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;
+    border-bottom:3px solid var(--ink);
+    padding-bottom:14px;margin-bottom:8px;position:relative;
+  }
+  header::after{
+    content:"";position:absolute;left:0;right:0;bottom:-7px;height:2px;
+    background:linear-gradient(90deg,var(--brass),rgba(176,141,63,.15));
+  }
+  h1{
+    font-size:clamp(1.7rem,5vw,2.6rem);
+    letter-spacing:.14em;font-weight:800;text-transform:uppercase;
+  }
+  h1 .b{color:var(--brass)}
+  .plate{
+    font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--ink);background:linear-gradient(#d9dee4,#c9d0d8);
+    border:1px solid #aab4bf;border-radius:3px;padding:4px 8px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+    white-space:nowrap;
+  }
+  .tagline{
+    flex-basis:100%;font-size:.85rem;color:#54606e;font-style:italic;
+  }
+
+  nav.tabs{
+    display:flex;flex-wrap:wrap;gap:6px;margin:20px 0 14px;
+  }
+  nav.tabs button{
+    font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;
+    padding:6px 11px;border:1px solid var(--line);border-radius:4px;
+    background:linear-gradient(var(--panel-hi),var(--panel-lo));
+    color:#46525f;cursor:pointer;
+    box-shadow:0 1px 0 rgba(28,36,48,.12);
+    transition:transform .12s ease, box-shadow .12s ease, background .12s ease;
+  }
+  nav.tabs button:hover{transform:translateY(-1px);box-shadow:0 3px 6px rgba(28,36,48,.15)}
+  nav.tabs button[aria-pressed="true"]{
+    background:var(--ink);color:var(--steel);border-color:var(--ink);
+    box-shadow:inset 0 -3px 0 var(--brass), 0 1px 3px rgba(28,36,48,.3);
+  }
+
+  .bench{
+    display:grid;grid-template-columns:1fr 64px 1fr;gap:14px;align-items:stretch;
+  }
+  .panel{
+    position:relative;
+    border:1px solid var(--line);border-radius:10px;
+    background-image:
+      radial-gradient(circle 3.4px at 13px 13px, #d3dae1 0 1.8px, #8b95a1 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at calc(100% - 13px) 13px, #d3dae1 0 1.8px, #8b95a1 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at 13px calc(100% - 13px), #d3dae1 0 1.8px, #8b95a1 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at calc(100% - 13px) calc(100% - 13px), #d3dae1 0 1.8px, #8b95a1 2.4px, transparent 3.2px),
+      linear-gradient(180deg,var(--panel-hi),var(--panel-lo));
+    box-shadow:0 2px 0 rgba(28,36,48,.10), 0 10px 24px -14px rgba(28,36,48,.35), inset 0 1px 0 rgba(255,255,255,.8);
+    padding:20px 18px 18px;
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .panel.readout{
+    background-image:
+      radial-gradient(circle 3.4px at 13px 13px, #39424f 0 1.8px, #59647280 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at calc(100% - 13px) 13px, #39424f 0 1.8px, #59647280 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at 13px calc(100% - 13px), #39424f 0 1.8px, #59647280 2.4px, transparent 3.2px),
+      radial-gradient(circle 3.4px at calc(100% - 13px) calc(100% - 13px), #39424f 0 1.8px, #59647280 2.4px, transparent 3.2px),
+      linear-gradient(180deg,#242e3c,#1a222e);
+    border-color:#141b25;
+  }
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tag{
+    font-family:var(--mono);font-size:.66rem;font-weight:700;letter-spacing:.22em;
+    padding:3px 8px;border-radius:3px;background:var(--brass);color:#fffdf6;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 1px 2px rgba(28,36,48,.3);
+  }
+  .dim-tag{
+    font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;
+    color:#77828f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .readout .dim-tag{color:#8b96a5}
+
+  #fromVal{
+    width:100%;
+    font-family:var(--mono);font-size:clamp(1.5rem,5.5vw,2.1rem);font-weight:600;
+    color:var(--ink);background:#fdfefe;
+    border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;outline:none;
+    box-shadow:inset 0 2px 5px rgba(28,36,48,.10);
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  #fromVal:focus{border-color:var(--brass);box-shadow:inset 0 2px 5px rgba(28,36,48,.10), 0 0 0 3px rgba(176,141,63,.25)}
+  #fromVal.bad{border-color:var(--rust);box-shadow:inset 0 2px 5px rgba(178,58,42,.15), 0 0 0 3px rgba(178,58,42,.18)}
+
+  .selwrap{position:relative;display:block}
+  .selwrap::after{
+    content:"▾";position:absolute;right:12px;top:50%;transform:translateY(-52%);
+    pointer-events:none;color:var(--brass);font-size:.9rem;
+  }
+  select{
+    width:100%;appearance:none;-webkit-appearance:none;
+    font-family:var(--mono);font-size:.85rem;color:var(--ink);
+    background:#fdfefe;border:1px solid var(--line);border-radius:6px;
+    padding:9px 30px 9px 11px;cursor:pointer;outline:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 1px 2px rgba(28,36,48,.08);
+    transition:border-color .15s ease;
+  }
+  select:focus{border-color:var(--brass)}
+  optgroup{font-style:normal;font-weight:700;color:#54606e}
+  option{font-weight:400;color:var(--ink)}
+
+  .swapcol{display:flex;align-items:center;justify-content:center}
+  #swap{
+    width:52px;height:52px;border-radius:50%;
+    border:1px solid #8a6f2f;cursor:pointer;
+    background:radial-gradient(circle at 32% 28%, #d4b264, var(--brass) 55%, #8a6f2f);
+    color:#fffdf4;font-size:1.25rem;line-height:1;
+    box-shadow:0 3px 8px rgba(28,36,48,.35), inset 0 2px 2px rgba(255,255,255,.5), inset 0 -3px 4px rgba(0,0,0,.25);
+    display:flex;align-items:center;justify-content:center;
+    transition:filter .15s ease;
+  }
+  #swap:hover{filter:brightness(1.08)}
+  #swap:active{transform:translateY(1px);box-shadow:0 1px 3px rgba(28,36,48,.35), inset 0 2px 4px rgba(0,0,0,.25)}
+  #swap .glyph{
+    display:block;
+    transform:rotate(var(--a,0deg));
+    transition:transform .55s cubic-bezier(.34,.72,.18,1);
+    will-change:transform;
+  }
+
+  .result-wrap{display:flex;align-items:center;gap:10px;min-height:64px}
+  .result{
+    font-family:var(--mono);font-weight:600;
+    font-size:clamp(1.5rem,5.5vw,2.1rem);
+    color:#e8eef4;flex:1;min-width:0;overflow-wrap:anywhere;
+    text-shadow:0 0 14px rgba(176,141,63,.25);
+  }
+  .result.dim{color:#5c6878;text-shadow:none}
+  .result.bad{color:#e0705d;text-shadow:none}
+  .slideL{animation:slideL .32s cubic-bezier(.22,.9,.3,1)}
+  .slideR{animation:slideR .32s cubic-bezier(.22,.9,.3,1)}
+  @keyframes slideL{from{transform:translateX(18px);opacity:.1}to{transform:none;opacity:1}}
+  @keyframes slideR{from{transform:translateX(-18px);opacity:.1}to{transform:none;opacity:1}}
+
+  .copy{
+    font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;
+    padding:8px 11px;border-radius:4px;cursor:pointer;
+    border:1px solid #3c4756;color:#c7d0da;
+    background:linear-gradient(#2c3644,#222b37);
+    transition:all .15s ease;white-space:nowrap;
+  }
+  .copy:hover{border-color:var(--brass);color:#e9dcbd}
+  .copy.done{border-color:var(--ok);color:#9fd3ac;background:linear-gradient(#233428,#1c2a20)}
+
+  .expr{
+    font-family:var(--mono);font-size:.74rem;color:#93a0af;
+    min-height:1.2em;overflow-wrap:anywhere;
+  }
+  .status{
+    font-size:.74rem;font-style:italic;min-height:1.2em;color:#93a0af;
+  }
+  .status.err{color:#d96a55;font-style:italic}
+  .status.ok{color:#7fae8b}
+  .panel:not(.readout) .status{color:#5f6b79}
+  .panel:not(.readout) .status.err{color:var(--rust)}
+  .panel:not(.readout) .status.ok{color:var(--ok)}
+
+  footer{margin-top:26px}
+  .cheats{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;
+  }
+  .cheats button{
+    font-family:var(--mono);font-size:.74rem;text-align:left;
+    padding:9px 11px;border-radius:5px;cursor:pointer;
+    border:1px dashed #a9b3be;color:#46525f;
+    background:rgba(255,255,255,.5);
+    transition:all .14s ease;
+  }
+  .cheats button:hover{
+    border-style:solid;border-color:var(--brass);color:var(--ink);
+    background:#fff;transform:translateY(-1px);
+    box-shadow:0 4px 10px -4px rgba(28,36,48,.3);
+  }
+  .cheats button b{color:var(--brass)}
+  .cheat-title{
+    font-family:var(--mono);font-size:.66rem;letter-spacing:.22em;text-transform:uppercase;
+    color:#77828f;margin-bottom:8px;display:flex;align-items:center;gap:10px;
+  }
+  .cheat-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#b7c0ca,transparent)}
+  .colophon{
+    margin-top:18px;font-size:.72rem;color:#8a95a2;text-align:center;font-style:italic;
+  }
+
+  @media (max-width:640px){
+    .bench{grid-template-columns:1fr;gap:10px}
+    .swapcol{padding:2px 0}
+    #swap .glyph{transform:rotate(calc(90deg + var(--a,0deg)))}
+    .panel{padding:16px 14px 14px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #swap .glyph,.slideL,.slideR{transition:none;animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Unit<span class="b">·</span>Bench</h1>
+    <span class="plate">metric / imperial · est. forever</span>
+    <p class="tagline">A converter for the things people actually argue about. Results are precise; opinions are not.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Unit categories"></nav>
+
+  <main class="bench">
+    <section class="panel" aria-label="From">
+      <div class="panel-head"><span class="tag">FROM</span><span class="dim-tag" id="fromDim">—</span></div>
+      <input id="fromVal" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="1" aria-label="Value to convert">
+      <label class="selwrap"><select id="fromSel" aria-label="Source unit"></select></label>
+      <div class="status" id="fromStatus">type a number, pick a unit</div>
+    </section>
+
+    <div class="swapcol">
+      <button id="swap" aria-label="Swap direction" title="Swap direction">
+        <span class="glyph" id="swapGlyph">⇄</span>
+      </button>
+    </div>
+
+    <section class="panel readout" aria-label="To">
+      <div class="panel-head"><span class="tag">TO</span><span class="dim-tag" id="toDim">—</span></div>
+      <div class="result-wrap">
+        <output class="result dim" id="result" aria-live="polite">—</output>
+        <button class="copy" id="copy">copy</button>
+      </div>
+      <div class="expr" id="expr">pick two units, start arguing</div>
+      <label class="selwrap"><select id="toSel" aria-label="Target unit"></select></label>
+      <div class="status" id="toStatus">readout standing by</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="cheat-title">Cheat strip — click to load</div>
+    <div class="cheats" id="cheats"></div>
+    <p class="colophon">All conversions checked against the international foot. Arguments not included. Rounding to 7 significant figures — beyond that it's a personality trait.</p>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var CATS = [
+    {id:"length", label:"Length", units:[
+      {s:"nm", n:"nanometre", f:1e-9},
+      {s:"µm", n:"micrometre", f:1e-6},
+      {s:"mm", n:"millimetre", f:1e-3},
+      {s:"cm", n:"centimetre", f:1e-2},
+      {s:"m",  n:"metre", f:1},
+      {s:"km", n:"kilometre", f:1e3},
+      {s:"in", n:"inch", f:0.0254},
+      {s:"ft", n:"foot", f:0.3048},
+      {s:"yd", n:"yard", f:0.9144},
+      {s:"mi", n:"mile", f:1609.344},
+      {s:"nmi",n:"nautical mile", f:1852}
+    ]},
+    {id:"mass", label:"Mass", units:[
+      {s:"mg", n:"milligram", f:1e-6},
+      {s:"g",  n:"gram", f:1e-3},
+      {s:"kg", n:"kilogram", f:1},
+      {s:"t",  n:"tonne", f:1e3},
+      {s:"oz", n:"ounce", f:0.028349523125},
+      {s:"lb", n:"pound", f:0.45359237},
+      {s:"st", n:"stone", f:6.35029318}
+    ]},
+    {id:"temperature", label:"Temperature", units:[
+      {s:"°C", n:"celsius", temp:1, toK:function(v){return v+273.15;}, fromK:function(v){return v-273.15;}},
+      {s:"°F", n:"fahrenheit", temp:1, toK:function(v){return (v-32)*5/9+273.15;}, fromK:function(v){return v*9/5+32;}},
+      {s:"K",  n:"kelvin", temp:1, toK:function(v){return v;}, fromK:function(v){return v;}}
+    ]},
+    {id:"volume", label:"Volume", units:[
+      {s:"mL", n:"millilitre", f:1e-3},
+      {s:"L",  n:"litre", f:1},
+      {s:"floz",n:"fluid ounce (US)", f:0.0295735295625},
+      {s:"pt", n:"pint (US)", f:0.473176473},
+      {s:"qt", n:"quart (US)", f:0.946352946},
+      {s:"gal",n:"gallon (US)", f:3.785411784}
+    ]},
+    {id:"speed", label:"Speed", units:[
+      {s:"m/s",  n:"metres per second", f:1},
+      {s:"km/h", n:"kilometres per hour", f:1/3.6},
+      {s:"mph",  n:"miles per hour", f:0.44704},
+      {s:"ft/s", n:"feet per second", f:0.3048},
+      {s:"kn",   n:"knots", f:1852/3600}
+    ]},
+    {id:"data", label:"Data", units:[
+      {s:"bit", n:"bit", f:0.125},
+      {s:"B",   n:"byte", f:1},
+      {s:"kB",  n:"kilobyte (10³)", f:1e3},
+      {s:"MB",  n:"megabyte (10⁶)", f:1e6},
+      {s:"GB",  n:"gigabyte (10⁹)", f:1e9},
+      {s:"TB",  n:"terabyte (10¹²)", f:1e12},
+      {s:"KiB", n:"kibibyte (2¹⁰)", f:1024},
+      {s:"MiB", n:"mebibyte (2²⁰)", f:1048576},
+      {s:"GiB", n:"gibibyte (2³⁰)", f:1073741824},
+      {s:"TiB", n:"tebibyte (2⁴⁰)", f:1099511627776}
+    ]},
+    {id:"curios", label:"Curios", units:[
+      {s:"kn",   n:"knot", f:1852/3600, dim:"speed"},
+      {s:"fur",  n:"furlong", f:201.168, dim:"length"},
+      {s:"hp",   n:"horsepower", f:745.699872, dim:"power"},
+      {s:"PS",   n:"metric horsepower", f:735.49875, dim:"power"},
+      {s:"W",    n:"watt", f:1, dim:"power"},
+      {s:"cup",  n:"cup (US)", f:0.2365882365, dim:"volume"},
+      {s:"cupm", n:"cup (metric)", f:0.25, dim:"volume"}
+    ]}
+  ];
+
+  var DIMS = {length:"length", mass:"mass", temperature:"temperature", volume:"volume", speed:"speed", data:"data", power:"power"};
+
+  var UNITS = {};
+  CATS.forEach(function(c){
+    c.units.forEach(function(u){
+      UNITS[c.id+"."+u.s] = {sym:u.s, name:u.n, f:u.f, temp:u.temp||0,
+        toK:u.toK, fromK:u.fromK, dim: u.dim || (c.id==="temperature"?"temperature":c.id)};
+    });
+  });
+
+  var DEFAULTS = {
+    all:["length.m","length.ft"], length:["length.m","length.ft"], mass:["mass.kg","mass.lb"],
+    temperature:["temperature.°C","temperature.°F"], volume:["volume.L","volume.mL"],
+    speed:["speed.km/h","speed.mph"], data:["data.MB","data.KiB"], curios:["curios.hp","curios.W"]
+  };
+
+  var CHEATS = [
+    {t:"1 km ≈ 0.621 mi", f:"length.m", to:"length.mi", v:"1"},
+    {t:"1 kg ≈ 2.205 lb", f:"mass.kg", to:"mass.lb", v:"1"},
+    {t:"37 °C = 98.6 °F", f:"temperature.°C", to:"temperature.°F", v:"37"},
+    {t:"1 gal ≈ 3.785 L", f:"volume.gal", to:"volume.L", v:"1"},
+    {t:"1 kn = 1.151 mph", f:"speed.kn", to:"speed.mph", v:"1"},
+    {t:"1 cup ≈ 236.6 mL", f:"curios.cup", to:"volume.mL", v:"1"}
+  ];
+
+  var $ = function(id){ return document.getElementById(id); };
+  var tabsEl=$("tabs"), fromSel=$("fromSel"), toSel=$("toSel"),
+      fromVal=$("fromVal"), resultEl=$("result"), exprEl=$("expr"),
+      copyBtn=$("copy"), swapBtn=$("swap"), swapGlyph=$("swapGlyph"),
+      fromDim=$("fromDim"), toDim=$("toDim"),
+      fromStatus=$("fromStatus"), toStatus=$("toStatus"), cheatsEl=$("cheats");
+
+  var curCat="all", swapAngle=0, shownVal=null, lastOut=null, rafId=null;
+
+  function fmt(n){
+    if(!isFinite(n)) return n>0 ? "∞" : "−∞";
+    if(n===0) return "0";
+    var a=Math.abs(n);
+    if(a>=1e12 || a<1e-6){
+      var parts=n.toExponential(4).split("e");
+      var m=parts[0].replace(/0+$/,"").replace(/\.$/,"");
+      return m+"e"+parts[1];
+    }
+    var s=n.toPrecision(7);
+    if(s.indexOf("e")<0 && s.indexOf(".")>=0){
+      s=s.replace(/0+$/,"").replace(/\.$/,"");
+    }
+    return s;
+  }
+
+  function parseVal(raw){
+    raw=raw.trim().replace(",",".");
+    if(raw==="" || !/^-?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i.test(raw)) return null;
+    var v=Number(raw);
+    return isFinite(v) ? v : null;
+  }
+
+  function toBase(u,v){ return u.temp ? u.toK(v) : v*u.f; }
+  function fromBase(u,b){ return u.temp ? u.fromK(b) : b/u.f; }
+
+  function buildSelect(sel, keep){
+    sel.innerHTML="";
+    var cats = curCat==="all" ? CATS : CATS.filter(function(c){return c.id===curCat;});
+    cats.forEach(function(c){
+      var g=document.createElement("optgroup");
+      g.label=c.label;
+      c.units.forEach(function(u){
+        var o=document.createElement("option");
+        var key=c.id+"."+u.s;
+        o.value=key;
+        o.textContent=u.s+" — "+u.n;
+        g.appendChild(o);
+      });
+      sel.appendChild(g);
+    });
+    sel.value = (keep && UNITS[keep]) ? keep : DEFAULTS[curCat][sel===fromSel?0:1];
+  }
+
+  function animateTo(target){
+    if(rafId) cancelAnimationFrame(rafId);
+    var start = shownVal;
+    if(start===null || !isFinite(start) || !isFinite(target)){
+      shownVal=target;
+      resultEl.textContent=fmt(target);
+      return;
+    }
+    var t0=performance.now(), dur=340;
+    function step(now){
+      var p=Math.min(1,(now-t0)/dur);
+      var e=1-Math.pow(1-p,3);
+      shownVal=start+(target-start)*e;
+      resultEl.textContent=fmt(shownVal);
+      if(p<1) rafId=requestAnimationFrame(step);
+      else { shownVal=target; rafId=null; }
+    }
+    rafId=requestAnimationFrame(step);
+  }
+
+  function slide(cls){
+    resultEl.classList.remove("slideL","slideR");
+    void resultEl.offsetWidth;
+    resultEl.classList.add(cls);
+  }
+
+  function setState(cls, msg){
+    fromStatus.className="status"+(cls?" "+cls:"");
+    toStatus.className="status"+(cls?" "+cls:"");
+    if(msg){ fromStatus.textContent=msg; toStatus.textContent=msg; }
+  }
+
+  function update(dir){
+    var uF=UNITS[fromSel.value], uT=UNITS[toSel.value];
+    if(!uF||!uT) return;
+    fromDim.textContent=DIMS[uF.dim]||uF.dim;
+    toDim.textContent=DIMS[uT.dim]||uT.dim;
+
+    var raw=fromVal.value;
+    fromVal.classList.remove("bad");
+    resultEl.classList.remove("bad","dim");
+
+    if(raw.trim()===""){
+      shownVal=null; lastOut=null;
+      resultEl.textContent="—";
+      resultEl.classList.add("dim");
+      exprEl.textContent="waiting for a number";
+      setState("","anything you like, in "+uF.s);
+      return;
+    }
+    var v=parseVal(raw);
+    if(v===null){
+      shownVal=null; lastOut=null;
+      fromVal.classList.add("bad");
+      resultEl.textContent="∅";
+      resultEl.classList.add("bad");
+      exprEl.textContent="that is not a number, and yes, we checked twice";
+      setState("err","input rejected at the gate");
+      return;
+    }
+    if(uF.dim!==uT.dim){
+      shownVal=null; lastOut=null;
+      resultEl.textContent="∅";
+      resultEl.classList.add("bad");
+      exprEl.textContent=(DIMS[uF.dim]||uF.dim)+" ≠ "+(DIMS[uT.dim]||uT.dim);
+      setState("err","that conversion is alchemy, not arithmetic");
+      return;
+    }
+
+    lastOut=fromBase(uT, toBase(uF,v));
+    exprEl.textContent=fmt(v)+" "+uF.s+" = "+fmt(lastOut)+" "+uT.s;
+
+    if(uF.sym===uT.sym){
+      setState("ok","same unit on both sides. bold strategy.");
+    } else if(uF.dim===uT.dim){
+      setState("ok","");
+      toStatus.textContent=DIMS[uT.dim]+" → "+DIMS[uT.dim]+", clean as a whistle";
+    }
+
+    animateTo(lastOut);
+    if(dir) slide(dir==="swap" ? "slideR" : "slideL");
+  }
+
+  function setCategory(cat){
+    curCat=cat;
+    Array.prototype.forEach.call(tabsEl.children,function(b){
+      b.setAttribute("aria-pressed", b.dataset.cat===cat ? "true":"false");
+    });
+    var keepF=fromSel.value, keepT=toSel.value;
+    buildSelect(fromSel, UNITS[keepF] && hasCat(keepF,cat) ? keepF : null);
+    buildSelect(toSel, UNITS[keepT] && hasCat(keepT,cat) ? keepT : null);
+    update();
+  }
+
+  function hasCat(key,cat){
+    if(cat==="all") return true;
+    var u=UNITS[key];
+    return u && (cat+"" === key.split(".")[0]);
+  }
+
+  function ensureAll(){
+    if(curCat!=="all") setCategory("all");
+  }
+
+  CATS.forEach(function(c){
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=c.label; b.dataset.cat=c.id;
+    b.setAttribute("aria-pressed","false");
+    b.addEventListener("click",function(){ setCategory(c.id); });
+    tabsEl.appendChild(b);
+  });
+  var allBtn=document.createElement("button");
+  allBtn.type="button"; allBtn.textContent="All"; allBtn.dataset.cat="all";
+  allBtn.setAttribute("aria-pressed","true");
+  allBtn.addEventListener("click",function(){ setCategory("all"); });
+  tabsEl.insertBefore(allBtn, tabsEl.firstChild);
+
+  CHEATS.forEach(function(c){
+    var b=document.createElement("button");
+    b.type="button";
+    var wrapB=document.createElement("b"); wrapB.textContent=c.t.split(" ")[0];
+    b.appendChild(wrapB);
+    b.appendChild(document.createTextNode(c.t.slice(wrapB.textContent.length)));
+    b.addEventListener("click",function(){
+      ensureAll();
+      fromSel.value=c.f; toSel.value=c.to;
+      fromVal.value=c.v;
+      fromVal.focus();
+      update("f");
+      document.querySelector(".bench").scrollIntoView({behavior:"smooth",block:"center"});
+    });
+    cheatsEl.appendChild(b);
+  });
+
+  fromVal.addEventListener("input",function(){ update("f"); });
+  fromSel.addEventListener("change",function(){ update("f"); });
+  toSel.addEventListener("change",function(){ update("f"); });
+
+  swapBtn.addEventListener("click",function(){
+    swapAngle+=360;
+    swapGlyph.style.setProperty("--a", swapAngle+"deg");
+    var kf=fromSel.value, kt=toSel.value;
+    fromSel.value=kt; toSel.value=kf;
+    if(lastOut!==null && isFinite(lastOut)){
+      fromVal.value=String(Number(lastOut.toPrecision(12)));
+    }
+    update("swap");
+  });
+
+  copyBtn.addEventListener("click",function(){
+    if(lastOut===null) return;
+    var text=fmt(lastOut);
+    function done(){
+      copyBtn.textContent="copied";
+      copyBtn.classList.add("done");
+      setTimeout(function(){
+        copyBtn.textContent="copy";
+        copyBtn.classList.remove("done");
+      },1400);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done,function(){ fallbackCopy(text); done(); });
+    } else {
+      fallbackCopy(text); done();
+    }
+  });
+
+  function fallbackCopy(text){
+    var ta=document.createElement("textarea");
+    ta.value=text;
+    ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand("copy"); }catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  buildSelect(fromSel,null);
+  buildSelect(toSel,null);
+  update();
+})();
+</script>
+</body>
+</html>

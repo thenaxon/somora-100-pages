@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rain Stick</title>
+<style>
+  :root {
+    --sand: #E8E3D9;
+    --forest: #2F3E46;
+    --sage: #84A98C;
+    --pale: #CAD2C5;
+    --moss: #52796F;
+    --ink: #22303a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(120% 90% at 15% 0%, #F2EEE6 0%, rgba(242,238,230,0) 55%),
+      radial-gradient(100% 80% at 100% 100%, #D8D2C4 0%, rgba(216,210,196,0) 60%),
+      linear-gradient(160deg, #EDE8DE 0%, #E8E3D9 40%, #DED8CA 100%);
+    color: var(--forest);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+    position: relative;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+
+  /* subtle paper grain */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image:
+      radial-gradient(rgba(47,62,70,0.05) 1px, transparent 1px),
+      radial-gradient(rgba(47,62,70,0.035) 1px, transparent 1px);
+    background-size: 3px 3px, 7px 7px;
+    background-position: 0 0, 2px 3px;
+    mix-blend-mode: multiply;
+    z-index: 2;
+  }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    display: block;
+  }
+
+  canvas#field {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+    touch-action: none;
+  }
+
+  /* ---------- header ---------- */
+  .plate {
+    position: absolute;
+    top: clamp(18px, 3.5vw, 46px);
+    left: clamp(18px, 4vw, 60px);
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .plate h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(30px, 5.4vw, 62px);
+    letter-spacing: -0.015em;
+    line-height: 0.95;
+    color: var(--forest);
+  }
+
+  .plate .sub {
+    margin-top: clamp(6px, 1.2vw, 12px);
+    font-size: clamp(9px, 1.15vw, 12px);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--moss);
+    font-weight: 500;
+  }
+
+  .rule {
+    margin-top: clamp(10px, 1.6vw, 18px);
+    width: clamp(48px, 9vw, 96px);
+    height: 1px;
+    background: linear-gradient(90deg, var(--forest), rgba(47,62,70,0));
+  }
+
+  /* ---------- margins readouts ---------- */
+  .readout {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--moss);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .readout .val {
+    font-family: Georgia, serif;
+    font-size: clamp(16px, 2.2vw, 22px);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--forest);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #beadReadout {
+    top: clamp(20px, 6vw, 70px);
+    right: clamp(18px, 4vw, 60px);
+    text-align: right;
+    align-items: flex-end;
+  }
+
+  /* ---------- control dock ---------- */
+  .dock {
+    position: absolute;
+    left: clamp(16px, 4vw, 58px);
+    bottom: clamp(16px, 4vw, 48px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(14px, 2.2vw, 22px);
+    width: min(300px, calc(100vw - 32px));
+  }
+
+  .panel {
+    background: rgba(232, 227, 217, 0.62);
+    backdrop-filter: blur(9px) saturate(120%);
+    -webkit-backdrop-filter: blur(9px) saturate(120%);
+    border: 1px solid rgba(47, 62, 70, 0.16);
+    border-radius: 3px;
+    padding: clamp(12px, 1.8vw, 17px) clamp(14px, 2vw, 19px);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.5) inset, 0 10px 30px -18px rgba(47,62,70,0.55);
+  }
+
+  .panel-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 9.5px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--moss);
+    margin-bottom: 10px;
+  }
+
+  .panel-label b {
+    font-family: Georgia, serif;
+    font-size: 15px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--forest);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* range slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 18px;
+    background: transparent;
+    cursor: pointer;
+    display: block;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    background: linear-gradient(90deg, var(--moss), var(--pale));
+    border-radius: 2px;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    background: linear-gradient(90deg, var(--moss), var(--pale));
+    border-radius: 2px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--forest);
+    border: 3px solid var(--sand);
+    box-shadow: 0 0 0 1px var(--moss);
+    margin-top: -7px;
+    transition: transform 0.15s ease;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--forest);
+    border: 3px solid var(--sand);
+    box-shadow: 0 0 0 1px var(--moss);
+    transition: transform 0.15s ease;
+  }
+  input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.18); }
+
+  .scales {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .scale-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: system-ui, sans-serif;
+    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--forest);
+    background: transparent;
+    border: 1px solid rgba(47, 62, 70, 0.28);
+    border-radius: 2px;
+    padding: 8px 6px;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    white-space: nowrap;
+  }
+  .scale-btn:hover { border-color: var(--moss); background: rgba(132,169,140,0.16); }
+  .scale-btn[aria-pressed="true"] {
+    background: var(--forest);
+    color: var(--sand);
+    border-color: var(--forest);
+  }
+
+  .hint {
+    position: absolute;
+    z-index: 4;
+    right: clamp(18px, 4vw, 58px);
+    bottom: clamp(16px, 4vw, 48px);
+    max-width: 210px;
+    text-align: right;
+    font-size: 10px;
+    line-height: 1.7;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--moss);
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  .hint em {
+    font-style: normal;
+    color: var(--forest);
+  }
+
+  /* ---------- tilt indicator ---------- */
+  #tiltBox {
+    position: absolute;
+    z-index: 4;
+    right: clamp(18px, 4vw, 60px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: clamp(44px, 7vw, 66px);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  #tiltBox .cap {
+    font-size: 8.5px;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--moss);
+  }
+  #tiltBox svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+  /* ---------- bead pulse dot @ pointer ---------- */
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 720px) {
+    .plate h1 { font-size: clamp(26px, 9vw, 40px); }
+    .hint { display: none; }
+    #tiltBox { display: none; }
+    .dock {
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 12px;
+      width: calc(100vw - 24px);
+      flex-direction: row;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .panel { flex: 1; padding: 10px 12px; }
+    .panel-label { margin-bottom: 7px; font-size: 8.5px; letter-spacing: 0.18em; }
+    .panel-label b { font-size: 13px; }
+    .scale-btn { font-size: 8.5px; padding: 6px 4px; letter-spacing: 0.08em; }
+    #beadReadout { top: auto; bottom: 108px; right: 14px; }
+  }
+
+  @media (max-width: 380px) {
+    .panel { padding: 9px 10px; }
+    .scale-btn { font-size: 8px; padding: 6px 3px; }
+  }
+</style>
+</head>
+<body>
+<div class="scene" id="scene">
+  <canvas id="field" aria-hidden="true"></canvas>
+
+  <header class="plate">
+    <h1>Rain Stick</h1>
+    <div class="sub">Desert Ambient · Pentatonic</div>
+    <div class="rule"></div>
+  </header>
+
+  <div class="readout" id="beadReadout">
+    <span>Beads</span>
+    <span class="val" id="beadCount">60</span>
+  </div>
+
+  <div id="tiltBox" aria-hidden="true">
+    <span class="cap">Tilt</span>
+    <svg viewBox="-40 -40 80 80">
+      <circle cx="0" cy="0" r="33" fill="none" stroke="#52796F" stroke-opacity="0.35" stroke-width="1"/>
+      <line x1="0" y1="-33" x2="0" y2="-22" stroke="#52796F" stroke-width="1.5"/>
+      <line x1="0" y1="33" x2="0" y2="22" stroke="#52796F" stroke-opacity="0.5" stroke-width="1"/>
+      <line x1="-33" y1="0" x2="-22" y2="0" stroke="#52796F" stroke-opacity="0.5" stroke-width="1"/>
+      <line x1="33" y1="0" x2="22" y2="0" stroke="#52796F" stroke-opacity="0.5" stroke-width="1"/>
+      <g id="tiltNeedle">
+        <line x1="0" y1="14" x2="0" y2="-24" stroke="#2F3E46" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="0" cy="-24" r="2.6" fill="#2F3E46"/>
+      </g>
+      <circle cx="0" cy="0" r="2" fill="#84A98C"/>
+    </svg>
+  </div>
+
+  <div class="dock">
+    <div class="panel">
+      <div class="panel-label"><span>Bead Count</span><b id="countVal">60</b></div>
+      <input id="countSlider" type="range" min="16" max="140" value="60" step="1" aria-label="Bead count">
+    </div>
+    <div class="panel">
+      <div class="panel-label"><span>Scale</span><b id="scaleVal">D Major Pent.</b></div>
+      <div class="scales" id="scaleBtns"></div>
+    </div>
+  </div>
+
+  <p class="hint"><em>Drag</em> the stick to tilt<br><em>Flick</em> to shake<br><em>Tap</em> the hollow to drop a bead</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("field");
+  const ctx = canvas.getContext("2d");
+  let DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let W = 0, H = 0;
+
+  // ---------- audio ----------
+  let audioCtx = null;
+  let masterGain = null;
+  let reverbGain = null;
+
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.5;
+    masterGain.connect(audioCtx.destination);
+
+    // soft synthetic reverb via convolver built from decaying noise (no external file)
+    const sr = audioCtx.sampleRate;
+    const len = Math.floor(sr * 2.2);
+    const buf = audioCtx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.6) * 0.85;
+      }
+    }
+    const conv = audioCtx.createConvolver();
+    conv.buffer = buf;
+    reverbGain = audioCtx.createGain();
+    reverbGain.gain.value = 0.36;
+    conv.connect(reverbGain);
+    reverbGain.connect(masterGain);
+    audioCtx.__conv = conv;
+  }
+
+  const PENT = {
+    dMaj:  [0, 2, 4, 7, 9],
+    aMin:  [0, 3, 5, 7, 10],
+    gMaj:  [0, 2, 4, 7, 9],
+    eMin:  [0, 3, 5, 8, 10]
+  };
+  const ROOTS = { dMaj: 62, aMin: 57, gMaj: 55, eMin: 64 }; // MIDI
+  const SCALE_META = {
+    dMaj: { label: "D Major Pent.", name: "D" },
+    aMin: { label: "A Minor Pent.", name: "A" },
+    gMaj: { label: "G Major Pent.", name: "G" },
+    eMin: { label: "E Minor Pent.", name: "E" }
+  };
+  let currentScale = "dMaj";
+
+  function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  function pickNote(stepBase) {
+    const scale = PENT[currentScale];
+    const root = ROOTS[currentScale];
+    // gently biased toward lower-mid register, with occasional higher tone
+    const octave = Math.random() < 0.72 ? 0 : (Math.random() < 0.55 ? 12 : 24);
+    const deg = stepBase != null
+      ? stepBase
+      : Math.floor(Math.pow(Math.random(), 1.4) * scale.length);
+    const midi = root + octave + scale[deg % scale.length];
+    return { freq: midiToFreq(midi), midi };
+  }
+
+  // track last time per freq to avoid machine-gunning
+  const lastHit = new Map();
+
+  function playTone(velocity, midiHint) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    let note;
+    if (midiHint != null) {
+      note = { freq: midiToFreq(midiHint), midi: midiHint };
+    } else {
+      note = pickNote();
+    }
+    const key = Math.round(note.midi);
+    const lh = lastHit.get(key) || 0;
+    if (now - lh < 0.045) return;
+    lastHit.set(key, now);
+
+    const v = Math.max(0.05, Math.min(1, velocity));
+
+    // marimba / kalimba-ish: sine + soft harmonic, quick attack, gentle decay
+    const osc = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    const g2 = audioCtx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.value = note.freq;
+    osc2.type = "sine";
+    osc2.frequency.value = note.freq * 2.003;
+
+    const peak = 0.16 * v;
+    const dur = 1.1 + Math.random() * 0.7;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    g2.gain.setValueAtTime(0, now);
+    g2.gain.linearRampToValueAtTime(peak * 0.22, now + 0.004);
+    g2.gain.exponentialRampToValueAtTime(0.0004, now + dur * 0.5);
+
+    osc.connect(g); osc2.connect(g2);
+    g.connect(masterGain);
+    g2.connect(masterGain);
+    if (audioCtx.__conv) {
+      g.connect(audioCtx.__conv);
+      g2.connect(audioCtx.__conv);
+    }
+
+    osc.start(now); osc2.start(now);
+    osc.stop(now + dur + 0.05);
+    osc2.stop(now + dur + 0.05);
+  }
+
+  function playThud(velocity) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const v = Math.max(0.1, Math.min(1, velocity));
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = "triangle";
+    const f = 70 + Math.random() * 50;
+    osc.frequency.setValueAtTime(f * 2.4, now);
+    osc.frequency.exponentialRampToValueAtTime(f, now + 0.12);
+    g.gain.setValueAtTime(0.09 * v, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
+    osc.connect(g); g.connect(masterGain);
+    osc.start(now); osc.stop(now + 0.2);
+  }
+
+  // ---------- geometry ----------
+  // The stick lives in local space (origin at tube centre, length along X axis).
+  // Rotation = tilt. We compute peg positions and do physics in local coordinates
+  // (rotated world -> local) so beads slide along the tube length.
+
+  const TUBE = { len: 0, radius: 0, x0: 0, y0: 0, angle: -0.62, angVel: 0 };
+  let pegs = [];
+  let beads = [];
+  let beadTarget = 60;
+
+  let dragging = false;
+  let dragStartAngle = 0;
+  let dragStartPointer = 0;
+  let pointerId = null;
+  let lastPointerAngle = 0;
+  let lastMoveTime = 0;
+  let flickVel = 0;
+
+  function layout() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const m = Math.min(W, H);
+    TUBE.len = Math.min(W * 0.78, H * 0.92, 1180);
+    if (W < 760) TUBE.len = Math.min(W * 0.9, H * 0.74);
+    TUBE.radius = Math.max(26, Math.min(TUBE.len * 0.072, 52));
+    TUBE.x0 = W * 0.5;
+    TUBE.y0 = H * 0.5 + (W < 760 ? -20 : 10);
+
+    buildPegs();
+  }
+
+  function buildPegs() {
+    pegs = [];
+    const innerLen = TUBE.len - TUBE.radius * 1.6;
+    const rows = 2;
+    const spacing = Math.max(46, TUBE.radius * 1.55);
+    const count = Math.max(6, Math.floor(innerLen / spacing));
+    const step = innerLen / count;
+    for (let i = 0; i < count; i++) {
+      const x = -innerLen / 2 + step * (i + 0.5);
+      const side = i % 2 === 0 ? 1 : -1;
+      const y = side * (TUBE.radius * 0.42) + (Math.random() - 0.5) * TUBE.radius * 0.08;
+      pegs.push({
+        x,
+        y,
+        r: Math.max(3, TUBE.radius * 0.12),
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  // local (rotated by -angle around tube centre) coords
+  function worldToLocal(wx, wy) {
+    const dx = wx - TUBE.x0;
+    const dy = wy - TUBE.y0;
+    const c = Math.cos(-TUBE.angle), s = Math.sin(-TUBE.angle);
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  }
+  function localToWorld(lx, ly) {
+    const c = Math.cos(TUBE.angle), s = Math.sin(TUBE.angle);
+    return { x: TUBE.x0 + lx * c - ly * s, y: TUBE.y0 + lx * s + ly * c };
+  }
+
+  // ---------- beads ----------
+  function beadColor() {
+    const palette = [
+      [132, 169, 140], // sage
+      [82, 121, 111],  // moss
+      [202, 210, 197], // pale
+      [79, 96, 92],
+      [232, 227, 217],
+      [176, 149, 106]  // warm sand accent
+    ];
+    return palette[Math.floor(Math.random() * palette.length)];
+  }
+
+  function makeBead() {
+    const innerHalf = TUBE.len / 2 - TUBE.radius * 0.9;
+    const lx = (Math.random() * 2 - 1) * innerHalf;
+    const ly = (Math.random() * 2 - 1) * (TUBE.radius * 0.62);
+    const cols = beadColor();
+    return {
+      lx, ly,
+      vx: 0, vy: 0,
+      r: Math.max(2.4, TUBE.radius * 0.085) * (0.8 + Math.random() * 0.5),
+      col: cols,
+      light: 0,
+      hue: 0
+    };
+  }
+
+  function syncBeadCount() {
+    while (beads.length < beadTarget) beads.push(makeBead());
+    while (beads.length > beadTarget) {
+      // remove from the middle/end
+      beads.splice(Math.floor(Math.random() * beads.length), 1);
+    }
+  }
+
+  function resetBeads() {
+    beads = [];
+    for (let i = 0; i < beadTarget; i++) beads.push(makeBead());
+  }
+
+  // ---------- ripples along tube ----------
+  let ripples = [];
+
+  function spawnRipple(lx, strength, hueTone) {
+    ripples.push({
+      lx,
+      life: 0,
+      max: 0.7 + Math.random() * 0.35,
+      strength: Math.min(1.2, strength),
+      side: Math.random() < 0.5 ? 1 : -1
+    });
+    if (ripples.length > 26) ripples.shift();
+  }
+
+  // sparks/particles at collisions
+  let sparks = [];
+
+  function spawnSpark(lx, ly, strength) {
+    const n = strength > 0.7 ? 4 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 20 + Math.random() * 70 * strength;
+      sparks.push({
+        lx, ly,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0,
+        max: 0.35 + Math.random() * 0.4
+      });
+    }
+  }
+
+  // ---------- physics ----------
+  const G = 2000; // gravity in local space units/s^2 (scaled by px)
+  let lastT = performance.now();
+
+  function step(dt) {
+    if (dt > 0.05) dt = 0.05;
+
+    // tickle the tube angle with physics-y wobble toward target handled by drag/decay
+    TUBE.angle += TUBE.angVel * dt;
+    TUBE.angVel *= Math.pow(0.001, dt); // strong damping
+    // gentle spring toward a rest tilt if not dragging
+    if (!dragging) {
+      const rest = -0.62;
+      TUBE.angVel += (rest - TUBE.angle) * 1.2 * dt;
+      TUBE.angVel *= Math.pow(0.3, dt);
+    }
+    // clamp tilt
+    const lim = Math.PI * 0.62;
+    if (TUBE.angle > lim) { TUBE.angle = lim; TUBE.angVel *= -0.2; }
+    if (TUBE.angle < -lim) { TUBE.angle = -lim; TUBE.angVel *= -0.2; }
+
+    const c = Math.cos(TUBE.angle), s = Math.sin(TUBE.angle);
+    // gravity in local coords = rotate world gravity by -angle
+    // world gravity points +y. local gravity:
+    const glx = -s * G;       // magnitude toward downhill on the tube
+    const gly = c * G;
+
+    const innerHalf = TUBE.len / 2 - TUBE.radius * 0.9;
+    const innerR = TUBE.radius * 0.66;
+
+    for (let i = 0; i < beads.length; i++) {
+      const b = beads[i];
+      b.vx += glx * dt;
+      b.vy += gly * dt;
+
+      // slight drag
+      b.vx *= Math.pow(0.6, dt);
+      b.vy *= Math.pow(0.6, dt);
+
+      b.lx += b.vx * dt;
+      b.ly += b.vy * dt;
+
+      // tube walls (inner ellipse-ish wall)
+      const wall = innerR - b.r;
+      // distance from tube axis, but allow a rounded endcap
+      const endCap = TUBE.radius;
+      const maxX = innerHalf;
+      if (b.lx > maxX) {
+        const over = b.lx - maxX;
+        // capsule end
+        const ccx = maxX, ccy = 0;
+        const dx = b.lx - ccx, dy = b.ly - ccy;
+        const dist = Math.hypot(dx, dy);
+        const cap = endCap - b.r;
+        if (dist > cap) {
+          const nx = dx / (dist || 1), ny = dy / (dist || 1);
+          b.lx = ccx + nx * cap;
+          b.ly = ccy + ny * cap;
+          const vn = b.vx * nx + b.vy * ny;
+          if (vn > 0) { b.vx -= 1.45 * vn * nx; b.vy -= 1.45 * vn * ny; }
+          if (Math.abs(vn) > 120) collision(b, -vn, nx, ny);
+        }
+        void over;
+      } else if (b.lx < -maxX) {
+        const ccx = -maxX, ccy = 0;
+        const dx = b.lx - ccx, dy = b.ly - ccy;
+        const dist = Math.hypot(dx, dy);
+        const cap = endCap - b.r;
+        if (dist > cap) {
+          const nx = dx / (dist || 1), ny = dy / (dist || 1);
+          b.lx = ccx + nx * cap;
+          b.ly = ccy + ny * cap;
+          const vn = b.vx * nx + b.vy * ny;
+          if (vn > 0) { b.vx -= 1.45 * vn * nx; b.vy -= 1.45 * vn * ny; }
+          if (Math.abs(vn) > 120) collision(b, -vn, nx, ny);
+        }
+      } else {
+        if (b.ly > wall) {
+          b.ly = wall;
+          if (b.vy > 0) {
+            const impact = b.vy;
+            b.vy = -b.vy * 0.42;
+            if (impact > 150) collision(b, impact, 0, -1);
+          }
+        } else if (b.ly < -wall) {
+          b.ly = -wall;
+          if (b.vy < 0) {
+            const impact = -b.vy;
+            b.vy = -b.vy * 0.42;
+            if (impact > 150) collision(b, impact, 0, 1);
+          }
+        }
+      }
+
+      // pegs (local)
+      for (let p = 0; p < pegs.length; p++) {
+        const pg = pegs[p];
+        const dx = b.lx - pg.x;
+        const dy = b.ly - pg.y;
+        const rr = pg.r + b.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < rr * rr) {
+          const d = Math.sqrt(d2) || 0.001;
+          const nx = dx / d, ny = dy / d;
+          const vn = b.vx * nx + b.vy * ny;
+          b.lx = pg.x + nx * rr;
+          b.ly = pg.y + ny * rr;
+          if (vn < 0) {
+            b.vx -= 1.4 * vn * nx;
+            b.vy -= 1.4 * vn * ny;
+            if (-vn > 90) collision(b, -vn, nx, ny, true);
+          }
+        }
+      }
+
+      // tone-light decay
+      if (b.light > 0) {
+        b.light = Math.max(0, b.light - dt * 2.6);
+      }
+    }
+
+    // ripples / sparks
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      ripples[i].life += dt;
+      if (ripples[i].life > ripples[i].max) ripples.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.life += dt;
+      sp.lx += sp.vx * dt;
+      sp.ly += sp.vy * dt;
+      sp.vx *= Math.pow(0.05, dt);
+      sp.vy *= Math.pow(0.05, dt);
+      if (sp.life > sp.max) sparks.splice(i, 1);
+    }
+
+    if (dragging) {
+      // update tilt needle DOM (throttled by rAF naturally)
+      updateNeedle();
+    }
+  }
+
+  function collision(b, speed, nx, ny, isPeg) {
+    const strength = Math.min(1.4, speed / 700);
+    b.light = Math.min(1, 0.5 + strength);
+    spawnRipple(b.lx, 0.4 + strength, 0);
+    if (strength > 0.28) spawnSpark(b.lx, b.ly, strength);
+
+    // musical trigger - pegs more reliably tone, walls quieter
+    const chance = isPeg ? 0.92 : 0.5;
+    if (Math.random() < chance) {
+      const vel = 0.18 + Math.min(0.82, strength * 0.7);
+      playTone(vel, noteFromPosition(b.lx));
+    }
+  }
+
+  // map bead position along tube to a scale degree so notes "walk" as beads fall
+  function noteFromPosition(lx) {
+    const scale = PENT[currentScale];
+    const root = ROOTS[currentScale];
+    const frac = (lx + TUBE.len / 2) / TUBE.len; // 0..1
+    const idx = Math.floor(frac * scale.length * 3) % scale.length;
+    // register shifts with horizontal band
+    const oct = frac < 0.33 ? 12 : (frac > 0.72 ? 0 : 0);
+    return root + scale[idx] + oct;
+  }
+
+  // ---------- render ----------
+  function render(now) {
+    ctx.clearRect(0, 0, W, H);
+
+    // ambient glow behind stick
+    ctx.save();
+    const glow = ctx.createRadialGradient(TUBE.x0, TUBE.y0, 10, TUBE.x0, TUBE.y0, TUBE.len * 0.6);
+    glow.addColorStop(0, "rgba(255,252,244,0.55)");
+    glow.addColorStop(0.5, "rgba(232,227,217,0.18)");
+    glow.addColorStop(1, "rgba(232,227,217,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(TUBE.x0, TUBE.y0);
+    ctx.rotate(TUBE.angle);
+
+    drawTube();
+    drawPegs();
+    drawRipples();
+    drawBeads();
+    drawSparks();
+
+    ctx.restore();
+
+    requestAnimationFrame(render);
+  }
+
+  function drawTube() {
+    const L = TUBE.len;
+    const R = TUBE.radius;
+    const half = L / 2;
+
+    // shadow cast on the sand surface beneath
+    ctx.save();
+    ctx.translate(10, 16);
+    ctx.rotate(0);
+    ctx.beginPath();
+    roundRectPath(-half, -R, L, R * 2, R);
+    ctx.fillStyle = "rgba(47,62,70,0.10)";
+    ctx.filter = "blur(14px)";
+    ctx.fill();
+    ctx.restore();
+    ctx.filter = "none";
+
+    // outer wood body — layered gradient for a warm bamboo/wood look
+    ctx.save();
+    ctx.beginPath();
+    roundRectPath(-half, -R, L, R * 2, R);
+    ctx.clip();
+
+    const bodyGrad = ctx.createLinearGradient(0, -R, 0, R);
+    bodyGrad.addColorStop(0, "#8f7a5c");
+    bodyGrad.addColorStop(0.16, "#b49a76");
+    bodyGrad.addColorStop(0.4, "#cbb28c");
+    bodyGrad.addColorStop(0.62, "#c2a780");
+    bodyGrad.addColorStop(0.86, "#9c8562");
+    bodyGrad.addColorStop(1, "#78654a");
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(-half, -R, L, R * 2);
+
+    // vertical grain streaks
+    ctx.globalAlpha = 0.18;
+    for (let i = 0; i < 90; i++) {
+      const gx = -half + (i / 90) * L + Math.sin(i * 12.9) * 6;
+      const gw = 0.6 + Math.abs(Math.sin(i * 3.7)) * 1.8;
+      const shade = Math.random() < 0.5 ? "#6f5c42" : "#e6d4b4";
+      ctx.fillStyle = shade;
+      ctx.fillRect(gx, -R, gw, R * 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // horizontal node bands (bamboo nodes)
+    const nodes = Math.max(5, Math.round(L / 130));
+    for (let i = 1; i < nodes; i++) {
+      const nx = -half + (L / nodes) * i;
+      ctx.fillStyle = "rgba(90,72,50,0.28)";
+      ctx.fillRect(nx - 1.2, -R, 2.4, R * 2);
+      ctx.fillStyle = "rgba(255,244,220,0.22)";
+      ctx.fillRect(nx + 1.2, -R, 1, R * 2);
+    }
+
+    // inner hollow (darker cut-open window showing the beads)
+    const winPad = R * 0.5;
+    const winH = R * 1.1;
+    ctx.beginPath();
+    roundRectPath(-half + winPad, -winH / 2, L - winPad * 2, winH, winH / 2);
+    const hollowGrad = ctx.createLinearGradient(0, -winH / 2, 0, winH / 2);
+    hollowGrad.addColorStop(0, "#1c262b");
+    hollowGrad.addColorStop(0.5, "#243138");
+    hollowGrad.addColorStop(1, "#141c20");
+    ctx.fillStyle = hollowGrad;
+    ctx.fill();
+
+    // inner rim highlight
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,244,220,0.35)";
+    ctx.stroke();
+
+    // top sheen
+    const sheen = ctx.createLinearGradient(0, -R, 0, R);
+    sheen.addColorStop(0, "rgba(255,250,236,0.5)");
+    sheen.addColorStop(0.18, "rgba(255,250,236,0.06)");
+    sheen.addColorStop(0.8, "rgba(60,45,30,0.06)");
+    sheen.addColorStop(1, "rgba(60,45,30,0.28)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(-half, -R, L, R * 2);
+
+    ctx.restore();
+
+    // outline
+    ctx.beginPath();
+    roundRectPath(-half, -R, L, R * 2, R);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(60,45,30,0.5)";
+    ctx.stroke();
+
+    // end caps
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(sx * half, 0, R * 0.22, R, 0, 0, Math.PI * 2);
+      const capG = ctx.createLinearGradient(sx * half - R * 0.22, 0, sx * half + R * 0.22, 0);
+      capG.addColorStop(0, "#7a664a");
+      capG.addColorStop(0.5, "#a98f6b");
+      capG.addColorStop(1, "#6b5941");
+      ctx.fillStyle = capG;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(50,38,24,0.5)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // twine wrap near ends
+    for (const sx of [-1, 1]) {
+      const baseX = sx * (half - R * 0.62);
+      for (let k = 0; k < 5; k++) {
+        ctx.beginPath();
+        ctx.ellipse(baseX + sx * k * 3.2, 0, R * 0.06, R * 0.98, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(60,50,35,0.35)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // signature ripple light travelling along the tube edges
+    for (const rp of ripples) {
+      const p = rp.life / rp.max;
+      const fade = Math.sin(p * Math.PI);
+      const rpR = TUBE.radius * (1 + p * 0.55);
+      ctx.save();
+      ctx.translate(rp.lx, 0);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rpR * 0.35, rpR, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(202,210,197,${0.32 * fade * rp.strength})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // inner glow band along tube
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rpR * 0.6, TUBE.radius * 0.92, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(232,227,217,${0.16 * fade * rp.strength})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPegs() {
+    for (const pg of pegs) {
+      // pin base shadow
+      ctx.beginPath();
+      ctx.arc(pg.x, pg.y, pg.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(20,28,32,0.85)";
+      ctx.fill();
+      // metallic highlight
+      const hg = ctx.createRadialGradient(pg.x - pg.r * 0.4, pg.y - pg.r * 0.4, 0, pg.x, pg.y, pg.r);
+      hg.addColorStop(0, "#cfd6c9");
+      hg.addColorStop(1, "#5d7168");
+      ctx.beginPath();
+      ctx.arc(pg.x - pg.r * 0.18, pg.y - pg.r * 0.18, pg.r * 0.62, 0, Math.PI * 2);
+      ctx.fillStyle = hg;
+      ctx.fill();
+
+      // pin stem to wall
+      ctx.beginPath();
+      ctx.moveTo(pg.x, pg.y - Math.sign(pg.y) * pg.r);
+      ctx.lineTo(pg.x, Math.sign(pg.y) * TUBE.radius);
+      ctx.strokeStyle = "rgba(30,40,44,0.5)";
+      ctx.lineWidth = Math.max(1, pg.r * 0.5);
+      ctx.stroke();
+    }
+  }
+
+  function drawBeads() {
+    for (const b of beads) {
+      const r = b.r;
+      // ambient shadow
+      ctx.beginPath();
+      ctx.arc(b.lx + 1.2, b.ly + 1.6, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8,12,14,0.35)";
+      ctx.fill();
+
+      const glow = b.light;
+      if (glow > 0.01) {
+        ctx.save();
+        const g = ctx.createRadialGradient(b.lx, b.ly, 0, b.lx, b.ly, r * (2.2 + glow * 2.5));
+        g.addColorStop(0, `rgba(232,240,220,${0.85 * glow})`);
+        g.addColorStop(0.4, `rgba(202,210,197,${0.4 * glow})`);
+        g.addColorStop(1, "rgba(202,210,197,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(b.lx, b.ly, r * (2.2 + glow * 2.5), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const [cr, cg, cb] = b.col;
+      const base = `rgb(${cr},${cg},${cb})`;
+      const light = Math.min(255, cr + 90 * glow);
+      const lightg = Math.min(255, cg + 90 * glow);
+      const lightb = Math.min(255, cb + 90 * glow);
+
+      const bg = ctx.createRadialGradient(
+        b.lx - r * 0.4, b.ly - r * 0.45, r * 0.1,
+        b.lx, b.ly, r
+      );
+      bg.addColorStop(0, `rgb(${Math.round(light)},${Math.round(lightg)},${Math.round(lightb)})`);
+      bg.addColorStop(0.55, base);
+      bg.addColorStop(1, `rgb(${Math.round(cr * 0.5)},${Math.round(cg * 0.5)},${Math.round(cb * 0.5)})`);
+      ctx.beginPath();
+      ctx.arc(b.lx, b.ly, r, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+
+      // specular dot
+      ctx.beginPath();
+      ctx.arc(b.lx - r * 0.35, b.ly - r * 0.4, r * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,248,${0.55 + 0.4 * glow})`;
+      ctx.fill();
+    }
+  }
+
+  function drawSparks() {
+    for (const sp of sparks) {
+      const p = 1 - sp.life / sp.max;
+      ctx.beginPath();
+      ctx.arc(sp.lx, sp.ly, 1.4 + p * 1.4, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(240,244,224,${0.65 * p})`;
+      ctx.fill();
+    }
+  }
+
+  function drawRipples() {
+    // drawn inside tube in drawTube; nothing here
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // ---------- tilt needle DOM ----------
+  const needle = document.getElementById("tiltNeedle");
+  let needleAngleLast = 999;
+  function updateNeedle() {
+    const deg = TUBE.angle * 180 / Math.PI;
+    if (Math.abs(deg - needleAngleLast) > 0.5) {
+      needle.setAttribute("transform", `rotate(${deg})`);
+      needleAngleLast = deg;
+    }
+  }
+
+  // ---------- pointer interaction ----------
+  const scene = document.getElementById("scene");
+
+  function pointerAngle(e) {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    return Math.atan2(py - TUBE.y0, px - TUBE.x0) * 180 / Math.PI;
+  }
+
+  function insideTube(e) {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const dx = px - TUBE.x0, dy = py - TUBE.y0;
+    const c = Math.cos(-TUBE.angle), s = Math.sin(-TUBE.angle);
+    const lx = dx * c - dy * s;
+    const ly = dx * s + dy * c;
+    if (Math.abs(lx) > TUBE.len / 2 + 20) return false;
+    return Math.abs(ly) < TUBE.radius + 24;
+  }
+
+  function onDown(e) {
+    ensureAudio();
+    if (pointerId !== null) return;
+    const pid = e.pointerId != null ? e.pointerId : "mouse";
+    pointerId = pid;
+    dragging = true;
+    dragStartPointer = pointerAngle(e);
+    dragStartAngle = TUBE.angle;
+    lastPointerAngle = dragStartPointer;
+    lastMoveTime = performance.now();
+    flickVel = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    scene.classList.add("grabbing");
+    e.preventDefault();
+  }
+
+  function onMove(e) {
+    if (!dragging) return;
+    const now = performance.now();
+    const ang = pointerAngle(e);
+    let delta = ang - dragStartPointer;
+    // rotate toward the direction the pointer moved around the centre
+    TUBE.angle = dragStartAngle + delta * Math.PI / 180;
+    // wobble momentum for flick
+    const dAng = ang - lastPointerAngle;
+    const dt = Math.max(0.008, (now - lastMoveTime) / 1000);
+    flickVel = (dAng * Math.PI / 180) / dt;
+    lastPointerAngle = ang;
+    lastMoveTime = now;
+    updateNeedle();
+    e.preventDefault();
+  }
+
+  function onUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    pointerId = null;
+    // impart release angular velocity, capped
+    TUBE.angVel = Math.max(-14, Math.min(14, flickVel));
+    // if this was a quick tap (little movement), drop a bead
+    const moved = Math.abs(TUBE.angle - dragStartAngle);
+    if (moved < 0.015 && Math.abs(flickVel) < 0.4) {
+      addBeadAt(e);
+    }
+    flickVel = 0;
+    scene.classList.remove("grabbing");
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+
+  function addBeadAt(e) {
+    if (!insideTube(e)) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const loc = worldToLocal(px, py);
+    if (beads.length < 200) {
+      const cols = beadColor();
+      const b = {
+        lx: Math.max(-TUBE.len / 2 + TUBE.radius, Math.min(TUBE.len / 2 - TUBE.radius, loc.x)),
+        ly: Math.max(-TUBE.radius * 0.5, Math.min(TUBE.radius * 0.5, loc.y)),
+        vx: 0, vy: 0,
+        r: Math.max(2.4, TUBE.radius * 0.085),
+        col: cols,
+        light: 1,
+        hue: 0
+      };
+      // simple ejection nudge
+      b.vy = -60;
+      beads.push(b);
+      beadTarget = beads.length;
+      countSlider.value = beadTarget;
+      countVal.textContent = beads.length;
+      beadCount.textContent = beads.length;
+      spawnRipple(b.lx, 0.7, 0);
+      playTone(0.4, noteFromPosition(b.lx));
+      ensureAudio();
+    }
+  }
+
+  canvas.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointermove", onMove, { passive: false });
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+  // fallback for older browsers
+  canvas.addEventListener("touchstart", (e) => { if (e.touches.length) { const t = e.touches[0]; onDown({ pointerId: "touch", clientX: t.clientX, clientY: t.clientY, preventDefault: () => e.preventDefault() }); } }, { passive: false });
+
+  // wheel also tilts slightly
+  window.addEventListener("wheel", (e) => {
+    if (!insideTube(e)) return;
+    TUBE.angVel += (e.deltaY > 0 ? 1 : -1) * 0.9;
+    e.preventDefault();
+  }, { passive: false });
+
+  // ---------- controls ----------
+  const countSlider = document.getElementById("countSlider");
+  const countVal = document.getElementById("countVal");
+  const beadCount = document.getElementById("beadCount");
+  const scaleVal = document.getElementById("scaleVal");
+  const scaleBtns = document.getElementById("scaleBtns");
+
+  countSlider.addEventListener("input", () => {
+    beadTarget = parseInt(countSlider.value, 10);
+    countVal.textContent = beadTarget;
+    beadCount.textContent = beadTarget;
+    syncBeadCount();
+    ensureAudio();
+    playTone(0.25);
+  });
+
+  const scaleOrder = ["dMaj", "aMin", "gMaj", "eMin"];
+  scaleOrder.forEach((key) => {
+    const btn = document.createElement("button");
+    btn.className = "scale-btn";
+    btn.type = "button";
+    btn.textContent = SCALE_META[key].name;
+    btn.title = SCALE_META[key].label;
+    btn.setAttribute("aria-pressed", key === currentScale ? "true" : "false");
+    btn.addEventListener("click", () => {
+      currentScale = key;
+      scaleVal.textContent = SCALE_META[key].label;
+      Array.from(scaleBtns.children).forEach((c) => c.setAttribute("aria-pressed", "false"));
+      btn.setAttribute("aria-pressed", "true");
+      ensureAudio();
+      // little arpeggio preview
+      const root = ROOTS[key];
+      PENT[key].forEach((st, i) => {
+        setTimeout(() => playTone(0.3, root + st + 12), i * 90);
+      });
+    });
+    scaleBtns.appendChild(btn);
+  });
+
+  // keyboard
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") { TUBE.angVel -= 1.2; updateNeedle(); }
+    if (e.key === "ArrowRight") { TUBE.angVel += 1.2; updateNeedle(); }
+    if (e.key === " ") { ensureAudio(); addBeadAt({ clientX: W / 2, clientY: TUBE.y0 }); e.preventDefault(); }
+  });
+
+  // keep needle updated generally
+  function animateNeedle() {
+    updateNeedle();
+    requestAnimationFrame(animateNeedle);
+  }
+
+  // ---------- boot ----------
+  function boot() {
+    layout();
+    resetBeads();
+    TUBE.angle = -0.62;
+    updateNeedle();
+    let t = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - t) / 1000);
+      t = now;
+      step(dt);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    requestAnimationFrame(render);
+    requestAnimationFrame(animateNeedle);
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      layout();
+      resetBeads();
+    }, 120);
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

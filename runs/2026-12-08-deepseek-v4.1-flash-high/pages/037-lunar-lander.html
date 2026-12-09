@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0F1A">
+<title>Lunar Lander — Flight 037</title>
+<style>
+  :root{
+    --space:#0B0F1A;
+    --chalk:#E8EDF2;
+    --gold:#FFD166;
+    --alert:#EF476F;
+    --cyan:#4CC9F0;
+    --ink:#05070D;
+    --dim:rgba(232,237,242,.52);
+    --hair:rgba(232,237,242,.16);
+    --panel:rgba(6,10,18,.66);
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;
+    height:100%;
+    background:var(--space);
+    color:var(--chalk);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    overflow:hidden;
+    overscroll-behavior:none;
+    -webkit-text-size-adjust:100%;
+  }
+  body{
+    line-height:1.4;
+    font-variant-numeric:tabular-nums;
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  button{font:inherit;}
+  [hidden]{display:none!important;}
+  #app{
+    position:fixed;
+    inset:0;
+    overflow:hidden;
+    background:var(--space);
+    isolation:isolate;
+  }
+  #sky{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    z-index:0;
+  }
+  .vignette{
+    position:absolute;
+    inset:0;
+    z-index:2;
+    pointer-events:none;
+    background:
+      radial-gradient(ellipse at 50% 48%, transparent 34%, rgba(3,5,10,.3) 72%, rgba(3,5,10,.72) 100%);
+  }
+  .shade-top{
+    position:absolute;
+    top:0;left:0;right:0;
+    height:23vh;
+    z-index:3;
+    pointer-events:none;
+    background:linear-gradient(to bottom,rgba(3,5,10,.78),rgba(3,5,10,0));
+  }
+  .shade-bottom{
+    position:absolute;
+    left:0;right:0;bottom:0;
+    height:25vh;
+    z-index:3;
+    pointer-events:none;
+    background:linear-gradient(to top,rgba(3,5,10,.8),rgba(3,5,10,0));
+  }
+  .scanlines{
+    position:absolute;
+    inset:0;
+    z-index:4;
+    pointer-events:none;
+    opacity:.42;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(232,237,242,.045) 0,
+      rgba(232,237,242,.045) 1px,
+      rgba(0,0,0,0) 1px,
+      rgba(0,0,0,0) 3px
+    );
+    animation:scan 9s linear infinite;
+  }
+  @keyframes scan{to{background-position:0 12px}}
+  @keyframes lamp{0%,100%{opacity:1}50%{opacity:.28}}
+  @keyframes fuelPulse{0%,100%{opacity:1}50%{opacity:.45}}
+  @keyframes dotPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+
+  .hud{
+    position:absolute;
+    inset:0;
+    z-index:10;
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    pointer-events:none;
+    padding:
+      calc(clamp(10px,2.4vw,26px) + env(safe-area-inset-top))
+      calc(clamp(10px,2.4vw,26px) + env(safe-area-inset-right))
+      clamp(10px,2.4vw,26px)
+      calc(clamp(10px,2.4vw,26px) + env(safe-area-inset-left));
+  }
+  .telemetry{
+    position:relative;
+    width:clamp(128px,28vw,226px);
+    min-width:0;
+    padding:9px 11px 10px;
+    border-top:1px solid rgba(232,237,242,.28);
+    border-bottom:1px solid rgba(232,237,242,.08);
+    background:linear-gradient(180deg,rgba(6,10,18,.68),rgba(6,10,18,.18));
+    box-shadow:0 12px 34px rgba(0,0,0,.2);
+    backdrop-filter:blur(4px);
+    -webkit-backdrop-filter:blur(4px);
+  }
+  .tel-left{border-left:1px solid rgba(232,237,242,.16);}
+  .tel-right{border-right:1px solid rgba(232,237,242,.16);}
+  .telemetry::before{
+    content:"";
+    position:absolute;
+    top:-1px;left:-1px;
+    width:20px;height:1px;
+    background:var(--gold);
+    box-shadow:0 0 10px rgba(255,209,102,.6);
+  }
+  .tel-right::before{left:auto;right:-1px;}
+  .telemetry::after{
+    content:"";
+    position:absolute;
+    left:-1px;bottom:-1px;
+    width:8px;height:8px;
+    border-left:1px solid rgba(232,237,242,.34);
+    border-bottom:1px solid rgba(232,237,242,.34);
+  }
+  .tel-right::after{left:auto;right:-1px;border-left:0;border-right:1px solid rgba(232,237,242,.34);}
+  .tag{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-size:clamp(7.5px,1.15vw,10px);
+    letter-spacing:.16em;
+    color:var(--dim);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .tel-right .tag{justify-content:flex-end;}
+  .lamp{
+    flex:0 0 auto;
+    width:5px;height:5px;
+    border-radius:50%;
+    background:var(--gold);
+    box-shadow:0 0 9px rgba(255,209,102,.8);
+    animation:lamp 2.6s ease-in-out infinite;
+  }
+  .alt-row{
+    display:flex;
+    align-items:baseline;
+    gap:6px;
+    margin-top:7px;
+    line-height:1;
+  }
+  .alt-value{
+    font-size:clamp(23px,4.35vw,38px);
+    font-weight:600;
+    letter-spacing:-.055em;
+    color:var(--chalk);
+    text-shadow:0 0 20px rgba(232,237,242,.08);
+  }
+  .unit{
+    font-size:clamp(7px,1vw,9px);
+    letter-spacing:.2em;
+    color:var(--dim);
+  }
+  .rule{
+    height:1px;
+    margin:8px 0 7px;
+    background:linear-gradient(90deg,rgba(232,237,242,.2),rgba(232,237,242,0));
+  }
+  .tel-right .rule{background:linear-gradient(270deg,rgba(232,237,242,.2),rgba(232,237,242,0));}
+  .mini{display:grid;gap:3px;}
+  .mini-row{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:8px;
+    min-width:0;
+    font-size:clamp(7.5px,1.15vw,9.5px);
+    letter-spacing:.11em;
+  }
+  .mini-label{color:var(--dim);white-space:nowrap;}
+  .mini-value{
+    color:var(--chalk);
+    white-space:nowrap;
+    font-variant-numeric:tabular-nums;
+    transition:color .18s ease;
+  }
+  .mini-value.hot{color:var(--alert);text-shadow:0 0 10px rgba(239,71,111,.35);}
+  .status-row{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-width:0;
+    margin-top:7px;
+    padding-top:6px;
+    border-top:1px solid rgba(232,237,242,.09);
+    font-size:clamp(7.5px,1.1vw,9px);
+    letter-spacing:.11em;
+    color:rgba(232,237,242,.7);
+  }
+  .status-dot{
+    flex:0 0 auto;
+    width:5px;height:5px;
+    border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 8px rgba(76,201,240,.7);
+  }
+  .status-dot.muted{
+    background:rgba(232,237,242,.35);
+    box-shadow:none;
+    animation:none;
+  }
+  #status{
+    min-width:0;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .status-row[data-tone="gold"] .status-dot{background:var(--gold);box-shadow:0 0 8px rgba(255,209,102,.8);}
+  .status-row[data-tone="gold"] #status{color:var(--gold);}
+  .status-row[data-tone="warn"] .status-dot{background:var(--gold);box-shadow:0 0 8px rgba(255,209,102,.8);animation:dotPulse 1s ease-in-out infinite;}
+  .status-row[data-tone="warn"] #status{color:var(--gold);}
+  .status-row[data-tone="alert"] .status-dot{background:var(--alert);box-shadow:0 0 10px rgba(239,71,111,.9);animation:dotPulse .62s ease-in-out infinite;}
+  .status-row[data-tone="alert"] #status{color:var(--alert);}
+
+  .fuel-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:8px;
+    margin-top:7px;
+  }
+  .fuel-label{
+    font-size:clamp(7px,1vw,9px);
+    letter-spacing:.18em;
+    color:var(--dim);
+  }
+  .fuel-pct{
+    font-size:clamp(16px,2.8vw,24px);
+    font-weight:600;
+    letter-spacing:-.04em;
+    color:var(--gold);
+    line-height:1;
+  }
+  .fuel-pct.low{color:var(--alert);}
+  .fuel-track{
+    position:relative;
+    height:6px;
+    margin:6px 0 8px;
+    border:1px solid rgba(232,237,242,.17);
+    background:rgba(232,237,242,.055);
+    overflow:hidden;
+  }
+  .fuel-track::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 1px),rgba(11,15,26,.8) calc(10% - 1px),rgba(11,15,26,.8) 10%);
+  }
+  #fuelFill{
+    position:absolute;
+    inset:0;
+    transform-origin:0 50%;
+    transform:scaleX(1);
+    background:linear-gradient(90deg,var(--gold),var(--cyan));
+    box-shadow:0 0 12px rgba(255,209,102,.22);
+    transition:transform .1s linear,background .25s ease;
+  }
+  #fuelFill.low{
+    background:linear-gradient(90deg,var(--alert),var(--gold));
+    animation:fuelPulse 1.05s ease-in-out infinite;
+  }
+
+  .kbd-hint{
+    position:absolute;
+    left:50%;
+    bottom:calc(15px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    z-index:12;
+    display:flex;
+    align-items:center;
+    gap:clamp(12px,2.5vw,28px);
+    color:rgba(232,237,242,.44);
+    font-size:9px;
+    letter-spacing:.13em;
+    white-space:nowrap;
+    pointer-events:none;
+  }
+  .kbd-hint span{display:flex;align-items:center;gap:6px;}
+  .kbd-hint b{
+    display:inline-block;
+    min-width:20px;
+    padding:2px 5px;
+    border:1px solid rgba(232,237,242,.2);
+    color:rgba(232,237,242,.7);
+    font-weight:400;
+    text-align:center;
+    letter-spacing:.05em;
+  }
+
+  .touch-ui{
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:calc(14px + env(safe-area-inset-bottom));
+    z-index:20;
+    display:none;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:16px;
+    padding-left:calc(14px + env(safe-area-inset-left));
+    padding-right:calc(14px + env(safe-area-inset-right));
+    pointer-events:none;
+  }
+  .rotate-wrap{
+    display:flex;
+    flex-direction:column;
+    gap:5px;
+    pointer-events:none;
+  }
+  .ctrl-label{
+    padding-left:3px;
+    color:rgba(232,237,242,.42);
+    font-size:8px;
+    letter-spacing:.22em;
+  }
+  .rotate-pad{display:flex;gap:8px;pointer-events:none;}
+  .control{
+    pointer-events:auto;
+    appearance:none;
+    -webkit-appearance:none;
+    border:1px solid rgba(232,237,242,.34);
+    background:rgba(5,9,16,.7);
+    color:var(--chalk);
+    border-radius:2px;
+    touch-action:none;
+    -webkit-tap-highlight-color:transparent;
+    cursor:pointer;
+    transition:background .1s ease,color .1s ease,border-color .1s ease,transform .08s ease,box-shadow .1s ease;
+  }
+  .rot-btn{
+    display:grid;
+    place-items:center;
+    width:clamp(48px,15vw,58px);
+    height:clamp(48px,15vw,58px);
+    font-size:clamp(19px,5vw,24px);
+    line-height:1;
+    padding-bottom:3px;
+  }
+  .thrust-btn{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    width:clamp(82px,24vw,104px);
+    height:clamp(82px,24vw,104px);
+    border-radius:50%;
+    border-color:rgba(255,209,102,.66);
+    color:var(--gold);
+    background:radial-gradient(circle at 50% 35%,rgba(255,209,102,.13),rgba(5,9,16,.78) 72%);
+    box-shadow:inset 0 0 0 1px rgba(255,209,102,.07),0 0 24px rgba(255,209,102,.1);
+    letter-spacing:.14em;
+  }
+  .thrust-btn .glyph{font-size:14px;line-height:1;}
+  .thrust-btn .word{font-size:11px;line-height:1.1;}
+  .thrust-btn .sub{font-size:7px;color:rgba(255,209,102,.55);letter-spacing:.18em;}
+  .control.is-active{
+    background:var(--gold);
+    border-color:var(--gold);
+    color:var(--ink);
+    box-shadow:0 0 24px rgba(255,209,102,.42);
+    transform:scale(.965);
+  }
+  .thrust-btn.is-active{
+    color:var(--ink);
+    background:var(--gold);
+    box-shadow:0 0 38px rgba(255,209,102,.58);
+  }
+  .thrust-btn.is-active .sub{color:rgba(5,7,13,.6);}
+  .control:focus-visible,
+  .primary:focus-visible{
+    outline:1px solid var(--cyan);
+    outline-offset:3px;
+  }
+
+  .overlay{
+    position:absolute;
+    inset:0;
+    z-index:30;
+    display:grid;
+    place-items:center;
+    padding:18px;
+    background:
+      radial-gradient(circle at 50% 42%,rgba(5,8,14,.32) 0,rgba(5,8,14,.74) 64%,rgba(3,5,10,.92) 100%);
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+    transition:opacity .32s ease,visibility .32s ease;
+  }
+  .overlay.is-open{
+    opacity:1;
+    visibility:visible;
+    pointer-events:auto;
+  }
+  .panel{
+    position:relative;
+    width:min(760px,100%);
+    max-height:calc(100dvh - 32px);
+    overflow:auto;
+    padding:clamp(18px,4vw,42px);
+    border:1px solid rgba(232,237,242,.2);
+    background:
+      linear-gradient(152deg,rgba(10,14,24,.96),rgba(11,15,26,.84));
+    box-shadow:
+      0 34px 90px rgba(0,0,0,.62),
+      inset 0 0 0 1px rgba(255,255,255,.018);
+    scrollbar-width:none;
+  }
+  .panel::-webkit-scrollbar{display:none;}
+  .panel::before{
+    content:"";
+    position:absolute;
+    top:-1px;left:0;
+    width:clamp(58px,14vw,118px);
+    height:2px;
+    background:var(--gold);
+    box-shadow:0 0 15px rgba(255,209,102,.5);
+  }
+  .panel::after{
+    content:"";
+    position:absolute;
+    right:11px;bottom:11px;
+    width:17px;height:17px;
+    border-right:1px solid rgba(232,237,242,.24);
+    border-bottom:1px solid rgba(232,237,242,.24);
+    pointer-events:none;
+  }
+  .brief-head{
+    display:flex;
+    justify-content:space-between;
+    gap:14px;
+    padding-bottom:9px;
+    border-bottom:1px solid rgba(232,237,242,.12);
+    color:rgba(232,237,242,.46);
+    font-size:clamp(7.5px,1.2vw,10px);
+    letter-spacing:.16em;
+    line-height:1.45;
+  }
+  .brief-head span:last-child{text-align:right;}
+  .intro-panel h1{
+    margin:clamp(14px,3vw,24px) 0 0;
+    font-size:clamp(50px,9vw,106px);
+    font-weight:600;
+    line-height:.84;
+    letter-spacing:.055em;
+  }
+  .title-line{display:block;}
+  .title-line.gold{
+    color:var(--gold);
+    text-shadow:0 0 40px rgba(255,209,102,.15);
+  }
+  .lede{
+    max-width:58ch;
+    margin:clamp(13px,2.5vw,20px) 0 clamp(14px,2.8vw,21px);
+    color:rgba(232,237,242,.76);
+    font-size:clamp(10.5px,1.5vw,13px);
+    line-height:1.72;
+    letter-spacing:.01em;
+  }
+  .specs{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:1px;
+    border:1px solid rgba(232,237,242,.1);
+    background:rgba(232,237,242,.1);
+    margin:0;
+  }
+  .spec{
+    min-width:0;
+    padding:9px 11px;
+    background:rgba(6,10,18,.78);
+  }
+  .s-label{
+    display:block;
+    margin-bottom:4px;
+    color:rgba(232,237,242,.42);
+    font-size:clamp(6.5px,1vw,8px);
+    letter-spacing:.15em;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .s-value{
+    display:block;
+    color:var(--chalk);
+    font-size:clamp(10px,1.55vw,13px);
+    letter-spacing:.025em;
+    white-space:nowrap;
+  }
+  .actions{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:14px;
+    margin-top:clamp(16px,3vw,24px);
+  }
+  .primary{
+    appearance:none;
+    -webkit-appearance:none;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:13px;
+    min-height:44px;
+    padding:11px 16px;
+    border:1px solid var(--gold);
+    background:var(--gold);
+    color:var(--ink);
+    font-size:clamp(10px,1.4vw,12px);
+    font-weight:600;
+    letter-spacing:.15em;
+    cursor:pointer;
+    transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+  }
+  .primary .key{
+    padding-left:12px;
+    border-left:1px solid rgba(5,7,13,.28);
+    font-size:8px;
+    font-weight:400;
+    letter-spacing:.08em;
+    opacity:.65;
+  }
+  .primary:hover{
+    background:transparent;
+    color:var(--gold);
+    box-shadow:0 0 28px rgba(255,209,102,.1);
+  }
+  .primary:hover .key{border-left-color:rgba(255,209,102,.28);}
+  .controls-copy{
+    color:rgba(232,237,242,.42);
+    font-size:clamp(7.5px,1.1vw,9px);
+    line-height:1.8;
+    letter-spacing:.11em;
+  }
+  .controls-copy b{color:rgba(232,237,242,.7);font-weight:400;}
+  .only-touch{display:none;}
+
+  .result-panel{width:min(585px,100%);}
+  .result-panel[data-outcome="success"]::before{background:var(--gold);}
+  .result-panel[data-outcome="crash"]::before{background:var(--alert);box-shadow:0 0 15px rgba(239,71,111,.55);}
+  .result-kicker{
+    display:block;
+    margin-top:clamp(16px,3vw,26px);
+    color:rgba(232,237,242,.46);
+    font-size:clamp(7.5px,1.2vw,9px);
+    letter-spacing:.2em;
+  }
+  .result-panel h2{
+    margin:7px 0 10px;
+    font-size:clamp(31px,6vw,58px);
+    font-weight:600;
+    line-height:.95;
+    letter-spacing:.045em;
+  }
+  .result-panel[data-outcome="success"] h2{
+    color:var(--gold);
+    text-shadow:0 0 38px rgba(255,209,102,.17);
+  }
+  .result-panel[data-outcome="crash"] h2{
+    color:var(--alert);
+    text-shadow:0 0 38px rgba(239,71,111,.18);
+  }
+  .result-copy{
+    max-width:48ch;
+    margin:0 0 clamp(16px,3vw,22px);
+    color:rgba(232,237,242,.72);
+    font-size:clamp(10.5px,1.45vw,12.5px);
+    line-height:1.7;
+  }
+
+  @media (hover:none),(pointer:coarse),(max-width:760px){
+    .touch-ui{display:flex;}
+    .kbd-hint{display:none;}
+    .only-touch{display:inline;}
+    .only-fine{display:none;}
+    .actions{justify-content:flex-start;}
+    .controls-copy{font-size:8px;}
+  }
+  @media (max-width:480px){
+    .hud{
+      padding:
+        calc(8px + env(safe-area-inset-top))
+        calc(9px + env(safe-area-inset-right))
+        8px
+        calc(9px + env(safe-area-inset-left));
+    }
+    .telemetry{
+      padding:7px 8px 8px;
+    }
+    .tag{font-size:7px;letter-spacing:.07em;gap:4px;}
+    .alt-value{font-size:clamp(22px,7vw,27px);}
+    .unit{font-size:7px;}
+    .mini-row{font-size:7.5px;letter-spacing:.065em;}
+    .status-row{font-size:7.5px;letter-spacing:.06em;padding-top:5px;margin-top:6px;}
+    .fuel-pct{font-size:18px;}
+    .s-label{font-size:6.5px;letter-spacing:.09em;}
+    .s-value{font-size:10px;}
+    .spec{padding:8px 7px;}
+    .panel{padding:17px 15px 18px;}
+    .intro-panel h1{font-size:clamp(46px,15.5vw,64px);letter-spacing:.035em;}
+    .brief-head{font-size:7px;letter-spacing:.1em;gap:8px;}
+    .lede{font-size:10px;line-height:1.6;}
+    .actions{gap:10px;}
+    .primary{font-size:9.5px;padding:11px 12px;gap:9px;letter-spacing:.1em;}
+    .touch-ui{gap:10px;padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right));}
+    .rotate-pad{gap:6px;}
+    .result-copy{font-size:10px;}
+  }
+  @media (max-height:500px){
+    .overlay{padding:8px;}
+    .panel{max-height:calc(100dvh - 16px);}
+    .intro-panel h1{font-size:clamp(38px,8vh,58px);}
+    .lede{margin:10px 0;line-height:1.5;}
+    .brief-head{padding-bottom:6px;}
+    .actions{margin-top:12px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .scanlines,.lamp,.status-dot,.fuel-pct,#fuelFill{animation:none!important;}
+    .overlay,.primary,.control{transition:none!important;}
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <canvas id="sky" aria-label="Descent view of a lunar landing site"></canvas>
+  <div class="vignette"></div>
+  <div class="shade-top"></div>
+  <div class="shade-bottom"></div>
+  <div class="scanlines"></div>
+
+  <header class="hud" aria-label="Flight telemetry">
+    <section class="telemetry tel-left" aria-label="Descent telemetry">
+      <div class="tag"><span class="lamp"></span><span>SELENE / FLIGHT 037</span></div>
+      <div class="alt-row">
+        <span class="alt-value" id="altReadout">094.0</span>
+        <span class="unit">M</span>
+      </div>
+      <div class="rule"></div>
+      <div class="mini">
+        <div class="mini-row"><span class="mini-label">RATE</span><span class="mini-value" id="rateReadout">↓ 00.0</span></div>
+        <div class="mini-row"><span class="mini-label">SPEED</span><span class="mini-value" id="windReadout">00.0</span></div>
+      </div>
+      <div class="status-row" id="statusRow" data-tone="ok">
+        <span class="status-dot"></span>
+        <span id="status" aria-live="polite">STANDBY</span>
+      </div>
+    </section>
+
+    <section class="telemetry tel-right" aria-label="Vehicle telemetry">
+      <div class="tag"><span>TARGET / PAD 01</span></div>
+      <div class="fuel-head">
+        <span class="fuel-label">FUEL</span>
+        <span class="fuel-pct" id="fuelPct">100%</span>
+      </div>
+      <div class="fuel-track"><span id="fuelFill"></span></div>
+      <div class="mini">
+        <div class="mini-row"><span class="mini-label">DRIFT</span><span class="mini-value" id="driftReadout">· 00.0</span></div>
+        <div class="mini-row"><span class="mini-label">TILT</span><span class="mini-value" id="tiltReadout">02°</span></div>
+      </div>
+      <div class="status-row" data-tone="ok">
+        <span class="status-dot muted"></span>
+        <span>MARE SERENITATIS</span>
+      </div>
+    </section>
+  </header>
+
+  <div class="kbd-hint" aria-hidden="true">
+    <span><b>↑</b><b>SPACE</b> THRUST</span>
+    <span><b>←</b><b>→</b> ROTATE</span>
+    <span><b>R</b> RETRY</span>
+  </div>
+
+  <div class="touch-ui" aria-label="Touch flight controls">
+    <div class="rotate-wrap">
+      <span class="ctrl-label">YAW</span>
+      <div class="rotate-pad">
+        <button class="control rot-btn" type="button" data-action="left" aria-label="Rotate left">‹</button>
+        <button class="control rot-btn" type="button" data-action="right" aria-label="Rotate right">›</button>
+      </div>
+    </div>
+    <button class="control thrust-btn" type="button" data-action="thrust" aria-label="Main engine thrust">
+      <span class="glyph">▲</span>
+      <span class="word">THRUST</span>
+      <span class="sub">HOLD</span>
+    </button>
+  </div>
+
+  <div class="overlay is-open" id="overlay" role="dialog" aria-modal="true" aria-label="Lunar Lander flight briefing" aria-hidden="false">
+    <section class="panel intro-panel" id="introPanel">
+      <div class="brief-head">
+        <span>PROGRAM SELENE // 037</span>
+        <span>MARE SERENITATIS</span>
+      </div>
+      <h1>
+        <span class="title-line">LUNAR</span>
+        <span class="title-line gold">LANDER</span>
+      </h1>
+      <p class="lede">
+        Set down on Pad 01. Feather the main engine, keep your attitude true, and do not waste the propellant. The regolith is unforgiving.
+      </p>
+      <div class="specs">
+        <div class="spec"><span class="s-label">TOUCHDOWN</span><span class="s-value">≤ 5.0 M/S</span></div>
+        <div class="spec"><span class="s-label">ATTITUDE</span><span class="s-value">± 14°</span></div>
+        <div class="spec"><span class="s-label">PROPELLANT</span><span class="s-value">100%</span></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="startBtn" type="button">INITIATE DESCENT <span class="key">ENTER</span></button>
+        <span class="controls-copy only-fine"><b>↑ / SPACE</b> THRUST<br><b>← / →</b> ROTATE</span>
+        <span class="controls-copy only-touch">THRUST ▸ RIGHT PAD<br>YAW ▸ LEFT PAD</span>
+      </div>
+    </section>
+
+    <section class="panel result-panel" id="resultPanel" data-outcome="success" aria-label="Flight report" hidden>
+      <div class="brief-head">
+        <span>FLIGHT 037 // TERMINAL REPORT</span>
+        <span id="resultCode">STATUS: NOMINAL</span>
+      </div>
+      <span class="result-kicker">MARE SERENITATIS · SURFACE</span>
+      <h2 id="resultTitle">TOUCHDOWN</h2>
+      <p class="result-copy" id="resultCopy">The lander is on the surface. Dust settles slowly in the low gravity; the beacon holds steady.</p>
+      <div class="specs">
+        <div class="spec"><span class="s-label">VELOCITY</span><span class="s-value" id="resSpeed">00.0 M/S</span></div>
+        <div class="spec"><span class="s-label">ATTITUDE</span><span class="s-value" id="resTilt">00°</span></div>
+        <div class="spec"><span class="s-label">FUEL LEFT</span><span class="s-value" id="resFuel">00%</span></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="retryBtn" type="button">FLY AGAIN <span class="key">R</span></button>
+        <span class="controls-copy" id="resultHint"><b>R / ENTER</b> TO RETRY</span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const overlay = document.getElementById('overlay');
+  const introPanel = document.getElementById('introPanel');
+  const resultPanel = document.getElementById('resultPanel');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const resultTitle = document.getElementById('resultTitle');
+  const resultCopy = document.getElementById('resultCopy');
+  const resultCode = document.getElementById('resultCode');
+  const resSpeed = document.getElementById('resSpeed');
+  const resTilt = document.getElementById('resTilt');
+  const resFuel = document.getElementById('resFuel');
+
+  const ui = {
+    alt: document.getElementById('altReadout'),
+    rate: document.getElementById('rateReadout'),
+    wind: document.getElementById('windReadout'),
+    drift: document.getElementById('driftReadout'),
+    tilt: document.getElementById('tiltReadout'),
+    fuelPct: document.getElementById('fuelPct'),
+    fuelFill: document.getElementById('fuelFill'),
+    status: document.getElementById('status'),
+    statusRow: document.getElementById('statusRow')
+  };
+
+  const C = {
+    space:'#0B0F1A',
+    chalk:'#E8EDF2',
+    gold:'#FFD166',
+    alert:'#EF476F',
+    cyan:'#4CC9F0'
+  };
+
+  const TAU = Math.PI * 2;
+  const WORLD_W = 2600;
+  const PAD = { x: 1300, y: 1090, w: 220 };
+  const START_Y = 150;
+  const GRAVITY = 30;
+  const THRUST = 92;
+  const ROT_SPEED = 1.55;
+  const FUEL_BURN = 9.2;
+  const MAX_FUEL = 100;
+  const SAFE_SPEED = 50;
+  const SAFE_TILT = 0.25;
+  const LANDER_FOOT = 17;
+  const METER = 0.1;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const view = { w: window.innerWidth, h: window.innerHeight, dpr: 1 };
+  const input = { thrust:false, left:false, right:false };
+  const cam = { x: PAD.x, y: 0, shake: 0 };
+
+  let phase = 'intro';
+  let lander = makeLander();
+  let particles = [];
+  let trail = [];
+  let ripples = [];
+  let padGlow = 0;
+  let flash = 0;
+  let flashColor = '255,209,102';
+  let endTimer = 0;
+  let resultShown = false;
+  let trailTimer = 0;
+  let exhaustAccum = 0;
+  let hudAccum = 0;
+  let lastStatus = '';
+  let lastTime = performance.now();
+  let touchInfo = null;
+  let crashInfo = null;
+
+  const terrain = { far: [], mid: [], fore: [] };
+  const stars = [];
+
+  function clamp(v, min, max){ return v < min ? min : v > max ? max : v; }
+  function lerp(a, b, t){ return a + (b - a) * t; }
+  function smooth(t){ return t * t * (3 - 2 * t); }
+  function mod(n, m){ return ((n % m) + m) % m; }
+  function normAngle(a){
+    a = (a + Math.PI) % TAU;
+    if (a < 0) a += TAU;
+    return a - Math.PI;
+  }
+  function fract(n){ return n - Math.floor(n); }
+  function hash(n){ return fract(Math.sin(n * 127.1 + 311.7) * 43758.5453123); }
+  function noise(x){
+    const i = Math.floor(x);
+    const f = x - i;
+    const u = smooth(f);
+    return hash(i) * (1 - u) + hash(i + 1) * u;
+  }
+
+  function makeLander(){
+    return {
+      x: PAD.x,
+      y: START_Y,
+      vx: 0,
+      vy: 26,
+      angle: 0.035,
+      fuel: MAX_FUEL,
+      alive: true
+    };
+  }
+
+  function farHeight(x){
+    return PAD.y - 258
+      - 132 * noise(x * 0.0033 + 21.4)
+      - 52 * noise(x * 0.0105 + 7.7)
+      - 19 * Math.sin(x * 0.00215 + 0.6);
+  }
+  function midHeight(x){
+    return PAD.y - 168
+      - 78 * noise(x * 0.0061 + 31.3)
+      - 31 * noise(x * 0.021 + 8.4)
+      + 11 * Math.sin(x * 0.0031 + 2.2);
+  }
+  function foreBase(x){
+    return PAD.y + 20
+      + 39 * (noise(x * 0.008 + 71.2) - 0.5)
+      + 15 * (noise(x * 0.027 + 12.8) - 0.5)
+      + 7 * Math.sin(x * 0.0091 + 1.2);
+  }
+  function surfaceY(x){
+    const d = Math.abs(x - PAD.x);
+    const half = PAD.w / 2;
+    let flat = 0;
+    if (d <= half){
+      flat = 1;
+    } else if (d < half + 88){
+      flat = 1 - smooth((d - half) / 88);
+    }
+    return lerp(foreBase(x), PAD.y, flat);
+  }
+
+  function buildTerrain(){
+    const step = 4;
+    for (let x = -24; x <= WORLD_W + 24; x += step){
+      terrain.far.push([x, farHeight(x)]);
+      terrain.mid.push([x, midHeight(x)]);
+      terrain.fore.push([x, surfaceY(x)]);
+    }
+  }
+
+  function initStars(){
+    for (let i = 0; i < 190; i++){
+      stars.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: Math.random() < 0.12 ? 1.8 : (Math.random() < 0.55 ? 1 : 0.65),
+        a: 0.22 + Math.random() * 0.65,
+        speed: 0.35 + Math.random() * 1.7,
+        phase: Math.random() * TAU,
+        depth: 0.25 + Math.random() * 0.75,
+        tint: Math.random() < 0.14,
+        cross: Math.random() < 0.13
+      });
+    }
+  }
+
+  function resize(){
+    view.w = Math.max(1, window.innerWidth);
+    view.h = Math.max(1, window.innerHeight);
+    const rawDpr = window.devicePixelRatio || 1;
+    const budgetDpr = Math.sqrt(4500000 / Math.max(1, view.w * view.h));
+    view.dpr = Math.max(1, Math.min(rawDpr, 2, budgetDpr));
+    canvas.width = Math.round(view.w * view.dpr);
+    canvas.height = Math.round(view.h * view.dpr);
+    canvas.style.width = view.w + 'px';
+    canvas.style.height = view.h + 'px';
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    if (phase === 'intro') focusCamera(true);
+  }
+
+  function cameraTarget(){
+    let x;
+    if (view.w >= WORLD_W){
+      x = WORLD_W / 2;
+    } else {
+      const leadX = clamp(lander.vx, -90, 90) * 0.22;
+      x = clamp(lander.x + leadX, view.w / 2, WORLD_W - view.w / 2);
+    }
+    const leadY = phase === 'running' ? clamp(lander.vy, -180, 280) * 0.12 : 0;
+    const y = lander.y + leadY - view.h * 0.64;
+    return { x, y };
+  }
+
+  function focusCamera(instant){
+    const t = cameraTarget();
+    if (instant){
+      cam.x = t.x;
+      cam.y = t.y;
+    } else {
+      cam.x += (t.x - cam.x) * 0.4;
+      cam.y += (t.y - cam.y) * 0.4;
+    }
+  }
+
+  function updateCamera(dt){
+    const t = cameraTarget();
+    const ease = 1 - Math.exp(-dt * 4.5);
+    cam.x += (t.x - cam.x) * ease;
+    cam.y += (t.y - cam.y) * ease;
+    if (!reduceMotion){
+      cam.shake = Math.max(0, cam.shake - dt * 28);
+    } else {
+      cam.shake = 0;
+    }
+  }
+
+  function setStatus(text, tone){
+    if (text !== lastStatus){
+      ui.status.textContent = text;
+      lastStatus = text;
+    }
+    ui.statusRow.dataset.tone = tone || 'ok';
+  }
+
+  function setInput(action, on){
+    if (!(action in input)) return;
+    input[action] = on;
+    document.querySelectorAll('[data-action="' + action + '"]').forEach((el) => {
+      el.classList.toggle('is-active', on);
+    });
+  }
+
+  function clearInput(){
+    setInput('thrust', false);
+    setInput('left', false);
+    setInput('right', false);
+  }
+
+  function updateHud(dt){
+    hudAccum += dt;
+    if (hudAccum < 1 / 30) return;
+    hudAccum = 0;
+
+    const surface = surfaceY(lander.x);
+    const altPx = Math.max(0, surface - (lander.y + LANDER_FOOT));
+    const altM = altPx * METER;
+    const rateM = lander.vy * METER;
+    const speedM = Math.hypot(lander.vx, lander.vy) * METER;
+    const driftM = Math.abs(lander.vx) * METER;
+    const tiltDeg = Math.round(Math.abs(normAngle(lander.angle)) * 180 / Math.PI);
+    const fuelPct = Math.ceil(lander.fuel);
+
+    ui.alt.textContent = altM.toFixed(1).padStart(5, '0');
+    ui.rate.textContent = (rateM < -0.05 ? '↑' : '↓') + ' ' + Math.abs(rateM).toFixed(1).padStart(4, '0');
+    ui.wind.textContent = speedM.toFixed(1).padStart(4, '0');
+    ui.drift.textContent = (lander.vx > 0.6 ? '→' : lander.vx < -0.6 ? '←' : '·') + ' ' + driftM.toFixed(1).padStart(4, '0');
+    ui.tilt.textContent = String(tiltDeg).padStart(2, '0') + '°';
+    ui.fuelPct.textContent = fuelPct + '%';
+    ui.fuelFill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, lander.fuel / 100)) + ')';
+    ui.fuelFill.classList.toggle('low', lander.fuel < 20);
+    ui.fuelPct.classList.toggle('low', lander.fuel < 20);
+
+    const near = altM < 30;
+    ui.rate.classList.toggle('hot', phase === 'running' && near && Math.abs(rateM) > 5);
+    ui.drift.classList.toggle('hot', phase === 'running' && near && driftM > 1.8);
+    ui.tilt.classList.toggle('hot', phase === 'running' && tiltDeg > 14);
+
+    if (phase === 'intro'){
+      setStatus('STANDBY', 'ok');
+    } else if (phase === 'running'){
+      const overPad = Math.abs(lander.x - PAD.x) <= PAD.w / 2;
+      if (lander.fuel <= 0.001){
+        setStatus('PROPELLANT EMPTY', 'alert');
+      } else if (tiltDeg > 16){
+        setStatus('ATTITUDE FAULT', 'warn');
+      } else if (altM < 20 && Math.abs(rateM) > 5){
+        setStatus('IMPACT IMMINENT', 'alert');
+      } else if (altM < 58 && !overPad){
+        setStatus('TARGET OFF AXIS', 'warn');
+      } else if (altM < 34 && overPad){
+        setStatus('FINAL APPROACH', 'gold');
+      } else if (lander.fuel < 18){
+        setStatus('PROPELLANT LOW', 'warn');
+      } else {
+        setStatus('DESCENT NOMINAL', 'ok');
+      }
+    } else if (phase === 'landed'){
+      setStatus('TOUCHDOWN CONFIRMED', 'gold');
+    } else {
+      setStatus('SIGNAL LOST', 'alert');
+    }
+  }
+
+  function addTrailPoint(){
+    trail.push({ x: lander.x, y: lander.y });
+    if (trail.length > 170) trail.shift();
+  }
+
+  function nozzlePoint(){
+    const s = Math.sin(lander.angle);
+    const c = Math.cos(lander.angle);
+    return {
+      x: lander.x - 11 * s,
+      y: lander.y + 11 * c,
+      dirX: -s,
+      dirY: c
+    };
+  }
+
+  function spawnExhaust(){
+    const n = nozzlePoint();
+    const spread = (Math.random() - 0.5) * 50;
+    const s = Math.sin(lander.angle);
+    const c = Math.cos(lander.angle);
+    const speed = 80 + Math.random() * 100;
+    const tint = Math.random();
+    const rgb = tint < 0.16 ? '76,201,240' : tint < 0.32 ? '232,237,242' : '255,209,102';
+    const life = 0.34 + Math.random() * 0.62;
+    particles.push({
+      x: n.x + (Math.random() - 0.5) * 3,
+      y: n.y + (Math.random() - 0.5) * 2,
+      vx: lander.vx + n.dirX * speed + c * spread,
+      vy: lander.vy + n.dirY * speed + s * spread,
+      life,
+      max: life,
+      size: 0.8 + Math.random() * 2.2,
+      rgb,
+      drag: 0.955,
+      gravity: 7
+    });
+    if (particles.length > 430) particles.shift();
+  }
+
+  function spawnDust(){
+    const y = surfaceY(lander.x);
+    for (let i = 0; i < 28; i++){
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const life = 0.45 + Math.random() * 0.85;
+      particles.push({
+        x: lander.x + (Math.random() - 0.5) * 18,
+        y: y - 2,
+        vx: side * (12 + Math.random() * 52),
+        vy: -(4 + Math.random() * 26),
+        life,
+        max: life,
+        size: 0.8 + Math.random() * 2.6,
+        rgb: Math.random() < 0.32 ? '255,209,102' : '232,237,242',
+        drag: 0.965,
+        gravity: 18
+      });
+    }
+  }
+
+  function explode(x, y){
+    const speed = Math.hypot(lander.vx, lander.vy);
+    const tiltDeg = Math.round(Math.abs(normAngle(lander.angle)) * 180 / Math.PI);
+    crashInfo = {
+      reason: 'IMPACT',
+      speed,
+      tilt: tiltDeg,
+      fuel: Math.ceil(lander.fuel)
+    };
+    phase = 'crashed';
+    endTimer = 0;
+    resultShown = false;
+    lander.alive = false;
+    padGlow = Math.min(padGlow, 0.2);
+    flash = 0.62;
+    flashColor = '239,71,111';
+    cam.shake = reduceMotion ? 0 : 19;
+    setStatus('SIGNAL LOST', 'alert');
+
+    for (let i = 0; i < 112; i++){
+      const a = Math.random() * TAU;
+      const sp = 24 + Math.random() * 245;
+      const life = 0.42 + Math.random() * 1.15;
+      const pick = Math.random();
+      particles.push({
+        x: x + (Math.random() - 0.5) * 9,
+        y: y + (Math.random() - 0.5) * 7,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - Math.random() * 35,
+        life,
+        max: life,
+        size: 0.7 + Math.random() * 2.7,
+        rgb: pick < 0.4 ? '255,209,102' : pick < 0.72 ? '239,71,111' : '232,237,242',
+        drag: 0.975,
+        gravity: 32
+      });
+    }
+
+    ripples.push({
+      x,
+      y,
+      t: 0,
+      life: 0.95,
+      maxR: 240,
+      rgb: '239,71,111',
+      flat: false
+    });
+    ripples.push({
+      x,
+      y,
+      t: -0.1,
+      life: 1.3,
+      maxR: 160,
+      rgb: '255,209,102',
+      flat: false
+    });
+  }
+
+  function resolveCrash(reason){
+    if (phase !== 'running') return;
+    const y = Math.min(lander.y + LANDER_FOOT, surfaceY(lander.x));
+    explode(lander.x, y);
+    crashInfo.reason = reason;
+  }
+
+  function touchdown(speed, tiltDeg){
+    phase = 'landed';
+    endTimer = 0;
+    resultShown = false;
+    touchInfo = {
+      speed,
+      tilt: tiltDeg,
+      fuel: Math.ceil(lander.fuel),
+      x: lander.x,
+      y: surfaceY(lander.x)
+    };
+    lander.y = touchInfo.y - LANDER_FOOT;
+    lander.vx = 0;
+    lander.vy = 0;
+    lander.angle = normAngle(lander.angle);
+    padGlow = 1;
+    flash = 0.26;
+    flashColor = '255,209,102';
+    cam.shake = reduceMotion ? 0 : 3.5;
+    spawnDust();
+    ripples.push({
+      x: lander.x,
+      y: touchInfo.y - 1,
+      t: 0,
+      life: 1.55,
+      maxR: 310,
+      rgb: '255,209,102',
+      flat: true
+    });
+    ripples.push({
+      x: lander.x,
+      y: touchInfo.y - 1,
+      t: -0.22,
+      life: 1.75,
+      maxR: 220,
+      rgb: '76,201,240',
+      flat: true
+    });
+    setStatus('TOUCHDOWN CONFIRMED', 'gold');
+  }
+
+  function updateFlight(dt){
+    const thrusting = input.thrust && lander.fuel > 0;
+
+    if (input.left) lander.angle -= ROT_SPEED * dt;
+    if (input.right) lander.angle += ROT_SPEED * dt;
+    lander.angle = normAngle(lander.angle);
+
+    let ax = 0;
+    let ay = GRAVITY;
+
+    if (thrusting){
+      lander.fuel = Math.max(0, lander.fuel - FUEL_BURN * dt);
+      ax += Math.sin(lander.angle) * THRUST;
+      ay -= Math.cos(lander.angle) * THRUST;
+      exhaustAccum += dt * 102;
+      let count = Math.floor(exhaustAccum);
+      exhaustAccum -= count;
+      if (count > 6) count = 6;
+      for (let i = 0; i < count; i++) spawnExhaust();
+      if (!reduceMotion) cam.shake = Math.max(cam.shake, 0.34);
+    }
+
+    lander.vx += ax * dt;
+    lander.vy += ay * dt;
+    lander.vx *= Math.pow(0.998, dt * 60);
+    lander.x += lander.vx * dt;
+    lander.y += lander.vy * dt;
+
+    trailTimer -= dt;
+    if (trailTimer <= 0){
+      addTrailPoint();
+      trailTimer = 0.055;
+    }
+
+    if (lander.x < 18 || lander.x > WORLD_W - 18){
+      resolveCrash('OUT OF RANGE');
+      return;
+    }
+
+    const ground = surfaceY(lander.x);
+    if (lander.y + LANDER_FOOT >= ground){
+      const tilt = Math.abs(normAngle(lander.angle));
+      const tiltDeg = Math.round(tilt * 180 / Math.PI);
+      const speed = Math.hypot(lander.vx, lander.vy);
+      const onPad = Math.abs(lander.x - PAD.x) <= PAD.w / 2 - 12;
+
+      if (!onPad){
+        resolveCrash('MISSED THE PAD');
+      } else if (speed > SAFE_SPEED){
+        resolveCrash('IMPACT TOO HARD');
+      } else if (tilt > SAFE_TILT){
+        resolveCrash('ATTITUDE OUT OF LIMITS');
+      } else {
+        touchdown(speed, tiltDeg);
+      }
+    }
+  }
+
+  function updateEffects(dt){
+    for (let i = particles.length - 1; i >= 0; i--){
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0){
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vx *= Math.pow(p.drag, dt * 60);
+      p.vy *= Math.pow(p.drag, dt * 60);
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    for (let i = ripples.length - 1; i >= 0; i--){
+      const r = ripples[i];
+      r.t += dt;
+      if (r.t > r.life) ripples.splice(i, 1);
+    }
+
+    const glowTarget = phase === 'landed' ? 0.55 : 0;
+    padGlow += (glowTarget - padGlow) * Math.min(1, dt * 2.2);
+    flash = Math.max(0, flash - dt * (flash > 0.4 ? 2.15 : 1.8));
+  }
+
+  function showResult(){
+    if (resultShown) return;
+    resultShown = true;
+    const success = phase === 'landed';
+    resultPanel.dataset.outcome = success ? 'success' : 'crash';
+    introPanel.hidden = true;
+    resultPanel.hidden = false;
+
+    if (success){
+      const info = touchInfo || { speed: 0, tilt: 0, fuel: 0 };
+      resultCode.textContent = 'STATUS: NOMINAL';
+      resultTitle.textContent = 'TOUCHDOWN';
+      resultCopy.textContent = 'The lander is on the surface. Dust settles slowly in the low gravity; the beacon holds steady.';
+      resSpeed.textContent = (info.speed * METER).toFixed(1).padStart(4, '0') + ' M/S';
+      resTilt.textContent = String(info.tilt).padStart(2, '0') + '°';
+      resFuel.textContent = String(info.fuel).padStart(2, '0') + '%';
+    } else {
+      const info = crashInfo || { speed: 0, tilt: 0, fuel: 0, reason: 'IMPACT' };
+      resultCode.textContent = 'STATUS: LOST';
+      resultTitle.textContent = 'VEHICLE LOST';
+      resSpeed.textContent = (info.speed * METER).toFixed(1).padStart(4, '0') + ' M/S';
+      resTilt.textContent = String(info.tilt).padStart(2, '0') + '°';
+      resFuel.textContent = String(info.fuel).padStart(2, '0') + '%';
+      if (info.reason === 'MISSED THE PAD'){
+        resultCopy.textContent = 'Contact occurred outside Pad 01. The telemetry link ended on the surrounding regolith.';
+      } else if (info.reason === 'IMPACT TOO HARD'){
+        resultCopy.textContent = 'The descent exceeded the landing envelope. The struts gave way on contact.';
+      } else if (info.reason === 'LATERAL DRIFT'){
+        resultCopy.textContent = 'Too much sideways velocity at contact. The lander toppled across the pad.';
+      } else if (info.reason === 'DESCENT TOO FAST'){
+        resultCopy.textContent = 'The vertical rate was too high. Flight 037 is lost.';
+      } else if (info.reason === 'ATTITUDE OUT OF LIMITS'){
+        resultCopy.textContent = 'The lander was not upright at contact. The vehicle came down on its side.';
+      } else if (info.reason === 'OUT OF RANGE'){
+        resultCopy.textContent = 'The lander drifted beyond the landing corridor. Telemetry was lost.';
+      } else {
+        resultCopy.textContent = 'Impact confirmed. The regolith takes another vehicle.';
+      }
+    }
+
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden', 'false');
+    ui.statusRow.dataset.tone = success ? 'gold' : 'alert';
+  }
+
+  function beginFlight(){
+    if (phase === 'running') return;
+
+    phase = 'running';
+    lander = makeLander();
+    particles = [];
+    trail = [];
+    ripples = [];
+    padGlow = 0;
+    flash = 0;
+    endTimer = 0;
+    resultShown = false;
+    trailTimer = 0;
+    exhaustAccum = 0;
+    touchInfo = null;
+    crashInfo = null;
+    cam.shake = 0;
+    clearInput();
+
+    introPanel.hidden = true;
+    resultPanel.hidden = true;
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden', 'true');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+
+    focusCamera(true);
+    hudAccum = 1;
+    setStatus('DESCENT NOMINAL', 'ok');
+  }
+
+  function drawStars(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < stars.length; i++){
+      const s = stars[i];
+      const sx = mod(s.x - cam.x * 0.00016 * s.depth, 1) * view.w;
+      const sy = mod(s.y - cam.y * 0.00054 * s.depth, 1) * view.h;
+      const twinkle = 0.66 + 0.34 * Math.sin(t * s.speed + s.phase);
+      ctx.globalAlpha = s.a * twinkle;
+      ctx.fillStyle = s.tint ? C.cyan : C.chalk;
+      const r = s.r;
+      if (s.cross && r > 1){
+        ctx.fillRect(sx - 2.4, sy - 0.35, 4.8, 0.7);
+        ctx.fillRect(sx - 0.35, sy - 2.4, 0.7, 4.8);
+      } else {
+        ctx.fillRect(sx, sy, r, r);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPlanet(t){
+    const r = Math.max(66, Math.min(view.w, view.h) * 0.235);
+    const px = view.w * 0.79 - cam.x * 0.011;
+    const py = view.h * 0.205 - cam.y * 0.016 + Math.sin(t * 0.23) * 1.8;
+    if (px + r < -20 || px - r > view.w + 20 || py + r < -20 || py - r > view.h + 20) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TAU);
+    ctx.clip();
+
+    const g = ctx.createRadialGradient(px - r * 0.38, py - r * 0.44, r * 0.08, px, py, r);
+    g.addColorStop(0, 'rgba(76,201,240,.145)');
+    g.addColorStop(0.48, 'rgba(16,34,55,.56)');
+    g.addColorStop(0.86, 'rgba(8,14,25,.8)');
+    g.addColorStop(1, 'rgba(5,8,14,.2)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px - r, py - r, r * 2, r * 2);
+
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = 'rgba(5,10,18,.65)';
+    ctx.beginPath();
+    ctx.ellipse(px - r * 0.18, py - r * 0.22, r * 0.48, r * 0.12, -0.2, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(px + r * 0.2, py + r * 0.18, r * 0.63, r * 0.1, 0.17, 0, TAU);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = 'rgba(232,237,242,.5)';
+    ctx.beginPath();
+    ctx.ellipse(px - r * 0.38, py + r * 0.06, r * 0.13, r * 0.07, 0.3, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(px + r * 0.25, py - r * 0.35, r * 0.08, r * 0.05, 0.1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232,237,242,.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(px, py, r - 0.5, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,209,102,.22)';
+    ctx.beginPath();
+    ctx.arc(px, py, r - 1.2, Math.PI * 1.04, Math.PI * 1.48);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTerrain(points, fill, stroke){
+    const bottom = PAD.y + 980;
+    const ext = 1100;
+    const first = points[0];
+    const last = points[points.length - 1];
+
+    ctx.beginPath();
+    ctx.moveTo(first[0] - ext, bottom);
+    ctx.lineTo(first[0] - ext, first[1]);
+    for (let i = 0; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.lineTo(last[0] + ext, last[1]);
+    ctx.lineTo(last[0] + ext, bottom);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(first[0], first[1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawPad(t){
+    const half = PAD.w / 2;
+    const x0 = PAD.x - half;
+    const x1 = PAD.x + half;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.15);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const haloR = 86 + pulse * 24 + padGlow * 55;
+    const halo = ctx.createRadialGradient(PAD.x, PAD.y, 0, PAD.x, PAD.y, haloR);
+    halo.addColorStop(0, 'rgba(255,209,102,' + (0.06 + pulse * 0.025 + padGlow * 0.16) + ')');
+    halo.addColorStop(0.45, 'rgba(255,209,102,' + (0.022 + padGlow * 0.05) + ')');
+    halo.addColorStop(1, 'rgba(255,209,102,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(PAD.x, PAD.y, haloR, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    const beam = ctx.createLinearGradient(0, PAD.y - 205, 0, PAD.y);
+    beam.addColorStop(0, 'rgba(255,209,102,0)');
+    beam.addColorStop(0.7, 'rgba(255,209,102,' + (0.025 + pulse * 0.012) + ')');
+    beam.addColorStop(1, 'rgba(255,209,102,' + (0.1 + padGlow * 0.12) + ')');
+    ctx.fillStyle = beam;
+    ctx.fillRect(PAD.x - 1, PAD.y - 205, 2, 205);
+
+    ctx.strokeStyle = 'rgba(255,209,102,.17)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 8]);
+    ctx.beginPath();
+    ctx.moveTo(PAD.x, PAD.y - 6);
+    ctx.lineTo(PAD.x, PAD.y - 176);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#080C15';
+    ctx.fillRect(x0, PAD.y - 4, PAD.w, 9);
+    ctx.fillStyle = 'rgba(255,209,102,.08)';
+    ctx.fillRect(x0 + 3, PAD.y - 3, PAD.w - 6, 2);
+
+    ctx.strokeStyle = 'rgba(255,209,102,.8)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(x0, PAD.y - 4);
+    ctx.lineTo(x1, PAD.y - 4);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,209,102,.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, PAD.y - 12);
+    ctx.lineTo(x0, PAD.y - 4);
+    ctx.moveTo(x1, PAD.y - 12);
+    ctx.lineTo(x1, PAD.y - 4);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,209,102,.34)';
+    for (let i = 0; i < 5; i++){
+      const lx = x0 + 12 + (PAD.w - 24) * i / 4;
+      const lit = 0.55 + 0.45 * Math.sin(t * 3.1 + i * 0.9);
+      ctx.globalAlpha = 0.25 + lit * 0.5;
+      ctx.fillRect(lx - 1, PAD.y - 7, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = 'rgba(232,237,242,.19)';
+    ctx.font = '7px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('01', PAD.x, PAD.y - 18);
+
+    ctx.strokeStyle = 'rgba(232,237,242,.13)';
+    for (let i = 0; i < 4; i++){
+      const sx = x0 + 8 + i * 14;
+      ctx.beginPath();
+      ctx.moveTo(sx, PAD.y + 1);
+      ctx.lineTo(sx + 7, PAD.y + 1);
+      ctx.stroke();
+    }
+  }
+
+  function drawTouchdownGlow(t){
+    if (padGlow <= 0.001) return;
+    const cx = touchInfo ? touchInfo.x : PAD.x;
+    const cy = touchInfo ? touchInfo.y : PAD.y;
+    const pulse = 0.7 + 0.3 * Math.sin(t * 2.7);
+    const r = 72 + padGlow * 190;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,209,102,' + (0.2 * padGlow * pulse) + ')');
+    g.addColorStop(0.38, 'rgba(255,209,102,' + (0.08 * padGlow) + ')');
+    g.addColorStop(0.7, 'rgba(76,201,240,' + (0.025 * padGlow) + ')');
+    g.addColorStop(1, 'rgba(76,201,240,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.64, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRipples(){
+    ctx.save();
+    for (let i = 0; i < ripples.length; i++){
+      const r = ripples[i];
+      if (r.t < 0) continue;
+      const p = clamp(r.t / r.life, 0, 1);
+      const radius = r.maxR * (1 - Math.pow(1 - p, 3));
+      const alpha = (1 - p) * 0.48;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = 'rgba(' + r.rgb + ',1)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (r.flat){
+        ctx.ellipse(r.x, r.y, radius, radius * 0.19, 0, 0, TAU);
+      } else {
+        ctx.arc(r.x, r.y, radius, 0, TAU);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawParticles(){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < particles.length; i++){
+      const p = particles[i];
+      const a = clamp(p.life / p.max, 0, 1);
+      const size = p.size * (0.35 + a * 0.75);
+      ctx.globalAlpha = a * 0.75;
+      ctx.fillStyle = 'rgba(' + p.rgb + ',1)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, TAU);
+      ctx.fill();
+      if (size > 1.8){
+        ctx.globalAlpha = a * 0.16;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size * 2.6, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTrail(){
+    if (trail.length < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < trail.length; i++){
+      const a = i / trail.length;
+      ctx.globalAlpha = 0.035 + a * 0.11;
+      ctx.strokeStyle = C.cyan;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+      ctx.lineTo(trail[i].x, trail[i].y);
+      ctx.stroke();
+      if (i % 13 === 0){
+        ctx.globalAlpha = 0.12 + a * 0.14;
+        ctx.fillStyle = C.cyan;
+        ctx.fillRect(trail[i].x - 0.6, trail[i].y - 0.6, 1.2, 1.2);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawLander(t){
+    if (!lander.alive) return;
+    const thrusting = input.thrust && lander.fuel > 0 && phase === 'running';
+    ctx.save();
+    ctx.translate(lander.x, lander.y);
+    ctx.rotate(lander.angle);
+
+    if (thrusting){
+      const f = 0.86 + Math.random() * 0.24;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const flame = ctx.createLinearGradient(0, 9, 0, 36 * f);
+      flame.addColorStop(0, 'rgba(232,237,242,.95)');
+      flame.addColorStop(0.3, 'rgba(255,209,102,.9)');
+      flame.addColorStop(0.68, 'rgba(255,209,102,.3)');
+      flame.addColorStop(1, 'rgba(255,209,102,0)');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      ctx.moveTo(-3.6, 9);
+      ctx.quadraticCurveTo(-9, 23, 0, 36 * f);
+      ctx.quadraticCurveTo(9, 23, 3.6, 9);
+      ctx.closePath();
+      ctx.fill();
+      const core = ctx.createLinearGradient(0, 10, 0, 24 * f);
+      core.addColorStop(0, 'rgba(232,237,242,.95)');
+      core.addColorStop(0.55, 'rgba(76,201,240,.42)');
+      core.addColorStop(1, 'rgba(76,201,240,0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(-1.5, 10);
+      ctx.quadraticCurveTo(-3.2, 18, 0, 24 * f);
+      ctx.quadraticCurveTo(3.2, 18, 1.5, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = C.chalk;
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6, 5);
+    ctx.lineTo(-13, 13);
+    ctx.lineTo(-16, 13);
+    ctx.moveTo(6, 5);
+    ctx.lineTo(13, 13);
+    ctx.lineTo(16, 13);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,209,102,.82)';
+    ctx.beginPath();
+    ctx.moveTo(-12, 13.5);
+    ctx.lineTo(-17, 13.5);
+    ctx.moveTo(12, 13.5);
+    ctx.lineTo(17, 13.5);
+    ctx.stroke();
+
+    ctx.fillStyle = C.chalk;
+    ctx.shadowColor = 'rgba(76,201,240,.4)';
+    ctx.shadowBlur = 13;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(7, -7);
+    ctx.lineTo(9, 2);
+    ctx.lineTo(6, 9);
+    ctx.lineTo(-6, 9);
+    ctx.lineTo(-9, 2);
+    ctx.lineTo(-7, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = C.gold;
+    ctx.fillRect(-8.1, -2, 1.4, 5);
+    ctx.fillRect(6.7, -2, 1.4, 5);
+
+    ctx.fillStyle = C.space;
+    ctx.fillRect(-3.7, -7.2, 7.4, 4.1);
+    ctx.strokeStyle = 'rgba(76,201,240,.8)';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(-3.7, -7.2, 7.4, 4.1);
+
+    ctx.fillStyle = C.space;
+    ctx.fillRect(-4.6, 6, 9.2, 3.2);
+    ctx.fillStyle = C.gold;
+    ctx.fillRect(-4.2, 8.5, 8.4, 1.4);
+
+    ctx.strokeStyle = 'rgba(232,237,242,.75)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, -21);
+    ctx.stroke();
+    const blink = 0.45 + 0.5 * Math.sin(t * 4.2);
+    ctx.globalAlpha = blink;
+    ctx.fillStyle = C.gold;
+    ctx.beginPath();
+    ctx.arc(0, -22, 1.35, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawVelocityVector(){
+    if (phase !== 'running') return;
+    const speed = Math.hypot(lander.vx, lander.vy);
+    if (speed < 7) return;
+    const altPx = surfaceY(lander.x) - (lander.y + LANDER_FOOT);
+    const near = altPx < 220;
+    const hot = near && speed > SAFE_SPEED;
+    const len = Math.min(48, 11 + speed * 0.17);
+    const dx = lander.vx / speed;
+    const dy = lander.vy / speed;
+    const endX = lander.x + dx * len;
+    const endY = lander.y + dy * len;
+
+    ctx.save();
+    ctx.strokeStyle = hot ? 'rgba(239,71,111,.7)' : 'rgba(76,201,240,.55)';
+    ctx.fillStyle = hot ? 'rgba(239,71,111,.8)' : 'rgba(76,201,240,.65)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(lander.x, lander.y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const angle = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.moveTo(endX, endY);
+    ctx.lineTo(endX - Math.cos(angle - 0.5) * 5, endY - Math.sin(angle - 0.5) * 5);
+    ctx.lineTo(endX - Math.cos(angle + 0.5) * 5, endY - Math.sin(angle + 0.5) * 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render(t){
+    const w = view.w;
+    const h = view.h;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#04060B');
+    bg.addColorStop(0.42, '#070B14');
+    bg.addColorStop(1, '#0B0F1A');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const skyWash = ctx.createRadialGradient(w * 0.66, h * 0.14, 0, w * 0.66, h * 0.14, Math.max(w, h) * 0.8);
+    skyWash.addColorStop(0, 'rgba(76,201,240,.05)');
+    skyWash.addColorStop(0.5, 'rgba(76,201,240,.013)');
+    skyWash.addColorStop(1, 'rgba(76,201,240,0)');
+    ctx.fillStyle = skyWash;
+    ctx.fillRect(0, 0, w, h);
+
+    drawStars(t);
+    drawPlanet(t);
+
+    const shakeX = cam.shake > 0.01 ? (Math.random() * 2 - 1) * cam.shake : 0;
+    const shakeY = cam.shake > 0.01 ? (Math.random() * 2 - 1) * cam.shake : 0;
+
+    ctx.save();
+    ctx.translate(w / 2 - cam.x + shakeX, -cam.y + shakeY);
+
+    const haze = ctx.createLinearGradient(0, PAD.y - 340, 0, PAD.y + 30);
+    haze.addColorStop(0, 'rgba(76,201,240,0)');
+    haze.addColorStop(0.72, 'rgba(76,201,240,.022)');
+    haze.addColorStop(1, 'rgba(76,201,240,.045)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(-900, PAD.y - 340, WORLD_W + 1800, 380);
+
+    drawTerrain(terrain.far, '#10182A', 'rgba(76,201,240,.08)');
+    drawTerrain(terrain.mid, '#0B1321', 'rgba(76,201,240,.11)');
+
+    const foreGrad = ctx.createLinearGradient(0, PAD.y - 90, 0, PAD.y + 350);
+    foreGrad.addColorStop(0, '#080D17');
+    foreGrad.addColorStop(1, '#04070C');
+    drawTerrain(terrain.fore, foreGrad, 'rgba(232,237,242,.2)');
+
+    drawPad(t);
+    drawTouchdownGlow(t);
+    drawRipples();
+    drawTrail();
+    drawParticles();
+    drawLander(t);
+    drawVelocityVector();
+
+    ctx.restore();
+
+    if (flash > 0.004){
+      ctx.save();
+      ctx.globalAlpha = flash * 0.34;
+      ctx.fillStyle = 'rgba(' + flashColor + ',1)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+  }
+
+  function loop(now){
+    const dt = Math.min(0.033, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+    const t = now / 1000;
+
+    if (phase === 'running'){
+      updateFlight(dt);
+    } else if (phase === 'landed'){
+      endTimer += dt;
+      lander.angle += (0 - normAngle(lander.angle)) * Math.min(1, dt * 4.2);
+    } else if (phase === 'crashed'){
+      endTimer += dt;
+    }
+
+    updateEffects(dt);
+    updateCamera(dt);
+    updateHud(dt);
+
+    if ((phase === 'landed' || phase === 'crashed') && !resultShown && endTimer > 1.35){
+      showResult();
+    }
+
+    render(t);
+    requestAnimationFrame(loop);
+  }
+
+  const keyMap = {
+    ArrowUp: 'thrust',
+    KeyW: 'thrust',
+    Space: 'thrust',
+    ArrowLeft: 'left',
+    KeyA: 'left',
+    ArrowRight: 'right',
+    KeyD: 'right'
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const mapped = keyMap[e.code];
+
+    if (e.code === 'Enter' || e.code === 'NumpadEnter'){
+      if (phase === 'intro' || resultShown){
+        e.preventDefault();
+        beginFlight();
+        return;
+      }
+    }
+
+    if (e.code === 'Space' && (phase === 'intro' || resultShown)){
+      e.preventDefault();
+      const wasIntro = phase === 'intro';
+      beginFlight();
+      if (wasIntro) setInput('thrust', true);
+      return;
+    }
+
+    if (e.code === 'KeyR' && resultShown){
+      e.preventDefault();
+      beginFlight();
+      return;
+    }
+
+    if (mapped){
+      e.preventDefault();
+      if (phase === 'running') setInput(mapped, true);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const mapped = keyMap[e.code];
+    if (mapped) setInput(mapped, false);
+  });
+
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearInput();
+  });
+
+  document.querySelectorAll('[data-action]').forEach((btn) => {
+    const action = btn.dataset.action;
+    const end = () => setInput(action, false);
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      if (phase !== 'running') return;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      setInput(action, true);
+    });
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('lostpointercapture', end);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  startBtn.addEventListener('click', () => {
+    if (phase === 'intro') beginFlight();
+  });
+  retryBtn.addEventListener('click', () => {
+    if (resultShown) beginFlight();
+  });
+
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('orientationchange', () => setTimeout(resize, 80));
+
+  buildTerrain();
+  initStars();
+  resize();
+  focusCamera(true);
+  addTrailPoint();
+  updateHud(1);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

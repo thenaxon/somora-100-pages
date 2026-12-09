@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chromometer — 010</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%236B5B8C'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg-top:#0a0a10; --bg-mid:#101018; --bg-bot:#06060a;
+  --fg:#efe9d6;
+  --fg-70:rgba(239,233,214,.7);
+  --fg-35:rgba(239,233,214,.35);
+  --fg-25:rgba(239,233,214,.25);
+  --fg-12:rgba(239,233,214,.12);
+  --fg-08:rgba(239,233,214,.08);
+  --pad:clamp(14px, 3vw, 46px);
+  --edge:clamp(10px, 2vw, 28px);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace;
+  background:linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 46%, var(--bg-bot) 100%);
+  color:var(--fg);
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+  cursor:crosshair;
+}
+
+/* ---------- ambient layers ---------- */
+.vignette{
+  position:fixed; inset:0; z-index:2; pointer-events:none;
+  background:radial-gradient(115% 115% at 50% 44%, transparent 58%, rgba(0,0,0,.22) 100%);
+}
+.grain{
+  position:fixed; inset:0; z-index:7; pointer-events:none;
+  opacity:.06; mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- the minute circle ---------- */
+#circle{
+  position:fixed; left:58%; top:46%; z-index:1;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  width:0; height:0;
+  background:var(--fg-08);
+  border:1px solid var(--fg-25);
+  transition:
+    width 1.1s cubic-bezier(.25,1,.3,1),
+    height 1.1s cubic-bezier(.25,1,.3,1),
+    background-color .9s ease,
+    border-color .9s ease;
+  will-change:width,height;
+}
+#circle::after{
+  content:""; position:absolute; inset:38%;
+  border-radius:50%;
+  background:var(--fg-12);
+  transition:background-color .9s ease;
+}
+
+/* ---------- text layer ---------- */
+.wordmark{
+  position:fixed; top:var(--pad); left:var(--pad); z-index:5;
+  font-size:clamp(9px, 1vw, 12px);
+  letter-spacing:.3em;
+}
+.wordmark span{
+  display:block; margin-top:7px;
+  font-size:.85em; letter-spacing:.22em;
+  opacity:.5;
+}
+.meta{
+  position:fixed; top:var(--pad); right:var(--pad); z-index:5;
+  text-align:right;
+  font-size:clamp(9px, 1.05vw, 13px);
+  letter-spacing:.22em; line-height:2;
+}
+.meta #pct{opacity:.6}
+
+#clock{
+  position:fixed; left:var(--pad); bottom:calc(var(--pad) * .82); z-index:5;
+  font-size:clamp(2.7rem, 15.5vw, 16.5rem);
+  line-height:.86;
+  letter-spacing:-.05em;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+#clock .colon{animation:pulse 2.4s ease-in-out infinite}
+#clock.preview{font-style:italic}
+#clock.preview .colon{animation:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+.footnote{
+  position:fixed; right:var(--pad); bottom:var(--pad); z-index:5;
+  text-align:right;
+  max-width:min(46vw, 380px);
+  font-size:clamp(8px, .85vw, 11px);
+  line-height:1.8;
+  letter-spacing:.12em;
+  opacity:.55;
+}
+
+/* ---------- day scrubber ---------- */
+#scrubber{
+  position:fixed; right:var(--edge); top:50%; z-index:6;
+  transform:translateY(-50%);
+  height:min(56vh, 540px);
+  opacity:0;
+  transition:opacity .5s ease;
+}
+#scrubber.active{opacity:.55}
+#scrubber.active.near{opacity:1}
+#scrubber.coarse{opacity:.6}
+#scrubber.dragging{opacity:1}
+
+#trackHit{
+  position:relative; width:26px; height:100%;
+  cursor:ns-resize; touch-action:none;
+}
+#track{
+  position:absolute; left:50%; top:0; width:2px; height:100%;
+  transform:translateX(-50%);
+  background:var(--fg-25);
+  transition:background-color .9s ease;
+}
+#fill{
+  position:absolute; left:50%; top:0; width:2px; height:0;
+  transform:translateX(-50%);
+  background:var(--fg-70);
+  transition:background-color .9s ease;
+}
+#handle{
+  position:absolute; left:50%; top:0; width:11px; height:11px;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:var(--fg);
+  box-shadow:0 0 0 4px var(--fg-12);
+  transition:background-color .9s ease, box-shadow .9s ease;
+}
+#scrubber.dragging #handle{box-shadow:0 0 0 7px var(--fg-12)}
+
+.daylabels span{
+  position:absolute; right:16px;
+  transform:translateY(-50%);
+  font-size:8px; letter-spacing:.2em;
+  white-space:nowrap;
+  opacity:0;
+  transition:opacity .4s ease;
+}
+#scrubber.active .daylabels span{opacity:.55}
+
+.hint{
+  position:absolute; right:0; bottom:calc(100% + 12px);
+  white-space:nowrap;
+  font-size:8.5px; letter-spacing:.22em;
+  opacity:0;
+  transition:opacity .4s ease;
+}
+#scrubber.active .hint{opacity:.5}
+
+#previewTag{
+  position:fixed; right:calc(var(--edge) + 32px); z-index:6;
+  transform:translateY(-50%);
+  font-size:10px; letter-spacing:.18em;
+  opacity:0;
+  transition:opacity .25s ease;
+  pointer-events:none;
+}
+#previewTag.show{opacity:.85}
+
+@media (max-width:560px){
+  .wordmark span{display:none}
+  .hint{display:none}
+  .daylabels span{display:none}
+  .footnote{max-width:54vw; letter-spacing:.06em; line-height:1.6}
+}
+@media (prefers-reduced-motion:reduce){
+  #clock .colon{animation:none}
+  #circle{transition:none}
+}
+</style>
+</head>
+<body>
+
+<div id="circle" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="wordmark">CHROMOMETER<span>PIECE 010 — TIME AS COLOR</span></header>
+
+<div class="meta">
+  <div id="date">— — — —</div>
+  <div id="pct">DAY — 0.0%</div>
+</div>
+
+<div id="clock" role="timer" aria-label="current time"><span id="t-h">00</span><span class="colon">:</span><span id="t-m">00</span></div>
+
+<p class="footnote">COLOR RULE — the page's hue follows the sun: peach at dawn, white at noon, violet at dusk, near-black at night. every other tone on screen is that one color, rotated 180°.</p>
+
+<div id="scrubber" aria-hidden="true">
+  <div class="hint">DRAG — PREVIEW THE DAY'S LIGHT</div>
+  <div class="daylabels">
+    <span style="top:25%">DAWN</span>
+    <span style="top:50%">NOON</span>
+    <span style="top:79.2%">DUSK</span>
+    <span style="top:91.7%">NIGHT</span>
+  </div>
+  <div id="trackHit">
+    <div id="track"></div>
+    <div id="fill"></div>
+    <div id="handle"></div>
+  </div>
+</div>
+
+<div id="previewTag">→ 00:00</div>
+<div class="grain" aria-hidden="true"></div>
+
+<script>
+(function(){
+  "use strict";
+  var root = document.documentElement;
+  var clockEl = document.getElementById("clock");
+  var tH = document.getElementById("t-h");
+  var tM = document.getElementById("t-m");
+  var dateEl = document.getElementById("date");
+  var pctEl = document.getElementById("pct");
+  var circle = document.getElementById("circle");
+  var scrub = document.getElementById("scrubber");
+  var trackHit = document.getElementById("trackHit");
+  var track = document.getElementById("track");
+  var fill = document.getElementById("fill");
+  var handle = document.getElementById("handle");
+  var previewTag = document.getElementById("previewTag");
+
+  var DAYS = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+  var MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+
+  /* ---------- color engine ---------- */
+  function clamp(v,a,b){ return Math.min(b, Math.max(a, v)); }
+  function smooth(t){ return t*t*(3-2*t); }
+  function mix(a,b,t){
+    return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+  }
+
+  /* keyframes of the day: hour, [r,g,b] */
+  var STOPS = [
+    [0.0,  [16, 16, 24]],    // night
+    [4.6,  [16, 16, 24]],    // late night
+    [6.1,  [242,184, 128]],  // dawn peach   #F2B880
+    [8.5,  [236,224, 206]],  // morning haze
+    [12.0, [247,247, 244]],  // noon white   #F7F7F4
+    [16.5, [240,214, 170]],  // afternoon gold
+    [19.0, [107, 91, 140]],  // dusk violet  #6B5B8C
+    [21.0, [42,  36, 62]],   // late dusk
+    [22.6, [16,  16, 24]],   // night        #101018
+    [24.0, [16,  16, 24]]
+  ];
+
+  function colorAt(h){
+    h = clamp(h, 0, 24);
+    var i = 0;
+    while (i < STOPS.length - 2 && h > STOPS[i+1][0]) i++;
+    var ha = STOPS[i][0], ca = STOPS[i][1];
+    var hb = STOPS[i+1][0], cb = STOPS[i+1][1];
+    var t = smooth(clamp((h - ha) / (hb - ha || 1), 0, 1));
+    return mix(ca, cb, t);
+  }
+
+  function rgbToHsl(r,g,b){
+    r/=255; g/=255; b/=255;
+    var max=Math.max(r,g,b), min=Math.min(r,g,b), h=0, s=0, l=(max+min)/2;
+    if (max !== min){
+      var d = max - min;
+      s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+      if (max === r) h = (g-b)/d + (g < b ? 6 : 0);
+      else if (max === g) h = (b-r)/d + 2;
+      else h = (r-g)/d + 4;
+      h *= 60;
+    }
+    return [h,s,l];
+  }
+
+  function hslToRgb(h,s,l){
+    h = (((h % 360) + 360) % 360) / 360;
+    var q = l < 0.5 ? l*(1+s) : l + s - l*s, p = 2*l - q;
+    function f(t){
+      t = ((t % 1) + 1) % 1;
+      if (t < 1/6) return p + (q-p)*6*t;
+      if (t < 1/2) return q;
+      if (t < 2/3) return p + (q-p)*(2/3 - t)*6;
+      return p;
+    }
+    return [f(h+1/3), f(h), f(h-1/3)].map(function(v){
+      return Math.round(clamp(v,0,1)*255);
+    });
+  }
+
+  /* foreground = background hue rotated 180°, polarity flipped for contrast */
+  function deriveFg(rgb){
+    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+    var fh = (hsl[0] + 180) % 360, s = hsl[1], l = hsl[2];
+    var t = smooth(clamp((0.56 - l) / 0.12, 0, 1));   /* light bg -> dark fg, dark bg -> light fg */
+    var dark = hslToRgb(fh, Math.min(clamp(s*0.75 + 0.18, 0, 1), 0.26), 0.13);
+    var lite = hslToRgb(fh, Math.min(clamp(s*0.8  + 0.12, 0, 1), 0.16), 0.92);
+    return mix(dark, lite, t);
+  }
+
+  function rgbStr(c){ return "rgb(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + ")"; }
+  function rgbaStr(c,a){ return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + a + ")"; }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+
+  /* ---------- render ---------- */
+  var preview = null;          /* previewed hour-of-day, null = live */
+  var dragging = false;
+  var snapRaf = null;
+
+  function nowHour(){
+    var d = new Date();
+    return d.getHours() + d.getMinutes()/60 + d.getSeconds()/3600;
+  }
+
+  function render(){
+    var now = new Date();
+    var liveH = nowHour();
+    var h = preview != null ? preview : liveH;
+
+    var bg = colorAt(h);
+    var bhsl = rgbToHsl(bg[0], bg[1], bg[2]);
+    var top = hslToRgb((bhsl[0] + 10) % 360, bhsl[1], clamp(bhsl[2] + 0.06, 0.015, 0.99));
+    var bot = hslToRgb((bhsl[0] + 350) % 360, bhsl[1], clamp(bhsl[2] - 0.06, 0.015, 0.99));
+    var fg = deriveFg(bg);
+
+    root.style.setProperty("--bg-top", rgbStr(top));
+    root.style.setProperty("--bg-mid", rgbStr(bg));
+    root.style.setProperty("--bg-bot", rgbStr(bot));
+    root.style.setProperty("--fg", rgbStr(fg));
+    root.style.setProperty("--fg-70", rgbaStr(fg, .7));
+    root.style.setProperty("--fg-35", rgbaStr(fg, .35));
+    root.style.setProperty("--fg-25", rgbaStr(fg, .25));
+    root.style.setProperty("--fg-12", rgbaStr(fg, .12));
+    root.style.setProperty("--fg-08", rgbaStr(fg, .08));
+
+    /* the minute circle: diameter = current minute */
+    var minute = Math.floor(h * 60) % 60;
+    var maxD = Math.min(window.innerWidth, window.innerHeight) * 0.78;
+    var d = maxD * ((minute + 1) / 60);
+    circle.style.width = d + "px";
+    circle.style.height = d + "px";
+
+    /* clock face */
+    var hh = Math.floor(h) % 24, mm = Math.floor(h * 60) % 60;
+    tH.textContent = pad(hh);
+    tM.textContent = pad(mm);
+    clockEl.classList.toggle("preview", preview != null);
+
+    /* scrubber position tracks the rendered hour (glides home on snap-back) */
+    var pct = h / 24 * 100;
+    handle.style.top = pct + "%";
+    fill.style.height = pct + "%";
+
+    /* always-real date + day percentage */
+    dateEl.textContent = DAYS[now.getDay()] + " " + pad(now.getDate()) + " " +
+                         MONTHS[now.getMonth()] + " " + now.getFullYear();
+    pctEl.textContent = "DAY — " + (liveH / 24 * 100).toFixed(1) + "%";
+
+    if (preview != null && dragging){
+      var tr = track.getBoundingClientRect();
+      previewTag.textContent = "→ " + pad(hh) + ":" + pad(mm);
+      previewTag.style.top = (tr.top + tr.height * h / 24) + "px";
+    }
+  }
+
+  /* ---------- scrubber interaction ---------- */
+  var coarse = window.matchMedia("(hover: none)").matches;
+  if (coarse) scrub.classList.add("active", "coarse");
+
+  function hourFromEvent(e){
+    var r = track.getBoundingClientRect();
+    return clamp((e.clientY - r.top) / r.height, 0, 1) * 24;
+  }
+
+  trackHit.addEventListener("pointerdown", function(e){
+    if (snapRaf){ cancelAnimationFrame(snapRaf); snapRaf = null; }
+    dragging = true;
+    try { trackHit.setPointerCapture(e.pointerId); } catch(err){}
+    scrub.classList.add("dragging");
+    previewTag.classList.add("show");
+    preview = hourFromEvent(e);
+    render();
+    e.preventDefault();
+  });
+
+  trackHit.addEventListener("pointermove", function(e){
+    if (!dragging) return;
+    preview = hourFromEvent(e);
+    render();
+  });
+
+  function release(){
+    if (!dragging) return;
+    dragging = false;
+    scrub.classList.remove("dragging");
+    previewTag.classList.remove("show");
+    snapBack();
+  }
+  trackHit.addEventListener("pointerup", release);
+  trackHit.addEventListener("pointercancel", release);
+
+  /* ease the preview back to now */
+  function snapBack(){
+    var from = preview, to = nowHour();
+    var delta = to - from;
+    if (delta > 12) delta -= 24;
+    if (delta < -12) delta += 24;
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced){ preview = null; render(); return; }
+    var start = performance.now(), dur = 700;
+    function step(t){
+      var k = Math.min(1, (t - start) / dur);
+      var e = 1 - Math.pow(1 - k, 3);
+      preview = ((from + delta * e) % 24 + 24) % 24;
+      render();
+      if (k < 1){ snapRaf = requestAnimationFrame(step); }
+      else { preview = null; snapRaf = null; render(); }
+    }
+    snapRaf = requestAnimationFrame(step);
+  }
+
+  /* pointer reveals the scrubber; it fades away when idle */
+  var hideT = null;
+  document.addEventListener("pointermove", function(e){
+    if (coarse) return;
+    scrub.classList.add("active");
+    scrub.classList.toggle("near", e.clientX > window.innerWidth - 150);
+    clearTimeout(hideT);
+    hideT = setTimeout(function(){
+      if (!dragging && preview == null) scrub.classList.remove("active", "near");
+    }, 2800);
+  });
+
+  /* ---------- heartbeat ---------- */
+  render();
+  setInterval(function(){ if (preview == null && !dragging) render(); }, 250);
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden) render();
+  });
+  window.addEventListener("resize", render);
+})();
+</script>
+</body>
+</html>

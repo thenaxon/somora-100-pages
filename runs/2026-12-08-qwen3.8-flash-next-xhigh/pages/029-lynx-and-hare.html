@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lynx &amp; Hare — a predator–prey ledger</title>
+<style>
+  :root{
+    --snow:#eef1f4;
+    --pine:#24402f;
+    --lynx:#b5713f;
+    --hare:#8b93a1;
+    --red:#a23b2a;
+    --blue:#3a5c8d;
+    --paper:#f5f7f8;
+    --field:#e7ecee;
+    --serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--snow);
+    color:var(--pine);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.5;
+    -webkit-text-size-adjust:100%;
+    min-height:100vh;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:5;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(36,64,47,.022) 0 1px, rgba(0,0,0,0) 1px 3px),
+      repeating-linear-gradient(90deg, rgba(58,92,141,.020) 0 1px, rgba(0,0,0,0) 1px 4px);
+    mix-blend-mode:multiply;
+  }
+  .wrap{max-width:1260px;margin:0 auto;padding:clamp(12px,2.6vw,30px) clamp(11px,2.4vw,26px) 40px}
+
+  .masthead{
+    display:flex;
+    flex-wrap:wrap;
+    gap:12px 18px;
+    align-items:flex-end;
+    justify-content:space-between;
+    border-top:3px double rgba(36,64,47,.75);
+    border-bottom:1px solid rgba(36,64,47,.28);
+    padding:14px 2px 12px;
+    margin-bottom:clamp(14px,2.4vw,26px);
+  }
+  .crest{display:flex;align-items:center;gap:14px;min-width:0}
+  .crest-mark{
+    flex:none;
+    width:44px;height:44px;
+    display:grid;place-items:center;
+    border:1px solid rgba(36,64,47,.4);
+    border-radius:50%;
+    color:var(--red);
+    font-family:var(--serif);
+    font-size:19px;
+    background:radial-gradient(circle at 32% 28%, #fff, rgba(238,241,244,.5) 70%);
+  }
+  h1{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(28px,6.2vw,50px);
+    line-height:.98;
+    margin:0;
+    letter-spacing:.005em;
+  }
+  h1 em{font-style:italic;color:var(--lynx);padding:0 .06em}
+  .sub{
+    margin:.35em 0 0;
+    max-width:44ch;
+    font-size:clamp(10.5px,1.5vw,12px);
+    letter-spacing:.09em;
+    text-transform:uppercase;
+    color:rgba(36,64,47,.62);
+  }
+  .issue{text-align:right;font-family:var(--serif);display:flex;flex-direction:column;gap:2px;align-items:flex-end}
+  .issue-row{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(36,64,47,.6)}
+  .issue-row b{font-size:19px;letter-spacing:.02em;margin-left:6px}
+  .season{
+    margin-top:5px;
+    font-family:var(--serif);
+    font-size:clamp(13px,2vw,17px);
+    font-variant-numeric:tabular-nums;
+    padding:3px 10px;
+    border:1px solid rgba(162,59,42,.45);
+    color:var(--red);
+    background:rgba(162,59,42,.05);
+  }
+
+  .plate{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 306px;
+    grid-template-areas:"field rail" "ledger rail";
+    gap:clamp(12px,1.8vw,20px);
+    align-items:start;
+  }
+  .card{
+    background:var(--paper);
+    border:1px solid rgba(36,64,47,.32);
+    box-shadow:0 1px 0 rgba(36,64,47,.10), 0 10px 26px -22px rgba(36,64,47,.55);
+    padding:12px clamp(10px,1.6vw,16px) 12px;
+    min-width:0;
+  }
+  .field-card{grid-area:field}
+  .ledger-card{grid-area:ledger}
+  .rail{grid-area:rail}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 2px 8px}
+  h2{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(15px,2.3vw,20px);
+    margin:0;
+    letter-spacing:.01em;
+  }
+  .hint{
+    margin:0;
+    font-size:10.5px;
+    letter-spacing:.11em;
+    text-transform:uppercase;
+    color:rgba(36,64,47,.55);
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  }
+  .sw{display:inline-block;width:16px;height:0;border-top:2.5px solid var(--hare);vertical-align:middle}
+  .sw.lynx{border-top-color:var(--lynx)}
+  .stamp{
+    font-family:var(--sans);
+    font-size:9px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--red);
+    border:1.5px solid rgba(162,59,42,.5);
+    padding:3px 7px;
+    transform:rotate(-3.5deg);
+    opacity:.85;
+  }
+  .field-frame{position:relative;border:1px solid rgba(36,64,47,.5);background:var(--field);overflow:hidden}
+  .field-frame::after{
+    content:"";position:absolute;inset:5px;pointer-events:none;
+    border:1px solid rgba(36,64,47,.16);
+  }
+  #field{display:block;width:100%;height:clamp(258px,42vh,508px);touch-action:none;cursor:crosshair}
+  .ledger-frame{position:relative;border:1px solid rgba(36,64,47,.4);background:var(--paper)}
+  #ledger{display:block;width:100%;height:clamp(172px,27vh,268px)}
+  .caption{
+    margin:9px 2px 0;
+    font-family:var(--serif);
+    font-size:12.5px;
+    color:rgba(36,64,47,.72);
+  }
+  .caption i{color:var(--lynx);font-style:italic}
+
+  .rail{
+    background:var(--paper);
+    border:1px solid rgba(36,64,47,.32);
+    box-shadow:0 1px 0 rgba(36,64,47,.10), 0 10px 26px -22px rgba(36,64,47,.55);
+    padding:12px 14px 14px;
+  }
+  .rail-title{
+    font-family:var(--sans);
+    font-size:9.5px;
+    font-weight:700;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(36,64,47,.6);
+    margin:0 0 9px;
+    padding-bottom:6px;
+    border-bottom:1px solid rgba(58,92,141,.28);
+  }
+  .rail-title + .rail-title, .ctl-block + .rail-title{margin-top:16px}
+  .ctl-block{margin:0 0 14px}
+  .ctl{margin:0 0 11px}
+  .ctl label{
+    display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+    font-size:10px;letter-spacing:.13em;text-transform:uppercase;
+    color:rgba(36,64,47,.78);margin-bottom:1px;
+  }
+  .ctl output{
+    font-family:var(--serif);
+    font-size:16px;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:0;
+    text-transform:none;
+    color:var(--pine);
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:20px;margin:0;background:transparent;cursor:pointer;display:block;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(to right,var(--lynx) 0 var(--fill,50%),rgba(36,64,47,.18) var(--fill,50%) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:15px;height:15px;margin-top:-6px;border-radius:50%;
+    background:var(--snow);border:1.5px solid var(--pine);
+    box-shadow:0 1px 2px rgba(36,64,47,.35);
+  }
+  input[type=range]:active::-webkit-slider-thumb{background:var(--lynx);border-color:var(--lynx)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:rgba(36,64,47,.18)}
+  input[type=range]::-moz-range-progress{height:3px;border-radius:2px;background:var(--lynx)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--snow);border:1.5px solid var(--pine)}
+  input[type=range]:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 4px}
+  .btn{
+    font-family:var(--sans);
+    font-size:10px;font-weight:700;line-height:1;
+    letter-spacing:.13em;text-transform:uppercase;
+    padding:9px 6px;
+    border:1px solid rgba(36,64,47,.38);
+    background:#fbfcfd;color:var(--pine);
+    cursor:pointer;
+    transition:background .14s,color .14s,transform .08s;
+  }
+  .btn:hover{background:var(--pine);color:var(--snow)}
+  .btn:active{transform:translateY(1px)}
+  .btn.wide{grid-column:1 / -1}
+  .btn.primary{background:var(--pine);color:var(--snow)}
+  .btn.primary.is-paused{background:var(--red);border-color:var(--red)}
+  .btn:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+  table.ledger-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .ledger-table th{
+    font-family:var(--sans);font-size:8.8px;font-weight:700;
+    letter-spacing:.16em;text-transform:uppercase;text-align:left;
+    color:rgba(36,64,47,.55);padding:3px 0 4px;
+    border-bottom:1px solid rgba(58,92,141,.3);
+  }
+  .ledger-table th.r,.ledger-table td.r{text-align:right}
+  .ledger-table td{
+    font-family:var(--serif);font-size:17px;padding:5px 0;
+    border-bottom:1px solid rgba(58,92,141,.15);
+  }
+  .ledger-table td.n{color:rgba(36,64,47,.75);font-size:13.5px;letter-spacing:.02em}
+  .ledger-table td.r{font-weight:700}
+  .ledger-table td.hare{color:#5f6875}
+  .ledger-table td.lynx{color:var(--lynx)}
+  .note{
+    margin:14px 0 0;
+    font-family:var(--serif);
+    font-size:12px;line-height:1.55;
+    color:rgba(36,64,47,.7);
+    border-left:2px solid rgba(162,59,42,.45);
+    padding-left:9px;
+  }
+  footer{
+    margin-top:clamp(16px,2.6vw,28px);
+    padding-top:10px;
+    border-top:1px solid rgba(36,64,47,.22);
+    display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+    color:rgba(36,64,47,.5);
+  }
+  footer span{font-family:var(--serif);text-transform:none;letter-spacing:.02em;font-size:12px}
+
+  @media (max-width:940px){
+    .plate{grid-template-columns:minmax(0,1fr);grid-template-areas:"field" "ledger" "rail"}
+    .rail{padding-bottom:16px}
+    .btns{grid-template-columns:1fr 1fr 1fr}
+    .btn.wide{grid-column:1 / -1}
+  }
+  @media (max-width:420px){
+    .issue{align-items:flex-start;text-align:left}
+    .btns{grid-template-columns:1fr 1fr}
+    #field{height:52vw;min-height:230px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="crest">
+      <span class="crest-mark" aria-hidden="true">&#10038;</span>
+      <div>
+        <h1>Lynx <em>&amp;</em> Hare</h1>
+        <p class="sub">A ledger of the chase &mdash; prey &amp; pelts counted daily in the northern district</p>
+      </div>
+    </div>
+    <div class="issue">
+      <div class="issue-row">No.<b>29</b></div>
+      <div class="issue-row">Vol.<b>IV</b></div>
+      <div class="season" id="seasonTag">YEAR 001 &middot; SPRING</div>
+    </div>
+  </header>
+
+  <main class="plate">
+
+    <section class="card field-card" aria-label="The field">
+      <div class="card-head">
+        <h2>The hunt, observed</h2>
+        <p class="hint">click to scatter grass &middot; drag a lynx <span class="stamp">Field copy</span></p>
+      </div>
+      <div class="field-frame">
+        <canvas id="field" aria-label="Living field: lynx pursue hares among grass patches"></canvas>
+      </div>
+      <p class="caption">Plate 29 &mdash; <i>Lynx canadensis</i> upon <i>Lepus americanus</i>. Scale one hundred paces.
+        Click the ground to scatter grazing patches; take hold of a lynx to set it down elsewhere.</p>
+    </section>
+
+    <aside class="rail" aria-label="Instruments and daily figures">
+      <h2 class="rail-title">Instruments</h2>
+      <div class="ctl-block">
+        <div class="ctl">
+          <label for="richness">Richness <output id="richnessOut">55</output></label>
+          <input id="richness" type="range" min="0" max="100" value="55" style="--fill:55%">
+        </div>
+        <div class="ctl">
+          <label for="metabolism">Metabolism <output id="metabolismOut">45</output></label>
+          <input id="metabolism" type="range" min="0" max="100" value="45" style="--fill:45%">
+        </div>
+        <div class="ctl">
+          <label for="hunting">Hunting <output id="huntingOut">55</output></label>
+          <input id="hunting" type="range" min="0" max="100" value="55" style="--fill:55%">
+        </div>
+        <div class="ctl">
+          <label for="tempo">Tempo <output id="tempoOut">2&times;</output></label>
+          <input id="tempo" type="range" min="1" max="6" value="2" style="--fill:20%">
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="btn primary" id="runBtn" aria-pressed="true">Pause</button>
+        <button class="btn" id="stepBtn">Step &#9656;</button>
+        <button class="btn" id="clearBtn">Clear grass</button>
+        <button class="btn" id="resetBtn">New season</button>
+        <button class="btn" id="stockH">+ Hares</button>
+        <button class="btn" id="stockL">+ Lynx</button>
+      </div>
+
+      <h2 class="rail-title" style="margin-top:16px">Today&rsquo;s ledger</h2>
+      <table class="ledger-table">
+        <thead><tr><th>Particular</th><th class="r">Number</th></tr></thead>
+        <tbody>
+          <tr><td class="n">Hares running</td><td class="r hare" id="cHares">0</td></tr>
+          <tr><td class="n">Lynx on the trail</td><td class="r lynx" id="cLynx">0</td></tr>
+          <tr><td class="n">Grazing patches</td><td class="r" id="cPatch">0</td></tr>
+          <tr><td class="n">Grass on hand</td><td class="r" id="cGrass">0%</td></tr>
+          <tr><td class="n">Day kept</td><td class="r" id="cDay">0</td></tr>
+          <tr><td class="n">Cycles noted</td><td class="r" id="cCycles">0</td></tr>
+        </tbody>
+      </table>
+
+      <p class="note">No hand directs the swings: the predator&rsquo;s appetite undoes the prey, then itself. Richness lifts
+        the hares; metabolism and hunting pull the other way.</p>
+    </aside>
+
+    <section class="card ledger-card" aria-label="Population register">
+      <div class="card-head">
+        <h2>Register of numbers</h2>
+        <p class="hint">
+          <span class="sw" aria-hidden="true"></span> Hares
+          <span class="sw lynx" aria-hidden="true"></span> Lynx
+          <span id="cycleTag">&mdash; eight years on view</span>
+        </p>
+      </div>
+      <div class="ledger-frame">
+        <canvas id="ledger" aria-label="Scrolling double-line chart of hare and lynx numbers"></canvas>
+      </div>
+      <p class="caption">Kept in red ink at every crest. Peaks are entered as they happen; decades pass to the left.</p>
+    </section>
+
+  </main>
+
+  <footer>
+    <div>Lynx &amp; Hare &mdash; Lotka&ndash;Volterra, kept at the level of the individual</div>
+    <div><span>Keys:</span> space run/pause &middot; &rarr; step &middot; R new season</div>
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+var q = function(id){ return document.getElementById(id); };
+var fieldC = q('field'), ledgerC = q('ledger');
+var f = fieldC.getContext('2d'), l = ledgerC.getContext('2d');
+
+var C = { snow:'#eef1f4', pine:'#24402f', lynx:'#b5713f', hare:'#8b93a1', red:'#a23b2a', blue:'#3a5c8d' };
+var SERIF = 'Georgia, ui-serif, "Times New Roman", serif';
+var SANS = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+var W = 600, H = 340, LW = 600, LH = 200;
+var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var cfg = { richness:55, metabolism:45, hunting:55, tempo:2 };
+var paused = false, tick = 0, frame = 0, pending = 0;
+
+var hares = [], lynx = [], patches = [], hist = [], notes = [];
+var histBase = 0, peakAt = { h:-9999, l:-9999 }, cycles = 0, yMax = 60;
+var WIN = 700;
+
+var dragLynx = null, ptr = { x:-9, y:-9, on:false }, down = null, movedFar = false;
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+var rnd = mulberry32(1829);
+var R = Math.random;
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function hash1(i){ var x = Math.sin(i*127.1+11.7)*43758.5453; return x - Math.floor(x); }
+
+function season(){
+  var s = Math.floor((tick % 360) / 90);
+  return {
+    i:s,
+    name:['WINTER','SPRING','SUMMER','AUTUMN'][s],
+    birth:[0.5,1.2,1.3,0.82][s],
+    grow:[0.45,1.0,1.2,0.78][s]
+  };
+}
+
+function makeHare(x,y,e){
+  return { x:x, y:y, vx:(R()-0.5)*0.002, vy:(R()-0.5)*0.002,
+    e:(e===undefined?70:e), a:0, life:2100+R()*1500, mat:235+R()*90,
+    wa:R()*6.28318, cd:200+R()*150, gn:0 };
+}
+function makeLynx(x,y,e){
+  return { x:x, y:y, vx:0, vy:0, e:(e===undefined?82:e), a:0, life:6200+R()*3000,
+    wa:R()*6.28318, cd:420+R()*300 };
+}
+function makePatch(x,y,r,grass){
+  var tufts = [], i, n = 11;
+  for(i=0;i<n;i++){
+    tufts.push({ a:R()*6.28318, d:0.18+R()*0.78, lean:(R()-0.5)*0.7, h:0.4+R()*0.6 });
+  }
+  return { x:x, y:y, r:r, grass:grass, tufts:tufts };
+}
+
+function buildDecor(){
+  var rr = mulberry32(4711), out = [], i, j;
+  for(i=0;i<7;i++){
+    var cx = rr(), cy = rr(), base = 0.07+rr()*0.20, wob = [], pts = [], n = 24;
+    for(j=0;j<n;j++) wob.push(0.72+rr()*0.62);
+    for(j=0;j<n;j++){
+      var a = j/n*6.28318;
+      pts.push([ cx+Math.cos(a)*base*wob[j]*0.55, cy+Math.sin(a)*base*wob[j]*0.38 ]);
+    }
+    out.push(pts);
+  }
+  return out;
+}
+var contours = buildDecor();
+var motes = [];
+(function(){
+  var i;
+  for(i=0;i<34;i++) motes.push({ x:R(), y:R(), s:0.00018+R()*0.00042, d:R()*6.28318, r:0.6+R()*1.5 });
+})();
+
+function seedField(np, nh, nl){
+  var i;
+  patches = [];
+  for(i=0;i<np;i++){
+    patches.push(makePatch(0.08+rnd()*0.84, 0.10+rnd()*0.80, 0.07+rnd()*0.075, 0.55+rnd()*0.45));
+  }
+  hares = []; lynx = [];
+  for(i=0;i<nh;i++) hares.push(makeHare(0.06+rnd()*0.88, 0.08+rnd()*0.84));
+  for(i=0;i<nl;i++) lynx.push(makeLynx(0.1+rnd()*0.8, 0.12+rnd()*0.76));
+}
+
+function reset(){
+  tick = 0; hist = []; histBase = 0; notes = [];
+  peakAt = { h:-9999, l:-9999 }; cycles = 0; yMax = 60; pending = 0;
+  seedField(6, 112, 9);
+  hist.push({ t:0, h:hares.length, l:lynx.length });
+}
+
+function dist(ax,ay,bx,by,k){ var dx=(ax-bx)*k, dy=ay-by; return Math.sqrt(dx*dx+dy*dy); }
+
+function step(){
+  tick++;
+  var k = W/H, rich = cfg.richness/100, meta = cfg.metabolism/100, hunt = cfg.hunting/100;
+  var se = season(), i, j, g, h, y, d, bx, by, bd;
+
+  for(i=0;i<patches.length;i++){
+    g = patches[i];
+    g.grass = clamp(g.grass + 0.021*(0.22+rich)*(0.5+0.5*se.grow), 0, 1);
+  }
+
+  for(i=hares.length-1;i>=0;i--){
+    h = hares[i]; h.a++; h.cd--;
+    h.wa += (R()-0.5)*0.42;
+    var sp = 0.00185*(0.75+0.45*(h.e/100));
+    h.vx = h.vx*0.88 + Math.cos(h.wa)*sp*0.12;
+    h.vy = h.vy*0.88 + Math.sin(h.wa)*sp*0.12;
+
+    bd = 1e9; bx = 0; by = 0;
+    for(j=0;j<lynx.length;j++){
+      d = dist(lynx[j].x, lynx[j].y, h.x, h.y, k);
+      if(d < bd){ bd = d; bx = lynx[j].x; by = lynx[j].y; }
+    }
+    if(bd < 0.15){
+      var fx = h.x-bx, fy = h.y-by, fl = Math.sqrt(fx*fx*k*k+fy*fy) || 1e-6;
+      var fs = 0.0019*(1.5 - bd/0.15);
+      h.vx = h.vx*0.55 + (fx/fl)*fs*0.45;
+      h.vy = h.vy*0.55 + (fy/fl)*fs*0.45;
+    }
+    h.x += h.vx/k; h.y += h.vy;
+    if(h.x < 0.02){ h.x = 0.02; h.wa = Math.PI - h.wa; }
+    if(h.x > 0.98){ h.x = 0.98; h.wa = Math.PI - h.wa; }
+    if(h.y < 0.03){ h.y = 0.03; h.wa = -h.wa; }
+    if(h.y > 0.97){ h.y = 0.97; h.wa = -h.wa; }
+
+    h.gn *= 0.985;
+    h.e -= 0.098;
+    for(j=0;j<patches.length;j++){
+      g = patches[j];
+      if(g.grass > 0.04 && dist(g.x,g.y,h.x,h.y,k) < g.r){
+        h.e = Math.min(100, h.e + 1.05*g.grass);
+        g.grass -= 0.0088;
+        h.gn = 1;
+        break;
+      }
+    }
+
+    if(h.e <= 0 || h.a > h.life){ hares.splice(i,1); continue; }
+
+    if(hares.length < 300 && h.e > 58 && h.a > h.mat && h.cd <= 0){
+      var pb = (0.006 + 0.034*h.gn)*se.birth*(0.4+rich*1.1);
+      if(R() < pb){
+        h.e -= 24; h.cd = 200+R()*150;
+        hares.push(makeHare(clamp(h.x+(R()-0.5)*0.03,0.02,0.98), clamp(h.y+(R()-0.5)*0.03,0.03,0.97), 50));
+      }
+    }
+  }
+
+  for(i=lynx.length-1;i>=0;i--){
+    y = lynx[i]; y.a++; y.cd--;
+    if(y === dragLynx){
+      y.x += (ptr.x-y.x)*0.3; y.y += (ptr.y-y.y)*0.3;
+      y.vx = 0; y.vy = 0; y.e = Math.max(y.e, 46);
+    } else {
+      y.e -= 0.104*(0.55+meta*1.55);
+      var ls = 0.0027*(0.58+hunt*1.25);
+      bd = 0.30; bx = 0; by = 0;
+      var prey = null;
+      for(j=0;j<hares.length;j++){
+        h = hares[j];
+        d = dist(h.x,h.y,y.x,y.y,k);
+        if(d < bd){ bd = d; prey = h; bx = h.x; by = h.y; }
+      }
+      if(prey){
+        var vx = bx-y.x, vy = by-y.y, vl = Math.sqrt(vx*vx*k*k+vy*vy) || 1e-6;
+        var sp2 = ls*(bd < 0.09 ? 1.3 : 1);
+        y.vx = y.vx*0.7 + (vx/vl)*sp2*0.3;
+        y.vy = y.vy*0.7 + (vy/vl)*sp2*0.3;
+        if(bd < 0.021 && R() < (0.08+0.44*hunt)){
+          var idx = hares.indexOf(prey);
+          if(idx >= 0){ hares.splice(idx,1); y.e = Math.min(116, y.e+43); }
+        }
+      } else {
+        y.wa += (R()-0.5)*0.24;
+        y.vx = y.vx*0.9 + Math.cos(y.wa)*0.0011*0.1;
+        y.vy = y.vy*0.9 + Math.sin(y.wa)*0.0011*0.1;
+      }
+      y.x += y.vx/k; y.y += y.vy;
+      if(y.x < 0.02){ y.x = 0.02; y.wa = Math.PI - y.wa; }
+      if(y.x > 0.98){ y.x = 0.98; y.wa = Math.PI - y.wa; }
+      if(y.y < 0.03){ y.y = 0.03; y.wa = -y.wa; }
+      if(y.y > 0.97){ y.y = 0.97; y.wa = -y.wa; }
+    }
+
+    if(y.e <= 0 || y.a > y.life){ lynx.splice(i,1); if(y === dragLynx) dragLynx = null; continue; }
+
+    if(lynx.length < 34 && y.e > 88 && y.a > 520 && y.cd <= 0 && R() < 0.012*(0.5+rich)){
+      y.e -= 46; y.cd = 520;
+      lynx.push(makeLynx(clamp(y.x+(R()-0.5)*0.02,0.02,0.98), clamp(y.y+(R()-0.5)*0.02,0.03,0.97), 52));
+    }
+  }
+
+  if(tick % 4 === 0) sample();
+}
+
+function sample(){
+  hist.push({ t:tick, h:hares.length, l:lynx.length });
+  if(hist.length > 1600){ var cut = hist.length-1600; hist.splice(0,cut); histBase += cut; }
+  var n = hist.length;
+  if(n >= 3){ crest('h', n); crest('l', n); }
+}
+
+function crest(key, n){
+  var v = hist[n-2][key];
+  if(!(hist[n-3][key] < v && hist[n-1][key] <= v)) return;
+  if(v < 9) return;
+  var abs = histBase + (n-2);
+  if(abs - peakAt[key] < 36) return;
+  var st = Math.max(0, n-170), m = 0, s = 0, i;
+  for(i=st;i<n;i++){ s += hist[i][key]; m++; }
+  if(m < 8) return;
+  if(v <= (s/m)*1.45) return;
+  peakAt[key] = abs;
+  notes.push({ i:abs, v:v, key:key, born:frame });
+  if(notes.length > 90) notes.shift();
+  if(key === 'h') cycles++;
+}
+
+function resize(){
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var r = fieldC.getBoundingClientRect();
+  W = Math.max(60, r.width); H = Math.max(60, r.height);
+  fieldC.width = Math.round(W*dpr); fieldC.height = Math.round(H*dpr);
+  f.setTransform(dpr,0,0,dpr,0,0);
+  var r2 = ledgerC.getBoundingClientRect();
+  LW = Math.max(60, r2.width); LH = Math.max(60, r2.height);
+  ledgerC.width = Math.round(LW*dpr); ledgerC.height = Math.round(LH*dpr);
+  l.setTransform(dpr,0,0,dpr,0,0);
+}
+
+function drawContours(k){
+  var i, j, pts;
+  f.strokeStyle = 'rgba(36,64,47,0.075)';
+  f.lineWidth = 1;
+  for(i=0;i<contours.length;i++){
+    pts = contours[i];
+    f.beginPath();
+    for(j=0;j<=pts.length;j++){
+      var p = pts[j%pts.length], x = p[0]*W, y = p[1]*H;
+      if(j === 0) f.moveTo(x,y);
+      else {
+        var pr = pts[(j-1)%pts.length];
+        f.quadraticCurveTo(pr[0]*W, pr[1]*H, (pr[0]*W+x)/2, (pr[1]*H+y)/2);
+      }
+    }
+    f.stroke();
+  }
+}
+
+function drawGrid(){
+  var st = 44, x, y;
+  f.fillStyle = 'rgba(36,64,47,0.10)';
+  for(y=st/2; y<H; y+=st){
+    for(x=st/2; x<W; x+=st){
+      f.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+function drawPatches(){
+  var i, j, g, px, py, pr, t, tx, ty;
+  for(i=0;i<patches.length;i++){
+    g = patches[i];
+    px = g.x*W; py = g.y*H; pr = g.r*H;
+    f.beginPath(); f.arc(px,py,pr,0,6.28318);
+    f.fillStyle = 'rgba(36,64,47,'+(0.045+0.14*g.grass).toFixed(3)+')';
+    f.fill();
+    f.save();
+    f.setLineDash([3,4]);
+    f.strokeStyle = 'rgba(36,64,47,0.30)';
+    f.lineWidth = 1;
+    f.stroke();
+    f.restore();
+    var n = Math.round(2+g.tufts.length*g.grass);
+    f.strokeStyle = 'rgba(36,64,47,'+(0.30+0.4*g.grass).toFixed(3)+')';
+    f.lineWidth = Math.max(0.7, H/620);
+    f.beginPath();
+    for(j=0;j<n;j++){
+      t = g.tufts[j];
+      tx = px+Math.cos(t.a)*t.d*pr; ty = py+Math.sin(t.a)*t.d*pr*0.85;
+      var th = (3.2+5.5*t.h)*(H/460);
+      f.moveTo(tx,ty);
+      f.quadraticCurveTo(tx+t.lean*th*0.7, ty-th*0.6, tx+t.lean*th, ty-th);
+    }
+    f.stroke();
+  }
+}
+
+function drawHare(h, s, k){
+  var x = h.x*W, y = h.y*H, ang = Math.atan2(h.vy, h.vx/k);
+  f.save();
+  f.translate(x,y);
+  f.fillStyle = 'rgba(36,64,47,0.11)';
+  f.beginPath(); f.ellipse(0, s*2.7, s*5.4, s*1.9, 0, 0, 6.28318); f.fill();
+  f.rotate(ang);
+  f.fillStyle = h.e > 62 ? '#99a1ae' : C.hare;
+  f.strokeStyle = '#6d7684';
+  f.lineWidth = Math.max(0.7, s*0.55);
+  f.beginPath(); f.ellipse(0, 0, s*5.2, s*3.3, 0, 0, 6.28318); f.fill(); f.stroke();
+  f.beginPath();
+  f.moveTo(s*2.2,-s*1.3); f.lineTo(s*4.5,-s*3.6);
+  f.moveTo(s*3.0,-s*0.8); f.lineTo(s*5.3,-s*2.7);
+  f.stroke();
+  f.fillStyle = '#fbfcfd';
+  f.beginPath(); f.arc(-s*4.7, s*0.2, s*1.4, 0, 6.28318); f.fill();
+  f.fillStyle = C.pine;
+  f.beginPath(); f.arc(s*3.3,-s*0.9, Math.max(0.7,s*0.55), 0, 6.28318); f.fill();
+  if(h.gn > 0.35){
+    f.strokeStyle = 'rgba(36,64,47,0.55)';
+    f.beginPath(); f.arc(0,0,s*7.2,0,6.28318); f.stroke();
+  }
+  f.restore();
+}
+
+function drawLynx(y, s, k, isDrag){
+  var x = y.x*W, py = y.y*H, ang = Math.atan2(y.vy, y.vx/k || 0.0001);
+  f.save();
+  f.translate(x,py);
+  f.fillStyle = 'rgba(36,64,47,0.13)';
+  f.beginPath(); f.ellipse(0, s*3.6, s*7.6, s*2.4, 0, 0, 6.28318); f.fill();
+  f.rotate(ang);
+  f.fillStyle = C.lynx;
+  f.strokeStyle = '#7d4a26';
+  f.lineWidth = Math.max(0.7, s*0.6);
+  f.beginPath(); f.ellipse(-s*1.2, 0, s*6.6, s*3.9, 0, 0, 6.28318); f.fill(); f.stroke();
+  f.beginPath(); f.arc(s*5.6, 0, s*2.9, 0, 6.28318); f.fill(); f.stroke();
+  f.beginPath();
+  f.moveTo(s*4.6,-s*2.2); f.lineTo(s*5.3,-s*4.3); f.lineTo(s*6.2,-s*2.3);
+  f.moveTo(s*2.9,-s*3.0); f.lineTo(s*3.3,-s*4.6); f.lineTo(s*4.2,-s*3.1);
+  f.stroke();
+  f.strokeStyle = 'rgba(72,42,20,0.75)';
+  f.beginPath();
+  f.moveTo(-s*3.4,-s*2.2); f.lineTo(-s*3.0, s*2.1);
+  f.moveTo(-s*5.4,-s*1.9); f.lineTo(-s*5.1, s*1.8);
+  f.moveTo(-s*1.4,-s*2.6); f.lineTo(-s*1.1, s*2.5);
+  f.stroke();
+  f.strokeStyle = C.lynx;
+  f.lineWidth = Math.max(1.4, s*1.5);
+  f.beginPath(); f.moveTo(-s*7.2,s*0.4); f.quadraticCurveTo(-s*10.4,s*0.9,-s*11.2,-s*1.1); f.stroke();
+  f.fillStyle = '#2f2018';
+  f.beginPath(); f.arc(-s*11.2,-s*1.1, Math.max(0.9,s*1.1), 0, 6.28318); f.fill();
+  f.fillStyle = C.pine;
+  f.beginPath(); f.arc(s*6.6,-s*0.7, Math.max(0.7,s*0.62), 0, 6.28318); f.fill();
+  f.restore();
+  if(isDrag){
+    f.strokeStyle = C.red; f.lineWidth = 1.6;
+    f.beginPath(); f.arc(x,py, s*13, 0, 6.28318); f.stroke();
+    f.beginPath(); f.moveTo(x-s*17,py); f.lineTo(x-s*12,py); f.moveTo(x+s*12,py); f.lineTo(x+s*17,py); f.stroke();
+  }
+}
+
+function drawMotes(){
+  var i, m;
+  f.fillStyle = 'rgba(255,255,255,0.72)';
+  for(i=0;i<motes.length;i++){
+    m = motes[i];
+    if(!reduce){
+      m.y += m.s*0.6; m.x += Math.sin((frame+i*40)/240)*0.00012;
+      if(m.y > 1.02){ m.y = -0.02; m.x = R(); }
+    }
+    f.beginPath(); f.arc(m.x*W, m.y*H, m.r, 0, 6.28318); f.fill();
+  }
+}
+
+function drawFurniture(k){
+  var b = 12, sb = W*0.17;
+  f.strokeStyle = 'rgba(36,64,47,0.55)';
+  f.lineWidth = 1;
+  f.beginPath();
+  f.moveTo(b, H-b-4); f.lineTo(b, H-b); f.lineTo(b+sb, H-b); f.lineTo(b+sb, H-b-4);
+  f.moveTo(b+sb/2, H-b-3); f.lineTo(b+sb/2, H-b);
+  f.stroke();
+  f.fillStyle = 'rgba(36,64,47,0.72)';
+  f.font = '9px ' + SANS;
+  f.textAlign = 'left';
+  f.fillText('SCALE — 100 PACES', b+2, H-b-9);
+
+  var cx = W-30, cy = 30;
+  f.strokeStyle = 'rgba(36,64,47,0.5)';
+  f.beginPath(); f.arc(cx,cy,13,0,6.28318); f.stroke();
+  f.beginPath();
+  f.moveTo(cx,cy-11); f.lineTo(cx+3.4,cy+2); f.lineTo(cx,cy-1); f.lineTo(cx-3.4,cy+2); f.closePath();
+  f.fillStyle = 'rgba(162,59,42,0.8)'; f.fill();
+  f.fillStyle = 'rgba(36,64,47,0.75)';
+  f.font = 'bold 8px ' + SANS;
+  f.textAlign = 'center';
+  f.fillText('N', cx, cy-15);
+
+  f.strokeStyle = 'rgba(36,64,47,0.4)';
+  f.strokeRect(0.5,0.5,W-1,H-1);
+}
+
+function drawTag(){
+  if(!ptr.on || dragLynx) return;
+  var k = W/H, best = null, bd = 0.055, i, d, kind;
+  for(i=0;i<hares.length;i++){
+    d = dist(hares[i].x,hares[i].y,ptr.x,ptr.y,k);
+    if(d < bd){ bd = d; best = hares[i]; kind = 'HARE'; }
+  }
+  for(i=0;i<lynx.length;i++){
+    d = dist(lynx[i].x,lynx[i].y,ptr.x,ptr.y,k);
+    if(d < bd){ bd = d; best = lynx[i]; kind = 'LYNX'; }
+  }
+  if(!best) return;
+  var x = best.x*W, y = best.y*H;
+  var txt = kind + ' \u00b7 day ' + Math.round(best.a) + ' \u00b7 case ' + Math.round(best.e);
+  f.font = '11px ' + SERIF;
+  var tw = f.measureText(txt).width + 12;
+  var tx = clamp(x + 12, 4, W-tw-4), ty = clamp(y - 26, 4, H-22);
+  f.fillStyle = 'rgba(245,247,248,0.96)';
+  f.strokeStyle = kind === 'LYNX' ? 'rgba(181,113,63,0.85)' : 'rgba(109,118,132,0.8)';
+  f.lineWidth = 1;
+  f.beginPath(); f.rect(tx+0.5, ty+0.5, tw, 18); f.fill(); f.stroke();
+  f.fillStyle = C.pine;
+  f.textAlign = 'left';
+  f.fillText(txt, tx+6, ty+13);
+  f.beginPath(); f.moveTo(x,y); f.lineTo(tx+2, ty+18); f.stroke();
+}
+
+function drawField(){
+  var k = W/H, s = clamp(H/470, 0.72, 1.5), i;
+  f.clearRect(0,0,W,H);
+  f.fillStyle = '#e7ecee'; f.fillRect(0,0,W,H);
+  var gr = f.createRadialGradient(W*0.5,H*0.42,Math.min(W,H)*0.12,W*0.5,H*0.5,Math.max(W,H)*0.78);
+  gr.addColorStop(0,'rgba(255,255,255,0.7)');
+  gr.addColorStop(1,'rgba(36,64,47,0.11)');
+  f.fillStyle = gr; f.fillRect(0,0,W,H);
+  drawGrid();
+  drawContours(k);
+  drawPatches();
+  for(i=0;i<hares.length;i++) drawHare(hares[i], s, k);
+  for(i=0;i<lynx.length;i++) drawLynx(lynx[i], s, k, lynx[i] === dragLynx);
+  drawMotes();
+  drawTag();
+  drawFurniture(k);
+
+  if(hares.length === 0 || lynx.length === 0){
+    f.save();
+    f.fillStyle = 'rgba(162,59,42,0.9)';
+    f.font = 'italic ' + Math.round(clamp(W/26,17,30)) + 'px ' + SERIF;
+    f.textAlign = 'center';
+    f.fillText(hares.length === 0 ? 'no hares remain — restock' : 'no lynx on the trail — restock', W/2, H/2);
+    f.restore();
+  }
+}
+
+function drawLedger(){
+  l.clearRect(0,0,LW,LH);
+  l.fillStyle = '#f5f7f8'; l.fillRect(0,0,LW,LH);
+
+  var padL = LW < 480 ? 34 : 46, padR = 52, padT = 14, padB = 20;
+  var plotW = Math.max(20, LW-padL-padR), plotH = Math.max(20, LH-padT-padB);
+  var yy, i;
+
+  l.lineWidth = 1;
+  for(yy = padT; yy <= padT+plotH+0.5; yy += 15){
+    l.strokeStyle = 'rgba(58,92,141,0.15)';
+    l.beginPath(); l.moveTo(5, Math.round(yy)+0.5); l.lineTo(LW-5, Math.round(yy)+0.5); l.stroke();
+  }
+  l.strokeStyle = 'rgba(162,59,42,0.34)';
+  l.beginPath(); l.moveTo(padL-13.5, padT-8); l.lineTo(padL-13.5, padT+plotH+6); l.stroke();
+  l.strokeStyle = 'rgba(162,59,42,0.16)';
+  l.beginPath(); l.moveTo(padL-11.5, padT-8); l.lineTo(padL-11.5, padT+plotH+6); l.stroke();
+
+  var n = hist.length;
+  if(n < 2) return;
+  var start = Math.max(0, n-WIN);
+  var stp = plotW/(WIN-1);
+  var X = function(rel){ return padL + plotW - (n-1-rel)*stp; };
+  var Y = function(v){ return padT + plotH - (v/yMax)*plotH; };
+
+  var mx = 10;
+  for(i=start;i<n;i++){ if(hist[i].h > mx) mx = hist[i].h; if(hist[i].l > mx) mx = hist[i].l; }
+  var tgt = Math.max(18, mx*1.14);
+  yMax += (tgt-yMax)*(reduce ? 1 : 0.05);
+
+  for(i=start;i<n;i++){
+    if(hist[i].t % 360 === 0){
+      var vx = Math.round(X(i))+0.5;
+      if(vx > padL-2){
+        l.strokeStyle = 'rgba(58,92,141,0.16)';
+        l.beginPath(); l.moveTo(vx, padT-6); l.lineTo(vx, padT+plotH+4); l.stroke();
+        l.fillStyle = 'rgba(58,92,141,0.62)';
+        l.font = '8.5px ' + SERIF;
+        l.textAlign = 'center';
+        l.fillText('Y' + (Math.floor(hist[i].t/360)+1), vx, padT+plotH+15);
+      }
+    }
+  }
+
+  l.strokeStyle = 'rgba(36,64,47,0.55)';
+  l.beginPath(); l.moveTo(padL-14, Math.round(padT+plotH)+0.5); l.lineTo(LW-8, Math.round(padT+plotH)+0.5); l.stroke();
+  l.beginPath(); l.moveTo(Math.round(padL-14)+0.5, padT-8); l.lineTo(Math.round(padL-14)+0.5, padT+plotH+4); l.stroke();
+
+  l.fillStyle = 'rgba(58,92,141,0.72)';
+  l.font = '9px ' + SERIF;
+  l.textAlign = 'right';
+  l.fillText(String(Math.round(yMax)), padL-18, padT+8);
+  l.fillText(String(Math.round(yMax/2)), padL-18, padT+plotH/2+3);
+  l.fillText('0', padL-18, padT+plotH+1);
+
+  function path(key){
+    l.beginPath();
+    var first = true;
+    for(var j=start;j<n;j++){
+      var jt = (hash1((j+histBase)*3.13 + (key==='h'?0:7.7))-0.5)*1.4;
+      var px = X(j), py = Y(hist[j][key]) + jt;
+      if(first){ l.moveTo(px,py); first = false; } else l.lineTo(px,py);
+    }
+  }
+
+  path('h');
+  l.lineTo(X(n-1), padT+plotH); l.lineTo(X(start), padT+plotH); l.closePath();
+  l.fillStyle = 'rgba(139,147,161,0.17)'; l.fill();
+
+  path('l');
+  l.lineTo(X(n-1), padT+plotH); l.lineTo(X(start), padT+plotH); l.closePath();
+  l.fillStyle = 'rgba(181,113,63,0.10)'; l.fill();
+
+  path('h');
+  l.strokeStyle = '#6e7787'; l.lineWidth = 1.5; l.lineJoin = 'round'; l.stroke();
+  path('l');
+  l.strokeStyle = C.lynx; l.lineWidth = 1.7; l.stroke();
+
+  for(i=0;i<notes.length;i++){
+    var nt = notes[i];
+    var rel = nt.i - histBase;
+    if(rel < 0 || rel > n-1) continue;
+    var ax = X(rel);
+    if(ax < padL-6) continue;
+    var ay = Y(nt.v);
+    var age = reduce ? 1 : Math.min(1, (frame-nt.born)/50);
+    var lab = (nt.key === 'h' ? 'peak ' : 'crest ') + nt.v + (nt.key === 'h' ? ' hares' : ' lynx');
+    l.save();
+    l.globalAlpha = age;
+    l.strokeStyle = 'rgba(162,59,42,0.55)';
+    l.lineWidth = 1;
+    l.beginPath(); l.moveTo(ax, ay-2); l.lineTo(ax, ay-9); l.stroke();
+    l.fillStyle = C.red;
+    l.beginPath(); l.arc(ax, ay, 2.2, 0, 6.28318); l.fill();
+    l.translate(ax, ay-13);
+    l.rotate(-0.085 + ((nt.i % 5)-2)*0.014);
+    l.font = 'italic ' + (LW < 460 ? 10 : 11.5) + 'px ' + SERIF;
+    l.textAlign = 'center';
+    if(age < 1){
+      l.globalAlpha = age*0.35;
+      l.fillText(lab, 0.7, 0.6);
+      l.globalAlpha = age;
+    }
+    l.fillText(lab, 0, 0);
+    l.restore();
+  }
+
+  var last = hist[n-1];
+  tag(padL+plotW+8, Y(last.h), String(last.h), C.hare);
+  tag(padL+plotW+8, Y(last.l), String(last.l), C.lynx);
+
+  function tag(x, y, txt, col){
+    y = clamp(y, padT+7, padT+plotH-5);
+    l.fillStyle = col;
+    l.globalAlpha = 0.12;
+    l.fillRect(x-2, y-8, padR-8, 16);
+    l.globalAlpha = 1;
+    l.fillStyle = col === C.hare ? '#5f6875' : '#8c5330';
+    l.font = 'bold 12px ' + SERIF;
+    l.textAlign = 'left';
+    l.fillText(txt, x+2, y+4);
+  }
+}
+
+function readouts(){
+  var se = season();
+  var yr = String(Math.floor(tick/360)+1);
+  while(yr.length < 3) yr = '0'+yr;
+  q('seasonTag').textContent = 'YEAR ' + yr + ' \u00b7 ' + se.name;
+  q('cHares').textContent = hares.length;
+  q('cLynx').textContent = lynx.length;
+  q('cPatch').textContent = patches.length;
+  var gs = 0, i;
+  for(i=0;i<patches.length;i++) gs += patches[i].grass;
+  q('cGrass').textContent = (patches.length ? Math.round(100*gs/patches.length) : 0) + '%';
+  q('cDay').textContent = tick;
+  q('cCycles').textContent = cycles;
+  q('cycleTag').textContent = '\u2014 ' + (WIN*4/360).toFixed(0) + ' years on view \u00b7 ' + cycles + ' crests';
+}
+
+function toNorm(e){
+  var r = fieldC.getBoundingClientRect();
+  return { x: clamp((e.clientX-r.left)/r.width, 0.01, 0.99), y: clamp((e.clientY-r.top)/r.height, 0.02, 0.98), on:true };
+}
+function nearestLynx(p, lim){
+  var k = W/H, best = null, bd = lim, i, d;
+  for(i=0;i<lynx.length;i++){
+    d = dist(lynx[i].x, lynx[i].y, p.x, p.y, k);
+    if(d < bd){ bd = d; best = lynx[i]; }
+  }
+  return best;
+}
+function scatter(p){
+  var i, n = 4+Math.floor(R()*3), a, rr2, k = W/H;
+  for(i=0;i<n;i++){
+    a = R()*6.28318; rr2 = (i === 0 ? 0 : 0.02+R()*0.13);
+    patches.push(makePatch(
+      clamp(p.x + Math.cos(a)*rr2/k, 0.05, 0.95),
+      clamp(p.y + Math.sin(a)*rr2, 0.07, 0.93),
+      0.055+R()*0.062,
+      0.72+R()*0.28
+    ));
+  }
+  while(patches.length > 42) patches.shift();
+}
+
+fieldC.addEventListener('pointerdown', function(e){
+  var p = toNorm(e);
+  ptr = p; down = p; movedFar = false;
+  var hit = nearestLynx(p, 0.045);
+  if(hit){
+    dragLynx = hit;
+    try { fieldC.setPointerCapture(e.pointerId); } catch(err){}
+    e.preventDefault();
+  }
+});
+fieldC.addEventListener('pointermove', function(e){
+  var p = toNorm(e);
+  ptr = p;
+  if(down && !dragLynx && dist(p.x,p.y,down.x,down.y,W/H) > 0.03) movedFar = true;
+});
+fieldC.addEventListener('pointerup', function(e){
+  var p = toNorm(e);
+  ptr = p;
+  if(dragLynx){ dragLynx = null; }
+  else if(down && !movedFar){ scatter(p); }
+  down = null;
+});
+fieldC.addEventListener('pointercancel', function(){ dragLynx = null; down = null; });
+fieldC.addEventListener('pointerleave', function(){ ptr.on = false; });
+fieldC.addEventListener('pointerenter', function(){ ptr.on = true; });
+
+function bindSlider(id, key, fmt){
+  var el = q(id), out = q(id+'Out');
+  function upd(){
+    cfg[key] = +el.value;
+    el.style.setProperty('--fill', ((el.value-el.min)/(el.max-el.min)*100)+'%');
+    out.textContent = fmt(el.value);
+  }
+  el.addEventListener('input', upd);
+  upd();
+}
+bindSlider('richness','richness', function(v){ return v; });
+bindSlider('metabolism','metabolism', function(v){ return v; });
+bindSlider('hunting','hunting', function(v){ return v; });
+bindSlider('tempo','tempo', function(v){ return v+'\u00d7'; });
+
+var runBtn = q('runBtn');
+function setPaused(v){
+  paused = v;
+  runBtn.textContent = paused ? 'Run' : 'Pause';
+  runBtn.setAttribute('aria-pressed', paused ? 'false' : 'true');
+  runBtn.classList.toggle('is-paused', paused);
+}
+runBtn.addEventListener('click', function(){ setPaused(!paused); });
+q('stepBtn').addEventListener('click', function(){ setPaused(true); pending += 1; });
+q('resetBtn').addEventListener('click', function(){ reset(); });
+q('clearBtn').addEventListener('click', function(){ patches = []; });
+q('stockH').addEventListener('click', function(){
+  var i; for(i=0;i<26 && hares.length<300;i++) hares.push(makeHare(0.1+R()*0.8, 0.1+R()*0.8, 80));
+});
+q('stockL').addEventListener('click', function(){
+  var i; for(i=0;i<5 && lynx.length<34;i++) lynx.push(makeLynx(0.15+R()*0.7, 0.15+R()*0.7, 90));
+});
+
+window.addEventListener('keydown', function(e){
+  var t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.tagName === 'TEXTAREA')) return;
+  if(e.code === 'Space'){ e.preventDefault(); setPaused(!paused); }
+  else if(e.key === 'ArrowRight'){ e.preventDefault(); setPaused(true); pending += 1; }
+  else if(e.key === 'r' || e.key === 'R'){ reset(); }
+});
+
+var loopCount = 0;
+function loop(){
+  frame++;
+  if(!paused){
+    var s = Math.max(1, Math.round(cfg.tempo)), i;
+    for(i=0;i<s;i++) step();
+  } else if(pending > 0){
+    while(pending > 0){ step(); pending--; }
+  } else if(dragLynx){
+    dragLynx.x += (ptr.x-dragLynx.x)*0.3;
+    dragLynx.y += (ptr.y-dragLynx.y)*0.3;
+    dragLynx.vx = 0; dragLynx.vy = 0;
+  }
+  drawField();
+  drawLedger();
+  if((loopCount++ & 5) === 0) readouts();
+  requestAnimationFrame(loop);
+}
+
+if(window.ResizeObserver){
+  var ro = new ResizeObserver(function(){ resize(); });
+  ro.observe(fieldC); ro.observe(ledgerC);
+}
+window.addEventListener('resize', resize);
+
+resize();
+reset();
+setPaused(false);
+readouts();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

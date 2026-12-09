@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dramatis Personae — The Ashgrove Inheritance</title>
+<style>
+  :root{
+    --board:#171a21;
+    --edge:#3a4452;
+    --gold:#e8c15a;
+    --brass:#b08d3f;
+    --paper:#efe9dc;
+    --ink:#2b2417;
+    --muted:#79808f;
+    --ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+    --pw:min(400px,92vw);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    overflow:hidden;
+    font-family:var(--ui);
+    color:#d8dce4;
+    background:
+      radial-gradient(rgba(232,193,90,.045) 1px,transparent 1.4px) 0 0/26px 26px,
+      radial-gradient(1100px 700px at 50% 18%,rgba(176,141,63,.06),transparent 62%),
+      var(--board);
+    -webkit-user-select:none;user-select:none;
+  }
+  .vignette{
+    position:fixed;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(125% 95% at 50% 42%,transparent 52%,rgba(0,0,0,.42));
+  }
+  svg#board{
+    position:fixed;inset:0;width:100%;height:100%;display:block;
+    touch-action:none;z-index:1;
+  }
+
+  /* ---------- header plate ---------- */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:5;
+    display:flex;justify-content:space-between;align-items:flex-start;
+    gap:12px;flex-wrap:wrap;padding:14px 18px;pointer-events:none;
+  }
+  #plate h1{
+    font:600 clamp(14px,2.4vw,21px)/1.15 var(--ui);
+    letter-spacing:.26em;text-transform:uppercase;color:#d8dce4;
+    text-shadow:0 2px 12px rgba(0,0,0,.6);
+  }
+  #plate .sub{
+    font:italic clamp(11px,1.7vw,13.5px)/1.4 var(--serif);
+    color:var(--muted);margin-top:5px;letter-spacing:.02em;
+  }
+  #searchwrap{pointer-events:auto;flex:0 1 auto;min-width:0}
+  #search{
+    width:clamp(140px,28vw,250px);max-width:100%;
+    background:rgba(23,26,33,.82);
+    border:1px solid var(--edge);border-radius:3px;
+    color:#e6e9ef;font:400 13px/1 var(--ui);
+    padding:9px 11px;outline:none;
+    transition:border-color .25s,box-shadow .25s;
+  }
+  #search::placeholder{color:#5f6673;font-style:italic;font-family:var(--serif)}
+  #search:focus{border-color:var(--brass);box-shadow:0 0 0 3px rgba(232,193,90,.12)}
+  @media (max-width:600px){
+    header{padding:10px 12px}
+    #searchwrap{width:100%}
+    #search{width:100%}
+  }
+
+  /* ---------- legend & hint ---------- */
+  #legend{
+    position:fixed;left:16px;bottom:14px;z-index:5;pointer-events:none;
+    font:400 10.5px/1.9 var(--ui);color:#8b93a3;letter-spacing:.04em;
+    background:rgba(23,26,33,.55);border:1px solid rgba(58,68,82,.55);
+    border-radius:4px;padding:9px 12px;backdrop-filter:blur(2px);
+  }
+  #legend .row{display:flex;align-items:center;gap:7px;white-space:nowrap}
+  #legend .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+  #legend svg{flex:none}
+  #legend .key{margin-top:5px;border-top:1px solid rgba(58,68,82,.6);padding-top:6px}
+  #hint{
+    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    z-index:4;pointer-events:none;
+    font:italic 400 12px/1.4 var(--serif);color:#646c7c;
+    text-align:center;max-width:70vw;
+  }
+  @media (max-width:640px){
+    #hint{display:none}
+    #legend{left:10px;bottom:10px;padding:7px 9px}
+  }
+
+  /* ---------- edges ---------- */
+  .edge{
+    stroke:var(--edge);stroke-width:1.1;fill:none;pointer-events:none;
+    transition:opacity .5s,stroke .5s,stroke-width .5s;
+  }
+  .edge.rival{stroke-dasharray:3 4.5}
+  .edge.ghost{opacity:.06}
+  .edge.ego{
+    stroke:var(--gold);stroke-width:1.8;stroke-dasharray:7 5;
+    animation:flow 1.5s linear infinite;opacity:.92;
+  }
+  @keyframes flow{to{stroke-dashoffset:-48}}
+
+  /* ---------- nodes ---------- */
+  .node{cursor:pointer;transition:opacity .5s}
+  .node.ghost{opacity:.13}
+  .node circle.core{
+    stroke:rgba(15,17,22,.95);stroke-width:1.5;
+    transition:stroke .3s,r .25s;
+  }
+  .node text{
+    font:500 10px var(--ui);fill:var(--muted);text-anchor:middle;
+    pointer-events:none;letter-spacing:.02em;
+    paint-order:stroke;stroke:rgba(23,26,33,.85);stroke-width:2.5px;
+    transition:fill .3s;
+  }
+  .node .halo{
+    fill:none;stroke:var(--gold);stroke-width:1.4;opacity:0;
+    transition:opacity .35s;
+  }
+  .node.match .halo{opacity:.85}
+  .node.match text{fill:var(--gold)}
+  .node.focus .halo{opacity:1;animation:pulse 2.2s ease-in-out infinite}
+  .node.focus circle.core{stroke:var(--gold);stroke-width:2}
+  .node.focus text{fill:var(--gold)}
+  @keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+  .node .pin{fill:var(--gold);opacity:0;transition:opacity .3s;stroke:rgba(15,17,22,.8);stroke-width:.8}
+  .node.pinned .pin{opacity:1}
+
+  /* ---------- dossier ---------- */
+  #dossier{
+    position:fixed;top:0;right:0;height:100%;width:var(--pw);z-index:10;
+    background:
+      repeating-linear-gradient(0deg,transparent 0 27px,rgba(43,36,23,.055) 27px 28px),
+      linear-gradient(90deg,transparent 0 30px,rgba(154,95,99,.28) 30px 31px,transparent 31px),
+      var(--paper);
+    color:var(--ink);
+    box-shadow:-14px 0 40px rgba(0,0,0,.5);
+    transform:translateX(105%);
+    transition:transform .5s cubic-bezier(.22,.9,.3,1);
+    display:flex;flex-direction:column;
+    border-left:1px solid rgba(43,36,23,.25);
+  }
+  #dossier.open{transform:translateX(0)}
+  #dossier::before{ /* punched index-hole */
+    content:"";position:absolute;top:16px;left:14px;width:11px;height:11px;
+    border-radius:50%;background:var(--board);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.7),0 0 0 1px rgba(43,36,23,.3);
+  }
+  #dclose{
+    position:absolute;top:10px;right:12px;z-index:2;
+    background:none;border:none;cursor:pointer;
+    font:400 22px/1 var(--serif);color:#8a7c61;padding:6px;
+    transition:color .2s,transform .2s;
+  }
+  #dclose:hover{color:var(--ink);transform:rotate(90deg)}
+  #dscroll{overflow-y:auto;padding:34px 30px 30px 42px;flex:1}
+  .d-house{
+    display:flex;align-items:center;gap:8px;
+    font:600 10px/1 var(--ui);letter-spacing:.22em;text-transform:uppercase;color:#8a7c61;
+  }
+  .d-house .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px rgba(43,36,23,.35)}
+  #dname{
+    font:700 clamp(21px,4vw,26px)/1.15 var(--ui);color:var(--ink);
+    margin-top:8px;letter-spacing:.01em;
+  }
+  #depithet{font:italic 400 14px/1.4 var(--serif);color:#6b5f49;margin-top:3px}
+  .d-rule{border:none;border-top:1px solid rgba(43,36,23,.22);margin:14px 0}
+  #ddesc{font:italic 400 15px/1.6 var(--serif);color:#453b28}
+  #dscroll h3{
+    font:600 10px/1 var(--ui);letter-spacing:.22em;text-transform:uppercase;
+    color:#8a7c61;margin:18px 0 6px;padding-top:12px;
+    border-top:1px solid rgba(43,36,23,.18);
+  }
+  .conn{
+    display:flex;align-items:center;gap:9px;width:100%;text-align:left;
+    background:none;border:none;cursor:pointer;
+    font:500 13px/1.4 var(--ui);color:#3a3222;padding:4.5px 2px;
+    transition:color .15s,transform .15s;
+  }
+  .conn:hover{color:#8a6d1f;transform:translateX(3px)}
+  .conn .dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(43,36,23,.3)}
+  .conn .kind{margin-left:auto;font:italic 400 11px var(--serif);color:#9a8d72}
+  .none{font:italic 400 12.5px var(--serif);color:#9a8d72;padding:2px}
+  #dpin{
+    margin-top:22px;background:transparent;cursor:pointer;
+    border:1px solid rgba(43,36,23,.4);border-radius:2px;
+    font:600 10px/1 var(--ui);letter-spacing:.2em;text-transform:uppercase;
+    color:#453b28;padding:8px 12px;transition:background .2s;
+  }
+  #dpin:hover{background:rgba(43,36,23,.08)}
+  .d-foot{
+    margin-top:26px;padding-top:10px;border-top:1px solid rgba(43,36,23,.18);
+    font:italic 400 11px var(--serif);color:#9a8d72;
+  }
+  @media (max-width:640px){
+    #dossier{
+      top:auto;left:0;right:0;bottom:0;width:auto;height:min(66vh,560px);
+      transform:translateY(105%);
+      border-left:none;border-top:1px solid rgba(43,36,23,.25);
+      box-shadow:0 -14px 40px rgba(0,0,0,.5);
+    }
+    #dossier.open{transform:translateY(0)}
+    #dossier::before{top:auto;bottom:auto;left:16px;top:12px}
+    #dscroll{padding:30px 22px 26px 30px}
+  }
+</style>
+</head>
+<body>
+
+<svg id="board" role="img" aria-label="Relationship graph of forty characters from the novel The Ashgrove Inheritance">
+  <g id="edges"></g>
+  <g id="nodes"></g>
+</svg>
+<div class="vignette"></div>
+
+<header>
+  <div id="plate">
+    <h1>Dramatis Personae</h1>
+    <div class="sub">being a true chart of the houses &amp; affections in&thinsp;&mdash;&thinsp;The Ashgrove Inheritance</div>
+  </div>
+  <div id="searchwrap">
+    <input id="search" type="text" placeholder="search the register&hellip;" aria-label="Search characters by name" autocomplete="off" spellcheck="false">
+  </div>
+</header>
+
+<div id="legend" aria-hidden="true">
+  <div class="row"><span class="dot" style="background:#b08d3f"></span>House Auric &mdash; keepers of the record</div>
+  <div class="row"><span class="dot" style="background:#6f8fae"></span>House Verek &mdash; lords of the wharf</div>
+  <div class="row"><span class="dot" style="background:#9a5f63"></span>House Corvin &mdash; old blood, newer debts</div>
+  <div class="row"><span class="dot" style="background:#7d9a76"></span>House Thistle &mdash; parish &amp; fields</div>
+  <div class="row key">
+    <svg width="26" height="6"><line x1="0" y1="3" x2="26" y2="3" stroke="#3a4452" stroke-width="1.4"/></svg>alliance
+    &nbsp;&nbsp;<svg width="26" height="6"><line x1="0" y1="3" x2="26" y2="3" stroke="#3a4452" stroke-width="1.4" stroke-dasharray="3 4"/></svg>rivalry
+  </div>
+</div>
+
+<div id="hint">click a name for their dossier &nbsp;&middot;&nbsp; drag to rearrange &nbsp;&middot;&nbsp; double-click to pin &nbsp;&middot;&nbsp; esc to release the board</div>
+
+<aside id="dossier" aria-hidden="true">
+  <button id="dclose" aria-label="Close dossier">&times;</button>
+  <div id="dscroll">
+    <div class="d-house"><span class="dot" id="dhouseDot"></span><span id="dhouseName"></span></div>
+    <h2 id="dname"></h2>
+    <div id="depithet"></div>
+    <hr class="d-rule">
+    <p id="ddesc"></p>
+    <h3>Alliances</h3>
+    <div id="dallies"></div>
+    <h3>Rivalries</h3>
+    <div id="drivals"></div>
+    <button id="dpin">Pin to board</button>
+    <div class="d-foot">Ashgrove county records &mdash; ref. 087 &middot; filed under affections &amp; enmities</div>
+  </div>
+</aside>
+
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center;font:italic 15px Georgia,serif;color:#e8c15a">The board requires JavaScript to stir.</p></noscript>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================== data ============================== */
+
+var HOUSES=[
+  {name:"House Auric",  color:"#b08d3f"},
+  {name:"House Verek",  color:"#6f8fae"},
+  {name:"House Corvin", color:"#9a5f63"},
+  {name:"House Thistle",color:"#7d9a76"}
+];
+
+var CAST=[
+ {n:"Edmond Auric",   h:0, e:"The Archivist",            d:"Keeper of the Ashgrove library. He has catalogued every secret in the county except the one shelved beneath his own desk."},
+ {n:"Lucia Auric",    h:0, e:"The Translator",           d:"Niece and linguistic heir to the archive. She renders dead languages into living confessions, and is beginning to mistranslate her own family."},
+ {n:"Casimir Auric",  h:0, e:"The Prodigal Son",         d:"Returned after nine years with a foreign accent, a heavier coat, and a lightness in his purse that troubles his relations."},
+ {n:"Ottilie Auric",  h:0, e:"The Child Astronomer",     d:"Fourteen years old and calculating eclipses faster than the university will admit. She considers gossip a primitive form of telemetry."},
+ {n:"Barnaby Auric",  h:0, e:"The Gambler",              d:"Cousin to the house and creditor to half of it. He has bet the silver office twice and lost both, which he calls strategy."},
+ {n:"Wilhelmina Auric",h:0,e:"The Dowager",              d:"Matriarch of the elder line. Her silences are longer than most people\u2019s marriages, and better documented."},
+ {n:"Grigor Auric",   h:0, e:"The Steward",              d:"Holds the keys, the ledgers, and one particularly incriminating drawer. He counts everything, including loyalties."},
+ {n:"Perpetua Auric", h:0, e:"The Aunt Who Sees",        d:"Blind since the winter flood, and yet the first to name the liar in any room. Sight, she maintains, is a distraction."},
+ {n:"Anselm Auric",   h:0, e:"The Librarian",            d:"Knows which page is missing, who read it last, and which borrower never returned. His catalogue is finer than the county\u2019s memory."},
+ {n:"Fenna Auric",    h:0, e:"The Apprentice",           d:"Takes dictation in three hands and rumour in four. Everyone underestimates her precisely because they do."},
+
+ {n:"Silas Verek",    h:1, e:"Magnate of the Freight",   d:"Owns half of the wharves and the debts of the other half. Signs treaties the way other men sign cheques: badly, and often."},
+ {n:"Marguerite Verek",h:1,e:"The Hostess",              d:"Her dinner table is the county\u2019s most efficient rumour mill. Nothing important is said anywhere else any more."},
+ {n:"Tobias Verek",   h:1, e:"The Captain",              d:"Commands the Isolt and answers to no one but the tide. His logs record weather, debts, and one passenger who should not exist."},
+ {n:"Isolde Verek",   h:1, e:"The Painter",              d:"Paints portraits that notice things the sitter would rather forget. Three clients have sat for her twice; two of them paid."},
+ {n:"Rufus Verek",    h:1, e:"Officer of Customs",       d:"Measures every crate twice and forgives none. His integrity is famous, which is to say: frequently disputed."},
+ {n:"Constance Verek",h:1, e:"Astronomer Royal",         d:"Maps the heavens by night and the harbour ledgers by day. She has proved two comets and one embezzlement."},
+ {n:"Dmitri Verek",   h:1, e:"The Man of Two Letters",   d:"Writes for two governments and sleeps for neither. His correspondence is impeccable; his alibis, less so."},
+ {n:"Halvard Verek",  h:1, e:"The Dockmaster",           d:"Counts every barrel that comes ashore and knows which of them breathe. Sleeps badly, keeps better books than his betters."},
+ {n:"Yara Verek",     h:1, e:"The Telegraphist",         d:"Hears the county\u2019s gossip arrive six hours early. Taps out scandals for breakfast and files them under weather."},
+ {n:"Osric Verek",    h:1, e:"The Physician",            d:"Saves lives on Tuesdays and bills for them on Wednesdays. Keeps two ledgers: one for patients, one for their secrets."},
+
+ {n:"Alaric Corvin",  h:2, e:"The Uncle of Wills",       d:"Brother to the late lord. Reads wills aloud and grudges silently, and has practised both for twenty years."},
+ {n:"Vesper Corvin",  h:2, e:"The Tragedienne",          d:"Weeps on cue and, occasionally, far too honestly. The stage accepts her grief; the county has begun to audit it."},
+ {n:"Malachai Corvin",h:2, e:"The Undertaker",           d:"The only man in Ashgrove whose visits are always expected. He knows which houses are waiting, and for whom."},
+ {n:"Ravenna Corvin", h:2, e:"The Herbalist",            d:"Cures with one hand and, with the other, does not. Her tinctures are famous; her recipes, less available."},
+ {n:"Corin Corvin",   h:2, e:"The Forger",               d:"His signature has appeared on eleven royal documents and zero confessions. A perfectionist with a cheap ink habit."},
+ {n:"Delphine Corvin",h:2, e:"The Medium",               d:"Speaks with the dead and charges extra for their advice. The dead, by all accounts, are less than delighted."},
+ {n:"Stefan Corvin",  h:2, e:"Soldier of Fortune",       d:"Demobilised, decorated, and difficult about both. Keeps his uniform pressed and his reasons unpressed."},
+ {n:"Morana Corvin",  h:2, e:"The Fence of Goods",       d:"Can sell anything twice if the second buyer is impatient. Her warehouse has no inventory, only opportunities."},
+ {n:"Lazar Corvin",   h:2, e:"Collector of Debts",       d:"Patient as interest and twice as relentless. He does not threaten; he simply arrives, monthly, like the tide with teeth."},
+ {n:"Kaida Corvin",   h:2, e:"The Courier",              d:"Runs the blockade roads with a letter sewn into her coat. Has been shot at for three different causes and loyal to none of them."},
+
+ {n:"Ambrose Thistle",h:3, e:"The Apothecary",           d:"Measures everything in drams except forgiveness. His shelves are ordered by virtue, which is to say by colour."},
+ {n:"Honoria Thistle",h:3, e:"The Botanic",              d:"Can name a poison by taste and a liar by pollen. Has identified eleven plants the county swore could not exist."},
+ {n:"Peregrine Thistle",h:3,e:"The Cartographer",        d:"Draws roads that do not exist and sells them as memory. Two of his inventions have, disturbingly, begun to carry mail."},
+ {n:"Tamsin Thistle", h:3, e:"Keeper of Bees",           d:"The bees tell her everything, which is more than the parish will. Her candles burn with an inconvenient honesty."},
+ {n:"Linnet Thistle", h:3, e:"The Schoolmistress",       d:"Teaches the children grammar and the adults patience. Attendance at her evening lectures is surprisingly, alarmingly good."},
+ {n:"Owain Thistle",  h:3, e:"The Blacksmith",           d:"Shoes the horses, mends the gates, and occasionally a fate. The anvil keeps better time than the church clock."},
+ {n:"Marigold Thistle",h:3,e:"The Midwife",              d:"Has delivered every heir in the parish and kept count. Some of the counts do not agree with the registers."},
+ {n:"Emeric Thistle", h:3, e:"The Surveyor",             d:"Measures land so precisely that the dead feel squeezed. His newest map disputes three wills and one hereditary title."},
+ {n:"Rosalind Thistle",h:3,e:"The Attorney",             d:"Wins by clause and loses only on principle. Her winning record is impeccable; her sleep, less so."},
+ {n:"Grim Thistle",   h:3, e:"The Sexton",               d:"Last to see the guests off and first to see them return. The graveyard is the only part of Ashgrove that listens."}
+];
+
+var EDGES=[
+ ["Edmond Auric","Lucia Auric","ally"],
+ ["Edmond Auric","Anselm Auric","ally"],
+ ["Edmond Auric","Grigor Auric","ally"],
+ ["Edmond Auric","Silas Verek","ally"],
+ ["Lucia Auric","Anselm Auric","ally"],
+ ["Lucia Auric","Perpetua Auric","ally"],
+ ["Lucia Auric","Fenna Auric","ally"],
+ ["Lucia Auric","Yara Verek","ally"],
+ ["Casimir Auric","Barnaby Auric","ally"],
+ ["Casimir Auric","Vesper Corvin","ally"],
+ ["Ottilie Auric","Wilhelmina Auric","ally"],
+ ["Ottilie Auric","Constance Verek","ally"],
+ ["Ottilie Auric","Isolde Verek","ally"],
+ ["Barnaby Auric","Lazar Corvin","ally"],
+ ["Perpetua Auric","Wilhelmina Auric","ally"],
+ ["Perpetua Auric","Marguerite Verek","ally"],
+ ["Perpetua Auric","Ravenna Corvin","ally"],
+ ["Fenna Auric","Anselm Auric","ally"],
+ ["Fenna Auric","Kaida Corvin","ally"],
+ ["Fenna Auric","Linnet Thistle","ally"],
+ ["Silas Verek","Marguerite Verek","ally"],
+ ["Tobias Verek","Yara Verek","ally"],
+ ["Tobias Verek","Halvard Verek","ally"],
+ ["Tobias Verek","Kaida Corvin","ally"],
+ ["Constance Verek","Tobias Verek","ally"],
+ ["Constance Verek","Osric Verek","ally"],
+ ["Dmitri Verek","Yara Verek","ally"],
+ ["Rufus Verek","Halvard Verek","ally"],
+ ["Rufus Verek","Rosalind Thistle","ally"],
+ ["Isolde Verek","Vesper Corvin","ally"],
+ ["Osric Verek","Ambrose Thistle","ally"],
+ ["Osric Verek","Tamsin Thistle","ally"],
+ ["Halvard Verek","Owain Thistle","ally"],
+ ["Alaric Corvin","Vesper Corvin","ally"],
+ ["Alaric Corvin","Rosalind Thistle","ally"],
+ ["Malachai Corvin","Morana Corvin","ally"],
+ ["Malachai Corvin","Grim Thistle","ally"],
+ ["Corin Corvin","Lazar Corvin","ally"],
+ ["Ravenna Corvin","Delphine Corvin","ally"],
+ ["Stefan Corvin","Kaida Corvin","ally"],
+ ["Ambrose Thistle","Honoria Thistle","ally"],
+ ["Ambrose Thistle","Marigold Thistle","ally"],
+ ["Ambrose Thistle","Rosalind Thistle","ally"],
+ ["Honoria Thistle","Tamsin Thistle","ally"],
+ ["Honoria Thistle","Linnet Thistle","ally"],
+ ["Peregrine Thistle","Emeric Thistle","ally"],
+ ["Peregrine Thistle","Tamsin Thistle","ally"],
+ ["Owain Thistle","Marigold Thistle","ally"],
+ ["Edmond Auric","Wilhelmina Auric","rival"],
+ ["Edmond Auric","Casimir Auric","rival"],
+ ["Edmond Auric","Alaric Corvin","rival"],
+ ["Ottilie Auric","Lucia Auric","rival"],
+ ["Barnaby Auric","Grigor Auric","rival"],
+ ["Barnaby Auric","Morana Corvin","rival"],
+ ["Silas Verek","Rufus Verek","rival"],
+ ["Silas Verek","Dmitri Verek","rival"],
+ ["Silas Verek","Alaric Corvin","rival"],
+ ["Silas Verek","Morana Corvin","rival"],
+ ["Marguerite Verek","Isolde Verek","rival"],
+ ["Marguerite Verek","Wilhelmina Auric","rival"],
+ ["Marguerite Verek","Vesper Corvin","rival"],
+ ["Tobias Verek","Stefan Corvin","rival"],
+ ["Constance Verek","Delphine Corvin","rival"],
+ ["Dmitri Verek","Corin Corvin","rival"],
+ ["Dmitri Verek","Casimir Auric","rival"],
+ ["Halvard Verek","Osric Verek","rival"],
+ ["Grigor Auric","Rufus Verek","rival"],
+ ["Emeric Thistle","Lucia Auric","rival"],
+ ["Alaric Corvin","Malachai Corvin","rival"],
+ ["Alaric Corvin","Stefan Corvin","rival"],
+ ["Vesper Corvin","Delphine Corvin","rival"],
+ ["Corin Corvin","Ravenna Corvin","rival"],
+ ["Stefan Corvin","Grim Thistle","rival"],
+ ["Morana Corvin","Lazar Corvin","rival"],
+ ["Ravenna Corvin","Honoria Thistle","rival"],
+ ["Peregrine Thistle","Rosalind Thistle","rival"],
+ ["Emeric Thistle","Owain Thistle","rival"],
+ ["Lazar Corvin","Rufus Verek","rival"]
+];
+
+/* ============================ structure ============================ */
+
+var svg=document.getElementById("board"),
+    edgesG=document.getElementById("edges"),
+    nodesG=document.getElementById("nodes"),
+    dossier=document.getElementById("dossier"),
+    dscroll=document.getElementById("dscroll"),
+    searchInput=document.getElementById("search");
+
+var NS="http://www.w3.org/2000/svg";
+function make(tag,attrs,parent){
+  var el=document.createElementNS(NS,tag);
+  for(var k in attrs) el.setAttribute(k,attrs[k]);
+  if(parent) parent.appendChild(el);
+  return el;
+}
+
+var byName={};
+CAST.forEach(function(c,i){ byName[c.n]=i; });
+
+var nodes=CAST.map(function(c,i){
+  return {i:i,name:c.n,house:c.h,x:0,y:0,vx:0,vy:0,pinned:false,drag:false};
+});
+
+var edges=EDGES.map(function(e){
+  return {a:byName[e[0]],b:byName[e[1]],t:e[2]};
+});
+
+var nbr=CAST.map(function(){return {};});
+edges.forEach(function(e){ nbr[e.a][e.b]=true; nbr[e.b][e.a]=true; });
+
+var conns=CAST.map(function(){return {ally:[],rival:[]};});
+edges.forEach(function(e){
+  conns[e.a][e.t].push(e.b);
+  conns[e.b][e.t].push(e.a);
+});
+
+/* build edge elements */
+edges.forEach(function(e){
+  e.el=make("line",{"class":"edge"+(e.t==="rival"?" rival":"")},edgesG);
+});
+
+/* build node elements */
+nodes.forEach(function(nd){
+  var g=make("g",{"class":"node"},nodesG);
+  nd.g=g;
+  nd.halo=make("circle",{"class":"halo",r:15},g);
+  nd.core=make("circle",{"class":"core",r:9,fill:HOUSES[nd.house].color},g);
+  nd.pin=make("circle",{"class":"pin",r:2.4,cx:9,cy:-9},g);
+  nd.label=make("text",{y:24},g);
+  nd.label.textContent=nd.name;
+  g.addEventListener("pointerdown",function(ev){ startDrag(nd,ev); });
+  g.addEventListener("dblclick",function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    clearTimeout(clickTimer);
+    togglePin(nd);
+  });
+});
+
+/* ============================= layout ============================== */
+
+var W=window.innerWidth, H=window.innerHeight;
+var cx=W/2, cy=H/2, cxT=W/2, cyT=H/2;
+var anchors=[];
+var alpha=1;
+var focus=-1, searchQ="", clickTimer=null, drag=null;
+
+function computeAnchors(){
+  var R=Math.min(W,H)*0.26;
+  var off=[[-1,-0.62],[1,-0.62],[-1,0.62],[1,0.62]];
+  anchors=off.map(function(o){
+    return {x:cx+o[0]*R, y:cy+o[1]*R};
+  });
+}
+
+function resize(){
+  W=window.innerWidth; H=window.innerHeight;
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  cxT=panelCx();
+  cyT=96+(H-96-64)/2;
+  computeAnchors();
+  nodes.forEach(function(nd){
+    nd.x=Math.max(34,Math.min(W-34,nd.x));
+    nd.y=Math.max(112,Math.min(H-58,nd.y));
+  });
+  alpha=Math.max(alpha,0.35);
+}
+
+function panelCx(){
+  if(focus<0) return W/2;
+  if(W<=640) return W/2;
+  return W/2 - Math.min(400,W*0.92)/2;
+}
+
+/* seed positions near house anchors */
+computeAnchors();
+nodes.forEach(function(nd){
+  var a=anchors[nd.house]||{x:W/2,y:H/2};
+  nd.x=a.x+(Math.random()-0.5)*130;
+  nd.y=a.y+(Math.random()-0.5)*130;
+});
+
+/* ============================ physics ============================== */
+
+var REPULSE=2100, SPRING=0.028, CENTER=0.008, ANCHORF=0.02, FRICTION=0.82;
+
+function step(){
+  if(alpha<0.004) return;
+  alpha*=0.9865;
+  var rest=Math.max(64,Math.min(112,Math.min(W,H)*0.14));
+  var i,j,ni,nj,dx,dy,d2,d,f,fx,fy;
+
+  for(i=0;i<nodes.length;i++){
+    ni=nodes[i];
+    for(j=i+1;j<nodes.length;j++){
+      nj=nodes[j];
+      dx=nj.x-ni.x; dy=nj.y-ni.y;
+      d2=dx*dx+dy*dy;
+      if(d2>90000) continue;
+      if(d2<1){ dx=(Math.random()-0.5); dy=(Math.random()-0.5); d2=1; }
+      d=Math.sqrt(d2);
+      f=REPULSE*alpha/d2;
+      if(f>3) f=3;
+      fx=dx/d*f; fy=dy/d*f;
+      ni.vx-=fx; ni.vy-=fy;
+      nj.vx+=fx; nj.vy+=fy;
+    }
+  }
+
+  edges.forEach(function(e){
+    var a=nodes[e.a], b=nodes[e.b];
+    var dx=b.x-a.x, dy=b.y-a.y;
+    var d=Math.sqrt(dx*dx+dy*dy)||1;
+    var f=(d-rest)*SPRING*alpha;
+    var fx=dx/d*f, fy=dy/d*f;
+    a.vx+=fx; a.vy+=fy;
+    b.vx-=fx; b.vy-=fy;
+  });
+
+  nodes.forEach(function(nd){
+    var a=anchors[nd.house];
+    nd.vx+=(a.x-nd.x)*ANCHORF*alpha;
+    nd.vy+=(a.y-nd.y)*ANCHORF*alpha;
+    nd.vx+=(cx-nd.x)*CENTER*alpha;
+    nd.vy+=(cy-nd.y)*CENTER*alpha;
+
+    if(nd.pinned||nd.drag){ nd.vx=0; nd.vy=0; return; }
+
+    nd.vx*=FRICTION; nd.vy*=FRICTION;
+    var sp=Math.sqrt(nd.vx*nd.vx+nd.vy*nd.vy);
+    if(sp>14){ nd.vx=nd.vx/sp*14; nd.vy=nd.vy/sp*14; }
+    nd.x+=nd.vx; nd.y+=nd.vy;
+
+    if(nd.x<34){nd.x=34;nd.vx*=-0.4;}
+    if(nd.x>W-34){nd.x=W-34;nd.vx*=-0.4;}
+    if(nd.y<112){nd.y=112;nd.vy*=-0.4;}
+    if(nd.y>H-58){nd.y=H-58;nd.vy*=-0.4;}
+  });
+
+  cx+=(cxT-cx)*0.08;
+  cy+=(cyT-cy)*0.08;
+}
+
+/* ============================= render ============================== */
+
+function draw(){
+  edges.forEach(function(e){
+    var a=nodes[e.a], b=nodes[e.b];
+    var x1,y1,x2,y2;
+    if(focus>=0&&(e.a===focus||e.b===focus)){
+      var other=e.a===focus?b:a;
+      x1=other.x; y1=other.y; x2=nodes[focus].x; y2=nodes[focus].y;
+    }else{
+      x1=a.x; y1=a.y; x2=b.x; y2=b.y;
+    }
+    e.el.setAttribute("x1",x1); e.el.setAttribute("y1",y1);
+    e.el.setAttribute("x2",x2); e.el.setAttribute("y2",y2);
+  });
+  nodes.forEach(function(nd){
+    nd.g.setAttribute("transform","translate("+nd.x+","+nd.y+")");
+  });
+}
+
+function loop(){
+  step();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ============================ emphasis ============================= */
+
+function applyEmphasis(){
+  nodes.forEach(function(nd){
+    var ghost=false, match=false;
+    if(searchQ){
+      match=nd.name.toLowerCase().indexOf(searchQ)>=0;
+      if(focus<0) ghost=!match;
+    }
+    if(focus>=0){
+      ghost=!(nd.i===focus||nbr[focus][nd.i]);
+    }
+    nd.g.classList.toggle("ghost",ghost);
+    nd.g.classList.toggle("focus",nd.i===focus);
+    nd.g.classList.toggle("match",match&&!ghost);
+    var r=nd.i===focus?12:(match?10.5:9);
+    nd.core.setAttribute("r",r);
+  });
+  edges.forEach(function(e){
+    var ego=focus>=0&&(e.a===focus||e.b===focus);
+    e.el.classList.toggle("ego",ego);
+    e.el.classList.toggle("ghost",focus>=0&&!ego);
+  });
+}
+
+/* ============================= dossier ============================= */
+
+function openDossier(i){
+  var c=CAST[i], h=HOUSES[c.h];
+  document.getElementById("dhouseDot").style.background=h.color;
+  document.getElementById("dhouseName").textContent=h.name;
+  document.getElementById("dname").textContent=c.n;
+  document.getElementById("depithet").textContent=c.e;
+  document.getElementById("ddesc").textContent=c.d;
+  dscroll.scrollTop=0;
+
+  fillConns("dallies",conns[i].ally,"ally");
+  fillConns("drivals",conns[i].rival,"rival");
+  updatePinBtn();
+
+  dossier.classList.add("open");
+  dossier.setAttribute("aria-hidden","false");
+}
+
+function fillConns(id,list,type){
+  var box=document.getElementById(id);
+  box.innerHTML="";
+  if(!list.length){
+    var p=document.createElement("div");
+    p.className="none";
+    p.textContent=type==="ally"?"No declared attachments.":"No recorded enmities. Suspicious, perhaps.";
+    box.appendChild(p);
+    return;
+  }
+  list.forEach(function(j){
+    var b=document.createElement("button");
+    b.className="conn";
+    b.type="button";
+    var dot=document.createElement("span");
+    dot.className="dot";
+    dot.style.background=HOUSES[CAST[j].h].color;
+    var nm=document.createElement("span");
+    nm.textContent=CAST[j].n;
+    var kind=document.createElement("span");
+    kind.className="kind";
+    kind.textContent=type==="ally"?"ally":"rival";
+    b.appendChild(dot); b.appendChild(nm); b.appendChild(kind);
+    b.addEventListener("click",function(){ focusNode(j); });
+    box.appendChild(b);
+  });
+}
+
+function updatePinBtn(){
+  var btn=document.getElementById("dpin");
+  if(focus<0) return;
+  btn.textContent=nodes[focus].pinned?"Unpin from board":"Pin to board";
+}
+
+function closeDossier(){
+  focus=-1;
+  dossier.classList.remove("open");
+  dossier.setAttribute("aria-hidden","true");
+  cxT=W/2;
+  alpha=Math.max(alpha,0.25);
+  applyEmphasis();
+}
+
+function focusNode(i){
+  focus=i;
+  cxT=panelCx();
+  alpha=Math.max(alpha,0.2);
+  applyEmphasis();
+  openDossier(i);
+}
+
+function togglePin(nd){
+  nd.pinned=!nd.pinned;
+  nd.g.classList.toggle("pinned",nd.pinned);
+  if(nd.pinned){ nd.vx=0; nd.vy=0; }
+  alpha=Math.max(alpha,0.2);
+  updatePinBtn();
+}
+
+/* ============================ interaction ========================== */
+
+function startDrag(nd,ev){
+  ev.preventDefault();
+  drag={nd:nd,ox:nd.x-ev.clientX,oy:nd.y-ev.clientY,sx:ev.clientX,sy:ev.clientY,moved:false};
+  nd.drag=true;
+  nd.vx=0; nd.vy=0;
+}
+
+window.addEventListener("pointermove",function(ev){
+  if(!drag) return;
+  var nd=drag.nd;
+  var nx=ev.clientX+drag.ox, ny=ev.clientY+drag.oy;
+  if(Math.abs(ev.clientX-drag.sx)+Math.abs(ev.clientY-drag.sy)>5) drag.moved=true;
+  nd.x=Math.max(34,Math.min(W-34,nx));
+  nd.y=Math.max(112,Math.min(H-58,ny));
+  nd.vx=0; nd.vy=0;
+  alpha=Math.max(alpha,0.32);
+});
+
+var suppressBgClick=false;
+svg.addEventListener("pointerdown",function(){ suppressBgClick=false; },true);
+window.addEventListener("pointerup",function(){
+  if(!drag) return;
+  var nd=drag.nd, moved=drag.moved;
+  nd.drag=false;
+  drag=null;
+  if(moved){
+    suppressBgClick=true;
+  }else{
+    clearTimeout(clickTimer);
+    clickTimer=setTimeout(function(){ focusNode(nd.i); },240);
+  }
+});
+window.addEventListener("pointercancel",function(){
+  if(drag){ drag.nd.drag=false; drag=null; }
+});
+
+svg.addEventListener("click",function(ev){
+  if(ev.target===svg){
+    if(suppressBgClick){ suppressBgClick=false; return; }
+    clearTimeout(clickTimer);
+    closeDossier();
+  }
+});
+
+svg.addEventListener("dblclick",function(ev){
+  if(ev.target===svg){ clearTimeout(clickTimer); }
+});
+
+document.getElementById("dclose").addEventListener("click",closeDossier);
+document.getElementById("dpin").addEventListener("click",function(){
+  if(focus>=0) togglePin(nodes[focus]);
+});
+
+searchInput.addEventListener("input",function(){
+  searchQ=searchInput.value.trim().toLowerCase();
+  applyEmphasis();
+});
+searchInput.addEventListener("keydown",function(ev){
+  if(ev.key==="Enter"&&searchQ){
+    for(var i=0;i<nodes.length;i++){
+      if(nodes[i].name.toLowerCase().indexOf(searchQ)>=0){ focusNode(i); break; }
+    }
+  }
+  if(ev.key==="Escape"){
+    searchInput.value=""; searchQ=""; applyEmphasis(); searchInput.blur();
+  }
+});
+
+window.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape"&&document.activeElement!==searchInput){
+    if(focus>=0) closeDossier();
+    else if(searchInput.value){ searchInput.value=""; searchQ=""; applyEmphasis(); }
+  }
+});
+
+window.addEventListener("resize",resize);
+
+/* ============================== init =============================== */
+
+resize();
+cx=cxT; cy=cyT;
+applyEmphasis();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

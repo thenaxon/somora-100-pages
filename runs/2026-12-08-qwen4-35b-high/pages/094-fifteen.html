@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Fifteen</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+:root{
+  --walnut:#5b3a24;
+  --maple:#d9b98a;
+  --edge:#b98a5a;
+  --ink:#2a2118;
+  --slot:#3a2718;
+  --cream:#e8d5b0;
+  --board:min(92vw,460px,62vh);
+  --gap:calc(var(--board)*.024);
+  --frame:calc(var(--board)*.052);
+}
+@supports(height:1svh){:root{--board:min(92vw,460px,62svh)}}
+body{
+  min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:clamp(10px,1.8vh,18px);
+  padding:26px 14px 34px;
+  background:
+    repeating-linear-gradient(89deg,rgba(255,255,255,.012) 0 2px,transparent 2px 8px),
+    radial-gradient(130% 85% at 50% -12%,rgba(126,88,50,.38),transparent 56%),
+    radial-gradient(95% 70% at 50% 118%,rgba(0,0,0,.55),transparent 62%),
+    linear-gradient(180deg,#251912,#170f09 72%);
+  font-family:'Trebuchet MS','Segoe UI',sans-serif;
+  color:var(--cream);
+  -webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+@supports(min-height:100svh){body{min-height:100svh}}
+h1{
+  margin:0;
+  font-size:clamp(24px,5.5vw,38px);
+  font-weight:700;
+  letter-spacing:.42em;padding-left:.42em;
+  text-transform:uppercase;
+  color:#efdeb8;
+  text-shadow:0 2px 10px rgba(0,0,0,.7),0 0 28px rgba(255,190,100,.14);
+}
+.tagline{margin:-2px 0 0;font-size:13px;font-style:italic;letter-spacing:.14em;color:#a98c60}
+.hud{width:var(--board);display:flex;justify-content:space-between;gap:10px}
+.plaque{
+  flex:1;max-width:180px;
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:7px 14px;border-radius:9px;
+  background:linear-gradient(180deg,#46301d,#33210f);
+  border:1px solid #241607;
+  box-shadow:inset 0 1px 0 rgba(255,220,170,.16),inset 0 -2px 4px rgba(0,0,0,.55),0 3px 6px rgba(0,0,0,.45);
+}
+.plaque .label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.18em;color:#bd9a67}
+.plaque .value{
+  font-size:clamp(16px,4vw,21px);font-weight:700;color:#f3e3bd;
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+.board{
+  position:relative;
+  width:var(--board);height:var(--board);
+  padding:var(--frame);
+  border-radius:calc(var(--board)*.055);
+  background:
+    repeating-linear-gradient(93deg,rgba(26,12,4,.2) 0 2px,transparent 2px 6px),
+    repeating-linear-gradient(87deg,rgba(255,214,160,.05) 0 1px,transparent 1px 4px),
+    radial-gradient(120% 85% at 30% 16%,rgba(255,222,170,.16),transparent 58%),
+    linear-gradient(150deg,#6f482b,#5b3a24 54%,#452b18);
+  box-shadow:
+    inset 0 2px 1px rgba(255,226,180,.4),
+    inset 2px 0 2px rgba(255,226,180,.16),
+    inset -2px -3px 4px rgba(18,7,2,.6),
+    inset 0 -2px 1px rgba(18,7,2,.45),
+    0 14px 34px rgba(0,0,0,.55),
+    0 3px 8px rgba(0,0,0,.4);
+}
+.board::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:
+    radial-gradient(85% 55% at 26% 10%,rgba(255,240,212,.14),transparent 55%),
+    radial-gradient(70% 45% at 82% 96%,rgba(0,0,0,.22),transparent 60%);
+}
+.board::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(75% 75% at 50% 45%,rgba(255,206,120,.3),transparent 70%);
+  transition:opacity .9s ease;
+}
+.board.won::after{opacity:1;animation:wonPulse 2s ease-in-out 2 alternate}
+@keyframes wonPulse{from{opacity:.45}to{opacity:1}}
+.well{
+  position:relative;width:100%;height:100%;
+  border-radius:calc(var(--board)*.018);
+  background:#241708;
+  box-shadow:inset 0 6px 18px rgba(0,0,0,.72),inset 0 -2px 3px rgba(255,190,120,.06);
+  touch-action:none;
+}
+.slot,.tile{
+  position:absolute;left:0;top:0;
+  width:calc((100% - 3*var(--gap))/4);
+  height:calc((100% - 3*var(--gap))/4);
+}
+.slot{
+  border-radius:15%;
+  background:linear-gradient(180deg,#302010,var(--slot));
+  box-shadow:inset 0 3px 7px rgba(0,0,0,.66),inset 0 -1px 0 rgba(255,205,150,.07);
+  transform:translate(calc(var(--tx,0)*(100% + var(--gap))/4),calc(var(--ty,0)*(100% + var(--gap))/4));
+}
+.tile{
+  cursor:pointer;will-change:transform;
+  transform:translate(calc(var(--tx,0)*(100% + var(--gap))/4),calc(var(--ty,0)*(100% + var(--gap))/4));
+  transition:transform 190ms cubic-bezier(.24,.86,.32,1.05);
+}
+.well.noanim .tile{transition:none}
+.face{
+  position:absolute;inset:0;border-radius:15%;
+  display:flex;align-items:center;justify-content:center;
+  background:
+    repeating-linear-gradient(177deg,rgba(118,78,40,.09) 0 1px,rgba(255,236,200,.08) 1px 2px,transparent 2px 5px),
+    linear-gradient(152deg,#eed4a4 0%,var(--maple) 52%,#c59e6b 100%);
+  border:1px solid var(--edge);
+  box-shadow:
+    inset 0 2px 2px rgba(255,246,220,.6),
+    inset 0 -3px 4px rgba(108,70,34,.42),
+    inset 2px 0 3px rgba(255,242,210,.28),
+    inset -2px 0 3px rgba(108,70,34,.28),
+    0 2px 5px rgba(14,7,2,.5);
+  font-size:calc(var(--board)*.117);
+  font-weight:700;
+  color:var(--ink);
+  text-shadow:0 1px 0 rgba(255,242,214,.55);
+}
+.tile:hover .face{filter:brightness(1.06)}
+.face.sx{animation:smearX 240ms cubic-bezier(.2,.6,.3,1)}
+.face.sy{animation:smearY 240ms cubic-bezier(.2,.6,.3,1)}
+@keyframes smearX{
+  0%{filter:blur(1.6px) brightness(1.09);transform:scale(1.09,.9)}
+  55%{filter:blur(.5px) brightness(1.03)}
+  100%{filter:none;transform:none}
+}
+@keyframes smearY{
+  0%{filter:blur(1.6px) brightness(1.09);transform:scale(.9,1.09)}
+  55%{filter:blur(.5px) brightness(1.03)}
+  100%{filter:none;transform:none}
+}
+.tile.deny .face{animation:denyNudge 220ms ease}
+@keyframes denyNudge{
+  0%,100%{transform:none}
+  30%{transform:translateX(-3.5%)}
+  60%{transform:translateX(2.5%)}
+}
+.tile.hint .face::after{
+  content:'';position:absolute;inset:-7%;border-radius:17%;
+  box-shadow:0 0 0 2px rgba(255,214,130,.9),0 0 18px 5px rgba(255,190,90,.5);
+  animation:hintPulse 1.15s ease-in-out infinite;
+}
+@keyframes hintPulse{0%,100%{opacity:.35}50%{opacity:1}}
+.banner{
+  position:absolute;inset:var(--frame);z-index:6;
+  border-radius:calc(var(--board)*.02);
+  display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(95% 95% at 50% 42%,rgba(50,31,14,.86),rgba(23,14,6,.93));
+  opacity:0;pointer-events:none;transition:opacity .55s ease;cursor:pointer;
+}
+.banner.show{opacity:1;pointer-events:auto}
+.banner-card{text-align:center;transform:translateY(8px);transition:transform .55s ease;padding:12px}
+.banner.show .banner-card{transform:none}
+.banner-title{
+  font-size:calc(var(--board)*.095);font-weight:700;
+  letter-spacing:.32em;padding-left:.32em;text-transform:uppercase;
+  color:#f6e6bc;text-shadow:0 0 26px rgba(255,200,110,.4);
+}
+.banner-stats{margin-top:10px;font-size:calc(var(--board)*.046);color:#dcbf8d}
+.banner-sub{margin-top:16px;font-size:12px;font-style:italic;color:#9c7f56;letter-spacing:.08em}
+.controls{width:var(--board);display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.key{
+  font-family:inherit;font-size:14px;font-weight:700;letter-spacing:.06em;
+  color:#3a2716;
+  background:linear-gradient(180deg,#e7cb9b,#cfa874);
+  border:1px solid #8a5f38;border-radius:10px;
+  padding:10px 18px;cursor:pointer;touch-action:manipulation;
+  box-shadow:inset 0 1px 0 rgba(255,246,222,.75),0 3px 0 #7a5330,0 6px 10px rgba(0,0,0,.45);
+  transition:transform .06s,box-shadow .06s,filter .15s;
+}
+.key:hover{filter:brightness(1.06)}
+.key:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,246,222,.75),0 1px 0 #7a5330,0 3px 6px rgba(0,0,0,.4)}
+.key:focus-visible{outline:2px solid #ffd98a;outline-offset:2px}
+.key.on{
+  background:linear-gradient(180deg,#c49a63,#a87f4c);color:#2a1c0e;
+  box-shadow:inset 0 2px 5px rgba(60,35,12,.55),0 1px 0 #7a5330,0 3px 6px rgba(0,0,0,.4);
+  transform:translateY(1px);
+}
+.key:disabled{opacity:.55;cursor:default}
+.status{
+  min-height:1.5em;margin:0;max-width:var(--board);
+  text-align:center;font-size:14px;font-style:italic;color:#d3b586;
+}
+@media (max-width:380px){
+  .controls{gap:8px}
+  .key{padding:9px 13px;font-size:13px}
+  .plaque{padding:6px 10px}
+}
+</style>
+</head>
+<body>
+<h1>Fifteen</h1>
+<p class="tagline">the parlour puzzle</p>
+<div class="hud">
+  <div class="plaque"><span class="label">Moves</span><span class="value" id="moves">0</span></div>
+  <div class="plaque"><span class="label">Time</span><span class="value" id="time">0:00</span></div>
+</div>
+<div class="board" id="board">
+  <div class="well" id="well"></div>
+  <div class="banner" id="banner">
+    <div class="banner-card">
+      <div class="banner-title">Solved</div>
+      <div class="banner-stats" id="bannerStats"></div>
+      <div class="banner-sub">click to carry on</div>
+    </div>
+  </div>
+</div>
+<div class="controls">
+  <button class="key" id="btnScramble" type="button">Scramble</button>
+  <button class="key" id="btnUndo" type="button">Undo</button>
+  <button class="key" id="btnHint" type="button" aria-pressed="false">Hint: Off</button>
+</div>
+<p class="status" id="status" role="status"></p>
+<script>
+(() => {
+'use strict';
+const solved = Array.from({length:16},(_,i)=>(i+1)%16);
+const boardEl = document.getElementById('board');
+const wellEl = document.getElementById('well');
+const bannerEl = document.getElementById('banner');
+const bannerStats = document.getElementById('bannerStats');
+const movesEl = document.getElementById('moves');
+const timeEl = document.getElementById('time');
+const statusEl = document.getElementById('status');
+const btnScramble = document.getElementById('btnScramble');
+const btnUndo = document.getElementById('btnUndo');
+const btnHint = document.getElementById('btnHint');
+
+let board = solved.slice();
+let busy = false, hintOn = false, hintPath = null, hintTile = null, hintedEl = null;
+let moves = 0, history = [], lastFrom = -1, hintT = null;
+let running = false, t0 = 0, acc = 0, timerId = null, solvedFlag = false;
+
+const NEI = (() => {
+  const t = [];
+  for (let i = 0; i < 16; i++) {
+    const r = i >> 2, c = i & 3, a = [];
+    if (r > 0) a.push(i - 4);
+    if (r < 3) a.push(i + 4);
+    if (c > 0) a.push(i - 1);
+    if (c < 3) a.push(i + 1);
+    t.push(a);
+  }
+  return t;
+})();
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const tileEls = {};
+
+function setPos(el, cell) {
+  el.style.setProperty('--tx', cell & 3);
+  el.style.setProperty('--ty', cell >> 2);
+}
+
+function build() {
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    setPos(s, i);
+    wellEl.appendChild(s);
+  }
+  for (let v = 1; v <= 15; v++) {
+    const t = document.createElement('div');
+    t.className = 'tile';
+    t.dataset.v = v;
+    const f = document.createElement('div');
+    f.className = 'face';
+    f.textContent = v;
+    t.appendChild(f);
+    setPos(t, v - 1);
+    wellEl.appendChild(t);
+    tileEls[v] = t;
+  }
+}
+
+function isSolved(b) {
+  for (let i = 0; i < 15; i++) if (b[i] !== i + 1) return false;
+  return b[15] === 0;
+}
+function mdCell(v, cell) {
+  const g = v - 1;
+  return Math.abs((cell >> 2) - (g >> 2)) + Math.abs((cell & 3) - (g & 3));
+}
+function manh(b) {
+  let s = 0;
+  for (let i = 0; i < 16; i++) { const v = b[i]; if (v) s += mdCell(v, i); }
+  return s;
+}
+function lconf(b) {
+  let s = 0;
+  for (let r = 0; r < 4; r++) for (let c1 = 0; c1 < 4; c1++) for (let c2 = c1 + 1; c2 < 4; c2++) {
+    const v1 = b[r * 4 + c1], v2 = b[r * 4 + c2];
+    if (v1 && v2 && ((v1 - 1) >> 2) === r && ((v2 - 1) >> 2) === r && ((v1 - 1) & 3) > ((v2 - 1) & 3)) s += 2;
+  }
+  for (let c = 0; c < 4; c++) for (let r1 = 0; r1 < 4; r1++) for (let r2 = r1 + 1; r2 < 4; r2++) {
+    const v1 = b[r1 * 4 + c], v2 = b[r2 * 4 + c];
+    if (v1 && v2 && ((v1 - 1) & 3) === c && ((v2 - 1) & 3) === c && ((v1 - 1) >> 2) > ((v2 - 1) >> 2)) s += 2;
+  }
+  return s;
+}
+
+function solve(b0, budgetMs, nodeCap) {
+  if (isSolved(b0)) return { solved: true, path: [] };
+  const b = b0.slice(), deadline = performance.now() + budgetMs, path = [];
+  let nodes = 0, threshold = manh(b) + lconf(b), aborted = false, found = null;
+  const dfs = (g, thr, prev) => {
+    if (aborted) return Infinity;
+    if (++nodes > nodeCap) { aborted = true; return Infinity; }
+    if ((nodes & 127) === 0 && performance.now() > deadline) { aborted = true; return Infinity; }
+    const f = g + manh(b) + lconf(b);
+    if (f > thr) return f;
+    if (isSolved(b)) { found = path.slice(); return -2; }
+    let min = Infinity;
+    const blank = b.indexOf(0);
+    for (const n of NEI[blank]) {
+      if (n === prev) continue;
+      path.push(n);
+      b[blank] = b[n]; b[n] = 0;
+      const t = dfs(g + 1, thr, blank);
+      b[blank] = b[n]; b[n] = 0;
+      path.pop();
+      if (t === -2) return -2;
+      if (aborted) return Infinity;
+      if (t < min) min = t;
+    }
+    return min;
+  };
+  while (threshold < 400) {
+    const r = dfs(0, threshold, -1);
+    if (r === -2) return { solved: true, path: found };
+    if (aborted) return { solved: false, aborted: true };
+    if (r === Infinity) return { solved: false, aborted: true };
+    threshold = r;
+  }
+  return { solved: false, aborted: true };
+}
+
+function bestMove() {
+  const blank = board.indexOf(0);
+  let best = null, bs = Infinity;
+  for (const n of NEI[blank]) {
+    const s = mdCell(board[n], blank) - mdCell(board[n], n);
+    if (s < bs) { bs = s; best = n; }
+  }
+  return best;
+}
+
+let ac = null, master = null;
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    ac = new A();
+    master = ac.createGain();
+    master.gain.value = .5;
+    master.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function knock(vol, f) {
+  const a = audio();
+  if (!a) return;
+  vol = vol == null ? 1 : vol;
+  f = f || 185;
+  const t = a.currentTime;
+  const len = Math.max(1, (a.sampleRate * .035) | 0);
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) { const k = 1 - i / len; d[i] = (Math.random() * 2 - 1) * k * k; }
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  const bp = a.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 2200 + Math.random() * 600;
+  bp.Q.value = 1.1;
+  const g1 = a.createGain();
+  g1.gain.setValueAtTime(.5 * vol, t);
+  g1.gain.exponentialRampToValueAtTime(.0001, t + .045);
+  src.connect(bp); bp.connect(g1); g1.connect(master);
+  src.start(t); src.stop(t + .05);
+  const o = a.createOscillator();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(f * (.94 + Math.random() * .12), t);
+  o.frequency.exponentialRampToValueAtTime(f * .52, t + .075);
+  const g2 = a.createGain();
+  g2.gain.setValueAtTime(.0001, t);
+  g2.gain.exponentialRampToValueAtTime(.5 * vol, t + .005);
+  g2.gain.exponentialRampToValueAtTime(.0001, t + .1);
+  o.connect(g2); g2.connect(master);
+  o.start(t); o.stop(t + .12);
+}
+function thud() {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime;
+  const o = a.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(65, t + .09);
+  const g = a.createGain();
+  g.gain.setValueAtTime(.22, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .1);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + .12);
+}
+function winTune() {
+  [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => setTimeout(() => knock(.85, f), i * 95));
+}
+
+function fmt(ms) {
+  const s = Math.floor(ms / 1000);
+  return (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0');
+}
+function tick() { timeEl.textContent = fmt(acc + (performance.now() - t0)); }
+function startTimer() {
+  if (running) return;
+  running = true;
+  t0 = performance.now();
+  timerId = setInterval(tick, 250);
+}
+function stopTimer() {
+  if (running) {
+    acc += performance.now() - t0;
+    running = false;
+    clearInterval(timerId);
+    timerId = null;
+    timeEl.textContent = fmt(acc);
+  }
+}
+function resetTimer() {
+  if (timerId) { clearInterval(timerId); timerId = null; }
+  running = false; acc = 0; t0 = 0;
+  timeEl.textContent = '0:00';
+}
+function status(msg) { statusEl.textContent = msg || ''; }
+
+function smear(el, from, to) {
+  const f = el.firstElementChild;
+  const cls = (from >> 2) !== (to >> 2) ? 'sy' : 'sx';
+  f.classList.remove('sx', 'sy');
+  void f.offsetWidth;
+  f.classList.add(cls);
+}
+function clearHint() {
+  if (hintedEl) { hintedEl.classList.remove('hint'); hintedEl = null; }
+}
+function markHint() {
+  clearHint();
+  if (hintTile != null) {
+    hintedEl = tileEls[hintTile];
+    hintedEl.classList.add('hint');
+  }
+}
+
+function applyMove(cell, counted, vol) {
+  const blank = board.indexOf(0);
+  const v = board[cell];
+  board[blank] = v;
+  board[cell] = 0;
+  const el = tileEls[v];
+  setPos(el, blank);
+  smear(el, cell, blank);
+  lastFrom = cell;
+  if (vol) knock(vol);
+  if (counted) {
+    moves++;
+    movesEl.textContent = moves;
+    history.push(blank);
+    if (!running && !solvedFlag) startTimer();
+  }
+  if (!busy) checkSolved();
+}
+
+function checkSolved() { if (isSolved(board)) onSolve(); }
+
+function onSolve() {
+  solvedFlag = true;
+  stopTimer();
+  hintPath = null;
+  clearHint();
+  bannerStats.textContent = moves + ' moves · ' + fmt(acc);
+  bannerEl.classList.add('show');
+  boardEl.classList.add('won');
+  status('');
+  winTune();
+}
+
+function resumeGame() {
+  solvedFlag = false;
+  bannerEl.classList.remove('show');
+  boardEl.classList.remove('won');
+  startTimer();
+}
+
+function attemptMove(cell, counted, vol) {
+  if (busy) return false;
+  if (solvedFlag) resumeGame();
+  const blank = board.indexOf(0);
+  if (NEI[blank].indexOf(cell) === -1) {
+    const el = tileEls[board[cell]];
+    if (el) {
+      el.classList.remove('deny');
+      void el.offsetWidth;
+      el.classList.add('deny');
+      thud();
+    }
+    return false;
+  }
+  applyMove(cell, counted, vol);
+  if (counted && hintOn) scheduleHint();
+  return true;
+}
+
+function moveDir(dr, dc) {
+  if (busy) return;
+  const blank = board.indexOf(0), r = blank >> 2, c = blank & 3;
+  const r2 = r - dr, c2 = c - dc;
+  if (r2 < 0 || r2 > 3 || c2 < 0 || c2 > 3) return;
+  attemptMove(r2 * 4 + c2, true, 1);
+}
+
+function undo() {
+  if (busy) return;
+  if (!history.length) { status('Nothing to undo.'); return; }
+  if (solvedFlag) resumeGame();
+  const g = history.pop();
+  moves = Math.max(0, moves - 1);
+  movesEl.textContent = moves;
+  hintPath = null;
+  clearHint();
+  applyMove(g, false, .55);
+  if (hintOn) computeHint();
+}
+
+async function scramble() {
+  if (busy) return;
+  busy = true;
+  btnScramble.disabled = true;
+  btnUndo.disabled = true;
+  solvedFlag = false;
+  bannerEl.classList.remove('show');
+  boardEl.classList.remove('won');
+  hintPath = null;
+  clearHint();
+  history.length = 0;
+  lastFrom = -1;
+  moves = 0;
+  movesEl.textContent = '0';
+  resetTimer();
+  status('Scrambling…');
+  wellEl.classList.add('noanim');
+  board = solved.slice();
+  for (let v = 1; v <= 15; v++) setPos(tileEls[v], v - 1);
+  void wellEl.offsetWidth;
+  await sleep(50);
+  wellEl.classList.remove('noanim');
+  await sleep(140);
+  let blank = 15, prev = -1;
+  const seq = [];
+  for (let k = 0; k < 60; k++) {
+    const opts = NEI[blank].filter(n => n !== prev);
+    const n = opts[(Math.random() * opts.length) | 0];
+    seq.push(n);
+    prev = blank;
+    blank = n;
+  }
+  for (const n of seq) {
+    applyMove(n, false, .15);
+    await sleep(52);
+  }
+  if (manh(board) < 5) {
+    for (let k = 0; k < 5; k++) {
+      const b2 = board.indexOf(0);
+      const n = NEI[b2][(Math.random() * NEI[b2].length) | 0];
+      applyMove(n, false, .15);
+      await sleep(52);
+    }
+  }
+  busy = false;
+  btnScramble.disabled = false;
+  btnUndo.disabled = false;
+  status('Slide the tiles home — 1 to 15, gap last.');
+  if (hintOn) computeHint();
+}
+
+function scheduleHint() {
+  clearTimeout(hintT);
+  hintT = setTimeout(() => {
+    if (busy || !hintOn || isSolved(board)) return;
+    if (hintPath && hintPath.length && hintPath[0] === lastFrom) {
+      hintPath.shift();
+      if (hintPath.length) {
+        hintTile = board[hintPath[0]];
+        markHint();
+        status('Solution in ' + hintPath.length + (hintPath.length === 1 ? ' move.' : ' moves — follow the glow.'));
+      } else {
+        hintPath = null;
+        clearHint();
+      }
+    } else {
+      hintPath = null;
+      computeHint();
+    }
+  }, 220);
+}
+
+function computeHint() {
+  clearHint();
+  if (!hintOn || busy || isSolved(board)) return;
+  const res = solve(board, 300, 300000);
+  if (res.solved && res.path.length) {
+    hintPath = res.path;
+    hintTile = board[hintPath[0]];
+    markHint();
+    status('Solve found: ' + hintPath.length + (hintPath.length === 1 ? ' move.' : ' moves. The glowing tile is next.'));
+  } else {
+    const n = bestMove();
+    if (n != null) { hintTile = board[n]; markHint(); }
+    status(res.aborted ? 'Too tangled for a full line in time — showing a sensible next move.' : 'No hint available here.');
+  }
+}
+
+let lastSwipe = 0, tx = 0, ty = 0, tOn = false;
+wellEl.addEventListener('click', e => {
+  if (Date.now() - lastSwipe < 400) return;
+  const t = e.target.closest('.tile');
+  if (!t) return;
+  attemptMove(board.indexOf(+t.dataset.v), true, 1);
+});
+wellEl.addEventListener('touchstart', e => {
+  const t = e.changedTouches[0];
+  tx = t.clientX; ty = t.clientY; tOn = true;
+}, { passive: true });
+wellEl.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+wellEl.addEventListener('touchend', e => {
+  if (!tOn) return;
+  tOn = false;
+  const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  lastSwipe = Date.now();
+  if (Math.abs(dx) > Math.abs(dy)) moveDir(0, dx > 0 ? -1 : 1);
+  else moveDir(dy > 0 ? -1 : 1, 0);
+}, { passive: true });
+
+window.addEventListener('keydown', e => {
+  switch (e.key) {
+    case 'ArrowLeft': moveDir(0, -1); e.preventDefault(); break;
+    case 'ArrowRight': moveDir(0, 1); e.preventDefault(); break;
+    case 'ArrowUp': moveDir(-1, 0); e.preventDefault(); break;
+    case 'ArrowDown': moveDir(1, 0); e.preventDefault(); break;
+    case 'u': case 'U': undo(); break;
+    case 's': case 'S': scramble(); break;
+    case 'h': case 'H': btnHint.click(); break;
+  }
+});
+
+btnScramble.addEventListener('click', scramble);
+btnUndo.addEventListener('click', undo);
+btnHint.addEventListener('click', () => {
+  hintOn = !hintOn;
+  btnHint.classList.toggle('on', hintOn);
+  btnHint.setAttribute('aria-pressed', String(hintOn));
+  btnHint.textContent = hintOn ? 'Hint: On' : 'Hint: Off';
+  hintPath = null;
+  if (hintOn) computeHint();
+  else { clearHint(); status(''); }
+});
+bannerEl.addEventListener('click', () => bannerEl.classList.remove('show'));
+document.addEventListener('pointerdown', () => audio(), { once: true });
+
+build();
+setTimeout(scramble, 400);
+})();
+</script>
+</body>
+</html>

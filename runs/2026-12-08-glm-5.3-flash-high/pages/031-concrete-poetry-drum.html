@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Falling Words — № 031</title>
+<style>
+:root{
+  --paper:#F8F6F0;
+  --ink:#161412;
+  --accent:#D7263D;
+  --serif:Georgia,'Iowan Old Style','Times New Roman',serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--serif);
+  overflow:hidden;
+  overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+
+/* ---------- masthead ---------- */
+.masthead{position:fixed;top:0;left:0;right:0;padding:20px 24px 0;z-index:5;pointer-events:none}
+.masthead .title{
+  font-family:var(--sans);font-weight:800;
+  font-size:clamp(26px,5vw,46px);letter-spacing:-.03em;line-height:1;
+}
+.masthead .title .tw{display:inline-block;transform-origin:0 100%;will-change:transform}
+.masthead .title .tw.hot,.word.hot{color:var(--accent)}
+.masthead .sub{
+  font-family:var(--mono);font-size:10px;letter-spacing:.16em;
+  text-transform:uppercase;opacity:.55;margin-top:7px;
+}
+.picker{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:auto}
+.picker button{
+  font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  background:transparent;border:1px solid rgba(22,20,18,.35);color:var(--ink);
+  padding:6px 11px;cursor:pointer;border-radius:2px;
+}
+.picker button:hover{border-color:var(--ink)}
+.picker button.on{border-color:var(--accent);color:var(--accent)}
+
+/* ---------- stage & rules ---------- */
+#rules{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.rule{position:absolute;left:0;right:0;height:1px;background:rgba(22,20,18,.08)}
+#settleline{position:absolute;left:0;right:0;border-top:1px dashed rgba(215,38,61,.45)}
+#settleline span{
+  position:absolute;right:24px;top:-17px;font-family:var(--mono);
+  font-size:10px;letter-spacing:.14em;color:var(--accent);text-transform:uppercase;
+}
+#words{position:fixed;inset:0;z-index:2}
+
+/* ---------- words ---------- */
+.word{
+  position:absolute;left:0;top:0;display:inline-block;white-space:nowrap;
+  line-height:1.05;padding:0 .08em;cursor:grab;touch-action:none;
+  will-change:transform;transform-origin:50% 50%;
+}
+.word.drag{cursor:grabbing}
+.s1{font-size:clamp(14px,2.1vw,19px);opacity:.85}
+.s2{font-size:clamp(17px,2.7vw,24px)}
+.s3{font-size:clamp(19px,3.3vw,28px)}
+.heavy{font-size:clamp(22px,4.6vw,38px);font-style:italic}
+.num{font-family:var(--mono);font-size:clamp(11px,1.7vw,15px);letter-spacing:.1em;opacity:.65}
+.w-accent{color:var(--accent)}
+
+/* ---------- console ---------- */
+.console{position:fixed;left:24px;bottom:20px;z-index:6;display:flex;gap:10px}
+.console button{
+  font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;
+  font-size:12px;padding:12px 18px;background:var(--paper);
+  border:1.5px solid var(--ink);color:var(--ink);cursor:pointer;border-radius:2px;
+}
+.console button:hover{background:var(--ink);color:var(--paper)}
+.console button:active{transform:translateY(1px)}
+.console #release{border-color:var(--accent);color:var(--accent)}
+.console #release:hover{background:var(--accent);color:var(--paper)}
+#release.armed{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(215,38,61,0)}
+  50%{box-shadow:0 0 0 5px rgba(215,38,61,.14)}
+}
+@media (pointer:coarse){
+  .console button{font-size:15px;padding:18px 26px}
+  .picker button{padding:10px 14px;font-size:13px}
+}
+
+/* ---------- corner ---------- */
+#corner{position:fixed;right:24px;bottom:20px;z-index:6;text-align:right;
+  font-family:var(--mono);pointer-events:none}
+#hint{font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-bottom:6px}
+#echo{font-size:13px;min-height:18px;color:var(--accent);letter-spacing:.08em}
+#echo.pop{animation:echopop .35s ease}
+@keyframes echopop{0%{transform:translateY(3px);opacity:0}100%{transform:none;opacity:1}}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <h1 class="title"><span class="tw">Falling</span> <span class="tw">Words</span></h1>
+  <div class="sub">№ 031 · concrete poetry as physics</div>
+  <nav class="picker" aria-label="stanza picker">
+    <button type="button">i · gravity</button>
+    <button type="button">ii · stones</button>
+    <button type="button">iii · baseline</button>
+  </nav>
+</header>
+
+<div id="rules"></div>
+<div id="words"></div>
+
+<footer class="console">
+  <button id="release" type="button" class="armed">Release</button>
+  <button id="sweep" type="button">Sweep clean</button>
+</footer>
+
+<div id="corner">
+  <div id="hint">drag to throw · type a letter to flash</div>
+  <div id="echo"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const wordsLayer = document.getElementById('words');
+const rulesEl    = document.getElementById('rules');
+const releaseBtn = document.getElementById('release');
+const sweepBtn   = document.getElementById('sweep');
+const echoEl     = document.getElementById('echo');
+const mastWords  = [...document.querySelectorAll('.tw')];
+const pickerBtns = [...document.querySelectorAll('.picker button')];
+
+/* ---------- the poem ---------- */
+const STANZAS = [
+  { num:'01', lines:[
+      ['gravity','is','a','slow','reader'],
+      ['it','takes','each','word','down'],
+      ['one','syllable','at','a','time'] ],
+    heavy:['gravity','syllable'], accent:['down'] },
+  { num:'02', lines:[
+      ['we','stacked','our','sentences','like','stones'],
+      ['the','margin','held'],
+      ['the','meaning','spilled','across','the','white'] ],
+    heavy:['sentences','margin'], accent:['spilled'] },
+  { num:'03', lines:[
+      ['print','me','gently'],
+      ['set','the','letters','on','their','baseline'],
+      ['let','the','pile','become','a','poem'] ],
+    heavy:['letters','baseline'], accent:['poem'] }
+];
+
+/* ---------- state ---------- */
+let bodies = [];        // physics words
+let flashables = [];    // bodies + masthead words
+let lines = [];         // settled baseline lines
+let cur = 0;
+let drag = null;
+let sweeping = false, onSweepDone = null;
+
+let floorY = 0, marginL = 28, measure = 620, lineH = 44;
+
+/* ---------- helpers ---------- */
+const G = 2600, REST = 0.28, WALL_REST = 0.4;
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const measureW = () => Math.min(innerWidth - marginL*2, 680);
+const maxLinesCount = () => Math.max(2, Math.floor((innerHeight/3 - 24)/lineH));
+
+function computeMetrics(){
+  floorY  = innerHeight - 10;
+  marginL = Math.max(20, Math.min(48, innerWidth*0.05));
+  measure = measureW();
+  lineH   = clamp(Math.round(innerHeight*0.055), 34, 54);
+  drawRules();
+}
+
+function drawRules(){
+  let html = '';
+  for(let k = 0; k <= maxLinesCount(); k++){
+    html += `<div class="rule" style="top:${floorY - k*lineH}px"></div>`;
+  }
+  html += `<div id="settleline" style="top:${Math.round(innerHeight*2/3)}px"><span>settle line</span></div>`;
+  rulesEl.innerHTML = html;
+}
+
+function classFor(w, st){
+  let c;
+  if(st.heavy.includes(w)) c = 'heavy';
+  else if(w.length >= 7)   c = 's3';
+  else if(w.length <= 3)   c = 's1';
+  else                     c = 's2';
+  if(st.accent.includes(w)) c += ' w-accent';
+  return c;
+}
+
+function makeWord(text, cls){
+  const el = document.createElement('span');
+  el.className = 'word ' + cls;
+  el.textContent = text;
+  wordsLayer.appendChild(el);
+  const b = {
+    el, text,
+    w: el.offsetWidth, h: el.offsetHeight,
+    cx: 0, cy: 0, vx: 0, vy: 0,
+    angle: 0, av: 0,
+    mode: 'printed',          // printed | dynamic | held | settling | settled | sweeping | gone
+    tx: 0, ty: 0, line: null,
+    still: 0, flashT: 0, poemLine: 0
+  };
+  el.addEventListener('pointerdown', e => grab(e, b));
+  bodies.push(b);
+  return b;
+}
+
+/* ---------- stanza loading & printed layout ---------- */
+function loadStanza(i){
+  cur = i;
+  for(const b of bodies) b.el.remove();
+  bodies = []; lines = [];
+  const st = STANZAS[i];
+  flashables = mastWords.map(el => ({el, text: el.textContent, flashT: 0, mast: true}));
+  for(let li = 0; li < st.lines.length; li++){
+    const num = (li === 0) ? makeWord(st.num, 'num') : null;
+    if(num) num.poemLine = li;
+    for(const wd of st.lines[li]){
+      const b = makeWord(wd, classFor(wd, st));
+      b.poemLine = li;
+      flashables.push(b);
+    }
+  }
+  layoutPrinted();
+  pickerBtns.forEach((btn, k) => btn.classList.toggle('on', k === cur));
+  releaseBtn.classList.add('armed');
+}
+
+function layoutPrinted(){
+  computeMetrics();
+  const mastH = document.querySelector('.masthead').offsetHeight;
+  let y = mastH + 24, x = marginL, lineMax = 0, prevLine = null;
+  for(const b of bodies){
+    if(b.mode === 'sweeping' || b.mode === 'gone') continue;
+    if(prevLine !== null && b.poemLine !== prevLine){
+      y += lineMax + 12; x = marginL; lineMax = 0;
+    }
+    prevLine = b.poemLine;
+    if(x + b.w > marginL + measure && x > marginL){
+      y += lineMax + 12; x = marginL; lineMax = 0;
+    }
+    b.cx = x + b.w/2;
+    b.cy = y + b.h/2;
+    x += b.w + 16;
+    lineMax = Math.max(lineMax, b.h);
+    b.mode = 'printed';
+    b.vx = b.vy = b.av = 0; b.angle = 0; b.still = 0;
+  }
+}
+
+/* ---------- physics ---------- */
+function physStep(dt){
+  const W = innerWidth, H = innerHeight;
+  for(const b of bodies){
+    if(b.mode === 'dynamic' || b.mode === 'sweeping'){
+      b.vy += G*dt;
+      b.vx *= (1 - 0.06*dt);
+      b.cx += b.vx*dt;
+      b.cy += b.vy*dt;
+      b.angle += b.av*dt;
+      if(b.mode === 'dynamic'){
+        const hw = b.w/2;
+        if(b.cx - hw < 0){ b.cx = hw; b.vx = Math.abs(b.vx)*WALL_REST; b.av *= -0.5; }
+        if(b.cx + hw > W){ b.cx = W - hw; b.vx = -Math.abs(b.vx)*WALL_REST; b.av *= -0.5; }
+      }
+    }
+  }
+  const dyn = bodies.filter(b => b.mode === 'dynamic');
+  const all = dyn.concat(bodies.filter(b => b.mode === 'settled'));
+  for(let iter = 0; iter < 2; iter++){
+    for(const a of dyn){
+      const hh = a.h/2;
+      if(a.cy + hh > floorY){
+        a.cy = floorY - hh;
+        if(a.vy > 0) a.vy = (a.vy > 60) ? -a.vy*REST : 0;
+        a.vx *= 0.9; a.av *= 0.9;
+      }
+      for(const b of all){
+        if(b !== a) resolvePair(a, b);
+      }
+    }
+  }
+}
+
+function resolvePair(a, b){
+  const dx = b.cx - a.cx, dy = b.cy - a.cy;
+  const px = (a.w + b.w)/2 - Math.abs(dx);
+  if(px <= 0) return;
+  const py = (a.h + b.h)/2 - Math.abs(dy);
+  if(py <= 0) return;
+  const bs = b.mode === 'settled';
+  const imA = 1, imB = bs ? 0 : 1;
+  const imSum = imA + imB;
+  if(px < py){
+    const s = dx < 0 ? -1 : 1;
+    a.cx -= s*px*(imA/imSum); b.cx += s*px*(imB/imSum);
+    const rel = (b.vx - a.vx)*s;
+    if(rel < 0){
+      const j = -(1.15)*rel/imSum;
+      a.vx -= s*j*imA; b.vx += s*j*imB;
+      a.vy *= 0.98; if(!bs) b.vy *= 0.98;
+    }
+  } else {
+    const s = dy < 0 ? -1 : 1;
+    a.cy -= s*py*(imA/imSum); b.cy += s*py*(imB/imSum);
+    const rel = (b.vy - a.vy)*s;
+    if(rel < 0){
+      const j = -(1.2)*rel/imSum;
+      a.vy -= s*j*imA; b.vy += s*j*imB;
+      a.vx *= 0.96; if(!bs) b.vx *= 0.96;
+      a.av *= 0.9;
+    }
+  }
+}
+
+/* ---------- settling into the line ---------- */
+function addLine(){
+  if(lines.length >= maxLinesCount()) return null;
+  const k = lines.length;
+  const L = { words: [], k, x0: marginL, measure: measureW(), y: floorY - (k + 0.5)*lineH };
+  lines.push(L);
+  return L;
+}
+
+function justify(L){
+  const n = L.words.length;
+  if(!n) return;
+  if(n === 1){
+    const w0 = L.words[0];
+    w0.tx = L.x0 + w0.w/2; w0.ty = L.y;
+    if(w0.mode === 'settled'){ w0.cx = w0.tx; w0.cy = w0.ty; }
+    return;
+  }
+  const sumW = L.words.reduce((s, w) => s + w.w, 0);
+  let gap = (L.measure - sumW)/(n - 1);
+  gap = Math.max(gap, 6);
+  let x = L.x0;
+  for(const w of L.words){
+    w.tx = clamp(x + w.w/2, w.w/2 + 4, innerWidth - w.w/2 - 4);
+    w.ty = L.y;
+    if(w.mode === 'settled'){ w.cx = w.tx; w.cy = w.ty; }
+    x += w.w + gap;
+  }
+}
+
+function startSettle(b){
+  b.mode = 'settling';
+  b.grounded = false; b.still = 0;
+  b.vx = b.vy = b.av = 0;
+  const minGap = 10;
+  let L = lines[lines.length - 1];
+  if(L){
+    const sumW = L.words.reduce((s, w) => s + w.w, 0) + b.w;
+    if(L.words.length && sumW + L.words.length*minGap > L.measure) L = addLine();
+  } else {
+    L = addLine();
+  }
+  if(!L){ b.mode = 'dynamic'; return; }
+  L.words.push(b);
+  b.line = L;
+  justify(L);
+}
+
+function removeFromLine(b){
+  const L = b.line;
+  if(!L) return;
+  L.words = L.words.filter(w => w !== b);
+  b.line = null;
+  if(!L.words.length){
+    lines = lines.filter(x => x !== L);
+    lines.forEach((x, i) => { x.k = i; x.y = floorY - (i + 0.5)*lineH; });
+  }
+  lines.forEach(justify);
+}
+
+/* ---------- dragging ---------- */
+function grab(e, b){
+  if(b.mode === 'sweeping' || b.mode === 'gone') return;
+  e.preventDefault();
+  try{ b.el.setPointerCapture(e.pointerId); }catch(_){}
+  drag = {
+    b, id: e.pointerId,
+    ox: b.cx - e.clientX, oy: b.cy - e.clientY,
+    lx: b.cx, ly: b.cy, lt: performance.now(),
+    vx: 0, vy: 0
+  };
+  if(b.mode === 'settled' || b.mode === 'settling') removeFromLine(b);
+  b.mode = 'held';
+  b.vx = b.vy = b.av = 0; b.still = 0;
+  b.el.classList.add('drag');
+  releaseBtn.classList.remove('armed');
+}
+
+function onMove(e){
+  if(!drag || e.pointerId !== drag.id) return;
+  const b = drag.b;
+  const x = e.clientX + drag.ox, y = e.clientY + drag.oy;
+  const now = performance.now();
+  const dt = (now - drag.lt)/1000;
+  if(dt > 0.004){
+    const ivx = (x - drag.lx)/dt, ivy = (y - drag.ly)/dt;
+    drag.vx = drag.vx*0.6 + ivx*0.4;
+    drag.vy = drag.vy*0.6 + ivy*0.4;
+    drag.lx = x; drag.ly = y; drag.lt = now;
+  }
+  b.cx = clamp(x, b.w/2, innerWidth - b.w/2);
+  b.cy = clamp(y, b.h/2, innerHeight - b.h/2);
+  const tilt = clamp(drag.vx*0.01, -14, 14);
+  b.angle = b.angle*0.8 + tilt*0.2;
+}
+
+function onUp(e){
+  if(!drag || e.pointerId !== drag.id) return;
+  const b = drag.b;
+  const dt = (performance.now() - drag.lt)/1000;
+  let vx = 0, vy = 0;
+  if(dt < 0.12){ vx = drag.vx; vy = drag.vy; }
+  const sp = Math.hypot(vx, vy), max = 1900;
+  if(sp > max){ vx *= max/sp; vy *= max/sp; }
+  b.mode = 'dynamic';
+  b.vx = vx; b.vy = vy;
+  b.av = vx*0.004;
+  b.el.classList.remove('drag');
+  drag = null;
+}
+addEventListener('pointermove', onMove);
+addEventListener('pointerup', onUp);
+addEventListener('pointercancel', onUp);
+
+/* ---------- typing flash ---------- */
+addEventListener('keydown', e => {
+  if(e.metaKey || e.ctrlKey || e.altKey) return;
+  if(!e.key || e.key.length !== 1) return;
+  const k = e.key.toLowerCase();
+  if(!/[a-z0-9]/.test(k)) return;
+  let n = 0;
+  for(const f of flashables){
+    if(!f.mast && f.mode === 'gone') continue;
+    if(f.text.toLowerCase().includes(k)){ f.flashT = 1; n++; }
+  }
+  echoEl.textContent = `${k} · ${n} word${n === 1 ? '' : 's'}`;
+  echoEl.classList.remove('pop');
+  void echoEl.offsetWidth;
+  echoEl.classList.add('pop');
+});
+
+/* ---------- buttons ---------- */
+releaseBtn.addEventListener('click', () => {
+  releaseBtn.classList.remove('armed');
+  if(!bodies.some(b => b.mode !== 'gone')) loadStanza(cur);
+  for(const b of bodies){
+    if(b.mode !== 'printed') continue;
+    b.mode = 'dynamic';
+    b.vx = (Math.random() - 0.5)*90;
+    b.vy = -30 - Math.random()*60;
+    b.angle = (Math.random() - 0.5)*0.22;
+    b.av = (Math.random() - 0.5)*1.4;
+  }
+});
+
+sweepBtn.addEventListener('click', () => sweepOut(() => loadStanza(cur)));
+
+function sweepOut(done){
+  if(sweeping) return;
+  if(!bodies.length){ if(done) done(); return; }
+  sweeping = true; onSweepDone = done;
+  lines = []; drag = null;
+  for(const b of bodies){
+    b.el.classList.remove('drag');
+    b.mode = 'sweeping'; b.line = null;
+    const dir = b.cx < innerWidth/2 ? -1 : 1;
+    b.vx = dir*(500 + Math.random()*500);
+    b.vy = -(150 + Math.random()*350);
+    b.av = dir*(2 + Math.random()*4);
+  }
+  releaseBtn.classList.remove('armed');
+}
+
+pickerBtns.forEach((btn, i) => btn.addEventListener('click', () => {
+  if(sweeping || i === cur) return;
+  sweepOut(() => loadStanza(i));
+}));
+
+/* ---------- resize ---------- */
+addEventListener('resize', () => {
+  computeMetrics();
+  for(const b of bodies){
+    if(b.mode === 'gone') continue;
+    b.w = b.el.offsetWidth; b.h = b.el.offsetHeight;
+  }
+  if(!bodies.some(b => b.mode !== 'printed' && b.mode !== 'gone')){
+    layoutPrinted();
+  } else {
+    for(const b of bodies){
+      if(b.mode === 'dynamic' || b.mode === 'held'){
+        b.cx = clamp(b.cx, b.w/2, innerWidth - b.w/2);
+        b.cy = Math.min(b.cy, floorY - b.h/2);
+      }
+    }
+    lines.forEach(L => { L.measure = measureW(); });
+    lines.forEach(L => { L.y = floorY - (L.k + 0.5)*lineH; });
+    lines.forEach(justify);
+  }
+});
+
+/* ---------- main loop ---------- */
+function updateSettles(dt){
+  const settleLerp = Math.min(1, dt*7);
+  const rotEase = Math.pow(0.05, dt);
+  for(const b of bodies){
+    if(b.mode === 'dynamic'){
+      if(b.cy > innerHeight*0.66 && Math.abs(b.vx) < 8 && Math.abs(b.vy) < 8){
+        b.still++;
+        if(b.still > 14) startSettle(b);
+      } else b.still = 0;
+    } else if(b.mode === 'settling'){
+      b.cx += (b.tx - b.cx)*settleLerp;
+      b.cy += (b.ty - b.cy)*settleLerp;
+      b.angle *= rotEase;
+      if(Math.abs(b.tx - b.cx) < 0.6 && Math.abs(b.ty - b.cy) < 0.6 && Math.abs(b.angle) < 0.015){
+        b.cx = b.tx; b.cy = b.ty; b.angle = 0;
+        b.mode = 'settled';
+      }
+    } else if(b.mode === 'sweeping'){
+      if(b.cx < -b.w - 40 || b.cx > innerWidth + b.w + 40 || b.cy > innerHeight + 320){
+        b.el.remove();
+        b.mode = 'gone';
+      }
+    }
+  }
+  if(bodies.some(b => b.mode === 'gone')) bodies = bodies.filter(b => b.mode !== 'gone');
+  if(sweeping && !bodies.some(b => b.mode === 'sweeping')){
+    sweeping = false;
+    const cb = onSweepDone; onSweepDone = null;
+    if(cb) cb();
+  }
+}
+
+function updateFlashes(dt){
+  const d = dt*2.2;
+  for(const f of flashables){
+    if(f.flashT > 0) f.flashT = Math.max(0, f.flashT - d);
+  }
+}
+
+function draw(){
+  for(const b of bodies){
+    const s = 1 + 0.22*b.flashT*b.flashT;
+    b.el.style.transform =
+      `translate3d(${(b.cx - b.w/2).toFixed(2)}px,${(b.cy - b.h/2).toFixed(2)}px,0) ` +
+      `rotate(${b.angle.toFixed(4)}rad) scale(${s.toFixed(3)})`;
+    b.el.classList.toggle('hot', b.flashT > 0.2);
+  }
+  for(const f of flashables){
+    if(!f.mast) continue;
+    const s = 1 + 0.18*f.flashT*f.flashT;
+    f.el.style.transform = `scale(${s.toFixed(3)})`;
+    f.el.classList.toggle('hot', f.flashT > 0.2);
+  }
+}
+
+let last = performance.now(), acc = 0;
+function frame(t){
+  let dt = (t - last)/1000; last = t;
+  if(dt > 0.05) dt = 0.05;
+  acc += dt;
+  const step = 1/120;
+  let n = 0;
+  while(acc > step && n < 8){ physStep(step); acc -= step; n++; }
+  updateSettles(dt);
+  updateFlashes(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+loadStanza(0);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

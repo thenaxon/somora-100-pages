@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orrery for a Small Star</title>
+<style>
+:root{
+  --brass:#B08D3E; --brass-lt:#D9B86A; --ink:#6B5A3E; --walnut:#241A12;
+  --gold:#F2D06B; --cream:#E8D8A8;
+  --serif:Georgia,'Iowan Old Style','Palatino Linotype','Times New Roman',serif;
+  --mono:ui-monospace,'Cascadia Mono','SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:var(--serif);color:#C9B083;user-select:none;-webkit-user-select:none;
+  background:
+    radial-gradient(120vmax 90vmax at 50% 42%, rgba(242,208,107,.05), transparent 55%),
+    repeating-linear-gradient(94deg,#241A12 0 16px,#281E15 16px 24px,#221810 24px 46px,#251B13 46px 60px);
+}
+#sky{position:fixed;inset:0;display:block;cursor:crosshair;z-index:0}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 100% at 50% 45%, transparent 52%, rgba(12,7,3,.78) 100%)}
+#candle{position:fixed;inset:0;pointer-events:none;z-index:2;mix-blend-mode:screen;
+  background:radial-gradient(58vmax 48vmax at 16% 6%, rgba(242,208,107,.11), transparent 62%);
+  animation:flick 3.7s ease-in-out infinite}
+@keyframes flick{0%,100%{opacity:.8}16%{opacity:1}42%{opacity:.65}61%{opacity:.95}79%{opacity:.72}}
+#masthead{position:fixed;top:14px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:3}
+#masthead h1{font-weight:400;font-size:clamp(12px,2.1vw,19px);letter-spacing:.42em;text-transform:uppercase;
+  color:var(--brass);text-shadow:0 0 14px rgba(242,208,107,.25)}
+#masthead p{font-family:var(--mono);font-size:9.5px;letter-spacing:.3em;color:var(--ink);
+  margin-top:5px;text-transform:uppercase}
+#hint{position:fixed;top:16px;left:16px;pointer-events:none;z-index:3;font-family:var(--mono);
+  font-size:9.5px;letter-spacing:.12em;color:#8A744F;max-width:44vw;line-height:1.7}
+#dial{position:fixed;right:16px;top:50%;transform:translateY(-50%);width:114px;z-index:4;
+  display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 8px;
+  background:linear-gradient(160deg,rgba(43,32,22,.94),rgba(26,18,11,.94));
+  border:1px solid var(--ink);border-radius:10px;
+  box-shadow:0 6px 26px rgba(0,0,0,.55), inset 0 0 0 1px rgba(176,141,62,.25)}
+.dial-label{font-family:var(--mono);font-size:9px;letter-spacing:.34em;color:#8A744F}
+#knob{width:86px;height:86px;border-radius:50%;position:relative;cursor:grab;touch-action:none;
+  background:radial-gradient(circle at 32% 28%,var(--brass-lt),#8A6F2E 55%,#4A3A18);
+  box-shadow:0 4px 12px rgba(0,0,0,.6), inset 0 -3px 8px rgba(0,0,0,.45)}
+#knob:active{cursor:grabbing}
+#knob-cap{position:absolute;inset:9px;border-radius:50%;transition:transform .08s linear;
+  background:radial-gradient(circle at 35% 30%,#5C4A24,#2C2212 70%);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.7), 0 1px 0 rgba(217,184,106,.35)}
+#knob-ptr{position:absolute;left:50%;top:5px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;
+  background:var(--gold);box-shadow:0 0 6px rgba(242,208,107,.8)}
+#speed-read{font-family:var(--mono);font-size:11.5px;color:var(--gold);letter-spacing:.08em}
+.dial-scale{width:100%;display:flex;justify-content:space-between;padding:0 8px;
+  font-family:var(--mono);font-size:8.5px;color:var(--ink)}
+#dial button{width:100%}
+button{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--brass-lt);
+  background:linear-gradient(180deg,#3A2C1A,#241A10);border:1px solid var(--ink);border-radius:5px;
+  padding:7px 6px;cursor:pointer;transition:border-color .15s,color .15s}
+button:hover:not(:disabled){border-color:var(--brass);color:var(--gold)}
+button.on{background:linear-gradient(180deg,#6B5426,#4A3A18);color:var(--gold);border-color:var(--brass)}
+button:disabled{opacity:.38;cursor:default}
+#clock{font-family:var(--mono);font-size:9.5px;color:#8A744F;letter-spacing:.1em}
+#plate{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;
+  width:min(640px,calc(100vw - 20px));display:flex;gap:16px;align-items:center;padding:12px 18px;
+  background:linear-gradient(165deg,#2E2216,#1D140C);border:1px solid var(--ink);border-radius:8px;
+  box-shadow:0 8px 30px rgba(0,0,0,.55), inset 0 0 0 1px rgba(176,141,62,.22), inset 0 1px 0 rgba(217,184,106,.14)}
+#plate::before,#plate::after{content:'';position:absolute;width:6px;height:6px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,var(--brass-lt),#4A3A18)}
+#plate::before{top:6px;left:8px}
+#plate::after{bottom:6px;right:8px}
+#pl-name{font-size:clamp(20px,4vw,30px);color:var(--cream);letter-spacing:.06em;white-space:nowrap;
+  min-width:122px;text-shadow:0 0 16px rgba(242,208,107,.3)}
+#pl-rest{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;
+  border-left:1px solid rgba(107,90,62,.6);padding-left:14px}
+#pl-data{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--brass)}
+#pl-myth{font-style:italic;font-size:clamp(11px,2.4vw,13.5px);color:#C9B083;line-height:1.45}
+#plate.flip{animation:pl .45s ease}
+@keyframes pl{from{opacity:.35;transform:translateX(-50%) translateY(5px)}to{opacity:1;transform:translateX(-50%)}}
+@media (max-width:640px){
+  #dial{top:10px;right:10px;transform:none;width:88px;padding:10px 6px;gap:7px}
+  #knob{width:62px;height:62px}
+  #knob-cap{inset:7px}
+  #knob-ptr{height:12px;top:4px}
+  #masthead{left:12px;transform:none;text-align:left}
+  #hint{display:none}
+  #plate{flex-direction:column;align-items:flex-start;gap:6px}
+  #pl-name{min-width:0}
+  #pl-rest{border-left:none;padding-left:0}
+}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="vignette"></div>
+<div id="candle"></div>
+<header id="masthead">
+  <h1>The Orrery of Aurelith</h1>
+  <p>six wanderers of a small star</p>
+</header>
+<div id="hint">top-down view &middot; double-click an orbit to tilt its plane edge-on &middot; click a body to inspect</div>
+<aside id="dial">
+  <div class="dial-label">TEMPO</div>
+  <div id="knob"><div id="knob-cap"><div id="knob-ptr"></div></div></div>
+  <div id="speed-read"></div>
+  <div class="dial-scale"><span>1 d/s</span><span>1 y/s</span></div>
+  <button id="btn-pause">PAUSE</button>
+  <button id="btn-follow" disabled>FOLLOW &middot; OFF</button>
+  <button id="btn-view" hidden>RESET VIEW</button>
+  <div id="clock"></div>
+</aside>
+<footer id="plate">
+  <div id="pl-name">Aurelith</div>
+  <div id="pl-rest">
+    <div id="pl-data"></div>
+    <div id="pl-myth"></div>
+  </div>
+</footer>
+<script>
+(function(){
+'use strict';
+var TAU = Math.PI * 2;
+var cv = document.getElementById('sky');
+var g2 = cv.getContext('2d');
+var W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  g2.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function shade(hex, f){
+  var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
+  if (f >= 0){ r += (255 - r) * f; gg += (255 - gg) * f; b += (255 - b) * f; }
+  else { r *= 1 + f; gg *= 1 + f; b *= 1 + f; }
+  return 'rgb(' + (r | 0) + ',' + (gg | 0) + ',' + (b | 0) + ')';
+}
+function rgbStr(hex){
+  var n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255);
+}
+
+var PLANETS = [
+  { name:'Cinderhal', col:'#C96F3B', a:0.42, e:0.10, T:88,   inc:7,  node:20,  th0:0.5, r:3.2,
+    myth:'\u201CForged from the star\u2019s first sneeze; its iron rains upward on feast days.\u201D' },
+  { name:'Veyra',     col:'#7FA8C9', a:0.74, e:0.05, T:187,  inc:3,  node:140, th0:2.1, r:4.6,
+    myth:'\u201CA single tide circles her forever, chasing the moon she lost in a wager.\u201D' },
+  { name:'Argentis',  col:'#A8B8C8', a:1.05, e:0.02, T:341,  inc:11, node:250, th0:4.0, r:4.2, ring:true,
+    myth:'\u201CMirror-makers make pilgrimage here to beg the ring-ice for one unclouded reflection.\u201D' },
+  { name:'Mosswyn',   col:'#6B8E5A', a:1.50, e:0.08, T:592,  inc:5,  node:75,  th0:1.2, r:4.0,
+    myth:'\u201CIts forests bloom once a decade, and the whole world opens its doors to watch.\u201D' },
+  { name:'Rubric',    col:'#B3402E', a:2.15, e:0.14, T:1103, inc:9,  node:310, th0:5.3, r:5.2,
+    myth:'\u201CThe red dust it sheds stains every comet that dares to graze its sky.\u201D' },
+  { name:'Wicklow',   col:'#E8D8A8', a:2.90, e:0.06, T:1789, inc:14, node:190, th0:3.3, r:3.4,
+    myth:'\u201CThe farthest lantern; navigators swear it gutters, like a candle, once each orbit.\u201D' }
+];
+var STAR = {
+  name: 'Aurelith',
+  data: 'CLASS K-AMBER \u00B7 0.72 M-SOL \u00B7 AGE 4.1 GYR',
+  myth: '\u201CA small star that keeps six wanderers close, the way a candle keeps its moths.\u201D'
+};
+PLANETS.forEach(function(p){
+  p.rad = p.inc * Math.PI / 180;
+  p.nod = p.node * Math.PI / 180;
+  p.lit = shade(p.col, 0.5);
+  p.drk = shade(p.col, -0.58);
+  p.rgb = rgbStr(p.col);
+  p.trail = []; p.lastT = -1e9;
+  p.wx = 0; p.wy = 0; p.wz = 0; p.rx = 0; p.ry = 0;
+  p.scr = { x:0, y:0, d:0 };
+  p.orbitPts = [];
+});
+
+var simDays = 0, speed = Math.pow(365, 0.515), paused = false;
+var yaw = 0, pitch = 0, pitchTarget = 0;
+var zoom = 1, zoomTarget = 1, camX = 0, camY = 0, camTX = 0, camTY = 0;
+var selected = -1, following = false;
+var flashes = [], alignedPrev = {}, pairCool = {}, lastChimeGlobal = 0;
+var cY = 1, sY = 0, cP = 1, sP = 0, cx = 0, cy = 0, unit = 100;
+
+function planetWorld(p){
+  var th = p.th0 + TAU * simDays / p.T;
+  var r = p.a * (1 - p.e * Math.cos(th - p.th0));
+  var px = r * Math.cos(th), py = r * Math.sin(th);
+  var y1 = py * Math.cos(p.rad), z1 = py * Math.sin(p.rad);
+  return [ px * Math.cos(p.nod) - y1 * Math.sin(p.nod),
+           px * Math.sin(p.nod) + y1 * Math.cos(p.nod), z1 ];
+}
+function proj(wx, wy, wz, o){
+  var x = wx * cY - wy * sY, y = wx * sY + wy * cY;
+  o.x = cx + (x - camX) * unit * zoom;
+  o.y = cy + (y * cP - wz * sP - camY) * unit * zoom;
+  o.d = y * sP + wz * cP;
+  return o;
+}
+function starScr(){
+  return { x: cx - camX * unit * zoom, y: cy - camY * unit * zoom };
+}
+var tmp = { x:0, y:0, d:0 };
+
+var AC = null;
+function ensureAC(){
+  if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+document.addEventListener('pointerdown', ensureAC);
+function chime(){
+  if (!AC) return;
+  if (AC.state === 'suspended') AC.resume();
+  var t = AC.currentTime;
+  [[784, 0.05], [1174.7, 0.028], [523.25, 0.018]].forEach(function(v, i){
+    var o = AC.createOscillator(), gn = AC.createGain();
+    o.type = 'sine'; o.frequency.value = v[0];
+    gn.gain.setValueAtTime(0, t);
+    gn.gain.linearRampToValueAtTime(v[1], t + 0.02 + i * 0.02);
+    gn.gain.exponentialRampToValueAtTime(0.0004, t + 1.6);
+    o.connect(gn); gn.connect(AC.destination);
+    o.start(t + i * 0.02); o.stop(t + 1.8);
+  });
+}
+
+function updateAlignments(now){
+  var cur = {};
+  for (var i = 0; i < PLANETS.length; i++){
+    for (var j = i + 1; j < PLANETS.length; j++){
+      var a = PLANETS[i], b = PLANETS[j];
+      var n1 = Math.hypot(a.wx, a.wy, a.wz), n2 = Math.hypot(b.wx, b.wy, b.wz);
+      if (!n1 || !n2) continue;
+      var dot = (a.wx * b.wx + a.wy * b.wy + a.wz * b.wz) / (n1 * n2);
+      if (dot > 0.998) cur[i + '-' + j] = 1;
+    }
+  }
+  for (var k in cur){
+    if (!alignedPrev[k] && now - lastChimeGlobal > 1400 && (pairCool[k] || 0) < now - 6000){
+      pairCool[k] = now; lastChimeGlobal = now;
+      var ids = k.split('-');
+      flashes.push({ i: +ids[0], j: +ids[1], t: now });
+      chime();
+    }
+  }
+  alignedPrev = cur;
+  flashes = flashes.filter(function(f){ return now - f.t < 1900; });
+}
+
+function drawOrbit(p, style, lw, blur){
+  var pts = p.orbitPts, n = pts.length;
+  g2.beginPath();
+  for (var i = 0; i <= n; i++){
+    var q = pts[i % n];
+    if (i === 0) g2.moveTo(q.x, q.y); else g2.lineTo(q.x, q.y);
+  }
+  g2.strokeStyle = style; g2.lineWidth = lw;
+  if (blur){ g2.shadowColor = style; g2.shadowBlur = blur; }
+  g2.stroke();
+  g2.shadowBlur = 0;
+}
+function computeOrbit(p){
+  var n = 72, pts = p.orbitPts;
+  pts.length = n;
+  for (var i = 0; i < n; i++){
+    var th = i / n * TAU;
+    var r = p.a * (1 - p.e * Math.cos(th - p.th0));
+    var px = r * Math.cos(th), py = r * Math.sin(th);
+    var y1 = py * Math.cos(p.rad), z1 = py * Math.sin(p.rad);
+    var wx = px * Math.cos(p.nod) - y1 * Math.sin(p.nod);
+    var wy = px * Math.sin(p.nod) + y1 * Math.cos(p.nod);
+    if (!pts[i]) pts[i] = { x:0, y:0 };
+    proj(wx, wy, z1, pts[i]);
+  }
+}
+
+function draw(now){
+  g2.clearRect(0, 0, W, H);
+  var plateEl = document.getElementById('plate');
+  var plateH = plateEl.offsetHeight;
+  var avail = Math.min(W, H - plateH - 6);
+  unit = Math.max(30, avail * 0.46 / 2.9);
+  cx = W / 2; cy = (H - plateH) / 2;
+  cY = Math.cos(yaw); sY = Math.sin(yaw);
+  cP = Math.cos(pitch); sP = Math.sin(pitch);
+
+  var i, p;
+  for (i = 0; i < PLANETS.length; i++){
+    p = PLANETS[i];
+    var w = planetWorld(p);
+    p.wx = w[0]; p.wy = w[1]; p.wz = w[2];
+    var x = p.wx * cY - p.wy * sY, y = p.wx * sY + p.wy * cY;
+    p.rx = x; p.ry = y * cP - p.wz * sP;
+    proj(p.wx, p.wy, p.wz, p.scr);
+    computeOrbit(p);
+    if (simDays - p.lastT > 2.5){
+      p.trail.push({ x: p.wx, y: p.wy, z: p.wz });
+      if (p.trail.length > 300) p.trail.shift();
+      p.lastT = simDays;
+    }
+  }
+
+  var ss = starScr();
+  var R0 = unit * zoom * 3.05;
+  g2.strokeStyle = 'rgba(176,141,62,.28)'; g2.lineWidth = 1;
+  g2.beginPath(); g2.arc(ss.x, ss.y, R0, 0, TAU); g2.stroke();
+  g2.beginPath(); g2.arc(ss.x, ss.y, R0 - 7, 0, TAU); g2.stroke();
+  for (i = 0; i < 72; i++){
+    var an = i / 72 * TAU, L = (i % 6 === 0) ? 12 : 6;
+    g2.beginPath();
+    g2.moveTo(ss.x + Math.cos(an) * (R0 + 2), ss.y + Math.sin(an) * (R0 + 2));
+    g2.lineTo(ss.x + Math.cos(an) * (R0 + 2 + L), ss.y + Math.sin(an) * (R0 + 2 + L));
+    g2.stroke();
+  }
+  g2.strokeStyle = 'rgba(107,90,62,.14)';
+  g2.beginPath(); g2.arc(ss.x, ss.y, unit * zoom * 0.9, 0, TAU); g2.stroke();
+  g2.beginPath(); g2.arc(ss.x, ss.y, unit * zoom * 2.0, 0, TAU); g2.stroke();
+
+  for (i = 0; i < PLANETS.length; i++){
+    if (i === selected) continue;
+    drawOrbit(PLANETS[i], 'rgba(107,90,62,.55)', 1, 0);
+  }
+
+  for (i = 0; i < PLANETS.length; i++){
+    p = PLANETS[i];
+    var tr = p.trail, n = tr.length;
+    for (var k2 = 0; k2 < n; k2 += 2){
+      proj(tr[k2].x, tr[k2].y, tr[k2].z, tmp);
+      var al = Math.pow(k2 / n, 1.8) * 0.55;
+      if (al < 0.02) continue;
+      g2.fillStyle = 'rgba(' + p.rgb + ',' + al.toFixed(3) + ')';
+      g2.beginPath(); g2.arc(tmp.x, tmp.y, 1.25, 0, TAU); g2.fill();
+    }
+  }
+
+  var flick = 1 + 0.06 * Math.sin(now * 0.007) + 0.04 * Math.sin(now * 0.013 + 1.7);
+  var glowR = unit * zoom * 0.34 * flick;
+  var gr = g2.createRadialGradient(ss.x, ss.y, 0, ss.x, ss.y, glowR);
+  gr.addColorStop(0, 'rgba(242,208,107,.55)');
+  gr.addColorStop(0.4, 'rgba(242,208,107,.16)');
+  gr.addColorStop(1, 'rgba(242,208,107,0)');
+  g2.fillStyle = gr;
+  g2.beginPath(); g2.arc(ss.x, ss.y, glowR, 0, TAU); g2.fill();
+  var coreR = unit * zoom * 0.075;
+  var cr = g2.createRadialGradient(ss.x - coreR * 0.3, ss.y - coreR * 0.3, 0, ss.x, ss.y, coreR);
+  cr.addColorStop(0, '#FFF7DC');
+  cr.addColorStop(0.55, '#F2D06B');
+  cr.addColorStop(1, 'rgba(217,150,60,.85)');
+  g2.fillStyle = cr;
+  g2.beginPath(); g2.arc(ss.x, ss.y, coreR, 0, TAU); g2.fill();
+
+  for (i = 0; i < flashes.length; i++){
+    var f = flashes[i], kk = (now - f.t) / 1900, al = 1 - kk;
+    var A = PLANETS[f.i].scr, B = PLANETS[f.j].scr;
+    g2.save();
+    g2.globalAlpha = al * 0.9;
+    g2.strokeStyle = '#F2D06B'; g2.lineWidth = 1 + 2 * al;
+    g2.shadowColor = '#F2D06B'; g2.shadowBlur = 16 * al;
+    g2.beginPath(); g2.moveTo(A.x, A.y); g2.lineTo(B.x, B.y); g2.stroke();
+    g2.shadowBlur = 0;
+    g2.globalAlpha = al * 0.5;
+    g2.beginPath(); g2.arc(A.x, A.y, 4 + kk * 28, 0, TAU); g2.stroke();
+    g2.beginPath(); g2.arc(B.x, B.y, 4 + kk * 28, 0, TAU); g2.stroke();
+    g2.globalAlpha = al * 0.75;
+    g2.fillStyle = '#F2D06B';
+    g2.font = '9px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
+    g2.fillText('\u00B7 conjunction', (A.x + B.x) / 2 + 8, (A.y + B.y) / 2 - 8);
+    g2.restore();
+  }
+
+  var order = PLANETS.slice().sort(function(a, b){ return a.scr.d - b.scr.d; });
+  for (i = 0; i < order.length; i++){
+    p = order[i];
+    var s = p.scr;
+    var pr = p.r * unit / 44 * Math.min(1.5, 0.6 + 0.4 * zoom);
+    var dx = ss.x - s.x, dy = ss.y - s.y;
+    var dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+    var pg = g2.createRadialGradient(s.x + dx * pr * 0.45, s.y + dy * pr * 0.45, pr * 0.1, s.x, s.y, pr);
+    pg.addColorStop(0, p.lit); pg.addColorStop(0.55, p.col); pg.addColorStop(1, p.drk);
+    if (p.ring){
+      var thq = p.th0 + TAU * simDays / p.T;
+      var near = [];
+      for (var q = -1; q <= 1; q += 2){
+        var tt = thq + q * 0.03;
+        var rr = p.a * (1 - p.e * Math.cos(tt - p.th0));
+        var wx2 = rr * Math.cos(tt) * Math.cos(p.nod) - rr * Math.sin(tt) * Math.cos(p.rad) * Math.sin(p.nod);
+        var wy2 = rr * Math.cos(tt) * Math.sin(p.nod) + rr * Math.sin(tt) * Math.cos(p.rad) * Math.cos(p.nod);
+        proj(wx2, wy2, rr * Math.sin(tt) * Math.sin(p.rad), tmp);
+        near.push([tmp.x, tmp.y]);
+      }
+      var rot = Math.atan2(near[1][1] - near[0][1], near[1][0] - near[0][0]);
+      var sq = Math.max(0.12, Math.abs(Math.cos(pitch - p.rad)));
+      g2.save();
+      g2.translate(s.x, s.y); g2.rotate(rot); g2.scale(1, sq);
+      g2.beginPath(); g2.arc(0, 0, pr * 2.2, 0, TAU);
+      g2.restore();
+      g2.strokeStyle = 'rgba(168,184,200,.55)'; g2.lineWidth = 1.2; g2.stroke();
+    }
+    g2.fillStyle = pg;
+    g2.beginPath(); g2.arc(s.x, s.y, pr, 0, TAU); g2.fill();
+    if (PLANETS.indexOf(p) === selected){
+      g2.save();
+      g2.strokeStyle = '#F2D06B'; g2.lineWidth = 1.2;
+      g2.setLineDash([4, 5]); g2.lineDashOffset = -now * 0.02;
+      g2.beginPath(); g2.arc(s.x, s.y, pr + 7, 0, TAU); g2.stroke();
+      g2.restore();
+      drawOrbit(p, 'rgba(242,208,107,.8)', 1.5, 8);
+    }
+  }
+  if (selected === -1){
+    g2.save();
+    g2.strokeStyle = 'rgba(242,208,107,.7)'; g2.lineWidth = 1.2;
+    g2.setLineDash([4, 5]); g2.lineDashOffset = -now * 0.02;
+    g2.beginPath(); g2.arc(ss.x, ss.y, coreR + 9, 0, TAU); g2.stroke();
+    g2.restore();
+  }
+}
+
+var plName = document.getElementById('pl-name'),
+    plData = document.getElementById('pl-data'),
+    plMyth = document.getElementById('pl-myth'),
+    plate = document.getElementById('plate'),
+    hintEl = document.getElementById('hint'),
+    clockEl = document.getElementById('clock'),
+    speedRead = document.getElementById('speed-read'),
+    btnPause = document.getElementById('btn-pause'),
+    btnFollow = document.getElementById('btn-follow'),
+    btnView = document.getElementById('btn-view');
+
+function updatePlate(){
+  var b = selected < 0 ? STAR : PLANETS[selected];
+  plName.textContent = b.name;
+  plData.textContent = selected < 0 ? STAR.data :
+    'PERIOD ' + b.T + ' D \u00B7 INC ' + b.inc + '\u00B0 \u00B7 ' + b.a.toFixed(2) + ' AU';
+  plMyth.textContent = b.myth;
+  plate.classList.remove('flip');
+  void plate.offsetWidth;
+  plate.classList.add('flip');
+  btnFollow.disabled = selected < 0;
+  if (selected < 0){ following = false; }
+  syncFollowBtn();
+}
+function syncFollowBtn(){
+  btnFollow.textContent = 'FOLLOW \u00B7 ' + (following ? 'ON' : 'OFF');
+  btnFollow.classList.toggle('on', following);
+}
+function syncHint(){
+  if (Math.abs(pitchTarget) > 0.01){
+    hintEl.textContent = 'edge-on view \u00B7 double-click the star or press RESET VIEW to return';
+    btnView.hidden = false;
+  } else {
+    hintEl.textContent = 'top-down view \u00B7 double-click an orbit to tilt its plane edge-on \u00B7 click a body to inspect';
+    btnView.hidden = true;
+  }
+}
+function fmtSpeed(){
+  if (speed >= 359) return '1 yr/s';
+  if (speed < 10) return speed.toFixed(1) + ' d/s';
+  return Math.round(speed) + ' d/s';
+}
+
+function evPos(e){
+  var r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function hitPlanet(x, y){
+  var best = -1, bd = 1e9;
+  for (var i = 0; i < PLANETS.length; i++){
+    var s = PLANETS[i].scr;
+    var d = Math.hypot(s.x - x, s.y - y);
+    if (d < Math.max(12, PLANETS[i].r * unit / 44 + 7) && d < bd){ bd = d; best = i; }
+  }
+  return best;
+}
+cv.addEventListener('click', function(e){
+  var pt = evPos(e);
+  var hi = hitPlanet(pt.x, pt.y);
+  var ss = starScr();
+  if (hi >= 0){ selected = hi; updatePlate(); }
+  else if (Math.hypot(ss.x - pt.x, ss.y - pt.y) < unit * zoom * 0.13 + 12){
+    selected = -1; updatePlate();
+  }
+});
+cv.addEventListener('dblclick', function(e){
+  var pt = evPos(e);
+  if (hitPlanet(pt.x, pt.y) >= 0) return;
+  var ss = starScr();
+  if (Math.hypot(ss.x - pt.x, ss.y - pt.y) < unit * zoom * 0.13 + 14){
+    pitchTarget = 0; syncHint(); return;
+  }
+  for (var i = 0; i < PLANETS.length; i++){
+    var pts = PLANETS[i].orbitPts, md = 1e9;
+    for (var k2 = 0; k2 < pts.length; k2++){
+      var d = Math.hypot(pts[k2].x - pt.x, pts[k2].y - pt.y);
+      if (d < md) md = d;
+    }
+    if (md < 16){
+      pitchTarget = Math.min(1.52, (90 - PLANETS[i].inc) * Math.PI / 180);
+      syncHint(); return;
+    }
+  }
+});
+
+btnView.addEventListener('click', function(){ pitchTarget = 0; syncHint(); btnView.blur(); });
+btnPause.addEventListener('click', function(){
+  paused = !paused;
+  btnPause.textContent = paused ? 'RESUME' : 'PAUSE';
+  btnPause.classList.toggle('on', paused);
+  btnPause.blur();
+});
+btnFollow.addEventListener('click', function(){
+  if (selected < 0) return;
+  following = !following;
+  syncFollowBtn();
+  btnFollow.blur();
+});
+document.addEventListener('keydown', function(e){
+  if (e.code === 'Space'){
+    e.preventDefault();
+    btnPause.click();
+  }
+});
+
+var knob = document.getElementById('knob'), cap = document.getElementById('knob-cap');
+function setV(v){
+  v = Math.max(0, Math.min(1, v));
+  speed = Math.pow(365, v);
+  cap.style.transform = 'rotate(' + (-135 + 270 * v) + 'deg)';
+  speedRead.textContent = fmtSpeed();
+}
+setV(0.515);
+knob.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  knob.setPointerCapture(e.pointerId);
+  function move(ev){
+    var r = knob.getBoundingClientRect();
+    var dx = ev.clientX - (r.left + r.width / 2);
+    var dy = ev.clientY - (r.top + r.height / 2);
+    var ang = Math.atan2(dx, -dy) * 180 / Math.PI;
+    if (ang > 135) ang = 135;
+    if (ang < -135) ang = -135;
+    setV((ang + 135) / 270);
+  }
+  function up(){
+    knob.removeEventListener('pointermove', move);
+    knob.removeEventListener('pointerup', up);
+    knob.removeEventListener('pointercancel', up);
+  }
+  knob.addEventListener('pointermove', move);
+  knob.addEventListener('pointerup', up);
+  knob.addEventListener('pointercancel', up);
+});
+
+updatePlate();
+syncHint();
+
+var last = performance.now(), clockTick = 0;
+function loop(now){
+  var dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) simDays += speed * dt;
+  yaw += dt * 0.03;
+  pitch += (pitchTarget - pitch) * Math.min(1, dt * 3.5);
+  zoom += (zoomTarget - zoom) * Math.min(1, dt * 4);
+  if (following && selected >= 0){ camTX = PLANETS[selected].rx; camTY = PLANETS[selected].ry; }
+  else { camTX = 0; camTY = 0; }
+  camX += (camTX - camX) * Math.min(1, dt * 5);
+  camY += (camTY - camY) * Math.min(1, dt * 5);
+  zoomTarget = following ? 2.4 : 1;
+  updateAlignments(now);
+  draw(now);
+  clockTick += dt;
+  if (clockTick > 0.12){
+    clockTick = 0;
+    clockEl.textContent = simDays > 3650
+      ? 'T + ' + (simDays / 365).toFixed(1) + ' yr'
+      : 'T + ' + Math.floor(simDays).toLocaleString('en-US') + ' d';
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Starling</title>
+<style>
+  :root {
+    --navy: #101828;
+    --peach: #F4A261;
+    --offwhite: #E9ECEF;
+    --charcoal: #2B2D42;
+    --greyblue: #8D99AE;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--navy);
+  }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--offwhite);
+    -webkit-font-smoothing: antialiased;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  #sky {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .title {
+    position: fixed;
+    top: clamp(20px, 5vh, 52px);
+    left: clamp(18px, 4vw, 56px);
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .title h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(1.6rem, 4.2vw, 2.9rem);
+    letter-spacing: 0.32em;
+    color: var(--offwhite);
+    text-shadow: 0 2px 30px rgba(16, 24, 40, 0.65);
+    opacity: 0.94;
+  }
+
+  .title p {
+    margin-top: 0.7em;
+    font-size: clamp(0.56rem, 1.3vw, 0.7rem);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--greyblue);
+    opacity: 0.85;
+  }
+
+  .hud {
+    position: fixed;
+    left: clamp(16px, 4vw, 46px);
+    bottom: clamp(16px, 4vh, 40px);
+    z-index: 4;
+    width: min(280px, calc(100vw - 32px));
+    padding: 16px 18px 15px;
+    background: rgba(16, 24, 40, 0.42);
+    backdrop-filter: blur(14px) saturate(120%);
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+    border: 1px solid rgba(141, 153, 174, 0.2);
+    border-radius: 3px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .hud::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    border: 1px solid rgba(244, 162, 97, 0.1);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.63rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--greyblue);
+    margin-bottom: 11px;
+  }
+
+  .hud-row:last-of-type { margin-bottom: 0; }
+
+  .hud-row .val {
+    color: var(--peach);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    font-size: 0.72rem;
+    font-feature-settings: "tnum";
+  }
+
+  .hud-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(141, 153, 174, 0.25), transparent);
+    margin: 10px 0 12px;
+  }
+
+  .slider {
+    margin-top: 12px;
+  }
+
+  .slider:first-of-type { margin-top: 0; }
+
+  .slider label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.58rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--greyblue);
+    margin-bottom: 7px;
+  }
+
+  .slider label span:last-child {
+    color: var(--peach);
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+    display: block;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 1px;
+    background: rgba(141, 153, 174, 0.35);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 1px;
+    background: rgba(141, 153, 174, 0.35);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: var(--peach);
+    box-shadow: 0 0 0 3px rgba(244, 162, 97, 0.14), 0 0 12px rgba(244, 162, 97, 0.5);
+    transition: box-shadow 0.2s;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: none;
+    border-radius: 50%;
+    background: var(--peach);
+    box-shadow: 0 0 0 3px rgba(244, 162, 97, 0.14), 0 0 12px rgba(244, 162, 97, 0.5);
+  }
+
+  input[type="range"]:active::-webkit-slider-thumb {
+    box-shadow: 0 0 0 5px rgba(244, 162, 97, 0.2), 0 0 18px rgba(244, 162, 97, 0.7);
+  }
+
+  .hint {
+    position: fixed;
+    right: clamp(16px, 4vw, 46px);
+    bottom: clamp(18px, 4vh, 40px);
+    z-index: 4;
+    font-size: 0.56rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--greyblue);
+    opacity: 0.52;
+    text-align: right;
+    line-height: 1.9;
+    pointer-events: none;
+  }
+
+  .hint b {
+    color: var(--peach);
+    font-weight: 500;
+    opacity: 0.8;
+  }
+
+  @media (max-width: 560px) {
+    .hint { display: none; }
+    .title h1 { letter-spacing: 0.26em; }
+  }
+
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background:
+      radial-gradient(120% 90% at 50% 12%, transparent 40%, rgba(16, 24, 40, 0.4) 100%),
+      linear-gradient(180deg, rgba(16, 24, 40, 0.0) 55%, rgba(16, 24, 40, 0.55) 100%);
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="vignette"></div>
+
+<div class="title">
+  <h1>STARLING</h1>
+  <p>Murmuration</p>
+</div>
+
+<div class="hud">
+  <div class="hud-row">
+    <span>Birds</span>
+    <span class="val" id="birdCount">0</span>
+  </div>
+  <div class="hud-row">
+    <span>Cohesion</span>
+    <span class="val" id="cohesionVal">0.00</span>
+  </div>
+  <div class="hud-divider"></div>
+  <div class="slider">
+    <label><span>Separation</span><span id="sepVal">1.4</span></label>
+    <input type="range" id="separation" min="0.2" max="3" step="0.05" value="1.4" aria-label="Separation">
+  </div>
+  <div class="slider">
+    <label><span>Speed</span><span id="speedVal">1.6</span></label>
+    <input type="range" id="speed" min="0.4" max="3.2" step="0.05" value="1.6" aria-label="Speed">
+  </div>
+</div>
+
+<div class="hint">
+  Move to <b>attract</b><br>
+  Click to <b>scatter</b>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("sky");
+  const ctx = canvas.getContext("2d", { alpha: false });
+
+  const PAL = {
+    navy: "#101828",
+    peach: "#F4A261",
+    offwhite: "#E9ECEF",
+    charcoal: "#2B2D42",
+    greyblue: "#8D99AE"
+  };
+
+  let W = 0, H = 0, DPR = 1;
+
+  // ---------- Birds ----------
+  const BIRD_COUNT_BASE = 900;
+  let birds = [];
+
+  // Attractor (pointer)
+  const pointer = { x: 0, y: 0, active: false, lastMove: 0 };
+  const attractor = { x: 0, y: 0 };
+  let scatter = 0; // scatter impulse timer
+
+  // Sliders
+  let separationFactor = 1.4;
+  let speedFactor = 1.6;
+
+  // ---------- Background: pre-rendered dusk gradient + stars ----------
+  let skyCanvas = document.createElement("canvas");
+  let skyCtx = skyCanvas.getContext("2d");
+  let stars = [];
+
+  function buildSky() {
+    skyCanvas.width = Math.max(1, Math.floor(W * DPR));
+    skyCanvas.height = Math.max(1, Math.floor(H * DPR));
+    skyCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    // base dusk gradient
+    const g = skyCtx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0.0, "#0B1220");
+    g.addColorStop(0.28, "#121C2E");
+    g.addColorStop(0.55, "#1A2436");
+    g.addColorStop(0.72, "#3A3040");
+    g.addColorStop(0.84, "#6A4A44");
+    g.addColorStop(0.93, "#9C6149");
+    g.addColorStop(1.0, "#C97C4E");
+    skyCtx.fillStyle = g;
+    skyCtx.fillRect(0, 0, W, H);
+
+    // soft warm glow low on horizon (the last light)
+    const glow = skyCtx.createRadialGradient(
+      W * 0.68, H * 1.02, 0,
+      W * 0.68, H * 1.02, Math.max(W, H) * 0.72
+    );
+    glow.addColorStop(0, "rgba(244, 162, 97, 0.34)");
+    glow.addColorStop(0.35, "rgba(244, 140, 90, 0.12)");
+    glow.addColorStop(1, "rgba(244, 162, 97, 0)");
+    skyCtx.fillStyle = glow;
+    skyCtx.fillRect(0, 0, W, H);
+
+    // cool upper wash
+    const cool = skyCtx.createLinearGradient(W, 0, 0, H * 0.55);
+    cool.addColorStop(0, "rgba(141, 153, 174, 0.10)");
+    cool.addColorStop(1, "rgba(141, 153, 174, 0)");
+    skyCtx.fillStyle = cool;
+    skyCtx.fillRect(0, 0, W, H);
+
+    // stars
+    stars = [];
+    const starCount = Math.floor((W * H) / 9000);
+    for (let i = 0; i < starCount; i++) {
+      const y = Math.pow(Math.random(), 1.7) * H * 0.62;
+      stars.push({
+        x: Math.random() * W,
+        y: y,
+        r: Math.random() * 0.9 + 0.25,
+        a: Math.random() * 0.5 + 0.12,
+        tw: Math.random() * Math.PI * 2,
+        ts: Math.random() * 0.0012 + 0.0004
+      });
+    }
+    drawStars(0);
+
+    // distant marsh horizon silhouette
+    skyCtx.fillStyle = "#141B26";
+    skyCtx.beginPath();
+    skyCtx.moveTo(0, H);
+    const horizonY = H * 0.93;
+    skyCtx.lineTo(0, horizonY + 6);
+    for (let x = 0; x <= W; x += 12) {
+      const n = Math.sin(x * 0.012) * 4 + Math.sin(x * 0.037 + 1.3) * 2.4 +
+                Math.sin(x * 0.0043) * 7;
+      skyCtx.lineTo(x, horizonY + n);
+    }
+    skyCtx.lineTo(W, H);
+    skyCtx.closePath();
+    skyCtx.fill();
+
+    // faint second ridge
+    skyCtx.fillStyle = "rgba(20, 27, 38, 0.65)";
+    skyCtx.beginPath();
+    skyCtx.moveTo(0, H);
+    const hy2 = H * 0.955;
+    skyCtx.lineTo(0, hy2);
+    for (let x = 0; x <= W; x += 14) {
+      const n = Math.sin(x * 0.006 + 4) * 5 + Math.sin(x * 0.019) * 2;
+      skyCtx.lineTo(x, hy2 + n);
+    }
+    skyCtx.lineTo(W, H);
+    skyCtx.closePath();
+    skyCtx.fill();
+  }
+
+  function drawStars(t) {
+    // we bake stars once with mild variation; twinkle handled separately via overlay
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      skyCtx.globalAlpha = s.a;
+      skyCtx.fillStyle = PAL.offwhite;
+      skyCtx.beginPath();
+      skyCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      skyCtx.fill();
+    }
+    skyCtx.globalAlpha = 1;
+  }
+
+  // Twinkling overlay stars, drawn each frame (separate light set)
+  let twinkles = [];
+  function buildTwinkles() {
+    twinkles = [];
+    const n = Math.floor((W * H) / 22000);
+    for (let i = 0; i < n; i++) {
+      twinkles.push({
+        x: Math.random() * W,
+        y: Math.pow(Math.random(), 1.6) * H * 0.58,
+        r: Math.random() * 0.8 + 0.3,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.0016 + 0.0004,
+        base: Math.random() * 0.4 + 0.15
+      });
+    }
+  }
+
+  // ---------- Boids ----------
+  function makeBird() {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 0.7 + Math.random() * 0.6;
+    return {
+      x: W * 0.5 + (Math.random() - 0.5) * W * 0.5,
+      y: H * 0.4 + (Math.random() - 0.5) * H * 0.4,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      // trail anchor
+      px: 0, py: 0,
+      hue: Math.random(),
+      life: 0
+    };
+  }
+
+  function initBirds() {
+    let count = BIRD_COUNT_BASE;
+    const areaScale = (W * H) / (1440 * 900);
+    count = Math.round(BIRD_COUNT_BASE * Math.min(1.5, Math.max(0.5, areaScale + 0.35)));
+    if (W < 520) count = Math.round(count * 0.6);
+    birds = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const b = makeBird();
+      b.px = b.x; b.py = b.y;
+      birds[i] = b;
+    }
+    document.getElementById("birdCount").textContent = count.toLocaleString();
+  }
+
+  // Spatial hash for neighbor queries (keeps it smooth with many birds)
+  const CELL = 28;
+  let grid = new Map();
+  function cellKey(cx, cy) { return cx * 73856093 ^ cy * 19349663; }
+
+  function rebuildGrid() {
+    grid.clear();
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      const cx = (b.x / CELL) | 0;
+      const cy = (b.y / CELL) | 0;
+      const k = cellKey(cx, cy);
+      let arr = grid.get(k);
+      if (!arr) { arr = []; grid.set(k, arr); }
+      arr.push(i);
+    }
+  }
+
+  let cohesionReadout = 0;
+
+  function step(now) {
+    const dt = Math.min(2.4, (now - step.last || 16) / 16.6667);
+    step.last = now;
+
+    // Update attractor toward pointer (smooth)
+    if (pointer.active) {
+      attractor.x += (pointer.x - attractor.x) * 0.12 * dt;
+      attractor.y += (pointer.y - attractor.y) * 0.12 * dt;
+    } else {
+      // idle drift: attractor orbits slowly
+      const t = now * 0.00016;
+      const tx = W * 0.5 + Math.cos(t) * W * 0.24;
+      const ty = H * 0.42 + Math.sin(t * 1.3) * H * 0.16;
+      attractor.x += (tx - attractor.x) * 0.02 * dt;
+      attractor.y += (ty - attractor.y) * 0.02 * dt;
+    }
+
+    if (scatter > 0) scatter = Math.max(0, scatter - 0.018 * dt);
+
+    rebuildGrid();
+
+    const maxSpeed = 1.9 * speedFactor;
+    const minSpeed = 0.9 * speedFactor;
+    const perception = CELL * 1.35;
+    const perception2 = perception * perception;
+    const sepRadius = 13 + separationFactor * 9;
+    const sep2 = sepRadius * sepRadius;
+    const attractR = Math.max(W, H) * 0.55;
+    const attract2 = attractR * attractR;
+
+    let cohesionSum = 0;
+
+    const scatterX = attractor.x;
+    const scatterY = attractor.y;
+    const doingScatter = scatter > 0.001;
+
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      let ax = 0, ay = 0;
+      let cx = 0, cy = 0, cn = 0;
+      let sx = 0, sy = 0;
+      let avx = 0, avy = 0;
+
+      const bcx = (b.x / CELL) | 0;
+      const bcy = (b.y / CELL) | 0;
+
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const arr = grid.get(cellKey(bcx + ox, bcy + oy));
+          if (!arr) continue;
+          for (let j = 0; j < arr.length; j++) {
+            if (arr[j] === i) continue;
+            const o = birds[arr[j]];
+            const dx = o.x - b.x;
+            const dy = o.y - b.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > perception2 || d2 < 0.0001) continue;
+            const inv = 1 / Math.sqrt(d2);
+
+            // cohesion
+            cx += o.x; cy += o.y; cn++;
+
+            // alignment
+            avx += o.vx; avy += o.vy;
+
+            // separation
+            if (d2 < sep2) {
+              const f = (1 - Math.sqrt(d2) / sepRadius);
+              sx -= dx * inv * f;
+              sy -= dy * inv * f;
+            }
+          }
+        }
+      }
+
+      if (cn > 0) {
+        cx /= cn; cy /= cn;
+        cohesionSum += cn;
+
+        // cohesion steering
+        ax += (cx - b.x) * 0.0018;
+        ay += (cy - b.y) * 0.0018;
+
+        // alignment
+        avx /= cn; avy /= cn;
+        ax += (avx - b.vx) * 0.055;
+        ay += (avy - b.vy) * 0.055;
+
+        // separation
+        ax += sx * 0.9 * separationFactor;
+        ay += sy * 0.9 * separationFactor;
+      }
+
+      // Age-based trail kick (small jitter for organic feel)
+      b.life++;
+
+      // Point of interest (attraction)
+      const dxa = attractor.x - b.x;
+      const dya = attractor.y - b.y;
+      const da2 = dxa * dxa + dya * dya;
+      if (da2 < attract2 * 2.2) {
+        const d = Math.sqrt(da2) + 0.001;
+        if (doingScatter) {
+          // scatter: push away from the point
+          const f = (1 - d / (Math.max(W, H) * 0.7)) * 5.2 * scatter;
+          ax -= (dxa / d) * f;
+          ay -= (dya / d) * f;
+        } else if (pointer.active) {
+          // gentle attraction with a soft ring so flock encircles pointer
+          const ring = Math.max(W, H) * 0.14;
+          const pull = Math.min(1, d > 1 ? 1 : d);
+          const f = ((d - ring) / (ring * 3)) ;
+          ax += (dxa / d) * f * 0.9;
+          ay += (dya / d) * f * 0.9;
+        } else {
+          const f = 0.0016;
+          ax += (dxa / d) * f * 60;
+          ay += (dya / d) * f * 60;
+        }
+      }
+
+      // wind / drift field (very subtle)
+      const t = now * 0.0004;
+      ax += Math.sin(b.y * 0.006 + t) * 0.02;
+      ay += Math.cos(b.x * 0.005 + t * 1.3) * 0.015;
+
+      // flock bounds soft steering
+      const margin = 60;
+      if (b.x < margin) ax += (margin - b.x) * 0.004;
+      if (b.x > W - margin) ax -= (b.x - (W - margin)) * 0.004;
+      if (b.y < margin) ay += (margin - b.y) * 0.004;
+      if (b.y > H - margin) ay -= (b.y - (H - margin)) * 0.004;
+
+      // integrate
+      b.vx += ax * dt;
+      b.vy += ay * dt;
+
+      // clamp speed
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > maxSpeed) {
+        b.vx = (b.vx / sp) * maxSpeed;
+        b.vy = (b.vy / sp) * maxSpeed;
+      } else if (sp < minSpeed && sp > 0.0001) {
+        b.vx = (b.vx / sp) * minSpeed;
+        b.vy = (b.vy / sp) * minSpeed;
+      }
+
+      b.px = b.x;
+      b.py = b.y;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+    }
+
+    cohesionReadout = birds.length ? cohesionSum / (birds.length * 8) : 0;
+    const cv = document.getElementById("cohesionVal");
+    // map to a 0..1-ish readable metric
+    cv.textContent = Math.min(1, cohesionReadout).toFixed(2);
+  }
+
+  // ---------- Main render ----------
+  let lastTime = performance.now();
+  let frameSkip = 0;
+
+  function render(now) {
+    const dt = Math.min(2.4, (now - lastTime) / 16.6667) || 1;
+    lastTime = now;
+
+    step(now);
+
+    // ---- Trail fade: this is the signature afterimage effect ----
+    // Instead of clearing, we paint a semi-transparent navy wash so previous
+    // bird strokes persist and slowly dissolve -> calligraphic ribbons.
+    const fade = 0.055;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(16, 24, 40, " + fade + ")";
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw the static sky *underneath* trails by re-affixing it with a low alpha.
+    // This keeps the dusk palette visible while letting trails last.
+    ctx.globalAlpha = 0.16;
+    ctx.drawImage(skyCanvas, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+
+    // twinkles
+    drawTwinkles(now);
+
+    // ---- Birds as trail strokes ----
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+
+    // We draw two passes: a soft wide low-alpha pass, and a thin bright pass.
+    // Batch by alpha bucket to reduce state changes.
+    ctx.beginPath();
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      if (b.px === 0 && b.py === 0) continue;
+      const dx = b.x - b.px;
+      const dy = b.y - b.py;
+      const len2 = dx * dx + dy * dy;
+      if (len2 > 400) continue; // teleport guard
+      ctx.moveTo(b.px, b.py);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(141, 153, 174, 0.055)";
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // bright pass with peach tint on some birds
+    ctx.beginPath();
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      if (b.px === 0 && b.py === 0) continue;
+      const dx = b.x - b.px;
+      const dy = b.y - b.py;
+      if (dx * dx + dy * dy > 400) continue;
+      ctx.moveTo(b.px, b.py);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(233, 236, 239, 0.12)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Warm highlight: subset of birds (index hash) drawn peach for warmth scatter
+    ctx.beginPath();
+    for (let i = 0; i < birds.length; i += 17) {
+      const b = birds[i];
+      if (b.px === 0 && b.py === 0) continue;
+      const dx = b.x - b.px;
+      const dy = b.y - b.py;
+      if (dx * dx + dy * dy > 400) continue;
+      ctx.moveTo(b.px, b.py);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(244, 162, 97, 0.16)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Bird "heads" — tiny luminous dots, only for nearer/larger screens
+    if (birds.length <= 1600) {
+      ctx.beginPath();
+      for (let i = 0; i < birds.length; i++) {
+        const b = birds[i];
+        ctx.moveTo(b.x + 0.6, b.y);
+        ctx.arc(b.x, b.y, 0.6, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "rgba(233, 236, 239, 0.22)";
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = "source-over";
+
+    // ---- Attractor marker ----
+    drawAttractor(now);
+
+    frameSkip++;
+    requestAnimationFrame(render);
+  }
+
+  function drawTwinkles(now) {
+    ctx.globalCompositeOperation = "lighter";
+    const t = now;
+    for (let i = 0; i < twinkles.length; i++) {
+      const s = twinkles[i];
+      const tw = 0.5 + 0.5 * Math.sin(t * s.speed * 60 + s.phase);
+      const a = s.base * (0.35 + 0.65 * tw);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#E9ECEF";
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawAttractor(now) {
+    if (!pointer.active) return;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
+    const r = 6 + pulse * 2;
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 34);
+    g.addColorStop(0, "rgba(244, 162, 97, 0.28)");
+    g.addColorStop(1, "rgba(244, 162, 97, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pointer.x, pointer.y, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(244, 162, 97, 0.5)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(pointer.x, pointer.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // ---------- Resize ----------
+  let resizeTimer = 0;
+  function resize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(doResize, 60);
+  }
+  function doResize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    buildSky();
+    buildTwinkles();
+
+    if (!birds.length) {
+      initBirds();
+    } else {
+      // keep birds in bounds
+      for (let i = 0; i < birds.length; i++) {
+        const b = birds[i];
+        b.x = Math.min(W - 2, Math.max(2, b.x));
+        b.y = Math.min(H - 2, Math.max(2, b.y));
+      }
+    }
+
+    // fill base
+    ctx.fillStyle = PAL.navy;
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(skyCanvas, 0, 0, W, H);
+
+    if (!pointer.active) {
+      pointer.x = W * 0.5;
+      pointer.y = H * 0.42;
+      attractor.x = pointer.x;
+      attractor.y = pointer.y;
+    }
+  }
+
+  // ---------- Input ----------
+  function setPointer(x, y) {
+    pointer.x = x;
+    pointer.y = y;
+    pointer.active = true;
+    pointer.lastMove = performance.now();
+    if (!attractor.x) { attractor.x = x; attractor.y = y; }
+  }
+
+  window.addEventListener("pointermove", function (e) {
+    setPointer(e.clientX, e.clientY);
+  }, { passive: true });
+
+  window.addEventListener("pointerdown", function (e) {
+    setPointer(e.clientX, e.clientY);
+    scatter = 1;
+    // ripple ring visual
+    spawnRipple(e.clientX, e.clientY);
+  }, { passive: true });
+
+  window.addEventListener("pointerleave", function () {
+    pointer.active = false;
+  });
+
+  // touch handling is covered by pointer events, but prevent scroll on drag
+  canvas.addEventListener("touchmove", function (e) {
+    if (e.touches.length) {
+      setPointer(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: true });
+
+  // ---------- Ripples (scatter feedback) ----------
+  let ripples = [];
+  function spawnRipple(x, y) {
+    ripples.push({ x: x, y: y, r: 0, life: 1 });
+  }
+
+  // Ripples drawn inside main loop? Simpler: fold into render via overlay fn.
+  // We'll patch render by drawing ripples in drawAttractor-adjacent code.
+  // (Append to render by monkey technique is messy; instead draw here via raf side loop.)
+  // Use a dedicated lightweight loop for ripples on the same context.
+  function rippleLoop() {
+    // draw ripples fading (they're additive and short-lived)
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += 9;
+      rp.life -= 0.028;
+      if (rp.life <= 0) { ripples.splice(i, 1); continue; }
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(244, 162, 97, " + (rp.life * 0.35) + ")";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalCompositeOperation = "source-over";
+    }
+    requestAnimationFrame(rippleLoop);
+  }
+
+  // ---------- Sliders ----------
+  const sepInput = document.getElementById("separation");
+  const speedInput = document.getElementById("speed");
+  const sepVal = document.getElementById("sepVal");
+  const speedVal = document.getElementById("speedVal");
+
+  sepInput.addEventListener("input", function () {
+    separationFactor = parseFloat(this.value);
+    sepVal.textContent = separationFactor.toFixed(1);
+  });
+  speedInput.addEventListener("input", function () {
+    speedFactor = parseFloat(this.value);
+    speedVal.textContent = speedFactor.toFixed(1);
+  });
+
+  // ---------- Boot ----------
+  doResize();
+  lastTime = performance.now();
+  step.last = performance.now();
+  requestAnimationFrame(render);
+  requestAnimationFrame(rippleLoop);
+})();
+</script>
+</body>
+</html>

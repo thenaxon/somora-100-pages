@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rings — a tree-ring portrait</title>
+<style>
+  :root{
+    --heart:#8a5a33;
+    --early:#d9b98a;
+    --late:#5c3a21;
+    --paper:#f2ead9;
+    --ink:#2a2118;
+    --fire:#b23a2a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:Garamond,"EB Garamond","Times New Roman",Times,serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 700px at 72% 12%, rgba(255,252,243,.75), transparent 62%),
+      radial-gradient(900px 700px at 12% 90%, rgba(138,90,51,.07), transparent 60%),
+      var(--paper);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{display:flex;min-height:100vh;align-items:stretch}
+  .stage{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    padding:18px;min-width:0;
+  }
+  canvas{
+    display:block;width:min(92vmin,680px);aspect-ratio:1/1;
+    touch-action:none;cursor:crosshair;
+  }
+  aside{
+    width:308px;flex:none;
+    border-left:1px solid rgba(42,33,24,.22);
+    background:rgba(255,253,247,.35);
+    padding:26px 22px 30px;
+    overflow-y:auto;max-height:100vh;
+  }
+  header h1{
+    font-size:30px;font-weight:600;text-transform:uppercase;
+    letter-spacing:.42em;text-indent:.42em;text-align:center;
+    color:var(--ink);
+  }
+  header .sub{
+    text-align:center;font-style:italic;font-size:13.5px;
+    color:var(--late);margin-top:6px;letter-spacing:.04em;
+  }
+  .rule{
+    height:1px;margin:16px auto 18px;width:72%;
+    background:linear-gradient(90deg,transparent,rgba(92,58,33,.5),transparent);
+  }
+  .controls{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+  button#regen{
+    font-family:inherit;font-size:15px;letter-spacing:.14em;text-transform:uppercase;
+    padding:10px 12px;cursor:pointer;color:var(--paper);
+    background:var(--heart);border:1px solid var(--late);border-radius:3px;
+    transition:background .25s,transform .15s;
+  }
+  button#regen:hover{background:var(--late)}
+  button#regen:active{transform:translateY(1px)}
+  .ctl{display:flex;align-items:center;gap:10px;font-size:14.5px}
+  .ctl label{flex:none;width:74px;font-style:italic;color:var(--late)}
+  .ctl input[type=range]{flex:1;accent-color:var(--heart);min-width:0}
+  .ctl output{flex:none;width:2.4em;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--late)}
+  .toggle{display:flex;align-items:center;gap:9px;font-size:15px;cursor:pointer;user-select:none}
+  .toggle input{accent-color:var(--fire);width:15px;height:15px;cursor:pointer}
+  .story{
+    font-size:15px;line-height:1.55;font-style:italic;color:var(--late);
+    border-top:1px solid rgba(92,58,33,.25);border-bottom:1px solid rgba(92,58,33,.25);
+    padding:12px 2px;margin-bottom:14px;
+  }
+  h2{
+    font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.3em;
+    color:var(--heart);margin:14px 0 8px;
+  }
+  .hint{font-size:12.5px;font-style:italic;color:rgba(42,33,24,.6);margin-bottom:8px}
+  #legendList{list-style:none;display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+  #legendList li{
+    font-size:14px;padding:4px 8px;border-radius:3px;cursor:default;
+    border:1px solid transparent;line-height:1.35;
+  }
+  #legendList li:hover{background:rgba(178,58,42,.1);border-color:rgba(178,58,42,.4)}
+  #legendList li b{color:var(--fire);font-weight:600;margin-right:6px}
+  #years{list-style:none;display:flex;flex-direction:column}
+  #years li{
+    display:flex;align-items:center;gap:10px;
+    padding:4.5px 8px;border-radius:3px;cursor:default;
+    border:1px solid transparent;transition:background .12s;
+  }
+  #years li:hover,#years li.hot{
+    background:rgba(138,90,51,.13);border-color:rgba(92,58,33,.4);
+  }
+  #years .yr{width:3.1em;font-variant-numeric:tabular-nums;font-size:14px}
+  #years .bar{
+    flex:1;height:5px;border-radius:2px;overflow:hidden;
+    background:rgba(92,58,33,.14);
+  }
+  #years .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--heart),var(--late))}
+  #years li.wet .bar i{background:linear-gradient(90deg,#c69a5c,#a97b45)}
+  #years li.drought .bar i{background:var(--late)}
+  #years li.fire .bar i{background:linear-gradient(90deg,var(--heart),var(--fire))}
+  #years .tag{width:4.6em;text-align:right;font-style:italic;font-size:12.5px;color:var(--late)}
+  #years li.fire .tag{color:var(--fire)}
+  #years li.drought .tag{color:#7a4a26}
+  #years li.seedling .tag{color:var(--heart)}
+  footer{
+    margin-top:22px;padding-top:10px;text-align:center;
+    font-size:11.5px;font-style:italic;letter-spacing:.08em;color:rgba(42,33,24,.5);
+  }
+  #tip{
+    position:fixed;left:0;top:0;z-index:30;pointer-events:none;
+    background:var(--ink);color:var(--paper);
+    font-size:13.5px;line-height:1.35;padding:7px 11px;border-radius:3px;
+    max-width:230px;opacity:0;transition:opacity .15s;
+    box-shadow:0 3px 14px rgba(42,33,24,.35);
+  }
+  #tip.on{opacity:1}
+  #tip strong{color:var(--early);font-weight:600;margin-right:5px;font-variant-numeric:tabular-nums}
+  @media (max-width:760px){
+    .wrap{flex-direction:column}
+    aside{width:100%;max-height:none;border-left:none;border-top:1px solid rgba(42,33,24,.22)}
+    canvas{width:min(94vw,560px)}
+    header h1{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <canvas id="tree" aria-label="A generative tree-ring portrait. Concentric wobbly rings encode a fictional climate history."></canvas>
+  </div>
+  <aside>
+    <header>
+      <h1>Rings</h1>
+      <p class="sub">a dendrochronological portrait · <span id="seed">specimen no. —</span></p>
+    </header>
+    <div class="rule"></div>
+    <div class="controls">
+      <button id="regen" type="button">Plant a new tree</button>
+      <div class="ctl">
+        <label for="rings">Rings</label>
+        <input type="range" id="rings" min="12" max="42" step="1" value="28">
+        <output id="ringsOut">28</output>
+      </div>
+      <div class="ctl">
+        <label for="waviness">Waviness</label>
+        <input type="range" id="waviness" min="0" max="100" step="1" value="55">
+        <output id="waveOut">55</output>
+      </div>
+      <label class="toggle"><input type="checkbox" id="read"> Read the tree</label>
+    </div>
+    <p class="story" id="story"></p>
+    <div id="legend" hidden>
+      <h2>Field notes</h2>
+      <ol id="legendList"></ol>
+    </div>
+    <h2>The years</h2>
+    <p class="hint">Oldest at the top. A wider band is a wetter year — hover a band to find it on the disc.</p>
+    <ul id="years"></ul>
+    <footer>fictional climate · piece 049 of 100</footer>
+  </aside>
+</div>
+<div id="tip" role="status"></div>
+<script>
+(function(){
+"use strict";
+var TAU = Math.PI * 2, S = 220;
+var COL = {
+  paper:'#f2ead9', early:'#d9b98a', late:'#5c3a21',
+  heart:'#8a5a33', ink:'#2a2118', fire:'#b23a2a'
+};
+var NOTES = {
+  ordinary:'an ordinary year',
+  wet:'a wet year — wide and generous',
+  drought:'a drought year — thin and thirsty',
+  fire:'a fire scar — the tree healed over flame',
+  seedling:'the first year after germination'
+};
+var TAGS = { ordinary:'—', wet:'wet', drought:'drought', fire:'fire', seedling:'pith' };
+
+var cv = document.getElementById('tree'), ctx = cv.getContext('2d');
+var listEl = document.getElementById('years');
+var legendEl = document.getElementById('legendList');
+var legendWrap = document.getElementById('legend');
+var tip = document.getElementById('tip');
+var storyEl = document.getElementById('story');
+var seedEl = document.getElementById('seed');
+var ringsIn = document.getElementById('rings'), ringsOut = document.getElementById('ringsOut');
+var waveIn = document.getElementById('waviness'), waveOut = document.getElementById('waveOut');
+var readIn = document.getElementById('read');
+var regenBtn = document.getElementById('regen');
+
+var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var seed = (Math.random() * 1e9) >>> 0;
+var rings = [], annotations = [], n = 0;
+var side = 0, dpr = 1, cx = 0, cy = 0, margin = 0, maxR = 0;
+var hoverIdx = -1, done = true, lastReveal = 1e9, animId = 0;
+
+var cosT = new Float32Array(S), sinT = new Float32Array(S);
+for (var s0 = 0; s0 < S; s0++) { var th0 = s0 / S * TAU; cosT[s0] = Math.cos(th0); sinT[s0] = Math.sin(th0); }
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function easeOutCubic(p){ return 1 - Math.pow(1 - p, 3); }
+
+/* ---------- model ---------- */
+
+function generate(){
+  n = +ringsIn.value;
+  var rnd = mulberry32(seed);
+  var year0 = 2026 - n + 1;
+  var types = new Array(n).fill('ordinary');
+  types[0] = 'seedling';
+
+  var dLen = Math.min(9, 5 + Math.floor(rnd() * 5));
+  var dStart = 2 + Math.floor(rnd() * Math.max(1, n - dLen - 3));
+  for (var k = 0; k < dLen; k++) types[dStart + k] = 'drought';
+
+  var fr = rnd();
+  var fCount = fr < 0.4 ? 0 : (fr < 0.85 ? 1 : 2);
+  var fireIdx = [];
+  for (var f = 0; f < fCount; f++){
+    var idx = 2 + Math.floor(rnd() * (n - 4)), guard = 0;
+    while ((types[idx] !== 'ordinary' || fireIdx.indexOf(idx) >= 0) && guard++ < 50)
+      idx = 2 + Math.floor(rnd() * (n - 4));
+    types[idx] = 'fire'; fireIdx.push(idx);
+  }
+  for (var i = 1; i < n; i++)
+    if (types[i] === 'ordinary' && rnd() < 0.14) types[i] = 'wet';
+
+  var W = { ordinary:0.95, wet:1.75, drought:0.42, fire:1.05, seedling:0.7 };
+  rings = [];
+  for (var j = 0; j < n; j++){
+    var w = W[types[j]] * (0.72 + 0.5 * (n === 1 ? 1 : j / (n - 1)));
+    var harm = [];
+    for (var h = 0; h < 5; h++)
+      harm.push({ k: 1 + Math.floor(rnd() * 6), ph: rnd() * TAU, a: rnd() * 2 - 1 });
+    var hatch = [];
+    for (var t = 0; t < 14; t++) hatch.push(rnd() * TAU);
+    rings.push({
+      year: year0 + j, type: types[j], w: w,
+      tone: types[j] === 'wet' ? '#e7cd9f'
+          : types[j] === 'drought' ? '#d0ae7f'
+          : (j % 2 ? '#d9b98a' : '#e0c294'),
+      harmonics: harm, hatch: hatch,
+      scar: types[j] === 'fire' ? { a: rnd() * TAU, span: 0.55 + rnd() * 0.65 } : null,
+      anchor: rnd() * TAU,
+      rIn: 0, rOut: 0, spacing: 1, lw: 1, off: new Float32Array(S)
+    });
+  }
+  buildNarrative();
+}
+
+function buildNarrative(){
+  annotations = [];
+  var droughtIdx = [], wetIdx = [], i;
+  for (i = 0; i < n; i++){
+    if (rings[i].type === 'drought') droughtIdx.push(i);
+    if (rings[i].type === 'wet') wetIdx.push(i);
+  }
+  if (droughtIdx.length){
+    var a = droughtIdx[0], b = droughtIdx[droughtIdx.length - 1], m = (a + b) >> 1;
+    annotations.push({ ring: m, angle: rings[m].anchor,
+      text: rings[a].year + '–' + rings[b].year + ' · the long drought' });
+  }
+  for (i = 0; i < n; i++)
+    if (rings[i].type === 'fire')
+      annotations.push({ ring: i, angle: rings[i].scar.a, text: rings[i].year + ' · a fire scar' });
+  wetIdx.sort(function(x, y){ return rings[y].w - rings[x].w; }).slice(0, 3)
+        .sort(function(x, y){ return x - y; })
+        .forEach(function(wi){
+          annotations.push({ ring: wi, angle: rings[wi].anchor, text: rings[wi].year + ' · a wet season' });
+        });
+  annotations.forEach(function(an, k){ an.num = k + 1; });
+
+  var fireIdx = [];
+  for (i = 0; i < n; i++) if (rings[i].type === 'fire') fireIdx.push(i);
+  var txt = 'A fiction of ' + n + ' rings';
+  if (droughtIdx.length)
+    txt += ', pressed tight between ' + rings[droughtIdx[0]].year + ' and ' +
+           rings[droughtIdx[droughtIdx.length - 1]].year + ' by a long drought';
+  else
+    txt += ' with no great drought to mark it';
+  txt += fireIdx.length
+    ? '. Fire wrote on it in ' + fireIdx.map(function(fi){ return rings[fi].year; }).join(' and ') +
+      '; the tree grew around the wound'
+    : '. It never knew fire';
+  txt += '. ' + wetIdx.length + ' wet season' + (wetIdx.length === 1 ? '' : 's') +
+         ' stand out as wide bright bands.';
+  storyEl.textContent = txt;
+}
+
+/* ---------- geometry ---------- */
+
+function layoutRings(){
+  var pith = 5, total = Math.max(10, maxR - pith);
+  var sum = 0; rings.forEach(function(g){ sum += g.w; });
+  var sc = total / sum, r = pith;
+  rings.forEach(function(g){
+    g.rIn = r; g.rOut = r + g.w * sc; g.spacing = g.rOut - g.rIn;
+    g.lw = Math.max(0.7, g.spacing * (g.type === 'drought' ? 0.28 : 0.16));
+    r = g.rOut;
+  });
+}
+
+function computeOffsets(){
+  var wave = (+waveIn.value) / 100;
+  rings.forEach(function(g){
+    var sumA = 0;
+    g.harmonics.forEach(function(h){ sumA += Math.abs(h.a); });
+    var target = g.spacing * 0.33 * wave;
+    var kk = sumA > 0 ? target / sumA : 0;
+    for (var s = 0; s < S; s++){
+      var th = s / S * TAU, v = 0;
+      for (var h = 0; h < g.harmonics.length; h++){
+        var hm = g.harmonics[h];
+        v += hm.a * Math.sin(hm.k * th + hm.ph);
+      }
+      g.off[s] = v * kk;
+    }
+  });
+}
+
+/* ---------- drawing ---------- */
+
+function bandPath(g){
+  ctx.beginPath();
+  var s, t, r;
+  for (s = 0; s <= S; s++){
+    t = s % S; r = g.rOut + g.off[t];
+    var x = cx + cosT[t] * r, y = cy + sinT[t] * r;
+    if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  for (s = S; s >= 0; s--){
+    t = s % S; r = g.rIn + g.off[t];
+    ctx.lineTo(cx + cosT[t] * r, cy + sinT[t] * r);
+  }
+  ctx.closePath();
+}
+
+function outerPath(g){
+  ctx.beginPath();
+  for (var s = 0; s <= S; s++){
+    var t = s % S, r = g.rOut + g.off[t];
+    var x = cx + cosT[t] * r, y = cy + sinT[t] * r;
+    if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+}
+
+function scarPath(g){
+  var a = g.scar.a, half = g.scar.span / 2, steps = 22;
+  ctx.beginPath();
+  for (var s = 0; s <= steps; s++){
+    var th = a - half + g.scar.span * s / steps;
+    var tt = ((Math.round(th / TAU * S) % S) + S) % S;
+    var r = g.rOut + g.off[tt];
+    var x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
+    if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  var ar = g.rIn + g.spacing * 0.3;
+  ctx.lineTo(cx + Math.cos(a) * ar, cy + Math.sin(a) * ar);
+  ctx.closePath();
+}
+
+function drawHatch(g){
+  ctx.strokeStyle = 'rgba(42,33,24,0.08)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (var i = 0; i < g.hatch.length; i++){
+    var a = g.hatch[i], c = Math.cos(a), s = Math.sin(a);
+    var r1 = g.rIn + g.spacing * 0.14, r2 = g.rOut - g.lw * 0.7;
+    if (r2 <= r1) continue;
+    ctx.moveTo(cx + c * r1, cy + s * r1);
+    ctx.lineTo(cx + c * r2, cy + s * r2);
+  }
+  ctx.stroke();
+}
+
+function draw(revealPx){
+  lastReveal = revealPx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, side, side);
+
+  var sg = ctx.createRadialGradient(cx, cy, maxR * 0.85, cx, cy, maxR + 14);
+  sg.addColorStop(0, 'rgba(42,33,24,0)');
+  sg.addColorStop(0.8, 'rgba(42,33,24,0.10)');
+  sg.addColorStop(1, 'rgba(42,33,24,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(cx, cy, maxR + 14, 0, TAU); ctx.fill();
+
+  ctx.save();
+  if (revealPx < maxR + margin){
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.001, revealPx), 0, TAU); ctx.clip();
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, maxR, 0, TAU);
+  ctx.fillStyle = '#d5b384'; ctx.fill();
+
+  for (var i = 0; i < rings.length; i++){
+    var g = rings[i];
+    if (g.rIn >= revealPx) break;
+    bandPath(g);
+    ctx.fillStyle = g.tone;
+    ctx.fill();
+    outerPath(g);
+    ctx.strokeStyle = COL.late;
+    ctx.lineWidth = g.lw;
+    ctx.stroke();
+    drawHatch(g);
+    if (g.scar){
+      scarPath(g);
+      ctx.fillStyle = 'rgba(28,16,9,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = COL.fire;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, TAU);
+  ctx.fillStyle = COL.heart; ctx.fill();
+  ctx.strokeStyle = 'rgba(42,33,24,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  var vg = ctx.createRadialGradient(cx, cy, maxR * 0.55, cx, cy, maxR);
+  vg.addColorStop(0, 'rgba(42,33,24,0)');
+  vg.addColorStop(1, 'rgba(42,33,24,0.10)');
+  ctx.fillStyle = vg;
+  ctx.beginPath(); ctx.arc(cx, cy, maxR, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, maxR, 0, TAU);
+  ctx.strokeStyle = 'rgba(42,33,24,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+
+  if (!done && revealPx > 2 && revealPx < maxR){
+    ctx.beginPath(); ctx.arc(cx, cy, revealPx, 0, TAU);
+    ctx.strokeStyle = 'rgba(178,58,42,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+
+  if (hoverIdx >= 0 && hoverIdx < rings.length) highlight(hoverIdx);
+  if (readIn.checked) drawAnnotations(revealPx);
+}
+
+function highlight(i){
+  var g = rings[i];
+  bandPath(g);
+  ctx.fillStyle = 'rgba(178,58,42,0.16)';
+  ctx.fill();
+  outerPath(g);
+  ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.beginPath();
+  for (var s = 0; s <= S; s++){
+    var t = s % S, r = g.rIn + g.off[t];
+    var x = cx + cosT[t] * r, y = cy + sinT[t] * r;
+    if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(42,33,24,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function drawAnnotations(revealPx){
+  if (side < 320) return;
+  ctx.font = '11px Garamond, "Times New Roman", serif';
+  for (var i = 0; i < annotations.length; i++){
+    var an = annotations[i], g = rings[an.ring];
+    if (!g || g.rOut > revealPx) continue;
+    var c = Math.cos(an.angle), s = Math.sin(an.angle);
+    var r0 = (g.rIn + g.rOut) / 2, r1 = maxR + margin * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(cx + c * r0, cy + s * r0);
+    ctx.lineTo(cx + c * r1, cy + s * r1);
+    ctx.strokeStyle = 'rgba(42,33,24,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+    var x = cx + c * r1, y = cy + s * r1;
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU);
+    ctx.fillStyle = COL.paper; ctx.fill();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = COL.ink;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(an.num), x, y + 0.5);
+  }
+}
+
+/* ---------- interaction ---------- */
+
+function placeTip(e){
+  var r = tip.getBoundingClientRect();
+  var x = e.clientX + 16, y = e.clientY + 18;
+  if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - 12;
+  if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - 12;
+  tip.style.left = x + 'px';
+  tip.style.top = y + 'px';
+}
+
+function setHover(i, evt){
+  if (i === hoverIdx){
+    if (evt && i >= 0) placeTip(evt);
+    return;
+  }
+  hoverIdx = i;
+  var lis = listEl.children;
+  for (var k = 0; k < lis.length; k++)
+    lis[k].classList.toggle('hot', k === i);
+  if (i >= 0){
+    var g = rings[i];
+    tip.innerHTML = '<strong>' + g.year + '</strong>' + NOTES[g.type];
+    tip.classList.add('on');
+    if (evt){
+      placeTip(evt);
+      if (lis[i]) lis[i].scrollIntoView({ block: 'nearest' });
+    } else {
+      tip.classList.remove('on');
+    }
+  } else {
+    tip.classList.remove('on');
+  }
+  draw(done ? 1e9 : lastReveal);
+}
+
+cv.addEventListener('pointermove', function(e){
+  var rect = cv.getBoundingClientRect();
+  var x = e.clientX - rect.left, y = e.clientY - rect.top;
+  var r = Math.hypot(x - cx, y - cy);
+  var idx = -1;
+  for (var i = 0; i < rings.length; i++){
+    if (r >= rings[i].rIn && r < rings[i].rOut){ idx = i; break; }
+  }
+  setHover(idx, e);
+});
+cv.addEventListener('pointerleave', function(){ setHover(-1, null); });
+
+listEl.addEventListener('pointerover', function(e){
+  var li = e.target.closest('li');
+  if (li) setHover(+li.dataset.i, null);
+});
+listEl.addEventListener('pointerleave', function(){ setHover(-1, null); });
+legendEl.addEventListener('pointerover', function(e){
+  var li = e.target.closest('li');
+  if (li) setHover(+li.dataset.i, null);
+});
+legendEl.addEventListener('pointerleave', function(){ setHover(-1, null); });
+
+readIn.addEventListener('change', function(){
+  legendWrap.hidden = !readIn.checked;
+  draw(done ? 1e9 : lastReveal);
+});
+
+ringsIn.addEventListener('input', function(){
+  ringsOut.textContent = ringsIn.value;
+  hoverIdx = -1;
+  generate(); buildList(); buildLegend();
+  layoutRings(); computeOffsets();
+  cancelAnimationFrame(animId); done = true; draw(1e9);
+});
+waveIn.addEventListener('input', function(){
+  waveOut.textContent = waveIn.value;
+  computeOffsets(); draw(done ? 1e9 : lastReveal);
+});
+regenBtn.addEventListener('click', function(){
+  seed = (Math.random() * 1e9) >>> 0;
+  refreshSeed();
+  hoverIdx = -1; tip.classList.remove('on');
+  generate(); buildList(); buildLegend();
+  layoutRings(); computeOffsets();
+  play();
+});
+
+/* ---------- panel ---------- */
+
+function refreshSeed(){
+  seedEl.textContent = 'specimen no. ' + (1000 + seed % 9000);
+}
+
+function buildList(){
+  listEl.innerHTML = '';
+  var maxW = 0;
+  rings.forEach(function(g){ if (g.w > maxW) maxW = g.w; });
+  rings.forEach(function(g, i){
+    var li = document.createElement('li');
+    li.className = g.type;
+    li.dataset.i = i;
+    var pct = Math.max(6, Math.round(g.w / maxW * 100));
+    li.innerHTML =
+      '<span class="yr">' + g.year + '</span>' +
+      '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="tag">' + TAGS[g.type] + '</span>';
+    listEl.appendChild(li);
+  });
+}
+
+function buildLegend(){
+  legendEl.innerHTML = '';
+  annotations.forEach(function(an){
+    var li = document.createElement('li');
+    li.dataset.i = an.ring;
+    li.innerHTML = '<b>' + an.num + '</b>' + an.text;
+    legendEl.appendChild(li);
+  });
+}
+
+/* ---------- animation & sizing ---------- */
+
+function play(){
+  cancelAnimationFrame(animId);
+  if (reduced){ done = true; draw(1e9); return; }
+  done = false;
+  var t0 = performance.now(), dur = 1700;
+  function step(t){
+    var p = Math.min(1, (t - t0) / dur);
+    draw(easeOutCubic(p) * (maxR + margin + 10));
+    if (p < 1){ animId = requestAnimationFrame(step); }
+    else { done = true; draw(1e9); }
+  }
+  animId = requestAnimationFrame(step);
+}
+
+function resize(){
+  dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  side = cv.clientWidth || 320;
+  cv.width = Math.round(side * dpr);
+  cv.height = Math.round(side * dpr);
+  margin = side * 0.085;
+  maxR = side / 2 - margin;
+  cx = cy = side / 2;
+  layoutRings(); computeOffsets();
+  draw(done ? 1e9 : lastReveal);
+}
+
+var resizeTick = 0;
+window.addEventListener('resize', function(){
+  cancelAnimationFrame(resizeTick);
+  resizeTick = requestAnimationFrame(resize);
+});
+
+/* ---------- init ---------- */
+
+refreshSeed();
+generate();
+buildList();
+buildLegend();
+resize();
+play();
+})();
+</script>
+</body>
+</html>

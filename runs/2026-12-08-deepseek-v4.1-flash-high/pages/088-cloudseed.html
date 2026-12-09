@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#EAF6FF">
+<title>Cloudseed — Weather, on subscription</title>
+<style>
+  :root{
+    --sky:#EAF6FF;
+    --navy:#15324B;
+    --blue:#57A0D3;
+    --sun:#F2C14E;
+    --white:#FFFFFF;
+    --muted:#587286;
+    --line:rgba(21,50,75,.09);
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--navy);
+    background:var(--sky);
+    min-height:100vh;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:
+      radial-gradient(60vw 60vw at 88% -12%, rgba(242,193,78,.24), transparent 62%),
+      radial-gradient(70vw 55vw at -6% 8%, rgba(87,160,211,.22), transparent 64%),
+      linear-gradient(180deg,#EAF6FF 0%,#F6FBFF 46%,#FFFFFF 100%);
+  }
+  ::selection{background:rgba(242,193,78,.5);color:var(--navy)}
+  a{color:inherit}
+  :focus-visible{outline:3px solid rgba(87,160,211,.55);outline-offset:3px}
+  .sr-only{
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+    overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;
+  }
+  #fx{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    pointer-events:none;
+    z-index:40;
+  }
+
+  .site-header{
+    position:sticky;
+    top:0;
+    z-index:50;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:18px;
+    padding:12px clamp(16px,4vw,44px);
+    background:rgba(255,255,255,.72);
+    -webkit-backdrop-filter:blur(16px) saturate(1.2);
+    backdrop-filter:blur(16px) saturate(1.2);
+    border-bottom:1px solid rgba(21,50,75,.06);
+  }
+  .brand{
+    display:inline-flex;
+    align-items:center;
+    gap:9px;
+    text-decoration:none;
+    color:var(--navy);
+    font-weight:800;
+    font-size:1.06rem;
+    letter-spacing:-.025em;
+  }
+  .brand svg{width:30px;height:21px;flex:none;display:block}
+  .main-nav{display:flex;align-items:center;gap:clamp(16px,2.4vw,28px)}
+  .main-nav a{
+    font-size:.9rem;
+    font-weight:650;
+    color:#4C6578;
+    text-decoration:none;
+    padding:6px 1px;
+    transition:color .2s ease;
+  }
+  .main-nav a:hover{color:var(--navy)}
+
+  .btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    border:1px solid transparent;
+    border-radius:999px;
+    padding:13px 23px;
+    font:inherit;
+    font-weight:750;
+    font-size:.94rem;
+    text-decoration:none;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:transform .22s ease,box-shadow .22s ease,background .22s ease,color .22s ease,border-color .22s ease;
+  }
+  .btn:hover{transform:translateY(-2px)}
+  .btn-primary{
+    background:var(--navy);
+    color:#fff;
+    box-shadow:0 12px 24px -12px rgba(21,50,75,.7);
+  }
+  .btn-primary:hover{background:#1c405d;box-shadow:0 18px 30px -14px rgba(21,50,75,.75)}
+  .btn-ghost{
+    background:rgba(255,255,255,.9);
+    border-color:rgba(21,50,75,.15);
+    color:var(--navy);
+  }
+  .btn-ghost:hover{background:#fff;border-color:rgba(21,50,75,.28)}
+  .btn-small{padding:9px 17px;font-size:.86rem}
+  .btn .arrow{font-size:1.05em;line-height:1;transform:translateY(-1px);transition:transform .2s ease}
+  .btn:hover .arrow{transform:translate(2px,-1px)}
+
+  .hero{
+    max-width:1180px;
+    margin:0 auto;
+    padding:clamp(38px,7vw,84px) clamp(18px,4vw,44px) clamp(28px,5vw,58px);
+    display:grid;
+    grid-template-columns:1.03fr .97fr;
+    align-items:center;
+    gap:clamp(20px,4vw,48px);
+  }
+  .hero-copy{
+    position:relative;
+    z-index:2;
+    animation:rise .9s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .eyebrow{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin:0 0 18px;
+    padding:7px 13px;
+    border-radius:999px;
+    background:rgba(255,255,255,.82);
+    border:1px solid rgba(21,50,75,.08);
+    font-size:.68rem;
+    font-weight:800;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:#4C6578;
+    box-shadow:0 6px 16px -12px rgba(21,50,75,.45);
+  }
+  .eyebrow::before{
+    content:"";
+    width:7px;height:7px;border-radius:50%;
+    background:var(--sun);
+    box-shadow:0 0 0 3px rgba(242,193,78,.24);
+  }
+  .eyebrow.alt::before{
+    background:var(--blue);
+    box-shadow:0 0 0 3px rgba(87,160,211,.24);
+  }
+  h1{
+    font-size:clamp(2.7rem,6.5vw,4.8rem);
+    line-height:.96;
+    letter-spacing:-.045em;
+    font-weight:850;
+    margin:0 0 20px;
+    max-width:11ch;
+  }
+  h1 .accent{
+    color:var(--blue);
+    padding:0 .04em;
+    border-radius:6px;
+    background:linear-gradient(180deg,transparent 60%,rgba(242,193,78,.58) 60%,rgba(242,193,78,.58) 91%,transparent 91%);
+  }
+  .lede{
+    font-size:clamp(1rem,1.35vw,1.12rem);
+    line-height:1.65;
+    color:#4E6A7E;
+    max-width:43ch;
+    margin:0 0 28px;
+  }
+  .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:30px}
+  .hero-stats{
+    display:flex;
+    flex-wrap:wrap;
+    gap:22px;
+    color:#5A7488;
+    font-size:.78rem;
+    line-height:1.3;
+  }
+  .hero-stats strong{
+    display:block;
+    color:var(--navy);
+    font-size:1rem;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:-.02em;
+    margin-bottom:2px;
+  }
+
+  .hero-art{
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:clamp(280px,36vw,420px);
+    animation:rise 1s .08s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .hero-art::before{
+    content:"";
+    position:absolute;
+    width:min(88%,460px);
+    aspect-ratio:1;
+    border-radius:50%;
+    background:radial-gradient(circle at 50% 42%, rgba(242,193,78,.30), rgba(242,193,78,0) 66%);
+    filter:blur(4px);
+    pointer-events:none;
+  }
+  .hero-cloud{
+    width:min(100%,560px);
+    height:auto;
+    overflow:visible;
+    position:relative;
+    z-index:1;
+    animation:floaty 7s ease-in-out infinite;
+    will-change:transform;
+  }
+  .cloud-body{animation:cloudsway 10s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  .eye{
+    animation:blink 6.4s ease-in-out infinite;
+    transform-box:fill-box;
+    transform-origin:center;
+  }
+  .drop{
+    animation:dropfall 3s ease-in infinite;
+    transform-box:fill-box;
+    transform-origin:center;
+    opacity:0;
+  }
+  .drops g:nth-child(1) .drop{animation-delay:.1s}
+  .drops g:nth-child(2) .drop{animation-delay:1.05s}
+  .drops g:nth-child(3) .drop{animation-delay:2s}
+  .orb{
+    position:absolute;
+    border-radius:50%;
+    pointer-events:none;
+    z-index:2;
+  }
+  .orb.o1{width:10px;height:10px;background:var(--sun);top:17%;left:12%;animation:bob 5s ease-in-out infinite}
+  .orb.o2{width:7px;height:7px;background:var(--blue);top:27%;right:9%;animation:bob 6.2s ease-in-out infinite .6s}
+  .orb.o3{
+    width:14px;height:14px;background:rgba(255,255,255,.9);
+    border:2px solid rgba(87,160,211,.5);
+    bottom:15%;left:19%;
+    animation:bob 7s ease-in-out infinite .3s;
+  }
+
+  .pricing{
+    max-width:1180px;
+    margin:0 auto;
+    padding:clamp(20px,4vw,38px) clamp(18px,4vw,44px) clamp(58px,8vw,96px);
+  }
+  .section-head{
+    text-align:center;
+    max-width:680px;
+    margin:0 auto clamp(28px,4vw,44px);
+  }
+  .section-head h2{
+    font-size:clamp(2rem,4.4vw,3rem);
+    line-height:1.02;
+    letter-spacing:-.04em;
+    font-weight:850;
+    margin:0 0 12px;
+  }
+  .section-head p{
+    margin:0;
+    color:#4E6A7E;
+    font-size:1rem;
+    line-height:1.6;
+  }
+  .billing{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    margin-top:24px;
+    padding:5px;
+    border-radius:999px;
+    background:#fff;
+    border:1px solid rgba(21,50,75,.09);
+    box-shadow:0 14px 30px -22px rgba(21,50,75,.7);
+  }
+  .bill-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    border:0;
+    background:transparent;
+    color:#5A7488;
+    font:inherit;
+    font-size:.88rem;
+    font-weight:750;
+    padding:9px 16px;
+    border-radius:999px;
+    cursor:pointer;
+    transition:background .25s ease,color .25s ease,box-shadow .25s ease;
+  }
+  .bill-btn.is-active{
+    background:var(--navy);
+    color:#fff;
+    box-shadow:0 8px 18px -10px rgba(21,50,75,.85);
+  }
+  .bill-btn .save{
+    font-size:.6rem;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    background:var(--sun);
+    color:var(--navy);
+    padding:3px 7px;
+    border-radius:999px;
+    font-weight:850;
+    line-height:1.1;
+  }
+  .bill-btn.is-active .save{background:rgba(255,255,255,.2);color:#fff}
+
+  .cards{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:clamp(14px,2vw,22px);
+    align-items:stretch;
+  }
+  .plan{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    padding:27px 24px 22px;
+    border-radius:26px;
+    border:1px solid rgba(21,50,75,.09);
+    background:
+      radial-gradient(120% 90% at 50% 0%, var(--accent-soft), transparent 62%),
+      rgba(255,255,255,.94);
+    box-shadow:0 22px 50px -34px rgba(21,50,75,.5);
+    transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease,border-color .35s ease;
+  }
+  .plan::before{
+    content:"";
+    position:absolute;
+    inset:0 0 auto;
+    height:5px;
+    border-radius:26px 26px 0 0;
+    background:var(--accent);
+    opacity:.9;
+  }
+  .plan:hover{
+    transform:translateY(-6px);
+    box-shadow:0 34px 60px -36px rgba(21,50,75,.58);
+  }
+  .plan.is-featured{
+    border-color:rgba(242,193,78,.62);
+    box-shadow:0 26px 56px -32px rgba(242,193,78,.65),0 22px 50px -34px rgba(21,50,75,.4);
+  }
+  .plan.is-selected{
+    box-shadow:0 0 0 2.5px var(--accent),0 34px 60px -34px rgba(21,50,75,.52);
+  }
+  .plan-badge{
+    position:absolute;
+    top:15px;
+    right:15px;
+    background:var(--sun);
+    color:var(--navy);
+    font-size:.58rem;
+    font-weight:850;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    padding:5px 9px;
+    border-radius:999px;
+    box-shadow:0 6px 12px -8px rgba(21,50,75,.6);
+  }
+  .plan-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .plan h3{
+    font-size:1.3rem;
+    letter-spacing:-.025em;
+    margin:0 0 4px;
+    font-weight:800;
+  }
+  .plan .tag{
+    margin:0;
+    color:#5A7488;
+    font-size:.84rem;
+    line-height:1.4;
+    max-width:20ch;
+  }
+  .plan-icon{
+    width:44px;height:44px;
+    flex:none;
+    border-radius:14px;
+    display:grid;
+    place-items:center;
+    background:var(--accent-soft);
+    color:var(--accent);
+  }
+  .plan-icon svg{width:26px;height:26px;display:block}
+  .price-block{display:flex;flex-direction:column;gap:3px}
+  .price-row{display:flex;align-items:flex-end;gap:7px;line-height:1;flex-wrap:wrap}
+  .price{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:clamp(2.5rem,4.2vw,3.1rem);
+    font-weight:700;
+    letter-spacing:-.06em;
+    display:inline-flex;
+    align-items:flex-start;
+    gap:1px;
+  }
+  .price .cur{
+    font-size:.46em;
+    font-weight:650;
+    color:#5A7488;
+    margin-top:.32em;
+    letter-spacing:0;
+  }
+  .amount{display:inline-block}
+  .amount.pop{animation:pricepop .45s cubic-bezier(.2,.8,.2,1)}
+  .per{
+    color:#5A7488;
+    font-size:.86rem;
+    font-weight:650;
+    margin-bottom:.52em;
+  }
+  .billed{margin:0;font-size:.73rem;color:#6B8497;line-height:1.35}
+  .feats{
+    list-style:none;
+    margin:0;
+    padding:16px 0 0;
+    border-top:1px solid rgba(21,50,75,.08);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    flex:1;
+  }
+  .feats li{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    font-size:.87rem;
+    line-height:1.35;
+    color:#3E5B70;
+  }
+  .feats li::before{
+    content:"";
+    flex:none;
+    width:6px;height:10px;
+    margin:4px 2px 0 1px;
+    border-right:2.5px solid var(--accent);
+    border-bottom:2.5px solid var(--accent);
+    transform:rotate(42deg);
+    border-radius:1px;
+  }
+  .choose{
+    width:100%;
+    border:1.5px solid var(--accent);
+    background:transparent;
+    color:var(--navy);
+    font:inherit;
+    font-weight:750;
+    font-size:.92rem;
+    padding:13px 16px;
+    border-radius:14px;
+    cursor:pointer;
+    transition:background .25s ease,color .25s ease,transform .2s ease,box-shadow .25s ease;
+  }
+  .choose:hover{
+    background:var(--accent);
+    color:var(--accent-ink);
+    transform:translateY(-1px);
+    box-shadow:0 14px 24px -16px rgba(21,50,75,.85);
+  }
+  .plan.is-selected .choose{
+    background:var(--accent);
+    color:var(--accent-ink);
+    box-shadow:0 12px 24px -14px rgba(21,50,75,.8);
+  }
+
+  .sim{
+    max-width:1180px;
+    margin:0 auto;
+    padding:0 clamp(18px,4vw,44px) clamp(54px,8vw,94px);
+  }
+  .sim-panel{
+    display:grid;
+    grid-template-columns:1.4fr .9fr;
+    gap:clamp(16px,3vw,28px);
+    padding:clamp(14px,2vw,22px);
+    border-radius:30px;
+    border:1px solid rgba(21,50,75,.08);
+    background:rgba(255,255,255,.93);
+    box-shadow:0 40px 80px -50px rgba(21,50,75,.65);
+  }
+  .sim-stage{
+    position:relative;
+    min-height:clamp(240px,32vw,360px);
+    border-radius:22px;
+    overflow:hidden;
+    background:#BFE8FF;
+    isolation:isolate;
+  }
+  .sim-stage canvas{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+  }
+  .sim-chip{
+    position:absolute;
+    top:14px;left:14px;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:7px 12px;
+    border-radius:999px;
+    background:rgba(255,255,255,.78);
+    -webkit-backdrop-filter:blur(8px);
+    backdrop-filter:blur(8px);
+    font-size:.7rem;
+    font-weight:850;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:var(--navy);
+    box-shadow:0 8px 18px -12px rgba(21,50,75,.55);
+  }
+  .sim-chip .dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--sun);
+    box-shadow:0 0 0 3px rgba(255,255,255,.45);
+    transition:background .3s ease;
+  }
+  .live-tag{
+    position:absolute;
+    right:14px;bottom:12px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.62rem;
+    letter-spacing:.16em;
+    color:rgba(255,255,255,.92);
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    text-shadow:0 1px 5px rgba(21,50,75,.5);
+  }
+  .live-tag::before{
+    content:"";
+    width:6px;height:6px;border-radius:50%;
+    background:var(--sun);
+    animation:pulse 1.6s ease-in-out infinite;
+  }
+  .sim-side{
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding:clamp(6px,1.4vw,18px) clamp(4px,1vw,10px);
+  }
+  .sim-side .eyebrow{margin-bottom:14px}
+  .sim-side h2{
+    font-size:clamp(1.9rem,3.4vw,2.6rem);
+    line-height:1;
+    letter-spacing:-.04em;
+    font-weight:850;
+    margin:0 0 10px;
+  }
+  .sim-side > p{
+    margin:0 0 18px;
+    color:#4E6A7E;
+    font-size:.94rem;
+    line-height:1.55;
+  }
+  .sim-now{
+    background:var(--sky);
+    border:1px solid rgba(87,160,211,.22);
+    border-radius:16px;
+    padding:12px 14px;
+    margin-bottom:18px;
+  }
+  .sim-now small{
+    display:block;
+    font-size:.58rem;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:#6B8497;
+    font-weight:850;
+    margin-bottom:4px;
+  }
+  .sim-now strong{
+    display:block;
+    font-size:1.05rem;
+    letter-spacing:-.015em;
+  }
+  .sim-now span{
+    display:block;
+    font-size:.78rem;
+    color:#5A7488;
+    margin-top:2px;
+    line-height:1.4;
+  }
+  .weather-range{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    height:14px;
+    border-radius:999px;
+    background:linear-gradient(90deg,#F2C14E 0%,#CDE8FA 42%,#57A0D3 70%,#15324B 100%);
+    outline:none;
+    margin:6px 0 11px;
+    cursor:pointer;
+    box-shadow:inset 0 1px 3px rgba(21,50,75,.2);
+  }
+  .weather-range::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:28px;height:28px;
+    border-radius:50%;
+    background:#fff;
+    border:3px solid var(--navy);
+    box-shadow:0 6px 14px -4px rgba(21,50,75,.55);
+    cursor:grab;
+    transition:transform .15s ease;
+  }
+  .weather-range::-webkit-slider-thumb:active{cursor:grabbing;transform:scale(1.08)}
+  .weather-range::-moz-range-thumb{
+    width:24px;height:24px;
+    border-radius:50%;
+    background:#fff;
+    border:3px solid var(--navy);
+    box-shadow:0 6px 14px -4px rgba(21,50,75,.55);
+    cursor:grab;
+  }
+  .weather-range::-moz-range-track{
+    height:14px;
+    background:transparent;
+    border:0;
+  }
+  .weather-range:focus-visible{
+    box-shadow:0 0 0 4px rgba(87,160,211,.35),inset 0 1px 3px rgba(21,50,75,.2);
+  }
+  .range-labels{
+    display:flex;
+    justify-content:space-between;
+    gap:6px;
+    font-size:.67rem;
+    font-weight:700;
+    color:#6B8497;
+    letter-spacing:.02em;
+  }
+  .sim-foot{
+    margin:12px 0 0;
+    font-size:.66rem;
+    color:#8AA1B1;
+    letter-spacing:.02em;
+  }
+
+  .site-footer{
+    max-width:1180px;
+    margin:0 auto;
+    padding:0 clamp(18px,4vw,44px) 38px;
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    gap:10px;
+    color:#6B8497;
+    font-size:.76rem;
+  }
+  .site-footer .f-brand{font-weight:750;color:var(--navy)}
+
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+  .reveal.is-in{opacity:1;transform:none}
+
+  @keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+  @keyframes floaty{0%,100%{transform:translateY(0) rotate(-.3deg)}50%{transform:translateY(-14px) rotate(.4deg)}}
+  @keyframes cloudsway{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
+  @keyframes blink{0%,93%,100%{transform:scaleY(1)}95%,97%{transform:scaleY(.08)}}
+  @keyframes dropfall{
+    0%{transform:translateY(0) scale(.9);opacity:0}
+    18%{opacity:.85}
+    78%{opacity:.65}
+    100%{transform:translateY(46px) scale(1);opacity:0}
+  }
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  @keyframes pricepop{0%{transform:translateY(6px);opacity:.35}100%{transform:none;opacity:1}}
+  @keyframes pulse{0%,100%{opacity:.4;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+
+  @media(max-width:900px){
+    .hero{grid-template-columns:1fr;text-align:center;padding-top:34px}
+    .hero-copy{display:flex;flex-direction:column;align-items:center}
+    h1{max-width:none}
+    .lede{max-width:45ch}
+    .hero-actions,.hero-stats{justify-content:center}
+    .hero-art{min-height:290px;margin-top:-6px}
+    .cards{grid-template-columns:1fr;max-width:440px;margin:0 auto}
+    .sim-panel{grid-template-columns:1fr}
+    .sim-stage{min-height:230px}
+    .sim-side{padding:4px 6px 10px}
+  }
+  @media(max-width:720px){
+    .main-nav{display:none}
+  }
+  @media(max-width:480px){
+    .hero{padding-top:26px}
+    .hero-actions{width:100%}
+    .hero-actions .btn{flex:1}
+    .hero-stats{gap:16px;font-size:.72rem}
+    .plan{padding:24px 20px 20px}
+    .billing{width:100%;justify-content:center}
+    .bill-btn{padding:9px 12px;font-size:.82rem}
+    .site-footer{justify-content:center;text-align:center}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+      animation-duration:.001ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.001ms !important;
+      scroll-behavior:auto !important;
+    }
+    .reveal{opacity:1;transform:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="sr-status" class="sr-only" aria-live="polite"></div>
+
+<header class="site-header">
+  <a class="brand" href="#top" aria-label="Cloudseed home">
+    <svg viewBox="0 0 40 28" aria-hidden="true">
+      <circle cx="29" cy="9" r="6" fill="#F2C14E"/>
+      <path d="M9 23h20a6 6 0 0 0 0-12 9 9 0 0 0-17-2 7 7 0 0 0-3 14Z" fill="#57A0D3"/>
+    </svg>
+    Cloudseed
+  </a>
+  <nav class="main-nav" aria-label="Main">
+    <a href="#pricing">Pricing</a>
+    <a href="#simulator">Sky lab</a>
+  </nav>
+  <a class="btn btn-primary btn-small" href="#pricing">Start free</a>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="eyebrow">Weather as a service</p>
+      <h1 id="hero-title">Rent a little <span class="accent">sky.</span></h1>
+      <p class="lede">Cloudseed delivers fresh weather right to your door—sunshine for slow mornings, polite drizzle for your plants, and confetti when the occasion calls. No installation, no lightning down the chimney.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#pricing">Choose your forecast <span class="arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost" href="#simulator">Play with the sky</a>
+      </div>
+      <div class="hero-stats">
+        <div><strong>12,408</strong>skies seeded</div>
+        <div><strong>4.9/5</strong>cloud rating</div>
+        <div><strong>0%</strong>lightning indoors</div>
+      </div>
+    </div>
+
+    <div class="hero-art" aria-hidden="true">
+      <span class="orb o1"></span>
+      <span class="orb o2"></span>
+      <span class="orb o3"></span>
+      <svg class="hero-cloud" viewBox="0 0 540 380" role="img" aria-label="A cheerful cloud floating in a bright sky">
+        <defs>
+          <linearGradient id="cloudGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FFFFFF"/>
+            <stop offset="1" stop-color="#DCEFFC"/>
+          </linearGradient>
+          <radialGradient id="sunGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#FFE9A3"/>
+            <stop offset="1" stop-color="#F2C14E"/>
+          </radialGradient>
+          <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#F2C14E" stop-opacity=".5"/>
+            <stop offset=".55" stop-color="#F2C14E" stop-opacity=".14"/>
+            <stop offset="1" stop-color="#F2C14E" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="cloudSoft" x="-25%" y="-25%" width="150%" height="160%">
+            <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#15324B" flood-opacity=".17"/>
+          </filter>
+        </defs>
+
+        <circle cx="405" cy="108" r="140" fill="url(#sunGlow)"/>
+        <g opacity=".55" stroke="#F2C14E" stroke-width="5" stroke-linecap="round">
+          <animateTransform attributeName="transform" type="rotate" from="0 405 108" to="360 405 108" dur="90s" repeatCount="indefinite"/>
+          <line x1="489" y1="108" x2="507" y2="108"/>
+          <line x1="477.7" y1="150" x2="493.3" y2="159"/>
+          <line x1="447" y1="180.7" x2="456" y2="196.3"/>
+          <line x1="405" y1="192" x2="405" y2="210"/>
+          <line x1="363" y1="180.7" x2="354" y2="196.3"/>
+          <line x1="332.3" y1="150" x2="316.7" y2="159"/>
+          <line x1="321" y1="108" x2="303" y2="108"/>
+          <line x1="332.3" y1="66" x2="316.7" y2="57"/>
+          <line x1="363" y1="35.3" x2="354" y2="19.7"/>
+          <line x1="405" y1="24" x2="405" y2="6"/>
+          <line x1="447" y1="35.3" x2="456" y2="19.7"/>
+          <line x1="477.7" y1="66" x2="493.3" y2="57"/>
+        </g>
+        <circle cx="405" cy="108" r="72" fill="url(#sunGrad)"/>
+
+        <g class="cloud-body" filter="url(#cloudSoft)">
+          <g fill="url(#cloudGrad)">
+            <ellipse cx="168" cy="210" rx="96" ry="70"/>
+            <ellipse cx="268" cy="174" rx="108" ry="88"/>
+            <ellipse cx="366" cy="210" rx="92" ry="66"/>
+            <rect x="118" y="206" width="300" height="74" rx="37"/>
+          </g>
+        </g>
+
+        <g class="cloud-face">
+          <ellipse class="eye" cx="238" cy="200" rx="7" ry="9" fill="#15324B"/>
+          <ellipse class="eye" cx="304" cy="200" rx="7" ry="9" fill="#15324B"/>
+          <ellipse cx="212" cy="234" rx="15" ry="8" fill="#F2C14E" opacity=".4"/>
+          <ellipse cx="332" cy="234" rx="15" ry="8" fill="#F2C14E" opacity=".4"/>
+          <path d="M252 224 q20 17 40 0" fill="none" stroke="#15324B" stroke-width="6" stroke-linecap="round"/>
+        </g>
+
+        <g class="drops">
+          <g transform="translate(184,292)">
+            <path class="drop" d="M0 0C4 6 9 10 9 16A9 9 0 1 1-9 16C-9 10-4 6 0 0Z" fill="#57A0D3"/>
+          </g>
+          <g transform="translate(268,300)">
+            <path class="drop" d="M0 0C4 6 9 10 9 16A9 9 0 1 1-9 16C-9 10-4 6 0 0Z" fill="#57A0D3"/>
+          </g>
+          <g transform="translate(352,292)">
+            <path class="drop" d="M0 0C4 6 9 10 9 16A9 9 0 1 1-9 16C-9 10-4 6 0 0Z" fill="#57A0D3"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="pricing" id="pricing" aria-labelledby="pricing-title">
+    <div class="section-head">
+      <h2 id="pricing-title">Pick your forecast</h2>
+      <p>Three simple plans, delivered fresh. Cancel anytime, or keep the sky forever. Yearly plans come with two extra months of weather, on the house.</p>
+      <div class="billing" role="group" aria-label="Billing period">
+        <button class="bill-btn is-active" type="button" data-billing="monthly" aria-pressed="true">Monthly</button>
+        <button class="bill-btn" type="button" data-billing="yearly" aria-pressed="false">Yearly <span class="save">2 months free</span></button>
+      </div>
+    </div>
+
+    <div class="cards">
+      <article class="plan" data-plan="Drizzle" data-accent="#57A0D3" style="--accent:#57A0D3;--accent-soft:rgba(87,160,211,.16);--accent-ink:#ffffff">
+        <div class="plan-head">
+          <div>
+            <h3>Drizzle</h3>
+            <p class="tag">A polite amount of weather.</p>
+          </div>
+          <span class="plan-icon" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 24a7 7 0 0 1 .8-13.9A9 9 0 0 1 29 12a6 6 0 0 1 1 11.9"/>
+              <path d="M14 28l-1.5 4M21 28l-1.5 4M28 28l-1.5 4"/>
+            </svg>
+          </span>
+        </div>
+        <div class="price-block">
+          <div class="price-row">
+            <span class="price"><span class="cur">$</span><span class="amount" data-monthly="0" data-yearly="0">0</span></span>
+            <span class="per" data-monthly="/forever" data-yearly="/forever">/forever</span>
+          </div>
+          <p class="billed" data-monthly-note="Free forever. No card, no drizzle-induced guilt." data-yearly-note="Free forever. No card, no drizzle-induced guilt.">Free forever. No card, no drizzle-induced guilt.</p>
+        </div>
+        <ul class="feats">
+          <li>One (1) personal cloud</li>
+          <li>200 ml of drizzle per week</li>
+          <li>Sunny weekends included</li>
+          <li>Email support, answered by a cloud</li>
+        </ul>
+        <button class="choose" type="button" aria-pressed="false">Choose Drizzle</button>
+      </article>
+
+      <article class="plan is-featured" data-plan="Cumulus" data-accent="#F2C14E" style="--accent:#F2C14E;--accent-soft:rgba(242,193,78,.2);--accent-ink:#15324B">
+        <span class="plan-badge">Most popular</span>
+        <div class="plan-head">
+          <div>
+            <h3>Cumulus</h3>
+            <p class="tag">The crowd-pleasing forecast.</p>
+          </div>
+          <span class="plan-icon" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="28" cy="11" r="4.2"/>
+              <path d="M10 27a6.5 6.5 0 0 1 1-12.8A8.6 8.6 0 0 1 27 14.5a5.3 5.3 0 0 1 1 10.5H15"/>
+            </svg>
+          </span>
+        </div>
+        <div class="price-block">
+          <div class="price-row">
+            <span class="price"><span class="cur">$</span><span class="amount" data-monthly="14" data-yearly="140">14</span></span>
+            <span class="per" data-monthly="/mo" data-yearly="/yr">/mo</span>
+          </div>
+          <p class="billed" data-monthly-note="Billed monthly. Cancel any time." data-yearly-note="Billed yearly. Two months free.">Billed monthly. Cancel any time.</p>
+        </div>
+        <ul class="feats">
+          <li>Five clouds, well behaved</li>
+          <li>Sunshine on demand</li>
+          <li>Priority seeding—front of the queue</li>
+          <li>Confetti weekends</li>
+          <li>Plant-watering drizzle</li>
+        </ul>
+        <button class="choose" type="button" aria-pressed="false">Choose Cumulus</button>
+      </article>
+
+      <article class="plan" data-plan="Thunder" data-accent="#15324B" style="--accent:#15324B;--accent-soft:rgba(21,50,75,.09);--accent-ink:#ffffff">
+        <div class="plan-head">
+          <div>
+            <h3>Thunder</h3>
+            <p class="tag">For dramatic skies and big plans.</p>
+          </div>
+          <span class="plan-icon" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 23a6.4 6.4 0 0 1 .9-12.7A8.7 8.7 0 0 1 28 11.5a5.6 5.6 0 0 1 1 11.1"/>
+              <path d="M22 24l-5 7h4l-2 6 7-8h-4l2-5Z" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+        </div>
+        <div class="price-block">
+          <div class="price-row">
+            <span class="price"><span class="cur">$</span><span class="amount" data-monthly="29" data-yearly="290">29</span></span>
+            <span class="per" data-monthly="/mo" data-yearly="/yr">/mo</span>
+          </div>
+          <p class="billed" data-monthly-note="Billed monthly. Cancel any time." data-yearly-note="Billed yearly. Two months free.">Billed monthly. Cancel any time.</p>
+        </div>
+        <ul class="feats">
+          <li>Unlimited clouds and one rainbow</li>
+          <li>Lightning, by appointment</li>
+          <li>Directable thunder (soft setting available)</li>
+          <li>Personal sky concierge</li>
+          <li>Mood lighting storms</li>
+        </ul>
+        <button class="choose" type="button" aria-pressed="false">Choose Thunder</button>
+      </article>
+    </div>
+  </section>
+
+  <section class="sim" id="simulator" aria-labelledby="sim-title">
+    <div class="sim-panel">
+      <div class="sim-stage">
+        <canvas id="sim-canvas" role="img" aria-label="Animated sky showing the selected weather"></canvas>
+        <div class="sim-chip"><span class="dot" id="sim-dot"></span><span id="sim-chip-mode">Sunshine</span></div>
+        <span class="live-tag" aria-hidden="true">LIVE SKY</span>
+      </div>
+      <div class="sim-side">
+        <p class="eyebrow alt">Live weather simulator</p>
+        <h2 id="sim-title">Seed the sky.</h2>
+        <p>Drag the slider to mix your forecast. The sky above updates as you go—sunshine warms, drizzle settles in, and confetti does what confetti does.</p>
+        <div class="sim-now">
+          <small>Now seeding</small>
+          <strong id="sim-mode">Sunshine</strong>
+          <span id="sim-sub">Warm, with a chance of optimism.</span>
+        </div>
+        <label class="sr-only" for="weather-slider">Weather intensity</label>
+        <input class="weather-range" id="weather-slider" type="range" min="0" max="100" value="8" step="1" aria-label="Weather intensity">
+        <div class="range-labels" aria-hidden="true">
+          <span>Sunshine</span>
+          <span>Drizzle</span>
+          <span>Confetti rain</span>
+        </div>
+        <p class="sim-foot">No real clouds were harmed. Sky recalculated locally.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span><span class="f-brand">Cloudseed</span> — weather, on subscription.</span>
+  <span>A fictional forecast, delivered entirely offline.</span>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  var $ = function(sel, root){ return (root || document).querySelector(sel); };
+  var $$ = function(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+  var clamp = function(v, a, b){ return Math.min(b, Math.max(a, v)); };
+  var rand = function(a, b){ return a + Math.random() * (b - a); };
+  var lerp = function(a, b, t){ return a + (b - a) * t; };
+  var pick = function(arr){ return arr[Math.floor(Math.random() * arr.length)]; };
+
+  var billButtons = $$('.bill-btn');
+  var plans = $$('.plan');
+  var srStatus = $('#sr-status');
+
+  function setBilling(mode){
+    billButtons.forEach(function(btn){
+      var on = btn.getAttribute('data-billing') === mode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    plans.forEach(function(plan){
+      var amount = plan.querySelector('.amount');
+      var per = plan.querySelector('.per');
+      var billed = plan.querySelector('.billed');
+      if(amount){
+        amount.textContent = amount.getAttribute('data-' + mode);
+        amount.classList.remove('pop');
+        void amount.offsetWidth;
+        amount.classList.add('pop');
+      }
+      if(per) per.textContent = per.getAttribute('data-' + mode);
+      if(billed) billed.textContent = billed.getAttribute('data-' + mode + '-note');
+    });
+  }
+  billButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){ setBilling(btn.getAttribute('data-billing')); });
+  });
+
+  var fxCanvas = $('#fx');
+  var fxCtx = fxCanvas.getContext('2d');
+  var fxW = window.innerWidth;
+  var fxH = window.innerHeight;
+  var fxDpr = 1;
+  var fxParticles = [];
+  var fxRunning = false;
+  var fxLast = 0;
+
+  function sizeFx(){
+    fxDpr = Math.min(window.devicePixelRatio || 1, 2);
+    fxW = window.innerWidth;
+    fxH = window.innerHeight;
+    fxCanvas.width = Math.round(fxW * fxDpr);
+    fxCanvas.height = Math.round(fxH * fxDpr);
+    fxCanvas.style.width = fxW + 'px';
+    fxCanvas.style.height = fxH + 'px';
+    fxCtx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
+  }
+  sizeFx();
+  window.addEventListener('resize', sizeFx);
+
+  function spawnCloud(cx, cy){
+    var offsets = [
+      [-78, 10, 30], [-46, -8, 38], [-12, -18, 46], [28, -10, 40],
+      [64, 8, 32], [4, 8, 36], [-30, 14, 28]
+    ];
+    offsets.forEach(function(o, i){
+      var tx = cx + o[0];
+      var ty = cy + o[1];
+      var side = i % 2 ? 1 : -1;
+      fxParticles.push({
+        type: 'puff',
+        age: -i * 0.045,
+        max: 1.7,
+        x0: tx + side * rand(70, 160),
+        y0: ty + rand(-40, 50),
+        x1: tx,
+        y1: ty,
+        r: o[2],
+        sway: rand(0, 6.283)
+      });
+    });
+  }
+
+  function spawnPlanConfetti(cx, cy, accent, count){
+    var colors = [accent, '#FFFFFF', '#F2C14E', '#57A0D3', '#15324B'];
+    for(var i = 0; i < count; i++){
+      fxParticles.push({
+        type: 'confetti',
+        age: -rand(0.32, 0.62),
+        max: rand(1.9, 2.9),
+        x: cx + rand(-58, 58),
+        y: cy + rand(-18, 14),
+        vx: rand(-115, 115),
+        vy: rand(-150, -10),
+        g: 330,
+        w: rand(4, 8),
+        h: rand(6, 12),
+        rot: rand(0, 6.283),
+        vr: rand(-9, 9),
+        color: pick(colors),
+        sway: rand(0, 6.283)
+      });
+    }
+  }
+
+  function startFx(){
+    if(fxRunning) return;
+    fxRunning = true;
+    fxLast = 0;
+    window.requestAnimationFrame(fxFrame);
+  }
+
+  function fxFrame(now){
+    if(!fxLast) fxLast = now;
+    var dt = Math.min((now - fxLast) / 1000, 0.05);
+    fxLast = now;
+    fxCtx.clearRect(0, 0, fxW, fxH);
+
+    for(var i = fxParticles.length - 1; i >= 0; i--){
+      var p = fxParticles[i];
+      var remove = false;
+
+      if(p.type === 'puff'){
+        p.age += dt;
+        if(p.age >= 0){
+          var grow = clamp(p.age / 0.55, 0, 1);
+          var ease = 1 - Math.pow(1 - grow, 3);
+          var x = lerp(p.x0, p.x1, ease);
+          var y = lerp(p.y0, p.y1, ease) + Math.sin(p.age * 4 + p.sway) * 2;
+          var alpha = Math.min(1, p.age / 0.22) * clamp((p.max - p.age) / 0.5, 0, 1);
+          if(alpha > 0.005){
+            fxCtx.save();
+            fxCtx.globalAlpha = alpha;
+            fxCtx.fillStyle = '#FFFFFF';
+            fxCtx.shadowColor = 'rgba(21,50,75,0.18)';
+            fxCtx.shadowBlur = 16;
+            fxCtx.shadowOffsetY = 8;
+            fxCtx.beginPath();
+            fxCtx.arc(x, y, p.r, 0, 6.283);
+            fxCtx.fill();
+            fxCtx.restore();
+          }
+          if(p.age > p.max) remove = true;
+        }
+      } else {
+        p.age += dt;
+        if(p.age >= 0){
+          p.vy += p.g * dt;
+          p.vx *= (1 - 0.8 * dt);
+          p.x += p.vx * dt + Math.sin((p.age + p.sway) * 6) * 0.55;
+          p.y += p.vy * dt;
+          p.rot += p.vr * dt;
+          var fade = clamp((p.max - p.age) / 0.5, 0, 1);
+          if(p.age > p.max || p.y > fxH + 40){
+            remove = true;
+          } else {
+            fxCtx.save();
+            fxCtx.globalAlpha = fade;
+            fxCtx.translate(p.x, p.y);
+            fxCtx.rotate(p.rot);
+            fxCtx.fillStyle = p.color;
+            fxCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            fxCtx.restore();
+          }
+        }
+      }
+
+      if(remove) fxParticles.splice(i, 1);
+    }
+
+    if(fxParticles.length){
+      window.requestAnimationFrame(fxFrame);
+    } else {
+      fxRunning = false;
+      fxLast = 0;
+      fxCtx.clearRect(0, 0, fxW, fxH);
+    }
+  }
+
+  function burstOverCard(rect, accent){
+    var cx = rect.left + rect.width / 2;
+    var cy = Math.max(rect.top - 28, 78);
+    if(reduceMotion){
+      spawnPlanConfetti(cx, cy, accent, 20);
+    } else {
+      spawnCloud(cx, cy);
+      spawnPlanConfetti(cx, cy, accent, 110);
+    }
+    startFx();
+  }
+
+  plans.forEach(function(plan){
+    var btn = plan.querySelector('.choose');
+    btn.addEventListener('click', function(){
+      var name = plan.getAttribute('data-plan');
+      plans.forEach(function(other){
+        var on = other === plan;
+        other.classList.toggle('is-selected', on);
+        var otherBtn = other.querySelector('.choose');
+        otherBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        otherBtn.textContent = on ? 'Selected' : 'Choose ' + other.getAttribute('data-plan');
+      });
+      if(srStatus) srStatus.textContent = name + ' plan selected. Clouds are gathering above your card.';
+      burstOverCard(plan.getBoundingClientRect(), plan.getAttribute('data-accent'));
+    });
+  });
+
+  var simCanvas = $('#sim-canvas');
+  var simCtx = simCanvas.getContext('2d');
+  var simStage = simCanvas.parentElement;
+  var simW = 0;
+  var simH = 0;
+  var simDpr = 1;
+  var simTime = 0;
+  var simPrev = performance.now();
+  var simVisible = true;
+  var simClouds = [];
+  var rainDrops = [];
+  var confettiBits = [];
+  var sparkles = [];
+
+  var slider = $('#weather-slider');
+  var weather = slider ? Number(slider.value) : 8;
+
+  var MODE_INFO = {
+    sunshine: { label: 'Sunshine', sub: 'Warm, with a chance of optimism.', dot: '#F2C14E' },
+    drizzle: { label: 'Drizzle', sub: 'A gentle schedule of small, polite rain.', dot: '#57A0D3' },
+    confetti: { label: 'Confetti rain', sub: 'A full-sky celebration. Slightly sticky.', dot: '#15324B' }
+  };
+
+  function getMode(v){
+    if(v < 34) return 'sunshine';
+    if(v < 68) return 'drizzle';
+    return 'confetti';
+  }
+
+  function updateSimText(){
+    var info = MODE_INFO[getMode(weather)];
+    var modeEl = $('#sim-mode');
+    var chipEl = $('#sim-chip-mode');
+    var subEl = $('#sim-sub');
+    var dotEl = $('#sim-dot');
+    if(modeEl) modeEl.textContent = info.label;
+    if(chipEl) chipEl.textContent = info.label;
+    if(subEl) subEl.textContent = info.sub;
+    if(dotEl) dotEl.style.background = info.dot;
+    if(slider) slider.setAttribute('aria-valuetext', info.label + ', ' + weather + ' percent');
+  }
+
+  if(slider){
+    slider.addEventListener('input', function(){
+      weather = Number(slider.value);
+      updateSimText();
+    });
+  }
+  updateSimText();
+
+  var SKY_STOPS = {
+    clear: { top: [191, 232, 255], bottom: [255, 242, 204] },
+    rain: { top: [159, 188, 210], bottom: [230, 242, 251] },
+    party: { top: [21, 50, 75], bottom: [87, 160, 211] }
+  };
+
+  function mixRgb(a, b, t){
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  }
+  function cssRgb(c){
+    return 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')';
+  }
+  function skyStops(v){
+    if(v <= 50){
+      var t = v / 50;
+      return [mixRgb(SKY_STOPS.clear.top, SKY_STOPS.rain.top, t), mixRgb(SKY_STOPS.clear.bottom, SKY_STOPS.rain.bottom, t)];
+    }
+    var u = (v - 50) / 50;
+    return [mixRgb(SKY_STOPS.rain.top, SKY_STOPS.party.top, u), mixRgb(SKY_STOPS.rain.bottom, SKY_STOPS.party.bottom, u)];
+  }
+
+  function sizeSim(){
+    var r = simStage.getBoundingClientRect();
+    simW = Math.max(1, r.width);
+    simH = Math.max(1, r.height);
+    simDpr = Math.min(window.devicePixelRatio || 1, 2);
+    simCanvas.width = Math.round(simW * simDpr);
+    simCanvas.height = Math.round(simH * simDpr);
+    simCtx.setTransform(simDpr, 0, 0, simDpr, 0, 0);
+  }
+  sizeSim();
+  if('ResizeObserver' in window){
+    new ResizeObserver(sizeSim).observe(simStage);
+  } else {
+    window.addEventListener('resize', sizeSim);
+  }
+
+  function makeClouds(){
+    simClouds = [];
+    for(var i = 0; i < 5; i++){
+      simClouds.push({
+        x: rand(-30, simW * 1.08),
+        y: rand(simH * 0.12, simH * 0.5),
+        s: rand(0.65, 1.15),
+        v: rand(7, 16),
+        bob: rand(0, 6.283)
+      });
+    }
+  }
+  makeClouds();
+
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(entries){
+      simVisible = entries[0].isIntersecting;
+    }, { threshold: 0.01 }).observe(simStage);
+  }
+
+  function drawCloud(x, y, s, alpha, color){
+    simCtx.save();
+    simCtx.translate(x, y);
+    simCtx.scale(s, s);
+    simCtx.globalAlpha = alpha;
+    simCtx.fillStyle = cssRgb(color);
+    simCtx.beginPath();
+    simCtx.arc(-34, 4, 18, 0, 6.283);
+    simCtx.arc(-8, -10, 26, 0, 6.283);
+    simCtx.arc(24, -2, 21, 0, 6.283);
+    simCtx.arc(48, 8, 14, 0, 6.283);
+    simCtx.rect(-52, 4, 114, 22);
+    simCtx.fill();
+    simCtx.restore();
+  }
+
+  function drawSun(alpha){
+    var cx = simW * 0.76;
+    var cy = simH * 0.29;
+    var r = Math.max(22, Math.min(simW, simH) * 0.12);
+    simCtx.save();
+    simCtx.globalAlpha = alpha;
+
+    var glow = simCtx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2.6);
+    glow.addColorStop(0, 'rgba(242,193,78,.75)');
+    glow.addColorStop(0.38, 'rgba(242,193,78,.22)');
+    glow.addColorStop(1, 'rgba(242,193,78,0)');
+    simCtx.fillStyle = glow;
+    simCtx.beginPath();
+    simCtx.arc(cx, cy, r * 2.6, 0, 6.283);
+    simCtx.fill();
+
+    simCtx.translate(cx, cy);
+    simCtx.rotate(simTime * 0.06);
+    simCtx.strokeStyle = 'rgba(242,193,78,.62)';
+    simCtx.lineWidth = Math.max(2, r * 0.055);
+    simCtx.lineCap = 'round';
+    for(var i = 0; i < 12; i++){
+      var a = i * Math.PI / 6;
+      simCtx.beginPath();
+      simCtx.moveTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+      simCtx.lineTo(Math.cos(a) * r * 1.7, Math.sin(a) * r * 1.7);
+      simCtx.stroke();
+    }
+    simCtx.rotate(-simTime * 0.06);
+
+    var disc = simCtx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+    disc.addColorStop(0, '#FFE9A8');
+    disc.addColorStop(1, '#F2C14E');
+    simCtx.fillStyle = disc;
+    simCtx.beginPath();
+    simCtx.arc(0, 0, r, 0, 6.283);
+    simCtx.fill();
+    simCtx.restore();
+  }
+
+  function spawnSparkle(){
+    sparkles.push({
+      x: rand(0, simW),
+      y: rand(simH * 0.15, simH * 0.96),
+      vx: rand(-6, 6),
+      vy: rand(-22, -7),
+      r: rand(1.2, 2.8),
+      life: 0,
+      max: rand(1.6, 3.2),
+      phase: rand(0, 6.283)
+    });
+  }
+
+  function spawnRain(){
+    rainDrops.push({
+      x: rand(-20, simW + 20),
+      y: rand(-90, -10),
+      vx: rand(-30, 8),
+      vy: rand(300, 520),
+      len: rand(10, 20),
+      alpha: rand(0.24, 0.52)
+    });
+  }
+
+  function spawnConfettiBit(){
+    confettiBits.push({
+      x: rand(-10, simW + 10),
+      y: rand(-70, -10),
+      vx: rand(-40, 20),
+      vy: rand(70, 160),
+      w: rand(4, 8),
+      h: rand(6, 12),
+      rot: rand(0, 6.283),
+      vr: rand(-6, 6),
+      phase: rand(0, 6.283),
+      sway: rand(10, 28),
+      color: pick(['#F2C14E', '#FFFFFF', '#57A0D3', '#FFD97A', '#8CC7EE'])
+    });
+  }
+
+  function drawSim(dt){
+    if(!simW || !simH) return;
+    simTime += dt;
+
+    var v = weather;
+    var stops = skyStops(v);
+    var sky = simCtx.createLinearGradient(0, 0, 0, simH);
+    sky.addColorStop(0, cssRgb(stops[0]));
+    sky.addColorStop(1, cssRgb(stops[1]));
+    simCtx.fillStyle = sky;
+    simCtx.fillRect(0, 0, simW, simH);
+
+    var sunAlpha = clamp(1 - v / 62, 0, 1);
+    if(sunAlpha > 0.01) drawSun(sunAlpha);
+
+    var mode = getMode(v);
+    var cloudTint = mixRgb([255, 255, 255], [214, 228, 238], Math.min(v, 100) / 100 * 0.62);
+    simClouds.forEach(function(c){
+      if(dt > 0){
+        c.x += c.v * dt * (mode === 'confetti' ? 1.45 : 1);
+        if(c.x > simW + 140 * c.s) c.x = -140 * c.s;
+      }
+      var y = c.y + Math.sin(simTime * 0.5 + c.bob) * 4;
+      drawCloud(c.x, y, c.s, 0.48 + Math.min(v, 100) / 100 * 0.35, cloudTint);
+    });
+
+    if(dt > 0){
+      if(mode === 'sunshine'){
+        if(Math.random() < dt * 9) spawnSparkle();
+      } else if(mode === 'drizzle'){
+        if(Math.random() < dt * 72) spawnRain();
+      } else {
+        if(Math.random() < dt * 78) spawnConfettiBit();
+      }
+    }
+
+    var i, p;
+
+    for(i = sparkles.length - 1; i >= 0; i--){
+      p = sparkles[i];
+      p.life += dt;
+      p.y += p.vy * dt;
+      p.x += p.vx * dt + Math.sin(simTime * 2 + p.phase) * 0.35;
+      if(p.life > p.max) { sparkles.splice(i, 1); continue; }
+      var sa = clamp(p.life / 0.4, 0, 1) * clamp((p.max - p.life) / 0.6, 0, 1);
+      simCtx.save();
+      simCtx.globalAlpha = sa * 0.85;
+      simCtx.fillStyle = '#F2C14E';
+      simCtx.beginPath();
+      simCtx.arc(p.x, p.y, p.r, 0, 6.283);
+      simCtx.fill();
+      simCtx.restore();
+    }
+
+    for(i = rainDrops.length - 1; i >= 0; i--){
+      p = rainDrops[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if(p.y > simH + 30 || p.x < -40){ rainDrops.splice(i, 1); continue; }
+      simCtx.save();
+      simCtx.globalAlpha = p.alpha;
+      simCtx.strokeStyle = '#3F7BA6';
+      simCtx.lineWidth = 1.4;
+      simCtx.lineCap = 'round';
+      simCtx.beginPath();
+      simCtx.moveTo(p.x, p.y);
+      simCtx.lineTo(p.x + p.vx * 0.025, p.y + p.len);
+      simCtx.stroke();
+      simCtx.restore();
+    }
+
+    for(i = confettiBits.length - 1; i >= 0; i--){
+      p = confettiBits[i];
+      p.y += p.vy * dt;
+      p.x += p.vx * dt + Math.sin(simTime * 2 + p.phase) * p.sway * dt;
+      p.rot += p.vr * dt;
+      if(p.y > simH + 40){ confettiBits.splice(i, 1); continue; }
+      var flip = Math.max(1.2, Math.abs(Math.cos(p.rot * 1.15)) * p.w);
+      simCtx.save();
+      simCtx.globalAlpha = clamp((simH + 40 - p.y) / 60, 0, 1);
+      simCtx.translate(p.x, p.y);
+      simCtx.rotate(p.rot);
+      simCtx.fillStyle = p.color;
+      simCtx.fillRect(-flip / 2, -p.h / 2, flip, p.h);
+      simCtx.restore();
+    }
+  }
+
+  function simFrame(now){
+    var dt = Math.min((now - simPrev) / 1000, 0.06);
+    simPrev = now;
+    if(simVisible && !document.hidden){
+      drawSim(reduceMotion ? 0 : dt);
+    }
+    window.requestAnimationFrame(simFrame);
+  }
+  window.requestAnimationFrame(simFrame);
+
+  if(!reduceMotion && 'IntersectionObserver' in window){
+    var revealTargets = $$('.section-head, .sim-panel');
+    revealTargets.forEach(function(el){ el.classList.add('reveal'); });
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if(entry.isIntersecting){
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    revealTargets.forEach(function(el){ io.observe(el); });
+  }
+})();
+</script>
+</body>
+</html>

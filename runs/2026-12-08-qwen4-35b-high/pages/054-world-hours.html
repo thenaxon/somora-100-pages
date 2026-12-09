@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Hours</title>
+<style>
+:root{
+  --board:#101820;
+  --panel:#16212d;
+  --panel-2:#1b2836;
+  --line:#26354a;
+  --face:#f2ede1;
+  --hand:#1c2430;
+  --amber:#e8a13c;
+  --red:#b23a2a;
+  --ink:#e9e4d8;
+  --muted:#8fa0b3;
+  --mono:ui-monospace,"Cascadia Mono","Segoe UI Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--board);
+  background-image:
+    radial-gradient(1200px 500px at 50% -10%, rgba(232,161,60,.06), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 4px);
+  color:var(--ink);
+  font-family:Tahoma,Geneva,Verdana,sans-serif;
+  min-height:100vh;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 16px 48px}
+
+header.top{
+  display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;justify-content:space-between;
+  border-bottom:2px solid var(--line);padding-bottom:16px;margin-bottom:20px;
+  animation:rise .6s both;
+}
+.title h1{
+  font-size:clamp(24px,5vw,40px);letter-spacing:.22em;font-weight:700;text-transform:uppercase;line-height:1.1;
+}
+.title h1 em{font-style:normal;color:var(--amber)}
+.title p{margin-top:6px;color:var(--muted);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+.top-right{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.utc{font-family:var(--mono);font-size:15px;color:var(--amber);letter-spacing:.06em;background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:8px;font-variant-numeric:tabular-nums}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{width:46px;height:24px;border-radius:24px;background:var(--panel-2);border:1px solid var(--line);position:relative;transition:background .25s,border-color .25s}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:transform .25s,background .25s}
+.switch input:checked + .track{background:rgba(232,161,60,.18);border-color:var(--amber)}
+.switch input:checked + .track::after{transform:translateX(22px);background:var(--amber)}
+.switch input:focus-visible + .track{outline:2px solid var(--amber);outline-offset:2px}
+.switch b{color:var(--ink);font-weight:700}
+
+.clocks{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:640px){.clocks{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:960px){.clocks{grid-template-columns:repeat(3,1fr)}}
+
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;
+  animation:rise .55s both;animation-delay:calc(var(--i)*45ms);
+}
+.card-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.card-top h2{font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+.tz{font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap}
+.dial{max-width:230px;margin:0 auto}
+.dial svg{display:block;width:100%;height:auto}
+.readout{display:flex;align-items:baseline;justify-content:center;gap:6px;margin-top:10px}
+.digital{font-family:var(--mono);font-size:24px;color:var(--face);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.ap{font-family:var(--mono);font-size:11px;color:var(--amber)}
+.card-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
+.chip{font-family:var(--mono);font-size:10.5px;color:var(--amber);border:1px solid rgba(232,161,60,.4);border-radius:20px;padding:3px 9px;letter-spacing:.05em;white-space:nowrap}
+.date{font-size:10.5px;color:var(--muted);letter-spacing:.12em}
+
+svg .tk{stroke:var(--hand);opacity:.32;stroke-width:1.6}
+svg .maj{opacity:.9;stroke-width:3.2}
+svg .num{font-family:Tahoma,Geneva,Verdana,sans-serif;font-weight:700;font-size:19px;fill:var(--hand)}
+svg .hh{stroke:var(--hand);stroke-width:7;stroke-linecap:round}
+svg .mm{stroke:var(--hand);stroke-width:4.5;stroke-linecap:round}
+svg .ss{stroke:var(--red);stroke-width:1.8;stroke-linecap:round}
+svg .cap{fill:var(--hand)}
+svg .ghost{stroke:var(--amber);stroke-width:3.5;stroke-dasharray:6 5;stroke-linecap:round;opacity:.9}
+svg .arc{fill:none;stroke:var(--amber);stroke-width:5;stroke-linecap:round;opacity:.75}
+
+.band{
+  margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 16px 20px;
+  animation:rise .6s both;animation-delay:.35s;
+}
+.band-title{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--amber);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.band-title::after{content:"";flex:1;height:1px;background:var(--line)}
+.band-head{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.band-head label{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.band-head select{
+  font-family:inherit;font-size:13px;color:var(--face);background:var(--board);
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:170px;cursor:pointer;
+}
+.band-head select:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.vs{color:var(--amber);font-style:italic;font-size:14px}
+.band-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:center}
+@media(max-width:720px){.band-body{grid-template-columns:1fr}.band-col{max-width:240px;margin:0 auto;width:100%}.diff{order:3}}
+.band-col{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 10px 14px;text-align:center}
+.band-col.pulse{animation:pulse .7s ease-out}
+.band-name{font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;margin-bottom:6px}
+.band-col .digital{font-size:19px}
+.band-col .dial{max-width:180px}
+.band-col .ap{font-size:10px}
+.diff{text-align:center;padding:8px 4px}
+.diff-big{font-family:var(--mono);font-size:clamp(26px,4.5vw,38px);color:var(--amber);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.diff-note{font-size:10px;color:var(--muted);letter-spacing:.18em;text-transform:uppercase;margin-top:2px}
+.diff-sentence{font-size:13px;line-height:1.5;margin-top:12px;color:var(--ink)}
+.diff-sentence strong{color:var(--face)}
+.day-chip{display:inline-block;margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--red);border:1px solid rgba(178,58,42,.55);border-radius:20px;padding:4px 10px;letter-spacing:.05em}
+.day-chip[hidden]{display:none}
+
+.ruler-sec{margin-top:26px;animation:rise .6s both;animation-delay:.5s}
+.ruler-title{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--amber);margin-bottom:4px;display:flex;align-items:center;gap:10px}
+.ruler-title::after{content:"";flex:1;height:1px;background:var(--line)}
+.ruler-hint{font-size:11px;color:var(--muted);margin-bottom:10px;letter-spacing:.04em}
+.ruler{position:relative;height:104px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ruler .axis{position:absolute;left:14px;right:14px;top:50%;height:2px;background:var(--line);transform:translateY(-1px)}
+.ruler .rb{position:absolute;top:50%;height:6px;transform:translateY(-3px);background:rgba(232,161,60,.35);border-radius:3px;transition:left .3s,width .3s}
+.tick{position:absolute;top:50%;width:1px;height:8px;background:var(--line);transform:translate(-50%,-10px)}
+.tick.zero{background:var(--amber);height:12px;transform:translate(-50%,-12px)}
+.tick-lbl{position:absolute;top:50%;transform:translate(-50%,6px);font-family:var(--mono);font-size:9px;color:var(--muted)}
+.mk{
+  position:absolute;top:50%;transform:translate(-50%,-50%);width:16px;height:16px;border-radius:50%;
+  background:var(--panel-2);border:2px solid var(--muted);cursor:pointer;padding:0;
+  transition:background .2s,border-color .2s,transform .15s;
+}
+.mk:hover,.mk:focus-visible{transform:translate(-50%,-50%) scale(1.25);outline:none;border-color:var(--amber)}
+.mk.sel-a{background:var(--amber);border-color:var(--amber)}
+.mk.sel-b{background:var(--red);border-color:var(--red)}
+.mk .lbl{
+  position:absolute;left:50%;bottom:20px;transform:translateX(-50%);white-space:nowrap;
+  font-family:var(--mono);font-size:9.5px;color:var(--face);background:var(--board);
+  border:1px solid var(--line);border-radius:5px;padding:2px 6px;opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.mk:hover .lbl,.mk:focus-visible .lbl,.mk.sel .lbl{opacity:1}
+.mk.sel .lbl{color:var(--amber);border-color:rgba(232,161,60,.5)}
+
+footer{margin-top:30px;border-top:1px solid var(--line);padding-top:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+footer b{color:var(--amber);font-weight:700}
+
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(232,161,60,.55)}100%{box-shadow:0 0 0 16px rgba(232,161,60,0)}}
+@media(prefers-reduced-motion:reduce){
+  .card,header.top,.band,.ruler-sec{animation:none}
+  .band-col.pulse{animation:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="title">
+    <h1>World <em>Hours</em></h1>
+    <p>Twelve faces &middot; one shared second</p>
+  </div>
+  <div class="top-right">
+    <div class="utc" id="utc">UTC --:--:--</div>
+    <label class="switch">
+      <span>12 h</span>
+      <input type="checkbox" id="t24">
+      <span class="track" aria-hidden="true"></span>
+      <span>24 h</span>
+    </label>
+  </div>
+</header>
+
+<main>
+  <section class="clocks" id="clocks" aria-label="World clocks"></section>
+
+  <section class="band" aria-label="Compare two cities">
+    <h2 class="band-title">Compare</h2>
+    <div class="band-head">
+      <label>A
+        <select id="selA"></select>
+      </label>
+      <span class="vs">vs</span>
+      <label>B
+        <select id="selB"></select>
+      </label>
+    </div>
+    <div class="band-body">
+      <div class="band-col" id="colA">
+        <div class="band-name" id="nameA"></div>
+        <div class="dial" id="dialA"></div>
+        <div class="readout"><span class="digital" id="digA"></span><span class="ap" id="apA"></span></div>
+      </div>
+      <div class="diff">
+        <div class="diff-big" id="diffBig">+00:00</div>
+        <div class="diff-note">A &minus; B</div>
+        <div class="day-chip" id="dayChip" hidden></div>
+        <p class="diff-sentence" id="diffSentence"></p>
+      </div>
+      <div class="band-col" id="colB">
+        <div class="band-name" id="nameB"></div>
+        <div class="dial" id="dialB"></div>
+        <div class="readout"><span class="digital" id="digB"></span><span class="ap" id="apB"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ruler-sec" aria-label="Timezone offset ruler">
+    <h2 class="ruler-title">Offset ruler</h2>
+    <p class="ruler-hint">UTC &minus;12 to +14 &middot; a dot is a city &middot; click a marked dot to move it to the other side of the comparison</p>
+    <div class="ruler" id="ruler">
+      <div class="axis"></div>
+      <div class="rb" id="rb"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Piece <b>054</b> &mdash; World Hours</span>
+  <span>All clocks share one sweep</span>
+</footer>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var CITIES = [
+  ["London","Europe/London"],
+  ["Paris","Europe/Paris"],
+  ["Berlin","Europe/Berlin"],
+  ["Cairo","Africa/Cairo"],
+  ["Dubai","Asia/Dubai"],
+  ["Delhi","Asia/Kolkata"],
+  ["Tokyo","Asia/Tokyo"],
+  ["Sydney","Australia/Sydney"],
+  ["New York","America/New_York"],
+  ["Chicago","America/Chicago"],
+  ["Los Angeles","America/Los_Angeles"],
+  ["S\u00e3o Paulo","America/Sao_Paulo"]
+].map(function(p){ return {name:p[0], tz:p[1], offMin:0}; });
+
+var WD=["SUN","MON","TUE","WED","THU","FRI","SAT"];
+var MO=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+var $=function(id){return document.getElementById(id);};
+var pad=function(n){return String(n).padStart(2,"0");};
+var is24=false;
+
+function zoneOffsetMin(tz,date){
+  var dtf=new Intl.DateTimeFormat("en-GB",{
+    timeZone:tz,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",second:"2-digit"
+  });
+  var map={};
+  dtf.formatToParts(date).forEach(function(p){ if(p.type!=="literal") map[p.type]=p.value; });
+  var h=+map.hour; if(h===24)h=0;
+  var asUTC=Date.UTC(+map.year,+map.month-1,+map.day,h,+map.minute,+map.second);
+  return Math.round((asUTC-Math.floor(date.getTime()/1000)*1000)/60000);
+}
+
+function dialSVG(uid,extras){
+  var ticks="";
+  for(var i=0;i<60;i++){
+    var a=i*6*Math.PI/180, major=i%5===0;
+    var r1=major?78:85, r2=91;
+    var x1=(100+r1*Math.sin(a)).toFixed(1), y1=(100-r1*Math.cos(a)).toFixed(1);
+    var x2=(100+r2*Math.sin(a)).toFixed(1), y2=(100-r2*Math.cos(a)).toFixed(1);
+    ticks+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" class="'+(major?"tk maj":"tk")+'"/>';
+  }
+  var nums=[[12,100,40],[3,162,107],[6,100,174],[9,38,107]].map(function(n){
+    return '<text x="'+n[1]+'" y="'+n[2]+'" text-anchor="middle" class="num">'+n[0]+"</text>";
+  }).join("");
+  var ex = extras
+    ? '<path id="'+uid+'-arc" class="arc" d=""/>'+
+      '<g id="'+uid+'-ghost"><line x1="100" y1="106" x2="100" y2="34" class="ghost"/></g>'
+    : "";
+  return '<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">'+
+    '<defs><radialGradient id="sh-'+uid+'" cx="50%" cy="42%" r="68%">'+
+    '<stop offset="68%" stop-color="rgba(28,36,48,0)"/>'+
+    '<stop offset="100%" stop-color="rgba(28,36,48,.18)"/>'+
+    "</radialGradient></defs>"+
+    '<circle cx="100" cy="100" r="97" fill="#f2ede1"/>'+
+    '<circle cx="100" cy="100" r="97" fill="url(#sh-'+uid+')"/>'+
+    '<circle cx="100" cy="100" r="95.5" fill="none" stroke="#1c2430" stroke-width="3"/>'+
+    '<circle cx="100" cy="100" r="92" fill="none" stroke="#e8a13c" stroke-width="1" opacity=".5"/>'+
+    ticks+nums+ex+
+    '<g id="'+uid+'-hh"><line x1="100" y1="108" x2="100" y2="60" class="hh"/></g>'+
+    '<g id="'+uid+'-mm"><line x1="100" y1="110" x2="100" y2="34" class="mm"/></g>'+
+    '<g id="'+uid+'-ss"><line x1="100" y1="118" x2="100" y2="26" class="ss"/><circle cx="100" cy="118" r="4" fill="#b23a2a"/></g>'+
+    '<circle cx="100" cy="100" r="5.5" class="cap"/>'+
+    '<circle cx="100" cy="100" r="2" fill="#e8a13c"/>'+
+    "</svg>";
+}
+
+var clocksEl=$("clocks");
+var cards=[];
+CITIES.forEach(function(c,i){
+  var el=document.createElement("article");
+  el.className="card";
+  el.style.setProperty("--i",i);
+  el.innerHTML=
+    '<div class="card-top"><h2>'+c.name+'</h2><span class="tz">'+c.tz+"</span></div>"+
+    '<div class="dial">'+dialSVG("c"+i,false)+"</div>"+
+    '<div class="readout"><span class="digital" id="dig'+i+'">--:--:--</span><span class="ap" id="ap'+i+'"></span></div>'+
+    '<div class="card-foot"><span class="chip" id="off'+i+'">UTC</span><span class="date" id="date'+i+'"></span></div>';
+  clocksEl.appendChild(el);
+  cards.push({
+    hh:el.querySelector("#c"+i+"-hh"),
+    mm:el.querySelector("#c"+i+"-mm"),
+    ss:el.querySelector("#c"+i+"-ss"),
+    dig:$("dig"+i), ap:$("ap"+i), date:$("date"+i), off:$("off"+i)
+  });
+});
+
+$("dialA").innerHTML=dialSVG("bA",true);
+$("dialB").innerHTML=dialSVG("bB",true);
+var bandA={
+  hh:document.getElementById("bA-hh"), mm:document.getElementById("bA-mm"),
+  ss:document.getElementById("bA-ss"), ghost:document.getElementById("bA-ghost"),
+  arc:document.getElementById("bA-arc"), dig:$("digA"), ap:$("apA")
+};
+var bandB={
+  hh:document.getElementById("bB-hh"), mm:document.getElementById("bB-mm"),
+  ss:document.getElementById("bB-ss"), ghost:document.getElementById("bB-ghost"),
+  arc:document.getElementById("bB-arc"), dig:$("digB"), ap:$("apB")
+};
+
+var selA=$("selA"), selB=$("selB");
+CITIES.forEach(function(c,i){
+  selA.add(new Option(c.name,i));
+  selB.add(new Option(c.name,i));
+});
+selA.value=6;
+selB.value=8;
+
+var ruler=$("ruler"), rb=$("rb");
+for(var o=-12;o<=14;o++){
+  var t=document.createElement("div");
+  t.className="tick"+(o===0?" zero":"");
+  t.style.left="calc(14px + (100% - 28px) * "+((o+12)/26)+")";
+  ruler.appendChild(t);
+  if(o%2===0){
+    var l=document.createElement("div");
+    l.className="tick-lbl";
+    l.textContent=(o>0?"+":"")+o;
+    l.style.left="calc(14px + (100% - 28px) * "+((o+12)/26)+")";
+    ruler.appendChild(l);
+  }
+}
+var mkEls=[];
+
+function markerPos(c){
+  var off=Math.max(-12,Math.min(14,c.offMin/60));
+  return (off+12)/26;
+}
+
+function buildMarkers(){
+  mkEls.forEach(function(m){m.remove();});
+  mkEls=[];
+  CITIES.forEach(function(c,i){
+    var b=document.createElement("button");
+    b.className="mk";
+    b.type="button";
+    b.title=c.name+" (UTC"+fmtOff(c.offMin)+")";
+    b.style.left="calc(14px + (100% - 28px) * "+markerPos(c)+")";
+    b.innerHTML='<span class="lbl">'+c.name+"</span>";
+    b.addEventListener("click",function(){
+      if(+selA.value===i){ selB.value=i; } else { selA.value=i; }
+      onPick();
+    });
+    ruler.appendChild(b);
+    mkEls.push(b);
+  });
+  syncMarkers();
+}
+
+function fmtOff(mins){
+  var s=mins<0?"\u2212":"+";
+  var a=Math.abs(mins);
+  return s+pad(Math.floor(a/60))+":"+pad(a%60);
+}
+
+function syncMarkers(){
+  var a=+selA.value, b=+selB.value;
+  mkEls.forEach(function(m,i){
+    m.classList.toggle("sel-a",i===a);
+    m.classList.toggle("sel-b",i===b);
+    m.classList.toggle("sel",i===a||i===b);
+  });
+}
+
+function refreshOffsets(){
+  var now=new Date();
+  CITIES.forEach(function(c,i){
+    c.offMin=zoneOffsetMin(c.tz,now);
+    cards[i].off.textContent="UTC"+fmtOff(c.offMin);
+  });
+  var a=CITIES[+selA.value].offMin/60, b=CITIES[+selB.value].offMin/60;
+  var lo=Math.max(-12,Math.min(a,b)), hi=Math.min(14,Math.max(a,b));
+  rb.style.left="calc(14px + (100% - 28px) * "+((lo+12)/26)+")";
+  rb.style.width="calc((100% - 28px) * "+((hi-lo)/26)+")";
+  buildMarkers();
+}
+
+function fmtTime(d,h24){
+  var h=d.getUTCHours(), m=d.getUTCMinutes(), s=d.getUTCSeconds();
+  if(h24) return pad(h)+":"+pad(m)+":"+pad(s);
+  var ap=h<12?"AM":"PM";
+  var h12=h%12||12;
+  return {t:pad(h12)+":"+pad(m)+":"+pad(s), ap:ap};
+}
+
+function setDigital(el,apEl,d,h24){
+  var r=fmtTime(d,h24);
+  if(h24){ el.textContent=r; apEl.textContent=""; }
+  else{ el.textContent=r.t; apEl.textContent=r.ap; }
+}
+
+function arcPath(a0,a1){
+  var diff=(a1-a0+360)%360;
+  if(diff<1) return "";
+  var r=62;
+  var p=function(a){var rad=a*Math.PI/180;return [(100+r*Math.sin(rad)).toFixed(1),(100-r*Math.cos(rad)).toFixed(1)];};
+  var s=p(a0), e=p(a1);
+  return "M"+s[0]+" "+s[1]+" A"+r+" "+r+" 0 "+(diff>180?1:0)+" 1 "+e[0]+" "+e[1];
+}
+
+function fmtDiff(mins){
+  var a=Math.abs(mins), h=Math.floor(a/60), m=a%60;
+  if(m===0) return h+" h";
+  if(h===0) return m+" min";
+  return h+" h "+m+" min";
+}
+
+function pulse(col){
+  col.classList.remove("pulse");
+  void col.offsetWidth;
+  col.classList.add("pulse");
+}
+
+function onPick(){
+  selA.value=selA.value; selB.value=selB.value;
+  $("nameA").textContent=CITIES[+selA.value].name;
+  $("nameB").textContent=CITIES[+selB.value].name;
+  syncMarkers();
+  var a=CITIES[+selA.value].offMin/60, b=CITIES[+selB.value].offMin/60;
+  var lo=Math.max(-12,Math.min(a,b)), hi=Math.min(14,Math.max(a,b));
+  rb.style.left="calc(14px + (100% - 28px) * "+((lo+12)/26)+")";
+  rb.style.width="calc((100% - 28px) * "+((hi-lo)/26)+")";
+  pulse($("colA")); pulse($("colB"));
+  lastSec=-1;
+}
+selA.addEventListener("change",onPick);
+selB.addEventListener("change",onPick);
+$("t24").addEventListener("change",function(e){
+  is24=e.target.checked;
+  lastSec=-1;
+});
+
+var lastSec=-1, lastMin=-1;
+
+function frame(){
+  var now=new Date();
+  var t=now.getTime();
+  var minKey=Math.floor(t/60000);
+  if(minKey!==lastMin){ lastMin=minKey; refreshOffsets(); }
+  var sec=Math.floor(t/1000);
+  var secChanged=sec!==lastSec;
+  lastSec=sec;
+
+  var frac=now.getSeconds()+now.getMilliseconds()/1000;
+  var secA=frac*6;
+
+  if(secChanged){
+    $("utc").textContent="UTC "+pad(now.getUTCHours())+":"+pad(now.getUTCMinutes())+":"+pad(now.getUTCSeconds());
+  }
+
+  CITIES.forEach(function(c,i){
+    var st=cards[i];
+    var lt=t+c.offMin*60000;
+    var d=new Date(lt);
+    var h=d.getUTCHours(), m=d.getUTCMinutes();
+    st.mm.setAttribute("transform","rotate("+((m+frac/60)*6).toFixed(2)+" 100 100)");
+    st.hh.setAttribute("transform","rotate("+((((h%12)+m/60)*30)%360).toFixed(2)+" 100 100)");
+    st.ss.setAttribute("transform","rotate("+secA.toFixed(2)+" 100 100)");
+    if(secChanged){
+      setDigital(st.dig,st.ap,d,is24);
+      st.date.textContent=WD[d.getUTCDay()]+" \u00b7 "+pad(d.getUTCDate())+" "+MO[d.getUTCMonth()];
+    }
+  });
+
+  var ia=+selA.value, ib=+selB.value;
+  var A=CITIES[ia], B=CITIES[ib];
+  var ltA=t+A.offMin*60000, ltB=t+B.offMin*60000;
+  var dA=new Date(ltA), dB=new Date(ltB);
+  var mA=(dA.getUTCMinutes()+frac/60)*6, mB=(dB.getUTCMinutes()+frac/60)*6;
+
+  bandA.mm.setAttribute("transform","rotate("+mA.toFixed(2)+" 100 100)");
+  bandA.hh.setAttribute("transform","rotate("+((((dA.getUTCHours()%12)+dA.getUTCMinutes()/60)*30)%360).toFixed(2)+" 100 100)");
+  bandA.ss.setAttribute("transform","rotate("+secA.toFixed(2)+" 100 100)");
+  bandB.mm.setAttribute("transform","rotate("+mB.toFixed(2)+" 100 100)");
+  bandB.hh.setAttribute("transform","rotate("+((((dB.getUTCHours()%12)+dB.getUTCMinutes()/60)*30)%360).toFixed(2)+" 100 100)");
+  bandB.ss.setAttribute("transform","rotate("+secA.toFixed(2)+" 100 100)");
+
+  bandA.ghost.setAttribute("transform","rotate("+mB.toFixed(2)+" 100 100)");
+  bandB.ghost.setAttribute("transform","rotate("+mA.toFixed(2)+" 100 100)");
+  bandA.arc.setAttribute("d",arcPath(mA,mB));
+  bandB.arc.setAttribute("d",arcPath(mB,mA));
+
+  if(secChanged){
+    setDigital(bandA.dig,bandA.ap,dA,is24);
+    setDigital(bandB.dig,bandB.ap,dB,is24);
+    $("nameA").textContent=A.name;
+    $("nameB").textContent=B.name;
+
+    var diffMin=A.offMin-B.offMin;
+    var sign=diffMin>=0?"+":"\u2212";
+    var abs=Math.abs(diffMin);
+    $("diffBig").textContent=sign+pad(Math.floor(abs/60))+":"+pad(abs%60);
+
+    var chip=$("dayChip");
+    var dayDelta=Math.floor(ltA/86400000)-Math.floor(ltB/86400000);
+    if(dayDelta!==0){
+      chip.hidden=false;
+      chip.textContent=A.name+" is a day "+(dayDelta>0?"ahead":"behind");
+    }else{
+      chip.hidden=true;
+    }
+
+    var sent;
+    if(diffMin===0){
+      sent="<strong>"+A.name+"</strong> and <strong>"+B.name+"</strong> share the same minute.";
+    }else if(diffMin>0){
+      sent="<strong>"+A.name+"</strong> runs "+fmtDiff(diffMin)+" ahead of <strong>"+B.name+"</strong>.";
+    }else{
+      sent="<strong>"+B.name+"</strong> runs "+fmtDiff(diffMin)+" ahead of <strong>"+A.name+"</strong>.";
+    }
+    $("diffSentence").innerHTML=sent;
+  }
+
+  requestAnimationFrame(frame);
+}
+
+refreshOffsets();
+onPick();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

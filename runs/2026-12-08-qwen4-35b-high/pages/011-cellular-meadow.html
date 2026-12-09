@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cellular Meadow</title>
+<style>
+  :root{
+    --cream:#f6f1e7;
+    --leaf:#4c7a43;
+    --bloom:#d96f32;
+    --stem:#7d9b5e;
+    --stain:#cbbfa8;
+    --ink:#3f4a38;
+    --muted:#6d7a60;
+    --faint:#8b967c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Trebuchet MS','Segoe UI',sans-serif;
+    background:var(--cream);
+    color:var(--ink);
+    display:flex;
+    flex-direction:column;
+    height:100dvh;
+    overflow:hidden;
+  }
+  header{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:.45rem .8rem;
+    padding:.55rem .8rem;
+    background:var(--cream);
+    border-bottom:1px solid var(--stain);
+    box-shadow:0 1px 0 rgba(125,155,94,.18);
+    user-select:none;
+    z-index:2;
+  }
+  .brand{display:flex;align-items:center;gap:.5rem;margin-right:.25rem}
+  .brand .dot{
+    width:.7rem;height:.7rem;border-radius:50%;
+    background:var(--leaf);
+    box-shadow:0 0 0 3px rgba(76,122,67,.18);
+  }
+  .brand h1{font-size:.95rem;font-weight:600;letter-spacing:.02em}
+  .group{display:flex;align-items:center;gap:.4rem}
+  button{
+    font:inherit;font-size:.8rem;
+    color:var(--ink);
+    background:#fbf8f0;
+    border:1px solid var(--stain);
+    border-radius:999px;
+    padding:.32rem .8rem;
+    cursor:pointer;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  button:hover{border-color:var(--stem);background:#f2ecdd}
+  button:active{transform:translateY(1px)}
+  button.is-active{background:var(--leaf);border-color:var(--leaf);color:var(--cream)}
+  .slider{display:flex;align-items:center;gap:.4rem;font-size:.75rem;color:var(--muted)}
+  .slider output{
+    min-width:2.6ch;text-align:right;
+    font-variant-numeric:tabular-nums;color:var(--ink);
+  }
+  input[type=range]{accent-color:var(--leaf);width:6.5rem;cursor:pointer}
+  .stats{
+    margin-left:auto;
+    font-size:.75rem;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+  .hint{width:100%;font-size:.72rem;color:var(--faint)}
+  main{flex:1;min-height:0;position:relative}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  @media (max-width:600px){
+    .stats{margin-left:0;width:100%}
+    input[type=range]{width:4.6rem}
+    button{padding:.3rem .65rem}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span><h1>Cellular Meadow</h1></div>
+  <div class="group">
+    <button id="playBtn" aria-label="Play">Play</button>
+    <button id="pauseBtn" class="is-active" aria-label="Pause">Pause</button>
+    <button id="stepBtn" aria-label="Step one generation">Step</button>
+  </div>
+  <div class="group">
+    <button id="randomiseBtn">Randomise</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+  <label class="slider">speed
+    <input id="speedIn" type="range" min="1" max="30" value="8" aria-label="Speed, generations per second">
+    <output id="speedOut">8</output>
+  </label>
+  <label class="slider">brush
+    <input id="brushIn" type="range" min="1" max="7" value="2" aria-label="Brush size">
+    <output id="brushOut">2</output>
+  </label>
+  <div class="stats"><span id="genOut">gen 0</span> &middot; <span id="popOut">0 seedlings</span></div>
+  <div class="hint">click or drag on the soil to plant seedlings &middot; space steps once while paused</div>
+</header>
+<main id="field">
+  <canvas id="meadow"></canvas>
+</main>
+<script>
+(function(){
+  var canvas=document.getElementById('meadow');
+  var ctx=canvas.getContext('2d');
+  var field=document.getElementById('field');
+  var genOut=document.getElementById('genOut');
+  var popOut=document.getElementById('popOut');
+  var playBtn=document.getElementById('playBtn');
+  var pauseBtn=document.getElementById('pauseBtn');
+  var stepBtn=document.getElementById('stepBtn');
+  var randomiseBtn=document.getElementById('randomiseBtn');
+  var clearBtn=document.getElementById('clearBtn');
+  var speedIn=document.getElementById('speedIn');
+  var speedOut=document.getElementById('speedOut');
+  var brushIn=document.getElementById('brushIn');
+  var brushOut=document.getElementById('brushOut');
+
+  var TAU=Math.PI*2;
+  var CREAM='#f6f1e7',LEAF='#4c7a43',BLOOM='#d96f32',STEM='#7d9b5e',STAIN='#cbbfa8';
+
+  var COLORS=[];
+  (function(){
+    var s=[0x7d,0x9b,0x5e],l=[0x4c,0x7a,0x43];
+    COLORS[0]=STEM;
+    for(var a=1;a<=24;a++){
+      var t=Math.min(1,(a-1)/5);
+      var r=Math.round(s[0]+(l[0]-s[0])*t);
+      var g=Math.round(s[1]+(l[1]-s[1])*t);
+      var b=Math.round(s[2]+(l[2]-s[2])*t);
+      COLORS[a]='rgb('+r+','+g+','+b+')';
+    }
+  })();
+
+  var cols=0,rows=0,cell=12,cssW=0,cssH=0,dpr=1;
+  var alive=null,age=null,stain=null,next=null,nextAge=null;
+  var generation=0,population=0;
+  var playing=false,speed=8,brush=2,acc=0,last=performance.now();
+  var soil=null,drawing=false;
+
+  function makeSoil(){
+    var c=document.createElement('canvas');
+    c.width=140;c.height=140;
+    var g=c.getContext('2d');
+    for(var i=0;i<170;i++){
+      var r=Math.random();
+      g.fillStyle=r<.45?'rgba(125,155,94,0.07)':r<.8?'rgba(203,191,168,0.20)':'rgba(76,122,67,0.05)';
+      g.beginPath();
+      g.arc(Math.random()*140,Math.random()*140,0.5+Math.random()*1.3,0,TAU);
+      g.fill();
+    }
+    soil=ctx.createPattern(c,'repeat');
+  }
+
+  function buildGrid(nc,nr){
+    var pCols=cols,pRows=rows,pA=alive,pG=age,pS=stain;
+    cols=nc;rows=nr;
+    alive=new Uint8Array(nc*nr);
+    age=new Uint16Array(nc*nr);
+    stain=new Float32Array(nc*nr);
+    next=new Uint8Array(nc*nr);
+    nextAge=new Uint16Array(nc*nr);
+    if(pA){
+      var cw=Math.min(cols,pCols),rh=Math.min(rows,pRows);
+      for(var y=0;y<rh;y++){
+        for(var x=0;x<cw;x++){
+          var i=y*cols+x,j=y*pCols+x;
+          alive[i]=pA[j];age[i]=pG[j];stain[i]=pS[j];
+        }
+      }
+    }
+  }
+
+  function resize(){
+    var rect=field.getBoundingClientRect();
+    cssW=Math.max(1,rect.width);
+    cssH=Math.max(1,rect.height);
+    dpr=Math.min(2,window.devicePixelRatio||1);
+    canvas.width=Math.round(cssW*dpr);
+    canvas.height=Math.round(cssH*dpr);
+    cell=Math.min(18,Math.max(8,Math.floor(cssW/100)));
+    buildGrid(Math.max(8,Math.floor(cssW/cell)),Math.max(8,Math.floor(cssH/cell)));
+    recount();updateHud();
+  }
+
+  function recount(){
+    var p=0;
+    for(var i=0;i<alive.length;i++)p+=alive[i];
+    population=p;
+  }
+
+  function updateHud(){
+    genOut.textContent='gen '+generation;
+    popOut.textContent=population+(population===1?' seedling':' seedlings');
+  }
+
+  function step(){
+    var W=cols,H=rows;
+    var pop=0,i,x,y,l,r,n;
+    for(y=0;y<H;y++){
+      var yu=((y-1+H)%H)*W,yd=((y+1)%H)*W,yc=y*W;
+      for(x=0;x<W;x++){
+        l=(x-1+W)%W;r=(x+1)%W;
+        i=yc+x;
+        n=alive[yu+l]+alive[yu+x]+alive[yu+r]+alive[yc+l]+alive[yc+r]+alive[yd+l]+alive[yd+x]+alive[yd+r];
+        if(alive[i]){
+          if(n===2||n===3){next[i]=1;nextAge[i]=age[i]+1;pop++;}
+          else{next[i]=0;var s=stain[i]+0.85;stain[i]=s>1?1:s;}
+        }else if(n===3){next[i]=1;nextAge[i]=1;pop++;}
+        else{next[i]=0;}
+      }
+    }
+    for(i=0;i<alive.length;i++){
+      var st=stain[i];
+      if(st>0){var f=st-0.025;stain[i]=f>0.02?f:0;}
+    }
+    var tA=alive;alive=next;next=tA;
+    var tG=age;age=nextAge;nextAge=tG;
+    generation++;
+    population=pop;
+    updateHud();
+  }
+
+  function randomise(){
+    generation=0;
+    stain.fill(0);
+    var p=0;
+    for(var i=0;i<alive.length;i++){
+      if(Math.random()<0.24){alive[i]=1;age[i]=1+((Math.random()*3)|0);p++;}
+      else{alive[i]=0;age[i]=0;}
+    }
+    population=p;updateHud();
+  }
+
+  function clearAll(){
+    generation=0;population=0;
+    alive.fill(0);age.fill(0);stain.fill(0);
+    updateHud();
+  }
+
+  function plant(clientX,clientY){
+    var rect=canvas.getBoundingClientRect();
+    var gx=Math.floor((clientX-rect.left)/cell);
+    var gy=Math.floor((clientY-rect.top)/cell);
+    var b=brush;
+    for(var dy=-b;dy<=b;dy++){
+      for(var dx=-b;dx<=b;dx++){
+        if(dx*dx+dy*dy>b*b+0.1)continue;
+        var x=((gx+dx)%cols+cols)%cols;
+        var y=((gy+dy)%rows+rows)%rows;
+        var i=y*cols+x;
+        alive[i]=1;age[i]=1;
+      }
+    }
+    recount();updateHud();
+  }
+
+  function draw(t){
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle=CREAM;
+    ctx.fillRect(0,0,cssW,cssH);
+    if(soil){ctx.fillStyle=soil;ctx.fillRect(0,0,cssW,cssH);}
+    ctx.fillStyle=STAIN;
+    var i,s,x,y;
+    for(i=0;i<stain.length;i++){
+      s=stain[i];
+      if(s<=0.02)continue;
+      x=i%cols;y=(i/cols)|0;
+      ctx.globalAlpha=s*0.5;
+      ctx.beginPath();
+      ctx.arc((x+0.5)*cell,(y+0.5)*cell,cell*0.44,0,TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    for(i=0;i<alive.length;i++){
+      if(!alive[i])continue;
+      var a=age[i];
+      x=i%cols;y=(i/cols)|0;
+      var cx=(x+0.5)*cell,cy=(y+0.5)*cell;
+      var phase=a*0.9+(((i*2654435761)>>>0)%97)/97*0.5;
+      var breathe=1+0.15*Math.sin(t*2.1+phase);
+      var r=cell*(0.27+Math.min(a,22)*0.007)*breathe;
+      ctx.fillStyle=COLORS[Math.min(a,24)];
+      ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();
+      if(a>=10){
+        ctx.globalAlpha=Math.min(1,(a-9)/6)*0.95;
+        ctx.fillStyle=BLOOM;
+        ctx.beginPath();ctx.arc(cx,cy,r*0.46,0,TAU);ctx.fill();
+        ctx.globalAlpha=1;
+      }
+    }
+  }
+
+  function frame(now){
+    var dt=Math.min(0.1,(now-last)/1000);
+    last=now;
+    if(playing){
+      acc+=dt;
+      var interval=1/speed,guard=0;
+      while(acc>=interval&&guard<6){step();acc-=interval;guard++;}
+      if(acc>interval*4)acc=0;
+    }
+    draw(now/1000);
+    requestAnimationFrame(frame);
+  }
+
+  function setPlaying(v){
+    playing=v;acc=0;
+    playBtn.classList.toggle('is-active',v);
+    pauseBtn.classList.toggle('is-active',!v);
+  }
+
+  playBtn.addEventListener('click',function(){setPlaying(true);});
+  pauseBtn.addEventListener('click',function(){setPlaying(false);});
+  stepBtn.addEventListener('click',function(){setPlaying(false);step();});
+  randomiseBtn.addEventListener('click',randomise);
+  clearBtn.addEventListener('click',clearAll);
+  speedIn.addEventListener('input',function(){speed=+speedIn.value;speedOut.textContent=speed;});
+  brushIn.addEventListener('input',function(){brush=+brushIn.value;brushOut.textContent=brush;});
+
+  canvas.addEventListener('pointerdown',function(e){
+    drawing=true;
+    canvas.setPointerCapture(e.pointerId);
+    plant(e.clientX,e.clientY);
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(drawing)plant(e.clientX,e.clientY);
+  });
+  canvas.addEventListener('pointerup',function(){drawing=false;});
+  canvas.addEventListener('pointercancel',function(){drawing=false;});
+
+  window.addEventListener('keydown',function(e){
+    if(e.code!=='Space')return;
+    var tag=(e.target&&e.target.tagName)||'';
+    if(/BUTTON|INPUT|SELECT|TEXTAREA|A/.test(tag))return;
+    if(!playing){e.preventDefault();step();}
+  });
+
+  window.addEventListener('resize',resize);
+
+  makeSoil();
+  resize();
+  randomise();
+  setPlaying(false);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

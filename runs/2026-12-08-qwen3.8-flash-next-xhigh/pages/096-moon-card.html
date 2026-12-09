@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moon Card — Lunar Almanac</title>
+<style>
+  :root{
+    --midnight:#10182b;
+    --moon:#f4f1e0;
+    --dust:#b8bfd0;
+    --dusk:#2c3e5d;
+    --deep:#0b1120;
+    --serif:ui-serif,"Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:var(--serif);
+    color:var(--moon);
+    background:
+      radial-gradient(130% 90% at 50% -10%, #1a2745 0%, var(--midnight) 52%, var(--deep) 100%)
+      fixed;
+    min-height:100vh;
+    overflow-x:hidden;
+    transition:background-color 1.1s ease;
+  }
+  body.sky{background:#04070f fixed}
+  #stars{
+    position:fixed;inset:0;width:100%;height:100%;
+    pointer-events:none;opacity:0;transition:opacity 1.4s ease;z-index:0;
+  }
+  body.sky #stars{opacity:1}
+
+  main{
+    position:relative;z-index:1;
+    max-width:1120px;margin:0 auto;
+    padding:clamp(18px,4vw,44px) clamp(14px,4vw,36px) 64px;
+  }
+
+  header{
+    display:flex;align-items:flex-end;justify-content:space-between;
+    gap:16px;flex-wrap:wrap;margin-bottom:clamp(14px,3vw,30px);
+  }
+  .eyebrow{
+    font-family:var(--mono);font-size:11px;letter-spacing:.34em;
+    color:var(--dust);text-transform:uppercase;margin-bottom:6px;opacity:.8;
+  }
+  h1{
+    font-size:clamp(30px,5.4vw,46px);font-weight:500;letter-spacing:.02em;
+    line-height:1;color:var(--moon);
+  }
+  h1 em{font-style:italic;color:#e7e2c8}
+  #skyBtn{
+    font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--dust);background:rgba(44,62,93,.28);
+    border:1px solid rgba(184,191,208,.28);border-radius:999px;
+    padding:9px 16px;cursor:pointer;display:flex;align-items:center;gap:9px;
+    transition:all .4s ease;
+  }
+  #skyBtn:hover{border-color:var(--moon);color:var(--moon)}
+  #skyBtn .dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--dusk);border:1px solid var(--dust);
+    transition:all .4s ease;
+  }
+  body.sky #skyBtn{background:rgba(244,241,224,.08);border-color:var(--moon);color:var(--moon)}
+  body.sky #skyBtn .dot{background:var(--moon);border-color:var(--moon);box-shadow:0 0 10px 2px rgba(244,241,224,.55)}
+
+  .stage{
+    display:grid;grid-template-columns:minmax(0,1fr) 312px;
+    gap:clamp(20px,3.4vw,46px);align-items:center;
+  }
+  .moon-col{display:flex;flex-direction:column;align-items:center;min-width:0}
+  .moon-wrap{position:relative;line-height:0}
+  #bigMoon{display:block}
+  .illum-tag{
+    position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
+    font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--dust);
+    text-transform:uppercase;white-space:nowrap;opacity:.85;
+  }
+  body.sky .moon-wrap{animation:floaty 11s ease-in-out infinite}
+  @keyframes floaty{
+    0%,100%{transform:translate(0,0) rotate(-.4deg)}
+    50%{transform:translate(6px,-14px) rotate(.5deg)}
+  }
+
+  .phase-line{
+    margin-top:26px;text-align:center;
+  }
+  .phase-name{
+    font-size:clamp(20px,3vw,27px);font-style:italic;color:var(--moon);
+    letter-spacing:.03em;
+  }
+  #dateLine{
+    margin-top:8px;font-family:var(--mono);font-size:clamp(12px,1.7vw,15px);
+    letter-spacing:.14em;color:var(--dust);
+  }
+
+  .card{
+    background:linear-gradient(165deg, rgba(44,62,93,.34), rgba(16,24,43,.55));
+    border:1px solid rgba(184,191,208,.2);
+    border-radius:14px;
+    padding:22px 24px 18px;
+    backdrop-filter:none;
+    box-shadow:0 18px 50px -22px rgba(0,0,0,.6), inset 0 1px 0 rgba(244,241,224,.07);
+  }
+  .card h2{
+    font-family:var(--mono);font-size:10px;font-weight:400;letter-spacing:.34em;
+    text-transform:uppercase;color:var(--dust);
+    padding-bottom:12px;margin-bottom:6px;
+    border-bottom:1px solid rgba(184,191,208,.22);
+  }
+  .row{
+    display:flex;justify-content:space-between;align-items:baseline;gap:14px;
+    padding:10px 0;border-bottom:1px dotted rgba(184,191,208,.25);
+  }
+  .row:last-child{border-bottom:none}
+  .row .k{font-size:14px;color:var(--dust);font-style:italic}
+  .row .v{font-family:var(--mono);font-size:13px;color:var(--moon);text-align:right;letter-spacing:.04em}
+  .row .v small{display:block;font-size:10px;color:var(--dust);margin-top:3px;letter-spacing:.1em}
+  .row .v.hot{color:#f0d98c}
+
+  .scrubber{margin-top:clamp(30px,4.5vw,52px)}
+  .scrub-row{display:flex;align-items:center;gap:clamp(10px,2vw,20px)}
+  .nav-btn,.tonight{
+    flex:0 0 auto;
+    background:transparent;border:1px solid rgba(184,191,208,.32);
+    color:var(--dust);border-radius:999px;cursor:pointer;
+    font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;
+    transition:all .35s ease;
+  }
+  .nav-btn{width:42px;height:42px;font-size:15px;line-height:1}
+  .tonight{padding:10px 18px;font-size:10px}
+  .nav-btn:hover,.tonight:hover{border-color:var(--moon);color:var(--moon);background:rgba(244,241,224,.06)}
+  .nav-btn:active{transform:scale(.92)}
+
+  input[type=range]{
+    flex:1;-webkit-appearance:none;appearance:none;height:42px;background:transparent;cursor:pointer;
+  }
+  input[type=range]:focus{outline:none}
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(44,62,93,.15),var(--dusk),rgba(44,62,93,.15));
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:22px;height:22px;border-radius:50%;margin-top:-9.5px;
+    background:radial-gradient(circle at 38% 34%, #fffdf2, var(--moon) 55%, #c9c4ab);
+    border:1px solid rgba(184,191,208,.6);
+    box-shadow:0 0 14px 3px rgba(244,241,224,.35);
+    transition:box-shadow .3s ease, transform .3s ease;
+  }
+  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18);box-shadow:0 0 22px 6px rgba(244,241,224,.55)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--dusk)}
+  input[type=range]::-moz-range-thumb{
+    width:20px;height:20px;border-radius:50%;border:1px solid rgba(184,191,208,.6);
+    background:radial-gradient(circle at 38% 34%, #fffdf2, var(--moon) 55%, #c9c4ab);
+    box-shadow:0 0 14px 3px rgba(244,241,224,.35);
+  }
+  .ticks{
+    display:flex;justify-content:space-between;
+    font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:rgba(184,191,208,.5);
+    padding:2px 52px 0;
+  }
+
+  .strip-head{
+    margin:clamp(34px,5vw,58px) 0 14px;
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  }
+  .strip-head h2{
+    font-weight:400;font-size:17px;font-style:italic;color:var(--dust);letter-spacing:.04em;
+  }
+  .strip-head span{font-family:var(--mono);font-size:9px;letter-spacing:.3em;color:rgba(184,191,208,.55);text-transform:uppercase}
+
+  .sheet{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(56px, 1fr));
+    gap:10px;
+  }
+  .night{
+    position:relative;
+    background:rgba(11,17,32,.5);
+    border:1px solid rgba(184,191,208,.16);
+    border-radius:9px;
+    padding:8px 4px 6px;
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+    cursor:pointer;
+    color:inherit;font:inherit;
+    transition:transform .38s cubic-bezier(.34,1.56,.64,1), border-color .38s ease, box-shadow .38s ease, background .38s ease;
+  }
+  .night:hover{border-color:rgba(244,241,224,.55);background:rgba(44,62,93,.3)}
+  .night:focus-visible{outline:1px solid var(--moon);outline-offset:2px}
+  .night .fr{
+    position:absolute;top:3px;left:6px;
+    font-family:var(--mono);font-size:7px;letter-spacing:.12em;color:rgba(184,191,208,.45);
+  }
+  .night canvas{display:block}
+  .night .day{font-family:var(--mono);font-size:12px;color:var(--dust);letter-spacing:.06em}
+  .night .wd{font-family:var(--mono);font-size:7.5px;letter-spacing:.22em;color:rgba(184,191,208,.5);text-transform:uppercase}
+  .night.today{border-color:rgba(244,241,224,.4)}
+  .night.sel{
+    border-color:var(--moon);background:rgba(44,62,93,.5);
+    box-shadow:0 0 18px -2px rgba(244,241,224,.3);
+  }
+  .night.sel .day{color:var(--moon)}
+  .night.wave{
+    transform:translateY(-7px) scale(1.09);
+    border-color:rgba(244,241,224,.75);
+    box-shadow:0 8px 22px -6px rgba(244,241,224,.35);
+    z-index:2;
+  }
+  body.sky .night{background:rgba(4,7,15,.65)}
+
+  footer{
+    margin-top:clamp(38px,6vw,66px);text-align:center;
+    font-family:var(--mono);font-size:9px;letter-spacing:.3em;
+    color:rgba(184,191,208,.4);text-transform:uppercase;
+  }
+
+  @media (max-width:860px){
+    .stage{grid-template-columns:1fr;gap:8px}
+    .card{margin-top:26px}
+    .moon-col{padding-top:8px}
+  }
+  @media (max-width:400px){
+    .sheet{grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:7px}
+    .ticks{padding:2px 46px 0}
+  }
+  @media (prefers-reduced-motion:reduce){
+    body.sky .moon-wrap{animation:none}
+    .night{transition:transform .12s linear, border-color .12s, box-shadow .12s, background .12s}
+  }
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">Lunar Almanac · Piece N&deg;096</div>
+      <h1>Moon <em>Card</em></h1>
+    </div>
+    <button id="skyBtn" type="button" aria-pressed="false"><span class="dot"></span>Sky mode</button>
+  </header>
+
+  <section class="stage">
+    <div class="moon-col">
+      <div class="moon-wrap">
+        <canvas id="bigMoon" role="img" aria-label="The moon in its current phase"></canvas>
+        <div class="illum-tag" id="illumTag">— illuminated</div>
+      </div>
+      <div class="phase-line">
+        <div class="phase-name" id="phaseName">&nbsp;</div>
+        <div id="dateLine">&nbsp;</div>
+      </div>
+    </div>
+
+    <aside class="card" aria-label="Phase details">
+      <h2>Almanac</h2>
+      <div class="row"><span class="k">Phase</span><span class="v" id="dPhase">—</span></div>
+      <div class="row"><span class="k">Illumination</span><span class="v" id="dIllum">—</span></div>
+      <div class="row"><span class="k">Lunar age</span><span class="v" id="dAge">—</span></div>
+      <div class="row"><span class="k">Days to full</span><span class="v" id="dFull">—</span></div>
+      <div class="row"><span class="k">Days to new</span><span class="v" id="dNew">—</span></div>
+      <div class="row"><span class="k">Moon of the night</span><span class="v" id="dSeason">—</span></div>
+    </aside>
+  </section>
+
+  <section class="scrubber" aria-label="Date scrubber">
+    <div class="scrub-row">
+      <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous night">&larr;</button>
+      <input type="range" id="scrub" min="-15" max="15" step="1" value="0" aria-label="Night offset from today">
+      <button class="nav-btn" id="nextBtn" type="button" aria-label="Next night">&rarr;</button>
+      <button class="tonight" id="tonightBtn" type="button">Tonight</button>
+    </div>
+    <div class="ticks"><span>&minus;15 d</span><span>tonight</span><span>+15 d</span></div>
+  </section>
+
+  <div class="strip-head">
+    <h2>A month, night by night</h2>
+    <span>Contact sheet · 30 frames</span>
+  </div>
+  <section class="sheet" id="sheet" aria-label="Thirty night moons"></section>
+
+  <footer>Computed from the synodic cycle · 29.530589 d</footer>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var SYN = 29.530588853;
+  var EPOCH = Date.UTC(2000,0,6,18,14,0);
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var LS_DAY = 'mooncard.dayOffset', LS_SKY = 'mooncard.sky';
+
+  function rad(d){ return d*Math.PI/180; }
+
+  /* Mean synodic phase with leading periodic corrections (Meeus-style terms). */
+  function moonPhase(date){
+    var days = (date.getTime() - EPOCH)/86400000;
+    var Mm = rad((13.176396*days + 134.963) % 360);
+    var Ms = rad((0.985647*days + 278.7)     % 360);
+    var F  = rad((13.229350*days + 93.272)   % 360);
+    var corr = -0.40720*Math.sin(Mm) + 0.17241*Math.sin(Ms)
+               + 0.01608*Math.sin(2*Mm) + 0.01039*Math.sin(2*F)
+               + 0.00739*Math.sin(Mm-Ms) - 0.00514*Math.sin(Mm+Ms);
+    var p = ((days - corr)/SYN) % 1;
+    if(p < 0) p += 1;
+    return p;
+  }
+
+  function phaseName(p){
+    if(p < 0.020 || p >= 0.980) return 'New Moon';
+    if(p < 0.230) return 'Waxing Crescent';
+    if(p < 0.270) return 'First Quarter';
+    if(p < 0.480) return 'Waxing Gibbous';
+    if(p < 0.520) return 'Full Moon';
+    if(p < 0.730) return 'Waning Gibbous';
+    if(p < 0.770) return 'Last Quarter';
+    return 'Waning Crescent';
+  }
+
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var WD  = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  var WDL = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var MNTH= ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  function fmtDate(d){
+    var dd = ('0'+d.getDate()).slice(-2);
+    return WDL[d.getDay()] + ' · ' + dd + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function fmtShort(d){
+    return ('0'+d.getDate()).slice(-2) + ' ' + MON[d.getMonth()];
+  }
+  function atNoon(base, off){
+    return new Date(base.getTime() + off*86400000);
+  }
+
+  /* ---------- moon drawing ---------- */
+  function litPath(ctx, R, k){
+    /* k = cos(2*pi*mp), mp in [0, .5]; waxing frame, lit side right */
+    var a = Math.abs(k)*R;
+    ctx.beginPath();
+    ctx.arc(0,0,R,-Math.PI/2, Math.PI/2, false);           /* right limb, top -> bottom */
+    if(a > 0.001){
+      ctx.ellipse(0,0,a,R,0, Math.PI/2, -Math.PI/2, k > 0); /* terminator, bottom -> top */
+    } else {
+      ctx.lineTo(0,-R);
+    }
+    ctx.closePath();
+  }
+
+  var MARE = [
+    [-0.06,-0.34,0.24,0.19,0],
+    [ 0.20,-0.20,0.13,0.11,0],
+    [ 0.33,-0.04,0.17,0.13,-0.3],
+    [ 0.13, 0.20,0.13,0.10,0.4],
+    [-0.27, 0.24,0.15,0.11,0],
+    [-0.05,-0.56,0.34,0.08,-0.12],
+    [ 0.45, 0.24,0.09,0.07,0]
+  ];
+
+  function drawMoon(ctx, cx, cy, R, phase, detail){
+    var p = ((phase % 1) + 1) % 1;
+    var waning = p > 0.5;
+    var mp = waning ? 1-p : p;
+    var k = Math.cos(2*Math.PI*mp);
+
+    ctx.save();
+    ctx.translate(cx,cy);
+    if(waning) ctx.scale(-1,1);
+
+    /* dark side / earthshine */
+    ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2);
+    if(detail){
+      var eg = ctx.createRadialGradient(0,0,R*0.1,0,0,R);
+      eg.addColorStop(0,'rgba(52,70,105,0.55)');
+      eg.addColorStop(1,'rgba(24,36,60,0.72)');
+      ctx.fillStyle = eg;
+    } else {
+      ctx.fillStyle = 'rgba(38,54,84,0.65)';
+    }
+    ctx.fill();
+
+    /* lit region */
+    litPath(ctx,R,k);
+    var lg;
+    if(detail){
+      lg = ctx.createLinearGradient(-R*0.6,0,R,0);
+      lg.addColorStop(0,'#d9d5c0');
+      lg.addColorStop(0.55,'#f4f1e0');
+      lg.addColorStop(1,'#fbf8ea');
+    } else {
+      lg = '#efece0';
+    }
+    ctx.fillStyle = lg;
+    ctx.fill();
+
+    ctx.save();
+    litPath(ctx,R,k);
+    ctx.clip();
+
+    if(detail){
+      /* maria */
+      for(var i=0;i<MARE.length;i++){
+        var m = MARE[i];
+        ctx.beginPath();
+        ctx.ellipse(m[0]*R, m[1]*R, m[2]*R, m[3]*R, m[4], 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(74,90,120,0.34)';
+        ctx.fill();
+      }
+      /* limb darkening */
+      var ld = ctx.createRadialGradient(R*0.15,-R*0.08,R*0.25, 0,0,R);
+      ld.addColorStop(0,'rgba(16,24,43,0)');
+      ld.addColorStop(0.82,'rgba(16,24,43,0.04)');
+      ld.addColorStop(1,'rgba(16,24,43,0.30)');
+      ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2);
+      ctx.fillStyle = ld; ctx.fill();
+      /* soft shadow along the terminator side */
+      var ts = ctx.createLinearGradient(-R,0,R*0.4,0);
+      ts.addColorStop(0,'rgba(16,24,43,0.22)');
+      ts.addColorStop(0.5,'rgba(16,24,43,0)');
+      ts.addColorStop(1,'rgba(16,24,43,0)');
+      ctx.fillStyle = ts;
+      ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+
+    /* faint rim toward the lit limb */
+    if(detail){
+      ctx.beginPath();
+      ctx.arc(0,0,R-0.6,-Math.PI/2,Math.PI/2,false);
+      ctx.strokeStyle = 'rgba(255,253,240,0.22)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHalo(ctx,cx,cy,R,sky){
+    var g = ctx.createRadialGradient(cx,cy,R*0.6,cx,cy,R*(sky?1.9:1.5));
+    g.addColorStop(0,'rgba(244,241,224,'+(sky?0.16:0.10)+')');
+    g.addColorStop(0.5,'rgba(244,241,224,'+(sky?0.055:0.035)+')');
+    g.addColorStop(1,'rgba(244,241,224,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx,cy,R*(sky?1.9:1.5),0,Math.PI*2); ctx.fill();
+  }
+
+  /* ---------- state ---------- */
+  var today = new Date(); today.setHours(12,0,0,0);
+  var dayOffset = parseInt(localStorage.getItem(LS_DAY),10);
+  if(!isFinite(dayOffset) || dayOffset < -15 || dayOffset > 15) dayOffset = 0;
+  var skyMode = localStorage.getItem(LS_SKY) === '1';
+
+  var scrub = document.getElementById('scrub');
+  var sheet = document.getElementById('sheet');
+  var bigCv = document.getElementById('bigMoon');
+  var bctx = bigCv.getContext('2d');
+
+  var R = 130, PAD = 56, DPR = Math.min(2, window.devicePixelRatio || 1);
+
+  function sizeBig(){
+    var avail = Math.min(bigCv.parentElement.parentElement.clientWidth || 600, 640);
+    R = Math.max(74, Math.min(158, Math.floor((avail - 40)/2)));
+    PAD = Math.round(R*0.42);
+    var size = (R+PAD)*2;
+    bigCv.style.width = size+'px'; bigCv.style.height = size+'px';
+    bigCv.width = size*DPR; bigCv.height = size*DPR;
+    bctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+
+  function drawBig(phase){
+    var size = (R+PAD)*2;
+    bctx.clearRect(0,0,size,size);
+    drawHalo(bctx, size/2, size/2, R, skyMode);
+    drawMoon(bctx, size/2, size/2, R, phase, true);
+  }
+
+  /* spring */
+  var cur, target, vel = 0;
+  var selected = atNoon(today, dayOffset);
+  cur = target = moonPhase(selected);
+
+  function setPhaseTarget(p){
+    var t = p;
+    while(t - cur >  0.5) t -= 1;
+    while(t - cur < -0.5) t += 1;
+    target = t;
+    if(RM){ cur = target; vel = 0; drawBig(target); }
+    else if(!running){ running = true; requestAnimationFrame(spring); }
+  }
+  var running = false;
+  function spring(){
+    var K = 0.085, D = 0.78;
+    var diff = target - cur;
+    vel = (vel + diff*K) * D;
+    cur += vel;
+    drawBig(cur);
+    if(Math.abs(diff) < 0.00012 && Math.abs(vel) < 0.00015){
+      cur = target; vel = 0; drawBig(cur); running = false;
+    } else {
+      requestAnimationFrame(spring);
+    }
+  }
+
+  /* ---------- details ---------- */
+  var elPhase=document.getElementById('dPhase'), elIllum=document.getElementById('dIllum'),
+      elAge=document.getElementById('dAge'), elFull=document.getElementById('dFull'),
+      elNew=document.getElementById('dNew'), elSeason=document.getElementById('dSeason'),
+      elName=document.getElementById('phaseName'), elDate=document.getElementById('dateLine'),
+      elIllumTag=document.getElementById('illumTag');
+
+  function updateDetails(){
+    var p = moonPhase(selected);
+    var illum = (1-Math.cos(2*Math.PI*p))/2;
+    var name = phaseName(p);
+    elName.textContent = name;
+    elDate.textContent = fmtDate(selected);
+    elIllumTag.textContent = Math.round(illum*100) + '% illuminated';
+    elPhase.textContent = name;
+    elPhase.insertAdjacentHTML('beforeend',' <small>0.' + ('00'+Math.floor(p*100)).slice(-2) + ' cycle</small>');
+    elIllum.innerHTML = (illum*100).toFixed(1) + ' %';
+    elAge.innerHTML = (p*SYN).toFixed(1) + ' d';
+    var dFull = (((0.5 - p) % 1) + 1) % 1 * SYN;
+    var dNew  = (((1.0 - p) % 1) + 1) % 1 * SYN;
+    var hotF = dFull < 0.5, hotN = dNew < 0.5;
+    elFull.innerHTML = (hotF ? 'tonight' : dFull.toFixed(1)+' d') +
+      '<small>full · ' + fmtShort(atNoon(selected, Math.round(dFull))) + '</small>';
+    elNew.innerHTML = (hotN ? 'tonight' : dNew.toFixed(1)+' d') +
+      '<small>new · ' + fmtShort(atNoon(selected, Math.round(dNew))) + '</small>';
+    elFull.classList.toggle('hot', hotF);
+    elNew.classList.toggle('hot', hotN);
+    var m = selected.getMonth();
+    var season = (m>=2&&m<=4)?'Spring':(m>=5&&m<=7)?'Summer':(m>=8&&m<=10)?'Autumn':'Winter';
+    elSeason.textContent = season + ' · ' + WD[selected.getDay()];
+  }
+
+  /* ---------- strip ---------- */
+  var cells = [];
+  (function buildSheet(){
+    for(var i=0;i<30;i++){
+      var b = document.createElement('button');
+      b.className = 'night'; b.type = 'button';
+      b.innerHTML = '<span class="fr">'+('0'+(i+1)).slice(-2)+'</span>' +
+                    '<canvas width="44" height="44" aria-hidden="true"></canvas>' +
+                    '<span class="day">—</span><span class="wd">—</span>';
+      (function(idx,el){
+        el.addEventListener('click', function(){ setOffset(idx-14); });
+      })(i,b);
+      sheet.appendChild(b);
+      cells.push({el:b, cv:b.querySelector('canvas'), cx:b.querySelector('canvas').getContext('2d'),
+                  day:b.querySelector('.day'), wd:b.querySelector('.wd'), fr:b.querySelector('.fr')});
+    }
+  })();
+  function sizeCellCv(c){
+    var w = c.parentElement.clientWidth - 12;
+    var s = Math.max(26, Math.min(44, w));
+    c.cv.style.width = s+'px'; c.cv.style.height = s+'px';
+    c.cv.width = s*DPR; c.cv.height = s*DPR;
+    c.cx.setTransform(DPR,0,0,DPR,0,0);
+    return s;
+  }
+  function paintCell(c, date, s){
+    var cx = s/2, r = s/2 - 2.5;
+    c.cx.clearRect(0,0,s,s);
+    drawMoon(c.cx, cx, cx, r, moonPhase(date), false);
+  }
+  var waveToken = 0;
+  function refreshStrip(animate){
+    var token = ++waveToken;
+    for(var i=0;i<30;i++){
+      (function(i){
+        var c = cells[i];
+        var d = atNoon(today, dayOffset - 14 + i);
+        var frIdx = dayOffset - 14 + i;
+        c.day.textContent = ('0'+d.getDate()).slice(-2);
+        c.wd.textContent = WD[d.getDay()];
+        c.fr.textContent = ('0'+(i+1)).slice(-2);
+        c.el.classList.toggle('today', frIdx === 0);
+        c.el.classList.toggle('sel', frIdx === dayOffset);
+        var s = sizeCellCv(c);
+        c.el.setAttribute('aria-label', fmtDate(d) + ' — ' + phaseName(moonPhase(d)));
+        if(animate && !RM){
+          c.el.classList.remove('wave');
+          void c.el.offsetWidth;
+          c.el.style.transitionDelay = (i*26)+'ms';
+          setTimeout(function(){ if(token===waveToken) c.el.classList.add('wave'); }, 0);
+          setTimeout(function(){ if(token===waveToken){ c.el.classList.remove('wave'); } }, 260 + i*26);
+          setTimeout(function(){ if(token===waveToken){ c.el.style.transitionDelay='0ms'; } }, 700 + i*26);
+          (function(date){
+            setTimeout(function(){ if(token===waveToken) paintCell(c,date,s); }, i*26);
+          })(d);
+        } else {
+          c.el.style.transitionDelay = '0ms';
+          paintCell(c, d, s);
+        }
+      })(i);
+    }
+  }
+
+  /* ---------- controls ---------- */
+  function setOffset(off){
+    off = Math.max(-15, Math.min(15, off));
+    dayOffset = off;
+    scrub.value = off;
+    selected = atNoon(today, off);
+    try{ localStorage.setItem(LS_DAY, String(off)); }catch(e){}
+    updateDetails();
+    setPhaseTarget(moonPhase(selected));
+    refreshStrip(true);
+  }
+  var stripTimer = null;
+  scrub.addEventListener('input', function(){
+    var off = parseInt(scrub.value,10);
+    dayOffset = off;
+    selected = atNoon(today, off);
+    try{ localStorage.setItem(LS_DAY, String(off)); }catch(e){}
+    updateDetails();
+    setPhaseTarget(moonPhase(selected));
+    clearTimeout(stripTimer);
+    stripTimer = setTimeout(function(){ refreshStrip(true); }, 140);
+  });
+  document.getElementById('prevBtn').addEventListener('click', function(){ setOffset(dayOffset-1); });
+  document.getElementById('nextBtn').addEventListener('click', function(){ setOffset(dayOffset+1); });
+  document.getElementById('tonightBtn').addEventListener('click', function(){ setOffset(0); });
+  window.addEventListener('keydown', function(e){
+    if(e.target === scrub) return;
+    if(e.key === 'ArrowLeft')  { setOffset(dayOffset-1); e.preventDefault(); }
+    if(e.key === 'ArrowRight') { setOffset(dayOffset+1); e.preventDefault(); }
+  });
+
+  /* ---------- sky mode + starfield ---------- */
+  var starsCv = document.getElementById('stars');
+  var sctx = starsCv.getContext('2d');
+  var stars = [], starRAF = 0;
+  function makeStars(){
+    starsCv.width = Math.floor(window.innerWidth*DPR);
+    starsCv.height = Math.floor(window.innerHeight*DPR);
+    starsCv.style.width = window.innerWidth+'px';
+    starsCv.style.height = window.innerHeight+'px';
+    sctx.setTransform(DPR,0,0,DPR,0,0);
+    stars = [];
+    var n = Math.round(window.innerWidth*window.innerHeight/9000);
+    n = Math.max(60, Math.min(220, n));
+    for(var i=0;i<n;i++){
+      stars.push({
+        x:Math.random()*window.innerWidth,
+        y:Math.random()*window.innerHeight,
+        r:0.4+Math.random()*1.2,
+        a:0.25+Math.random()*0.7,
+        sp:0.4+Math.random()*1.6,
+        ph:Math.random()*Math.PI*2,
+        big:Math.random()<0.045
+      });
+    }
+  }
+  function paintStars(t){
+    var w = window.innerWidth, h = window.innerHeight;
+    sctx.clearRect(0,0,w,h);
+    for(var i=0;i<stars.length;i++){
+      var s = stars[i];
+      var tw = 0.65 + 0.35*Math.sin(t*0.001*s.sp + s.ph);
+      sctx.globalAlpha = s.a * tw;
+      sctx.fillStyle = i%7===0 ? '#cdd7ee' : '#f4f1e0';
+      sctx.beginPath(); sctx.arc(s.x, s.y, s.r, 0, Math.PI*2); sctx.fill();
+      if(s.big){
+        sctx.strokeStyle = 'rgba(244,241,224,'+(0.5*tw)+')';
+        sctx.lineWidth = 0.7;
+        var L = s.r*4.2;
+        sctx.beginPath();
+        sctx.moveTo(s.x-L,s.y); sctx.lineTo(s.x+L,s.y);
+        sctx.moveTo(s.x,s.y-L); sctx.lineTo(s.x,s.y+L);
+        sctx.stroke();
+      }
+    }
+    sctx.globalAlpha = 1;
+  }
+  function starLoop(t){
+    paintStars(t);
+    starRAF = requestAnimationFrame(starLoop);
+  }
+  var skyBtn = document.getElementById('skyBtn');
+  function setSky(on){
+    skyMode = on;
+    document.body.classList.toggle('sky', on);
+    skyBtn.setAttribute('aria-pressed', String(on));
+    try{ localStorage.setItem(LS_SKY, on?'1':'0'); }catch(e){}
+    cancelAnimationFrame(starRAF); starRAF = 0;
+    if(on){ starRAF = requestAnimationFrame(starLoop); }
+    else { sctx.clearRect(0,0,window.innerWidth,window.innerHeight); }
+    drawBig(cur);
+  }
+  skyBtn.addEventListener('click', function(){ setSky(!skyMode); });
+
+  var rsTimer = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(rsTimer);
+    rsTimer = setTimeout(function(){
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      sizeBig(); drawBig(cur);
+      refreshStrip(false);
+      makeStars(); if(skyMode) paintStars(performance.now());
+    }, 140);
+  });
+
+  /* ---------- init ---------- */
+  sizeBig();
+  makeStars();
+  setSky(skyMode);
+  drawBig(cur);
+  updateDetails();
+  scrub.value = dayOffset;
+  refreshStrip(!RM);
+})();
+</script>
+</body>
+</html>

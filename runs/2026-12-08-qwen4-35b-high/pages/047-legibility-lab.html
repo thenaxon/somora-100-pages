@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Legibility Lab</title>
+<style>
+  :root{
+    --lab:#f7f8f9; --ink:#14181d; --pass:#2e7d4f; --fail:#b23a2a; --warn:#b98a2f;
+    --line:#dfe4e8; --panel:#ffffff; --dim:#5c6670; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);
+    background:
+      linear-gradient(rgba(20,24,29,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(20,24,29,.035) 1px, transparent 1px),
+      var(--lab);
+    background-size:28px 28px, 28px 28px, auto;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 56px}
+
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:8px 2px 20px}
+  header h1{font-size:clamp(22px,4vw,30px);font-weight:800;letter-spacing:-.02em}
+  header .tag{font-family:var(--mono);font-size:11px;color:var(--dim);border:1px solid var(--line);background:var(--panel);padding:4px 8px;border-radius:4px;letter-spacing:.06em}
+  header .sub{width:100%;font-size:13px;color:var(--dim)}
+
+  .layout{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+  @media (max-width:860px){.layout{grid-template-columns:1fr}}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px rgba(20,24,29,.05)}
+  .panel h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--dim);padding:12px 16px;border-bottom:1px solid var(--line)}
+  .pad{padding:16px}
+
+  .ctl{margin-bottom:16px}
+  .ctl:last-child{margin-bottom:0}
+  .ctl label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);margin-bottom:6px}
+  .row{display:flex;gap:8px;align-items:center}
+
+  input[type=color]{
+    width:46px;height:40px;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--panel);cursor:pointer;flex:none;
+  }
+  input[type=text],input[type=number],select{
+    width:100%;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--panel);
+    font:inherit;font-size:14px;color:var(--ink);padding:0 10px;
+  }
+  input[type=text]:focus,input[type=number]:focus,select:focus,input[type=range]:focus-visible,button:focus-visible{
+    outline:2px solid var(--ink);outline-offset:1px;
+  }
+  .hex{font-family:var(--mono);text-transform:lowercase}
+
+  button{font:inherit;cursor:pointer}
+  .btn{
+    height:40px;border:1px solid var(--line);background:var(--panel);border-radius:6px;
+    padding:0 14px;font-size:13px;font-weight:600;color:var(--ink);
+    transition:transform .12s ease, box-shadow .12s ease, background .12s ease;
+  }
+  .btn:hover{background:var(--lab);transform:translateY(-1px);box-shadow:0 2px 6px rgba(20,24,29,.08)}
+  .btn:active{transform:translateY(0);box-shadow:none}
+
+  input[type=range]{width:100%;accent-color:var(--ink);height:40px}
+  .rangewrap{display:flex;align-items:center;gap:10px}
+  .rangeval{font-family:var(--mono);font-size:13px;min-width:52px;text-align:right;color:var(--dim)}
+
+  .specimen{
+    border-radius:10px;border:1px solid var(--line);
+    min-height:180px;display:flex;align-items:center;justify-content:center;
+    padding:28px 22px;overflow-wrap:anywhere;
+    transition:background-color .18s ease,color .18s ease;
+  }
+  #sampleText{width:100%;text-align:center}
+
+  .readout{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:16px}
+  .ratio-big{font-family:var(--mono);font-weight:700;font-size:clamp(30px,5vw,42px);line-height:1;font-variant-numeric:tabular-nums}
+  .ratio-big small{font-size:.42em;color:var(--dim);font-weight:600;letter-spacing:.05em}
+  .ratio-note{font-size:12px;color:var(--dim);padding-bottom:4px}
+
+  .gauge{margin-top:12px}
+  .gauge-track{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#e8b7ae,#e9d9ae,#bcd9c6);border:1px solid var(--line);overflow:visible}
+  .gauge-fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:rgba(20,24,29,.16);width:0}
+  .gauge-tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:rgba(20,24,29,.45)}
+  .gauge-labels{position:relative;height:16px;margin-top:5px;font-family:var(--mono);font-size:10px;color:var(--dim)}
+  .gauge-labels span{position:absolute;transform:translateX(-50%)}
+
+  .badges{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+  @media (max-width:560px){.badges{grid-template-columns:repeat(2,1fr)}}
+  .badge{
+    border:1px solid var(--line);border-radius:8px;background:var(--panel);
+    padding:10px 8px;text-align:center;perspective:400px;
+  }
+  .badge .inner{transition:transform .16s ease}
+  .badge.flip .inner{animation:flipx .34s ease}
+  @keyframes flipx{0%{transform:rotateX(0)}45%{transform:rotateX(90deg)}55%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+  .badge .blabel{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+  .badge .bverdict{font-size:15px;font-weight:800;margin-top:4px;letter-spacing:.04em}
+  .badge.pass{border-color:rgba(46,125,79,.55)} .badge.pass .bverdict{color:var(--pass)}
+  .badge.fail{border-color:rgba(178,58,42,.55);background:rgba(178,58,42,.05)} .badge.fail .bverdict{color:var(--fail)}
+  .badge.applies{box-shadow:0 0 0 2px rgba(20,24,29,.85)}
+  .badge.applies::after{content:"current sample";display:block;font-size:9px;color:var(--ink);margin-top:3px;letter-spacing:.05em;text-transform:uppercase;font-weight:700}
+  #summary{margin-top:12px;font-size:13px;color:var(--dim)}
+  #summary b.pass{color:var(--pass)} #summary b.fail{color:var(--fail)} #summary b.warn{color:var(--warn)}
+
+  .previews{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+  @media (max-width:560px){.previews{grid-template-columns:1fr}}
+  .pv{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+  .pv .pvbox{height:86px;display:flex;align-items:center;justify-content:center;padding:8px 12px;overflow:hidden;transition:background-color .18s ease,color .18s ease}
+  .pv .pvbox p{font-size:17px;text-align:center;overflow-wrap:anywhere}
+  .pv.blur .pvbox{filter:blur(1.6px)}
+  .pv.grey .pvbox{filter:grayscale(1)}
+  .pv figcaption{font-size:11px;color:var(--dim);padding:6px 10px;border-top:1px solid var(--line);font-family:var(--mono)}
+
+  .presets{margin-top:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;padding:16px}
+  .chip{
+    display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);
+    padding:8px 12px 8px 8px;text-align:left;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .chip:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(20,24,29,.1)}
+  .chip .sw{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);flex:none}
+  .chip .cname{font-size:13px;font-weight:700;display:block}
+  .chip .cmeta{font-size:11px;color:var(--dim);font-family:var(--mono);display:block;margin-top:2px}
+  .chip.active{outline:2px solid var(--ink)}
+
+  .legend{font-size:12px;color:var(--dim);padding:0 16px 14px;line-height:1.5}
+  .legend b{color:var(--ink)}
+  footer{margin-top:26px;font-size:11px;color:var(--dim);font-family:var(--mono);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Legibility Lab</h1>
+    <span class="tag">WCAG 2.1 · CONTRAST BENCH</span>
+    <p class="sub">Type a sample, pick two colours, read the verdict. Everything on this page updates live.</p>
+  </header>
+
+  <div class="layout">
+
+    <section class="panel" aria-label="Controls">
+      <h2>Controls</h2>
+      <div class="pad">
+
+        <div class="ctl">
+          <label for="fgText">Foreground · text</label>
+          <div class="row">
+            <input type="color" id="fgColor" value="#14181d" aria-label="Foreground colour picker">
+            <input type="text" id="fgText" class="hex" value="#14181d" spellcheck="false" aria-label="Foreground hex value">
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label for="bgText">Background</label>
+          <div class="row">
+            <input type="color" id="bgColor" value="#f7f8f9" aria-label="Background colour picker">
+            <input type="text" id="bgText" class="hex" value="#f7f8f9" spellcheck="false" aria-label="Background hex value">
+            <button class="btn" id="swapBtn" title="Swap colours">⇄ Swap</button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label for="sizeRange">Sample size</label>
+          <div class="rangewrap">
+            <input type="range" id="sizeRange" min="12" max="72" step="1" value="32">
+            <span class="rangeval" id="sizeVal">32 px</span>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label for="weightSel">Sample weight</label>
+          <select id="weightSel">
+            <option value="100">Thin · 100</option>
+            <option value="200">Extra-light · 200</option>
+            <option value="300">Light · 300</option>
+            <option value="400" selected>Regular · 400</option>
+            <option value="500">Medium · 500</option>
+            <option value="600">Semi-bold · 600</option>
+            <option value="700">Bold · 700</option>
+            <option value="800">Extra-bold · 800</option>
+            <option value="900">Black · 900</option>
+          </select>
+        </div>
+
+        <div class="ctl">
+          <label for="sampleInput">Sample text</label>
+          <input type="text" id="sampleInput" value="Sphinx of black quartz, judge my vow — 0123456789" spellcheck="false">
+        </div>
+
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Specimen and results">
+      <h2>Specimen</h2>
+      <div class="pad">
+
+        <div class="specimen" id="specimen">
+          <div id="sampleText"></div>
+        </div>
+
+        <div class="readout">
+          <div class="ratio-big" role="status" aria-live="polite">
+            <span id="ratioNum">1.00</span><small> : 1</small>
+          </div>
+          <div class="ratio-note" id="sizeClassNote">normal text</div>
+        </div>
+
+        <div class="gauge" aria-hidden="true">
+          <div class="gauge-track">
+            <div class="gauge-fill" id="gaugeFill"></div>
+            <div class="gauge-tick" style="left:31.6%" title="3:1"></div>
+            <div class="gauge-tick" style="left:41.8%" title="4.5:1"></div>
+            <div class="gauge-tick" style="left:54.8%" title="7:1"></div>
+          </div>
+          <div class="gauge-labels">
+            <span style="left:0%">1</span>
+            <span style="left:31.6%">3</span>
+            <span style="left:41.8%">4.5</span>
+            <span style="left:54.8%">7</span>
+            <span style="left:100%">21</span>
+          </div>
+        </div>
+
+        <div class="badges" id="badges">
+          <div class="badge" data-key="aaNormal"><div class="inner"><div class="blabel">AA · normal</div><div class="bverdict">—</div></div></div>
+          <div class="badge" data-key="aaaNormal"><div class="inner"><div class="blabel">AAA · normal</div><div class="bverdict">—</div></div></div>
+          <div class="badge" data-key="aaLarge"><div class="inner"><div class="blabel">AA · large</div><div class="bverdict">—</div></div></div>
+          <div class="badge" data-key="aaaLarge"><div class="inner"><div class="blabel">AAA · large</div><div class="bverdict">—</div></div></div>
+        </div>
+
+        <p id="summary"></p>
+
+        <div class="previews">
+          <figure class="pv sharp"><div class="pvbox"><p id="pvSharp"></p></div><figcaption>sharp</figcaption></figure>
+          <figure class="pv blur"><div class="pvbox"><p id="pvBlur"></p></div><figcaption>blur · low vision</figcaption></figure>
+          <figure class="pv grey"><div class="pvbox"><p id="pvGrey"></p></div><figcaption>greyscale · 8%</figcaption></figure>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+
+  <section class="panel presets" aria-label="Preset pairings">
+    <h2>Teaching pairings</h2>
+    <div class="chips" id="chips"></div>
+    <p class="legend">
+      WCAG treats text as <b>large</b> at ≥ 24 px, or ≥ 18.5 px when bold.
+      Normal text needs <b>4.5:1</b> for AA and <b>7:1</b> for AAA; large text needs <b>3:1</b> and <b>4.5:1</b>.
+      A pass is only a floor — legibility also depends on weight, spacing and context, which is why the blur and greyscale tiles exist.
+    </p>
+  </section>
+
+  <footer>047 · legibility lab · no external resources</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var fgColor=$("fgColor"), fgText=$("fgText"), bgColor=$("bgColor"), bgText=$("bgText"),
+      swapBtn=$("swapBtn"), sizeRange=$("sizeRange"), sizeVal=$("sizeVal"),
+      weightSel=$("weightSel"), sampleInput=$("sampleInput"),
+      specimen=$("specimen"), sampleText=$("sampleText"),
+      ratioNum=$("ratioNum"), sizeClassNote=$("sizeClassNote"), gaugeFill=$("gaugeFill"),
+      summary=$("summary"), chipsWrap=$("chips"),
+      pvSharp=$("pvSharp"), pvBlur=$("pvBlur"), pvGrey=$("pvGrey");
+
+  var PRESETS=[
+    {name:"Lab standard",    fg:"#14181d", bg:"#f7f8f9", note:"near-max contrast"},
+    {name:"Print ceiling",   fg:"#000000", bg:"#ffffff", note:"the 21:1 maximum"},
+    {name:"Accessible green",fg:"#2e7d4f", bg:"#ffffff", note:"AA body text"},
+    {name:"The grey zone",   fg:"#767676", bg:"#ffffff", note:"barely AA, fails AAA"},
+    {name:"Faded hint",      fg:"#9aa4ad", bg:"#ffffff", note:"common placeholder fail"},
+    {name:"Amber trap",      fg:"#b98a2f", bg:"#f7f8f9", note:"looks fine, reads poorly"},
+    {name:"Night mode",      fg:"#e8edf2", bg:"#14181d", note:"dark pairing that passes"},
+    {name:"Error red",       fg:"#b23a2a", bg:"#fdecea", note:"check before colouring errors"}
+  ];
+
+  function normHex(h){
+    h=(h||"").trim();
+    if(h.charAt(0)!=="#") h="#"+h;
+    if(/^#[0-9a-fA-F]{3}$/.test(h)){
+      h="#"+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];
+    }
+    return /^#[0-9a-fA-F]{6}$/.test(h)?h.toLowerCase():null;
+  }
+  function chan(c){
+    c/=255;
+    return c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
+  }
+  function luminance(hex){
+    var r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+    return 0.2126*chan(r)+0.7152*chan(g)+0.0722*chan(b);
+  }
+  function contrast(a,b){
+    var l1=luminance(a), l2=luminance(b);
+    var hi=Math.max(l1,l2), lo=Math.min(l1,l2);
+    return (hi+0.05)/(lo+0.05);
+  }
+
+  var displayed=1, tweenId=null;
+  function gaugePos(r){ return Math.sqrt(Math.min(1,Math.max(0,(r-1)/20)))*100; }
+
+  function setRatioTarget(target){
+    if(tweenId) cancelAnimationFrame(tweenId);
+    if(reduceMotion){
+      displayed=target;
+      ratioNum.textContent=target.toFixed(2);
+      gaugeFill.style.width=gaugePos(target)+"%";
+      return;
+    }
+    var from=displayed, start=performance.now(), dur=620;
+    function ease(t){ return 1-Math.pow(1-t,3); }
+    function frame(now){
+      var t=Math.min(1,(now-start)/dur);
+      displayed=from+(target-from)*ease(t);
+      ratioNum.textContent=displayed.toFixed(2);
+      gaugeFill.style.width=gaugePos(displayed)+"%";
+      if(t<1) tweenId=requestAnimationFrame(frame);
+      else tweenId=null;
+    }
+    tweenId=requestAnimationFrame(frame);
+  }
+
+  var badges=[].slice.call(document.querySelectorAll(".badge"));
+  function flipBadge(el, pass){
+    var key=el.getAttribute("data-key");
+    var verdictEl=el.querySelector(".bverdict");
+    var next=pass?"pass":"fail";
+    if(el.getAttribute("data-state")===next) return;
+    el.setAttribute("data-state",next);
+    el.classList.remove("pass","fail");
+    if(reduceMotion){
+      el.classList.add(next);
+      verdictEl.textContent=pass?"PASS":"FAIL";
+      return;
+    }
+    el.classList.add("flip");
+    setTimeout(function(){
+      el.classList.add(next);
+      verdictEl.textContent=pass?"PASS":"FAIL";
+    },160);
+    setTimeout(function(){ el.classList.remove("flip"); },380);
+  }
+
+  function isLarge(size,weight){
+    return size>=24 || (size>=18.66 && weight>=700);
+  }
+
+  function update(){
+    var fg=fgColor.value, bg=bgColor.value;
+    var size=parseInt(sizeRange.value,10), weight=parseInt(weightSel.value,10);
+    var text=sampleInput.value || "Type a sample";
+
+    sizeVal.textContent=size+" px";
+    specimen.style.background=bg;
+    specimen.style.color=fg;
+    sampleText.style.fontSize=size+"px";
+    sampleText.style.fontWeight=weight;
+    sampleText.textContent=text;
+
+    pvSharp.textContent=text;
+    pvBlur.textContent=text;
+    pvGrey.textContent=text;
+    var pvFg=fg, pvBg=bg;
+    [pvSharp,pvBlur,pvGrey].forEach(function(p){
+      p.style.color=pvFg;
+      p.parentNode.parentNode.querySelector(".pvbox").style.background=pvBg;
+    });
+
+    var r=contrast(fg,bg);
+    setRatioTarget(r);
+
+    var large=isLarge(size,weight);
+    sizeClassNote.textContent=large
+      ? "large text · ≥ 24 px or ≥ 18.5 px bold"
+      : "normal text · thresholds 4.5 / 7";
+
+    var v={
+      aaNormal:r>=4.5, aaaNormal:r>=7,
+      aaLarge:r>=3, aaaLarge:r>=4.5
+    };
+    badges.forEach(function(el){
+      var key=el.getAttribute("data-key");
+      flipBadge(el, v[key]);
+      el.classList.toggle("applies", key==="aaNormal"||key==="aaaNormal" ? !large : large);
+    });
+
+    function b(cls,word){ return "<b class='"+cls+"'>"+word+"</b>"; }
+    var s;
+    if(large){
+      s="Current sample counts as "+b("pass","large text")+": AA "+(v.aaLarge?"passes":"fails")+" · AAA "+(v.aaaLarge?"passes":"fails")+".";
+    }else{
+      s="Current sample counts as "+b("warn","normal text")+": AA "+(v.aaNormal?"passes":"fails")+" · AAA "+(v.aaaNormal?"passes":"fails")+".";
+    }
+    if(r<3) s+=" Below even the large-text bar — treat as "+b("fail","unreadable")+b("fail",".") ;
+    summary.innerHTML=s;
+
+    [].forEach.call(chipsWrap.children,function(chip){
+      chip.classList.toggle("active", chip.getAttribute("data-fg")===fg && chip.getAttribute("data-bg")===bg);
+    });
+  }
+
+  function setColors(fg,bg){
+    fgColor.value=fg; bgColor.value=bg;
+    fgText.value=fg;  bgText.value=bg;
+    update();
+  }
+
+  fgColor.addEventListener("input",function(){ fgText.value=fgColor.value; update(); });
+  bgColor.addEventListener("input",function(){ bgText.value=bgColor.value; update(); });
+
+  function bindHex(input,picker){
+    input.addEventListener("change",function(){
+      var h=normHex(input.value);
+      if(h){ picker.value=h; input.value=h; update(); }
+      else input.value=picker.value;
+    });
+  }
+  bindHex(fgText,fgColor);
+  bindHex(bgText,bgColor);
+
+  swapBtn.addEventListener("click",function(){
+    var f=fgColor.value;
+    fgColor.value=bgColor.value;
+    bgColor.value=f;
+    fgText.value=fgColor.value;
+    bgText.value=bgColor.value;
+    update();
+  });
+
+  sizeRange.addEventListener("input",update);
+  weightSel.addEventListener("change",update);
+  sampleInput.addEventListener("input",update);
+
+  PRESETS.forEach(function(p){
+    var r=contrast(p.fg,p.bg);
+    var chip=document.createElement("button");
+    chip.className="chip";
+    chip.type="button";
+    chip.setAttribute("data-fg",p.fg);
+    chip.setAttribute("data-bg",p.bg);
+    chip.title=p.note;
+    chip.innerHTML=
+      "<span class='sw' style='background:linear-gradient(135deg,"+p.fg+" 50%,"+p.bg+" 50%)'></span>"+
+      "<span><span class='cname'>"+p.name+"</span>"+
+      "<span class='cmeta'>"+p.fg+" on "+p.bg+" · "+r.toFixed(2)+":1</span></span>";
+    chip.addEventListener("click",function(){ setColors(p.fg,p.bg); });
+    chipsWrap.appendChild(chip);
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>

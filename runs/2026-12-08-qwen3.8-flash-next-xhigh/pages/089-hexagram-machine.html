@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexagram Machine — 周易</title>
+<style>
+:root{
+  --paper:#f2ead8;
+  --paper-2:#f7f1e3;
+  --bronze:#8c6d3f;
+  --bronze-dk:#5f4a2a;
+  --ink:#1f1f1d;
+  --cinnabar:#b23a2f;
+  --cinnabar-dk:#8e2b22;
+  --serif:ui-serif,Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --bw:clamp(150px,34vw,240px);
+  --gap:14%;
+  --coin:clamp(52px,15vw,78px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--serif);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:"";
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.18 0 0 0 0 0.14 0 0 0 0 0.09 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:.55;
+}
+body::after{
+  content:"";
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 8%,rgba(255,252,240,.5),rgba(0,0,0,0) 55%),
+             radial-gradient(140% 120% at 50% 110%,rgba(94,74,42,.14),rgba(0,0,0,0) 60%);
+}
+.defs{position:absolute;width:0;height:0;overflow:hidden}
+main,header,footer{position:relative;z-index:1}
+header{
+  text-align:center;
+  padding:clamp(18px,5vw,42px) 16px 10px;
+}
+.glyph{
+  font-size:clamp(30px,7vw,44px);
+  color:var(--cinnabar);
+  line-height:1;
+  text-shadow:0 1px 0 rgba(255,255,255,.6);
+}
+header h1{
+  font-size:clamp(26px,6vw,44px);
+  font-weight:600;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--ink);
+  margin-top:6px;
+}
+header .sub{
+  font-style:italic;
+  color:var(--bronze-dk);
+  font-size:clamp(12px,3vw,16px);
+  letter-spacing:.06em;
+  margin-top:8px;
+}
+.rule{
+  width:min(340px,70vw);
+  margin:14px auto 0;
+  border-top:3px double var(--bronze);
+  opacity:.8;
+}
+main{
+  max-width:1180px;
+  margin:0 auto;
+  padding:10px 14px 30px;
+}
+.controls{
+  display:flex;flex-wrap:wrap;gap:10px;
+  justify-content:center;align-items:center;
+  padding:14px 0 6px;
+}
+.btn{
+  font-family:var(--serif);
+  font-size:14px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--bronze-dk);
+  background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(140,109,63,.08));
+  border:1px solid var(--bronze);
+  border-radius:3px;
+  padding:9px 16px;
+  cursor:pointer;
+  transition:transform .12s ease,box-shadow .12s ease,background .2s;
+  box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 1px 2px rgba(31,31,29,.15);
+}
+.btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(31,31,29,.22)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--cinnabar);outline-offset:2px}
+.btn.on{color:var(--paper);background:var(--bronze);border-color:var(--bronze-dk)}
+.stage{
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  margin-top:6px;
+}
+.tray{
+  position:relative;
+  width:min(460px,94vw);
+  height:clamp(150px,40vw,205px);
+  border-radius:14px;
+  background:
+    radial-gradient(120% 90% at 50% 0%,rgba(255,240,205,.10),rgba(0,0,0,0) 60%),
+    linear-gradient(180deg,#332c22,#241f18 70%,#1c1812);
+  border:1px solid var(--bronze-dk);
+  box-shadow:0 10px 26px rgba(31,31,29,.35),0 0 0 4px rgba(140,109,63,.25),inset 0 2px 14px rgba(0,0,0,.6);
+  perspective:900px;
+  overflow:hidden;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.tray::after{
+  content:"";position:absolute;inset:7px;border-radius:9px;
+  border:1px dashed rgba(140,109,63,.45);
+  pointer-events:none;
+}
+#coins{position:absolute;inset:0}
+.coin{
+  position:absolute;left:0;top:0;
+  width:var(--coin);height:var(--coin);
+  transform-style:preserve-3d;
+  will-change:transform;
+}
+.cf{
+  position:absolute;inset:0;border-radius:50%;
+  backface-visibility:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1px;
+  background:
+    radial-gradient(80% 80% at 32% 28%,#d9b878,#a8845a 45%,#7c5f36 78%,#5c4526);
+  border:2px solid #4e3b21;
+  box-shadow:inset 0 0 0 3px rgba(255,235,190,.35),inset 0 -6px 12px rgba(0,0,0,.35);
+  color:#2c2213;
+}
+.cf .big{font-size:calc(var(--coin)*.34);line-height:1}
+.cf .sm{font-size:calc(var(--coin)*.2);line-height:1;font-weight:700}
+.cf.back{transform:rotateY(180deg);background:radial-gradient(80% 80% at 32% 28%,#cfa96c,#96734a 45%,#6d5230 78%,#513d22)}
+.coin[data-face="1"] .cf.back,.coin[data-face="0"] .cf.front{visibility:hidden}
+.coin.flight .cf.front,.coin.flight .cf.back{visibility:visible}
+.coin{visibility:hidden}
+.coin.live{visibility:visible}
+.cshadow{
+  position:absolute;left:0;top:0;
+  width:var(--coin);height:calc(var(--coin)*.3);
+  border-radius:50%;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(0,0,0,.55),rgba(0,0,0,0) 70%);
+  will-change:transform,opacity;
+  visibility:hidden;
+}
+.cshadow.live{visibility:visible}
+#stalks[hidden]{display:none}
+#stalks{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  display:flex;align-items:flex-end;gap:2px;
+  height:56%;
+}
+#stalks i{
+  display:block;width:3px;height:100%;border-radius:2px;
+  background:linear-gradient(180deg,#cfa96c,#8c6d3f 60%,#6b5230);
+  box-shadow:0 0 2px rgba(0,0,0,.5);
+  transition:transform .26s cubic-bezier(.3,.7,.3,1),opacity .26s;
+}
+#stalks i.lft{transform:translateX(-34px) rotate(-8deg)}
+#stalks i.rgt{transform:translateX(22px) rotate(5deg)}
+#stalkNote{
+  position:absolute;left:0;right:0;bottom:8px;text-align:center;
+  font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  color:#d9b878;opacity:0;transition:opacity .25s;
+  text-shadow:0 1px 2px #000;
+}
+#stalkNote.show{opacity:.95}
+.castwrap{display:flex;align-items:center;gap:18px}
+#cast{
+  width:clamp(76px,20vw,92px);height:clamp(76px,20vw,92px);
+  border-radius:50%;
+  border:none;cursor:pointer;
+  background:radial-gradient(75% 75% at 32% 26%,#c7503f,var(--cinnabar) 55%,var(--cinnabar-dk));
+  color:var(--paper-2);
+  font-family:var(--serif);
+  box-shadow:0 6px 16px rgba(178,58,47,.45),inset 0 0 0 2px rgba(242,234,216,.4),inset 0 -6px 10px rgba(0,0,0,.3);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  transition:transform .12s ease,box-shadow .12s ease,filter .2s;
+}
+#cast .big{font-size:clamp(26px,6vw,34px);line-height:1}
+#cast .sm{font-size:10px;letter-spacing:.28em;text-transform:uppercase}
+#cast:hover{transform:translateY(-2px);filter:brightness(1.06)}
+#cast:active{transform:translateY(1px) scale(.98)}
+#cast:disabled{filter:grayscale(.7) brightness(.8);cursor:wait;transform:none}
+#cast:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hint{
+  font-family:var(--mono);font-size:11px;color:var(--bronze-dk);
+  letter-spacing:.05em;max-width:190px;line-height:1.6;
+}
+.log{
+  width:min(460px,94vw);
+  min-height:34px;
+  font-family:var(--mono);
+  font-size:12px;
+  line-height:1.75;
+  color:var(--ink);
+  border-top:1px solid rgba(140,109,63,.5);
+  padding-top:6px;
+  white-space:pre-wrap;
+}
+.log b{color:var(--cinnabar);font-weight:400}
+.hexes{
+  display:flex;justify-content:center;align-items:flex-start;
+  gap:clamp(20px,6vw,64px);
+  flex-wrap:wrap;
+  margin-top:26px;
+}
+.fig-group{display:flex;align-items:center;gap:clamp(8px,2.6vw,22px)}
+.tlabel{
+  width:64px;text-align:center;opacity:0;transform:translateY(6px);
+  transition:opacity .6s ease,transform .6s ease;
+}
+.tlabel.on{opacity:1;transform:none}
+.tlabel .sym{font-size:30px;color:var(--bronze-dk);line-height:1.1}
+.tlabel .nm{font-size:13px;letter-spacing:.08em;margin-top:2px}
+.tlabel .cn{font-size:17px;color:var(--cinnabar);margin-top:1px}
+.tlabel .role{font-family:var(--mono);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--bronze);margin-top:4px}
+.fig{
+  display:flex;flex-direction:column-reverse;
+  gap:clamp(8px,2vw,13px);
+  padding:6px 30px 6px 6px;
+}
+.row{position:relative;width:var(--bw);height:clamp(13px,3vw,18px)}
+.bars{position:absolute;inset:0;display:flex;gap:var(--gap)}
+.seg{position:relative;flex:0 0 auto}
+.row.yang .seg{flex:1 1 100%}
+.row.yin .seg{flex:0 0 calc((100% - var(--gap))/2)}
+.fill{
+  position:absolute;inset:0;border-radius:3px 7px 5px 4px;
+  background:linear-gradient(180deg,#2b2a26,var(--ink) 45%,#141412);
+  box-shadow:0 1px 0 rgba(255,255,255,.15);
+  filter:url(#rough);
+  clip-path:inset(-8% 102% -8% -3%);
+}
+.row.inked .fill{animation:brush .55s cubic-bezier(.22,.72,.3,1) forwards}
+@keyframes brush{
+  0%{clip-path:inset(-8% 102% -8% -3%)}
+  60%{clip-path:inset(-8% -6% -8% -3%)}
+  100%{clip-path:inset(-8% -3% -8% -3%)}
+}
+.alt{position:absolute;inset:0;display:flex;gap:var(--gap);pointer-events:none;opacity:0}
+.alt .seg{position:relative}
+.alt .fill{background:linear-gradient(180deg,#3a3934,var(--bronze-dk));clip-path:inset(-8% -3% -8% -3%);animation:none;opacity:.85}
+.row.changing .alt{animation:altPulse 3s ease-in-out infinite}
+.row.changing .fill{animation:brush .55s cubic-bezier(.22,.72,.3,1) forwards,inkBreath 3s ease-in-out .6s infinite}
+@keyframes altPulse{0%,100%{opacity:0}50%{opacity:.6}}
+@keyframes inkBreath{0%,100%{opacity:1}50%{opacity:.72}}
+.mark{
+  position:absolute;right:-26px;top:50%;transform:translateY(-50%);
+  font-family:var(--mono);font-size:14px;color:var(--cinnabar);
+  opacity:0;transition:opacity .5s ease .3s;
+}
+.row.changing .mark{opacity:1;animation:mkPulse 3s ease-in-out .6s infinite}
+@keyframes mkPulse{0%,100%{text-shadow:0 0 0 rgba(178,58,47,0)}50%{text-shadow:0 0 8px rgba(178,58,47,.75)}}
+.pips{display:flex;flex-direction:column-reverse;gap:8px;align-self:center}
+.pips i{
+  width:8px;height:8px;border-radius:50%;
+  border:1px solid var(--bronze);background:transparent;
+  transition:background .4s,box-shadow .4s;
+}
+.pips i.on{background:var(--bronze);box-shadow:0 0 4px rgba(140,109,63,.7)}
+.pips i.chg{background:var(--cinnabar);border-color:var(--cinnabar-dk);box-shadow:0 0 6px rgba(178,58,47,.8)}
+.ghost-wrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.gcap{
+  font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--bronze);text-align:center;line-height:1.8;
+  opacity:0;transition:opacity .8s;
+}
+.gcap.on{opacity:1}
+.fig.ghost{--bw:clamp(110px,24vw,165px);padding:6px}
+.fig.ghost .row{height:clamp(10px,2.2vw,13px)}
+.fig.ghost .fill{
+  background:linear-gradient(180deg,rgba(140,109,63,.5),rgba(95,74,42,.5));
+  filter:none;box-shadow:none;
+}
+.fig.ghost .row.inked .fill{animation:brush .5s ease forwards}
+.fig.ghost .row.changing .alt,.fig.ghost .mark{display:none}
+.fig.ghost .row.solid .fill{background:linear-gradient(180deg,#2b2a26,var(--cinnabar) 130%);box-shadow:0 0 8px rgba(178,58,47,.35)}
+.card{
+  position:relative;
+  width:min(720px,96vw);
+  margin:30px auto 0;
+  background:var(--paper-2);
+  border:1px solid var(--bronze);
+  border-radius:2px;
+  padding:clamp(20px,4.5vw,34px) clamp(18px,5vw,40px);
+  box-shadow:0 12px 30px rgba(31,31,29,.18),inset 0 0 60px rgba(140,109,63,.07);
+  min-height:180px;
+}
+.card::before{
+  content:"";position:absolute;inset:5px;border:1px solid rgba(140,109,63,.35);
+  pointer-events:none;
+}
+.empty{
+  font-style:italic;color:var(--bronze-dk);
+  text-align:center;padding:46px 10px;font-size:17px;line-height:1.8;
+}
+.empty .dot{color:var(--cinnabar)}
+.seal{
+  position:absolute;top:14px;right:14px;
+  width:58px;height:58px;
+  background:linear-gradient(160deg,#c14a3b,var(--cinnabar) 60%,var(--cinnabar-dk));
+  color:var(--paper-2);
+  border-radius:6px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-family:var(--mono);
+  box-shadow:inset 0 0 0 2px rgba(242,234,216,.55),0 3px 8px rgba(31,31,29,.35);
+  transform:scale(2.2) rotate(-16deg);
+  opacity:0;filter:blur(3px);
+}
+.seal .k{font-size:11px;letter-spacing:.15em}
+.seal .n{font-size:20px;font-weight:700}
+.seal.stamped{transition:transform .5s cubic-bezier(.2,1.5,.35,1),opacity .3s,filter .4s;transform:scale(1) rotate(-4deg);opacity:1;filter:blur(0)}
+.hname{
+  font-size:clamp(21px,4.6vw,29px);
+  letter-spacing:.04em;color:var(--ink);
+  padding-right:64px;line-height:1.3;
+}
+.hname .no{font-family:var(--mono);font-size:.55em;color:var(--bronze-dk);letter-spacing:.1em}
+.hname .cn{color:var(--cinnabar)}
+.gist{
+  font-size:clamp(16px,3.6vw,19px);
+  font-style:italic;color:#33312c;
+  margin-top:10px;line-height:1.65;
+}
+.image{
+  margin-top:14px;padding-top:12px;
+  border-top:1px solid rgba(140,109,63,.4);
+  font-size:15.5px;line-height:1.75;color:#3a3833;
+}
+.image em{color:var(--bronze-dk);font-style:normal;font-variant:small-caps;letter-spacing:.08em}
+h4{
+  margin-top:18px;
+  font-size:12px;font-weight:600;
+  font-family:var(--mono);letter-spacing:.24em;text-transform:uppercase;
+  color:var(--cinnabar);
+}
+.mv{margin-top:8px;font-size:15px;line-height:1.7;color:#3a3833}
+.mv .pos{font-family:var(--mono);font-size:12px;color:var(--bronze-dk);margin-right:8px}
+ul.mv{list-style:none}
+ul.mv li{padding:3px 0;border-bottom:1px dotted rgba(140,109,63,.35)}
+.hname2{font-size:19px;margin-top:8px;color:var(--ink)}
+.hname2 .cn{color:var(--bronze-dk)}
+footer{
+  text-align:center;
+  font-family:var(--mono);font-size:10.5px;
+  color:var(--bronze-dk);letter-spacing:.12em;
+  padding:26px 14px 34px;opacity:.85;
+}
+@media (max-width:420px){
+  #stalks{gap:1px}
+  #stalks i{width:2px}
+}
+@media (max-width:760px){
+  .hexes{gap:18px}
+  .fig-group{gap:8px}
+  .tlabel{width:46px}
+  .tlabel .sym{font-size:22px}
+  .fig{padding:6px 26px 6px 4px}
+  .mark{right:-22px;font-size:12px}
+  .hint{max-width:150px;font-size:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .row.changing .alt{animation:none;opacity:.45}
+  .row.changing .fill{animation:brush .3s forwards}
+  .row.inked .fill{animation-duration:.25s}
+  .mark{animation:none!important}
+  .cshadow{display:none}
+}
+body.rm .fill{animation:none!important;clip-path:inset(-8% -3% -8% -3%)}
+body.rm .row .fill{clip-path:inset(-8% 102% -8% -3%)}
+body.rm .row.inked .fill{clip-path:inset(-8% -3% -8% -3%)}
+body.rm .coin,body.rm .cshadow{transition:transform .28s ease,opacity .28s}
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true">
+  <filter id="rough" x="-15%" y="-40%" width="130%" height="180%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.012 0.42" numOctaves="2" seed="7" result="t"/>
+    <feDisplacementMap in="SourceGraphic" in2="t" scale="3"/>
+  </filter>
+</svg>
+
+<header>
+  <div class="glyph">易</div>
+  <h1>Hexagram Machine</h1>
+  <p class="sub">Coin, stalk, and the sixty-four — a quiet oracle</p>
+  <div class="rule"></div>
+</header>
+
+<main>
+  <section class="controls">
+    <button class="btn" id="modeBtn" aria-pressed="false">Mode: three coins</button>
+    <button class="btn on" id="soundBtn" aria-pressed="true">Sound: on</button>
+    <button class="btn" id="resetBtn">New oracle</button>
+  </section>
+
+  <section class="stage">
+    <div class="tray" id="tray" title="click to toss" role="button" tabindex="0" aria-label="Coin tray — click or press space to toss">
+      <div id="coins">
+        <div class="coin"><div class="cf front"><span class="big">☰</span><span class="sm">陽</span></div><div class="cf back"><span class="big">☷</span><span class="sm">陰</span></div></div>
+        <div class="coin"><div class="cf front"><span class="big">☰</span><span class="sm">陽</span></div><div class="cf back"><span class="big">☷</span><span class="sm">陰</span></div></div>
+        <div class="coin"><div class="cf front"><span class="big">☰</span><span class="sm">陽</span></div><div class="cf back"><span class="big">☷</span><span class="sm">陰</span></div></div>
+      </div>
+      <div id="stalks" hidden></div>
+      <div id="stalkNote"></div>
+    </div>
+    <div class="castwrap">
+      <p class="hint">heads 陽 = 3<br>tails 陰 = 2<br>6 ⚋ old yin ✕&nbsp;&nbsp;7 ⚊ yang<br>8 ⚋ yin&nbsp;&nbsp;9 ⚊ old yang ○</p>
+      <button id="cast"><span class="big">卜</span><span class="sm">Cast</span></button>
+      <p class="hint" id="lineHint">Six tosses build the figure<br>from the ground up.</p>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+
+  <section class="hexes">
+    <div class="fig-group">
+      <div class="tlabel" id="labLower"></div>
+      <div class="fig" id="fig"></div>
+      <div class="tlabel" id="labUpper"></div>
+      <div class="pips" id="pips" aria-hidden="true"></div>
+    </div>
+    <div class="ghost-wrap">
+      <div class="gcap" id="gcap">The Changing<br>Hexagram</div>
+      <div class="fig ghost" id="ghost"></div>
+    </div>
+  </section>
+
+  <section class="card" id="card" aria-live="polite">
+    <div class="seal" id="seal" aria-hidden="true"><span class="k">卦 No.</span><span class="n">—</span></div>
+    <div class="empty">The coins sleep in the bronze tray.<span class="dot"> </span><br>Press <b>卜 CAST</b> — the question belongs to you; the pattern belongs to the moment.</div>
+  </section>
+</main>
+
+<footer>space — cast&nbsp;&nbsp;·&nbsp;&nbsp;r — new oracle&nbsp;&nbsp;·&nbsp;&nbsp;no line is fixed until the last one dries</footer>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,el){return (el||document).querySelector(s)};
+var $$=function(s,el){return Array.prototype.slice.call((el||document).querySelectorAll(s))};
+var RM=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(RM)document.body.classList.add("rm");
+
+var TRI={
+  qian:{py:"Qian",cn:"乾",en:"Heaven",sym:"☰",el:"metal",L:[1,1,1],img:"heaven turns without weariness"},
+  dui :{py:"Dui", cn:"兌",en:"Lake",  sym:"☱",el:"metal",L:[1,1,0],img:"the lake rejoices in what gathers"},
+  li  :{py:"Li",  cn:"離",en:"Fire",  sym:"☲",el:"fire", L:[1,0,1],img:"fire clings to what feeds it"},
+  zhen:{py:"Zhen",cn:"震",en:"Thunder",sym:"☳",el:"wood",L:[1,0,0],img:"thunder startles the hundred grains"},
+  xun :{py:"Xun", cn:"巽",en:"Wind",  sym:"☴",el:"wood", L:[0,1,1],img:"wind finds every crack"},
+  kan :{py:"Kan", cn:"坎",en:"Water", sym:"☵",el:"water",L:[0,1,0],img:"water fills each pit and moves on"},
+  gen :{py:"Gen", cn:"艮",en:"Mountain",sym:"☶",el:"earth",L:[0,0,1],img:"the mountain does not move for weather"},
+  kun :{py:"Kun", cn:"坤",en:"Earth", sym:"☷",el:"earth",L:[0,0,0],img:"earth carries all without complaint"}
+};
+var HEX=[null,
+ ["qian","qian","Qian","乾","The Creative","Heaven never stops moving; become the motion."],
+ ["kun","kun","Kun","坤","The Receptive","Earth carries all; follow, and arrive."],
+ ["kan","zhen","Zhun","屯","Difficulty at the Beginning","A sprout beneath hard soil: tend it, do not pull."],
+ ["gen","kan","Meng","蒙","Youthful Folly","The spring does not seek the fool; the fool seeks the spring."],
+ ["kan","qian","Xu","需","Waiting","Clouds gather; the meal is not yet served. Wait without waiting badly."],
+ ["qian","kan","Song","訟","Conflict","The river argues with its banks; turn back at the ford."],
+ ["kun","kan","Shi","師","The Army","Discipline, timing, one worthy leader; war is a grave affair."],
+ ["kan","kun","Bi","比","Holding Together","Water finds water: seek the trustworthy first."],
+ ["xun","qian","Xiao Xu","小畜","The Taming Power of the Small","Dense clouds, no rain yet: polish the small things."],
+ ["qian","dui","Lü","履","Treading","Tread on the tiger's tail without resentment; conduct is armor."],
+ ["kun","qian","Tai","泰","Peace","Heaven and earth exchange breath; small departs, great arrives."],
+ ["qian","kun","Pi","否","Standstill","Heaven and earth refuse each other; retire and keep your light."],
+ ["qian","li","Tong Ren","同人","Fellowship with Others","A shared fire in the open field travels far."],
+ ["li","qian","Da You","大有","Great Possession","Fire in heaven: possess much, hoard nothing."],
+ ["kun","gen","Qian","謙","Modesty","The mountain hides inside the earth; the low place holds the load."],
+ ["zhen","kun","Yu","豫","Enthusiasm","Thunder rolls from the earth; music moves what gravity cannot."],
+ ["dui","zhen","Sui","隨","Following","Lake and thunder answer each other; follow what is worth following."],
+ ["gen","xun","Gu","蠱","Work on the Decayed","Worms in the stored grain: repair what you inherited."],
+ ["kun","dui","Lin","臨","Approach","Arrive early, stay brief, teach without tiring."],
+ ["kun","xun","Guan","觀","Contemplation","Wind moves over the earth; watch, and be worth watching."],
+ ["li","zhen","Shi He","噬嗑","Biting Through","Bite the obstacle cleanly; justice must have teeth."],
+ ["gen","li","Bi","賁","Grace","Adorn the mountain at dusk, but do not mistake paint for wood."],
+ ["gen","kun","Bo","剝","Splitting Apart","The mountain crumbles into the earth: strip down to what remains."],
+ ["kun","zhen","Fu","復","Return","One yang returns from below; the year turns on a small hinge."],
+ ["qian","zhen","Wu Wang","無妄","Innocence","Act without ulterior motive, and accept the weather."],
+ ["gen","qian","Da Xu","大畜","Great Taming","Heaven stored inside the mountain: earn virtue before spending it."],
+ ["gen","zhen","Yi","頤","Nourishment","Watch what you swallow; the jaws feed the whole body."],
+ ["dui","xun","Da Guo","大過","Preponderance of the Great","The lake rises over the trees; brace the sagging ridgepole, do not admire it."],
+ ["kan","kan","Kan","坎","The Abysmal Water","Water upon water: keep flowing, and the pit becomes a river."],
+ ["li","li","Li","離","The Clinging Fire","Light needs something to burn; cling to what is worth burning for."],
+ ["dui","gen","Xian","咸","Influence","The hollow mountain receives the lake; attraction begins with emptiness."],
+ ["zhen","xun","Heng","恆","Duration","Thunder and wind endure by changing; constancy is renewal, not repetition."],
+ ["qian","gen","Dun","遯","Retreat","Withdraw with dignity, not defeat; the hermit keeps the timeline."],
+ ["zhen","qian","Da Zhuang","大壯","Preponderance of Power","Four yang advance — do not butt the hedge with your horns."],
+ ["li","kun","Jin","晉","Progress","The sun rises over the earth; advance in daylight, in honors received."],
+ ["kun","li","Ming Yi","明夷","Darkening of the Light","Hide your flame in the earth, but keep the wick lit."],
+ ["xun","li","Jia Ren","家人","The Family","Fire from wind: the household order is the state's first draft."],
+ ["li","dui","Kui","睽","Opposition","Fire and lake move apart; in the gap, find the small agreements."],
+ ["kan","gen","Jian","蹇","Obstruction","Water blocks the mountain: stop climbing, build a boat."],
+ ["zhen","kan","Xie","解","Deliverance","Thunder and rain loosen the knot; forgive quickly, finish quickly."],
+ ["gen","dui","Sun","損","Decrease","Lighten the lesser to feed the greater; the mountain gives to the lake."],
+ ["xun","zhen","Yi","益","Increase","Wind and thunder give; the hour favors those who move now."],
+ ["dui","qian","Guai","夬","Breakthrough","Name the fault openly, then disarm it; resolve must not become rage."],
+ ["qian","xun","Gou","姤","Coming to Meet","One yin beneath five yang: refuse small desires early."],
+ ["dui","kun","Cui","萃","Gathering Together","Assemble around a center and a purpose; crowds without either scatter."],
+ ["kun","xun","Sheng","升","Pushing Upward","The tree grows from the earth; ascend by degrees, with effort."],
+ ["dui","kan","Kun","困","Oppression","The lake drains dry above the water; straitened words are not heard — act."],
+ ["kan","xun","Jing","井","The Well","The town moves, the well does not; tend the water before the drought."],
+ ["dui","li","Ge","革","Revolution","Change when the time ripens, and you will be believed."],
+ ["li","xun","Ding","鼎","The Cauldron","Nourish the worthy; turn the raw into culture."],
+ ["zhen","zhen","Zhen","震","The Arousing","Thunder upon thunder: startle yourself, then keep holding the spoon."],
+ ["gen","gen","Gen","艮","Keeping Still","Mountain upon mountain: stop the body where the mind already stopped."],
+ ["xun","gen","Jian","漸","Gradual Progress","The tree on the rock grows slowly; cross the water bird by bird."],
+ ["zhen","dui","Gui Mei","歸妹","The Marrying Maiden","Enter the house you did not choose and behave well anyway."],
+ ["zhen","li","Feng","豐","Abundance","Thunder and lightning at full noon: be the sun while it is overhead."],
+ ["li","gen","Lü","旅","The Wanderer","Fire on the mountain, gone by evening: travel light, stay courteous."],
+ ["xun","xun","Xun","巽","The Gentle","Wind upon wind: enter softly, repeat patiently, and the door opens."],
+ ["dui","dui","Dui","兌","The Joyous","Joy shared doubles; joy hoarded sours."],
+ ["xun","kan","Huan","渙","Dispersion","Wind over water scatters the ice; dissolve factions, keep the ceremony."],
+ ["kan","dui","Jie","節","Limitation","Set banks for the lake: measures that joy can live in."],
+ ["xun","dui","Zhong Fu","中孚","Inner Truth","Sincerity moves pigs and fish; it needs no ornament."],
+ ["zhen","gen","Xiao Guo","小過","Preponderance of the Small","The bird flies low: attend to small courtesies, aim beneath the ideal."],
+ ["kan","li","Ji Ji","既濟","After Completion","Order is a river: while it is arranged, watch the banks."],
+ ["li","kan","Wei Ji","未濟","Before Completion","The fox almost crosses; finish carefully, near the end."]];
+var KEY={};HEX.forEach(function(h,i){if(h)KEY[h[0]+">"+h[1]]=i});
+
+var GEN={wood:"fire",fire:"earth",earth:"metal",metal:"water",water:"wood"};
+var KE={wood:"earth",earth:"water",water:"fire",fire:"metal",metal:"wood"};
+var ADVICE={
+ same:"Kindred forces double their gift and their danger — guard the virtue you already have.",
+ feedDown:"The outer nourishes the inner: help arrives from above the wall. Receive it without bargaining.",
+ feedUp:"The inner feeds the outer: your quiet labor pays for the sky. Do not dry the well you draw from.",
+ pressDown:"The outer disciplines the inner: yield to the shape of the pressure, not the fear of it.",
+ pressUp:"The inner outlasts the outer: the root lifts the stone. Hold, and let time do the pushing."};
+function relation(u,l){var a=TRI[u].el,b=TRI[l].el;
+ if(a===b)return"same"; if(GEN[a]===b)return"feedDown"; if(GEN[b]===a)return"feedUp";
+ if(KE[a]===b)return"pressDown"; return"pressUp";}
+
+var LINE={
+ 6:{yang:false,ch:true,nm:"old yin", sym:"⚋",mk:"✕"},
+ 7:{yang:true, ch:false,nm:"young yang",sym:"⚊",mk:""},
+ 8:{yang:false,ch:false,nm:"young yin", sym:"⚋",mk:""},
+ 9:{yang:true, ch:true, nm:"old yang", sym:"⚊",mk:"○"}};
+var COUNTN=[
+ "Nothing moves. Read the figure as it stands, and act once, steadily.",
+ "One line moves: the whole answer sits in that line. Everything else holds.",
+ "Two lines move: weigh them against each other and commit to the nearer truth.",
+ "Three lines move: the affair is in genuine flux — consult both figures and act midway.",
+ "Four lines move: much turns at once. Keep counsel; delay the grand gesture one day.",
+ "Five lines move: the whole sky is rearranging. Your part is the one line still fixed.",
+ "All six move: rare as a season without rain. Do not read the figure — become the change."];
+var POSN=[
+ "the change begins beneath the floorboards; nobody upstairs has noticed yet.",
+ "the change stands in the hall; it needs a host, not a hero.",
+ "the change is at the gate of the door: exposed, dangerous, still reversible.",
+ "the change has reached the ruler's court; approach with clean hands.",
+ "the change sits on the throne; the decision is yours whether you decide or not.",
+ "the change is at the edge of the sky; what flies too far turns back into its opposite."];
+function cap(s){return s.charAt(0).toUpperCase()+s.slice(1)}
+
+var tray=$("#tray"),coinsWrap=$("#coins"),stalks=$("#stalks"),stalkNote=$("#stalkNote"),
+    fig=$("#fig"),ghost=$("#ghost"),pips=$("#pips"),log=$("#log"),card=$("#card"),seal=$("#seal"),
+    castBtn=$("#cast"),modeBtn=$("#modeBtn"),soundBtn=$("#soundBtn"),resetBtn=$("#resetBtn"),
+    labLower=$("#labLower"),labUpper=$("#labUpper"),gcap=$("#gcap"),lineHint=$("#lineHint");
+
+var lines=[],mode="coins",sound=!RM,busy=false,done=false;
+
+var coinEls=$$(".coin",coinsWrap);
+var shadowEls=[];
+coinEls.forEach(function(el){var s=document.createElement("div");s.className="cshadow";coinsWrap.appendChild(s);shadowEls.push(s)});
+for(var i=0;i<49;i++){stalks.appendChild(document.createElement("i"))}
+var stalkEls=$$("i",stalks);
+for(var j=0;j<6;j++){
+  var r1=document.createElement("div");r1.className="row";r1.innerHTML='<div class="bars"></div><div class="alt" aria-hidden="true"></div><div class="mark" aria-hidden="true"></div>';
+  var r2=r1.cloneNode(true);
+  fig.appendChild(r1);ghost.appendChild(r2);
+  var p=document.createElement("i");pips.appendChild(p);
+}
+var figRows=$$(".row",fig),ghostRows=$$(".row",ghost),pipEls=$$("i",pips);
+
+function segHTML(yang){
+  if(yang)return '<div class="seg"><div class="fill"></div></div>';
+  return '<div class="seg"><div class="fill"></div></div><div class="seg"><div class="fill"></div></div>';
+}
+function paintRow(row,v,forGhost){
+  var info=LINE[v];
+  row.className="row "+(info.yang?"yang":"yin");
+  row.querySelector(".bars").innerHTML=segHTML(info.yang);
+  row.querySelector(".alt").innerHTML=segHTML(!info.yang);
+  row.querySelector(".mark").textContent=info.mk||"";
+  if(!forGhost&&info.ch)row.classList.add("changing");
+  if(forGhost&&info.ch)row.classList.add("pending-chg");
+  var fills=$$(".fill",row);
+  fills.forEach(function(f,k){f.style.animationDelay=(k*0.26)+"s"});
+}
+function wait(ms){return new Promise(function(res){setTimeout(res,ms)})}
+
+var AC=null,master=null,noiseBuf=null,lastFaces=[];
+function ac(){
+  if(!AC){
+    try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.6;master.connect(AC.destination);}catch(e){AC=null}
+  }
+  if(AC&&AC.state==="suspended")AC.resume();
+  return AC;
+}
+function noise(){
+  if(noiseBuf)return noiseBuf;
+  var c=ac();if(!c)return null;
+  noiseBuf=c.createBuffer(1,c.sampleRate*.25|0,c.sampleRate);
+  var d=noiseBuf.getChannelData(0);
+  for(var k=0;k<d.length;k++)d[k]=Math.random()*2-1;
+  return noiseBuf;
+}
+function clack(v){
+  if(!sound)return;var c=ac();if(!c)return;
+  var t=c.currentTime,src=c.createBufferSource();src.buffer=noise();if(!src.buffer)return;
+  src.playbackRate.value=.8+Math.random()*.5;
+  var f=c.createBiquadFilter();f.type="bandpass";f.frequency.value=2100+Math.random()*2200;f.Q.value=1.1;
+  var g=c.createGain();var amp=Math.min(.4,.03+v*.00022);
+  g.gain.setValueAtTime(amp,t);g.gain.exponentialRampToValueAtTime(.0001,t+.09);
+  src.connect(f);f.connect(g);g.connect(master);src.start(t);src.stop(t+.1);
+  var o=c.createOscillator();o.type="sine";o.frequency.value=120+Math.random()*50;
+  var g2=c.createGain();g2.gain.setValueAtTime(amp*.7,t);g2.gain.exponentialRampToValueAtTime(.0001,t+.07);
+  o.connect(g2);g2.connect(master);o.start(t);o.stop(t+.08);
+}
+function whoosh(){
+  if(!sound)return;var c=ac();if(!c)return;
+  var t=c.currentTime,src=c.createBufferSource();src.buffer=noise();if(!src.buffer)return;
+  src.playbackRate.value=.6;
+  var f=c.createBiquadFilter();f.type="bandpass";f.frequency.setValueAtTime(700,t);f.frequency.exponentialRampToValueAtTime(3400,t+.3);f.Q.value=.8;
+  var g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.09,t+.06);g.gain.exponentialRampToValueAtTime(.0001,t+.34);
+  src.connect(f);f.connect(g);g.connect(master);src.start(t);src.stop(t+.36);
+}
+function rustle(){
+  if(!sound)return;var c=ac();if(!c)return;
+  var t=c.currentTime,src=c.createBufferSource();src.buffer=noise();if(!src.buffer)return;
+  var f=c.createBiquadFilter();f.type="highpass";f.frequency.value=3000;
+  var g=c.createGain();g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+.12);
+  src.connect(f);f.connect(g);g.connect(master);src.start(t);src.stop(t+.13);
+}
+function thud(){
+  if(!sound)return;var c=ac();if(!c)return;
+  var t=c.currentTime,o=c.createOscillator();o.type="sine";o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(48,t+.14);
+  var g=c.createGain();g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.0001,t+.22);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+.24);
+  var src=c.createBufferSource();src.buffer=noise();
+  if(src.buffer){var f=c.createBiquadFilter();f.type="lowpass";f.frequency.value=900;
+  var g2=c.createGain();g2.gain.setValueAtTime(.18,t);g2.gain.exponentialRampToValueAtTime(.0001,t+.09);
+  src.connect(f);f.connect(g2);g2.connect(master);src.start(t);src.stop(t+.1);}
+}
+
+function snap(rot,face){var p=face?180:0;var k=Math.round((rot-p)/360);return 360*k+p;}
+
+function tossCoins(){
+  return new Promise(function(res){
+    var W=tray.clientWidth,H=tray.clientHeight,R=coinEls[0].offsetWidth,floor=H-R-8,G=2600;
+    var coins=coinEls.map(function(el,i){return{el:el,sh:shadowEls[i],i:i,
+      x:W/2+(i-1)*R*.75,y:floor,vx:0,vy:0,rot:Math.random()*360,rotV:0,
+      face:Math.random()<.5?0:1,rest:false}});
+    coins.forEach(function(c){c.el.dataset.face=c.face;c.el.classList.add("live");c.sh.classList.add("live")});
+    function paint(c){
+      var h=Math.max(0,floor-c.y);
+      c.el.style.transform="translate("+(c.x-R/2)+"px,"+(c.y-R/2)+"px) rotateX(14deg) rotateY("+c.rot+"deg)";
+      var s=Math.max(.35,1-h/620);
+      c.sh.style.transform="translate("+(c.x-R/2)+"px,"+(floor-R*.42)+"px) scale("+s+")";
+      c.sh.style.opacity=Math.max(.08,.5-h/900);
+    }
+    if(RM){
+      coins.forEach(function(c){c.x=W/2+(c.i-1)*R*1.15;c.rot=snap(c.rot,c.face);paint(c);clack(200)});
+      setTimeout(res,320);return;
+    }
+    coins.forEach(function(c){
+      c.el.classList.add("flight");
+      c.vx=(Math.random()*2-1)*250+(c.i-1)*45;
+      c.vy=-(720+Math.random()*380);
+      c.rotV=(Math.random()<.5?-1:1)*(480+Math.random()*460);
+      c.mass=[1,.92,1.08][c.i];
+    });
+    var t0=performance.now(),last=t0;
+    (function tick(){
+      var now=performance.now(),dt=Math.min(.032,(now-last)/1000);last=now;
+      coins.forEach(function(c){
+        if(c.rest)return;
+        c.vy+=G*c.mass*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.rot+=c.rotV*dt;
+        if(c.x<R/2){c.x=R/2;c.vx=Math.abs(c.vx)*.55;clack(Math.abs(c.vy)*.5)}
+        if(c.x>W-R/2){c.x=W-R/2;c.vx=-Math.abs(c.vx)*.55;clack(Math.abs(c.vy)*.5)}
+        if(c.y>=floor){
+          c.y=floor;
+          if(c.vy>170){clack(c.vy/c.mass);c.vy=-c.vy*(.44-c.mass*.03);c.vx*=.74;c.rotV*=.55;}
+          else{c.vy=0;c.vx*=.6;c.rotV*=.7;
+            if(Math.abs(c.rotV)<12&&Math.abs(c.vx)<8){c.rest=true;c.rot=snap(c.rot,c.face);c.el.classList.remove("flight");clack(240);}}
+        }
+        paint(c);
+      });
+      if(coins.every(function(c){return c.rest})||now-t0>4300){
+        coins.forEach(function(c){c.rest=true;c.rot=snap(c.rot,c.face);c.el.classList.remove("flight");paint(c)});
+        setTimeout(res,380);
+      }else requestAnimationFrame(tick);
+    })();
+    return {coins:coins};
+  });
+}
+
+function rollYarrow(){var r=Math.random();return r<1/16?6:r<6/16?7:r<13/16?8:9;}
+async function tossStalks(){
+  stalks.hidden=false;
+  var v=rollYarrow();
+  var rems={6:[4,4,4],7:[4,4,8],8:[4,8,8],9:[8,8,8]}[v];
+  stalkNote.classList.add("show");
+  for(var k=0;k<3;k++){
+    var take=rems[k],left=1+Math.min(9,Math.round(take/2)+(k===0?1:0));
+    stalkEls.forEach(function(s,i){
+      s.className=i<left?"lft":(i<left+take+8?"rgt":"");
+    });
+    rustle();
+    stalkNote.textContent="49 − 1 · split "+left+" | "+(48-left)+" · set aside "+take;
+    await wait(RM?60:300);
+    stalkEls.forEach(function(s){s.className=""});
+    await wait(RM?30:140);
+  }
+  stalkNote.textContent="";
+  await wait(160);
+  stalkNote.classList.remove("show");
+  return v;
+}
+
+function triKey(t){var s=t.map(function(v){return (v===7||v===9)?"1":"0"}).join("");
+  for(var k in TRI)if(TRI[k].L.join("")===s)return k;return"kun";}
+
+function setLabel(el,key,role){
+  var T=TRI[key];
+  el.innerHTML='<div class="sym">'+T.sym+'</div><div class="nm">'+T.py+'</div><div class="cn">'+T.cn+'</div><div class="role">'+role+'</div>';
+  el.classList.add("on");
+}
+
+function addLine(v){
+  lines.push(v);
+  var n=lines.length;
+  paintRow(figRows[n-1],v,false);
+  figRows[n-1].classList.add("inked");
+  paintRow(ghostRows[n-1],v,true);
+  ghostRows[n-1].classList.add("inked");
+  gcap.classList.add("on");
+  var pip=pipEls[n-1];pip.classList.add("on");
+  if(LINE[v].ch)pip.classList.add("chg");
+  var info=LINE[v],faced="";
+  if(mode==="coins")faced=lastFaces.join("+")+" = ";
+  else faced="· ";
+  log.textContent+=n+") "+faced+v+"  "+info.sym+" "+info.nm+(info.ch?" ⚡":"")+"\n";
+  lineHint.textContent="line "+n+" of 6 inked.";
+  if(n===3)setLabel(labLower,triKey(lines.slice(0,3)),"lower · inner");
+  if(n===6)setLabel(labUpper,triKey(lines.slice(3,6)),"upper · outer");
+  whoosh();
+}
+function hexInfo(ls){
+  var l=triKey(ls.slice(0,3)),u=triKey(ls.slice(3,6));
+  var no=KEY[u+">"+l];
+  return{no:no,u:u,l:l,h:HEX[no]};
+}
+
+function renderCard(){
+  var A=hexInfo(lines),H=A.h;
+  var chIdx=[];lines.forEach(function(v,i){if(LINE[v].ch)chIdx.push(i)});
+  var rel=ADVICE[relation(A.u,A.l)];
+  var html='<div class="hname"><span class="no">No. '+A.no+'</span> · '+H[2]+' <span class="cn">'+H[3]+'</span> — '+H[4]+'</div>';
+  html+='<p class="gist">“'+H[5]+'”</p>';
+  html+='<p class="image"><em>The Image</em> — '+cap(TRI[A.u].img)+', '+TRI[A.l].img+'. '+rel+'</p>';
+  if(chIdx.length===0){
+    html+='<h4>The moving lines</h4><p class="mv">'+COUNTN[0]+'</p>';
+  }else{
+    html+='<h4>The moving lines</h4><ul class="mv">';
+    chIdx.forEach(function(i){
+      html+='<li><span class="pos">line '+(i+1)+' · '+(LINE[lines[i]].mk==="○"?"nine":"six")+'</span>'+POSN[i]+'</li>';
+    });
+    html+='</ul><p class="mv">'+COUNTN[chIdx.length]+'</p>';
+    var gl=lines.map(function(v,i){
+      if(LINE[v].ch)return v===9?8:7;
+      return v;});
+    var B=hexInfo(gl),H2=B.h;
+    html+='<h4>The Changed Hexagram</h4>';
+    html+='<p class="hname2"><span class="no" style="font-family:var(--mono);font-size:.6em;color:var(--bronze-dk)">No. '+B.no+'</span> · '+H2[2]+' <span class="cn">'+H2[3]+'</span> — '+H2[4]+'</p>';
+    html+='<p class="gist" style="font-size:16px">“'+H2[5]+'”</p>';
+    html+='<p class="mv" style="font-size:14px;color:#55524b">Where the figure moves, it moves toward this. Keep both in mind: the first is the terrain, the second is the weather arriving.</p>';
+  }
+  card.innerHTML='<div class="seal" id="seal2" aria-hidden="true"><span class="k">卦 No.</span><span class="n">'+A.no+'</span></div>'+html;
+  return chIdx;
+}
+
+async function finalize(){
+  done=true;
+  var chIdx=renderCard();
+  var newSeal=$("#seal2",card);
+  await wait(150);
+  chIdx.forEach(function(i,k){
+    setTimeout(function(){
+      if(!done)return;
+      ghostRows[i].classList.add("solid");
+      var f=$$(".fill",ghostRows[i]);f.forEach(function(x,m){x.style.animationDelay=(m*.22)+"s"});
+      ghostRows[i].classList.remove("inked");void ghostRows[i].offsetWidth;ghostRows[i].classList.add("inked");
+      whoosh();
+    },260+k*300);
+  });
+  chIdx.forEach(function(i){figRows[i].classList.add("changing")});
+  await wait(240+chIdx.length*300);
+  thud();
+  if(newSeal)newSeal.classList.add("stamped");
+}
+
+async function cast(){
+  if(busy||done)return;
+  busy=true;castBtn.disabled=true;
+  ac();
+  if(mode==="coins"){
+    await tossCoins();
+    lastFaces=coinEls.map(function(el){return el.dataset.face==="1"?3:2});
+    var sum=lastFaces.reduce(function(a,b){return a+b},0);
+    addLine(sum);
+  }else{
+    var v=await tossStalks();
+    addLine(v);
+  }
+  busy=false;
+  if(lines.length===6){
+    await finalize();
+    castBtn.disabled=true;
+    lineHint.textContent="The figure is complete. Begin a new oracle.";
+  }else castBtn.disabled=false;
+}
+
+function reset(){
+  if(busy)return;
+  lines=[];done=false;
+  figRows.forEach(function(r){r.className="row";r.innerHTML='<div class="bars"></div><div class="alt" aria-hidden="true"></div><div class="mark" aria-hidden="true"></div>'});
+  ghostRows.forEach(function(r){r.className="row";r.innerHTML='<div class="bars"></div><div class="alt" aria-hidden="true"></div><div class="mark" aria-hidden="true"></div>'});
+  pipEls.forEach(function(p){p.className=""});
+  labLower.className="tlabel";labUpper.className="tlabel";
+  gcap.classList.remove("on");
+  log.textContent="";
+  lineHint.textContent="Six tosses build the figure from the ground up.";
+  card.innerHTML='<div class="seal" id="seal2" aria-hidden="true"><span class="k">卦 No.</span><span class="n">—</span></div><div class="empty">The coins sleep in the bronze tray.<span class="dot"> </span><br>Press <b>卜 CAST</b> — the question belongs to you; the pattern belongs to the moment.</div>';
+  coinEls.forEach(function(el){el.classList.remove("live")});
+  shadowEls.forEach(function(s){s.classList.remove("live")});
+  stalkNote.classList.remove("show");
+  castBtn.disabled=false;
+}
+
+castBtn.addEventListener("click",function(e){e.stopPropagation();cast()});
+tray.addEventListener("click",function(){cast()});
+tray.addEventListener("keydown",function(e){if(e.key===" "||e.key==="Enter"){e.preventDefault();cast()}});
+resetBtn.addEventListener("click",reset);
+modeBtn.addEventListener("click",function(){
+  if(busy)return;
+  mode=mode==="coins"?"stalks":"coins";
+  modeBtn.textContent=mode==="coins"?"Mode: three coins":"Mode: yarrow stalks";
+  modeBtn.setAttribute("aria-pressed",mode==="stalks");
+  coinEls.forEach(function(el){el.classList.remove("live")});
+  shadowEls.forEach(function(s){s.classList.remove("live")});
+  stalks.hidden=mode!=="stalks";
+  stalkNote.classList.remove("show");
+});
+soundBtn.addEventListener("click",function(){
+  sound=!sound;
+  soundBtn.textContent="Sound: "+(sound?"on":"off");
+  soundBtn.classList.toggle("on",sound);
+  soundBtn.setAttribute("aria-pressed",String(sound));
+});
+document.addEventListener("keydown",function(e){
+  if(e.target.tagName==="BUTTON")return;
+  if(e.code==="Space"){e.preventDefault();cast();}
+  if(e.key==="r"||e.key==="R")reset();
+});
+})();
+</script>
+</body>
+</html>

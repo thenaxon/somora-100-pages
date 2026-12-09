@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Ink Garden</title>
+<style>
+  :root{
+    --paper:#F5F0E6;
+    --ink:#1A1817;
+    --grey:#8C8A85;
+    --seal:#C93B2B;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    overflow:hidden;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:Georgia,'Times New Roman',serif;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #stage{
+    position:fixed;
+    inset:0;
+    display:block;
+    cursor:crosshair;
+    touch-action:none;
+  }
+  .vignette{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(120% 95% at 50% 42%, transparent 58%, rgba(26,24,23,.08) 100%);
+  }
+  .title{
+    position:fixed;
+    top:22px;
+    left:26px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    pointer-events:none;
+    animation:arrive 2.4s ease both;
+  }
+  .title h1{
+    margin:0;
+    font-size:clamp(17px,3vw,27px);
+    font-weight:400;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--ink);
+  }
+  .seal{
+    width:15px;
+    height:15px;
+    border-radius:2px;
+    background:var(--seal);
+    position:relative;
+    flex:none;
+  }
+  .seal::after{
+    content:'';
+    position:absolute;
+    inset:3px 3px 3px 7px;
+    background:var(--paper);
+    opacity:.85;
+  }
+  .caption{
+    position:fixed;
+    left:26px;
+    bottom:24px;
+    pointer-events:none;
+    font-style:italic;
+    font-size:clamp(12px,1.6vw,15px);
+    line-height:1.75;
+    color:var(--grey);
+    animation:arrive 2.4s .5s ease both;
+  }
+  .wind{
+    position:fixed;
+    left:50%;
+    bottom:28px;
+    transform:translateX(-50%);
+    width:min(300px,42vw);
+    height:26px;
+    appearance:none;
+    -webkit-appearance:none;
+    background:transparent;
+    cursor:pointer;
+    animation:arrive 2.4s .8s ease both;
+  }
+  .wind::-webkit-slider-runnable-track{
+    height:2px;
+    background:rgba(26,24,23,.22);
+  }
+  .wind::-webkit-slider-thumb{
+    appearance:none;
+    -webkit-appearance:none;
+    width:14px;
+    height:14px;
+    margin-top:-6px;
+    border-radius:50%;
+    background:var(--ink);
+    border:none;
+  }
+  .wind::-moz-range-track{
+    height:2px;
+    background:rgba(26,24,23,.22);
+  }
+  .wind::-moz-range-thumb{
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    background:var(--ink);
+    border:none;
+  }
+  .plant{
+    position:fixed;
+    right:26px;
+    bottom:22px;
+    width:58px;
+    height:58px;
+    border-radius:50%;
+    background:var(--paper);
+    border:1px solid rgba(26,24,23,.55);
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow:0 2px 12px rgba(26,24,23,.14);
+    transition:transform .16s ease;
+    animation:arrive 2.4s .8s ease both;
+  }
+  .plant:hover{transform:scale(1.07)}
+  .plant:active{transform:scale(.94)}
+  .plant svg{
+    width:26px;
+    height:26px;
+    stroke:var(--ink);
+    fill:none;
+    stroke-width:1.6;
+    stroke-linecap:round;
+  }
+  @keyframes arrive{
+    from{opacity:0;transform:translateY(6px)}
+    to{opacity:1;transform:none}
+  }
+  .wind{transform:translateX(-50%)}
+  .wind::before{content:none}
+  @media (max-width:560px){
+    .title{top:16px;left:18px}
+    .caption{left:18px;bottom:104px}
+    .wind{bottom:66px;width:min(280px,70vw)}
+    .plant{
+      left:0;right:0;bottom:0;
+      width:100%;height:52px;
+      border-radius:0;
+      border:none;
+      border-top:1px solid rgba(26,24,23,.4);
+      box-shadow:none;
+    }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="vignette"></div>
+
+<header class="title">
+  <span class="seal" aria-hidden="true"></span>
+  <h1>Ink Garden</h1>
+</header>
+
+<p class="caption">
+  ink settles slowly;<br>
+  the garden keeps what the wind forgets
+</p>
+
+<input class="wind" type="range" min="-100" max="100" value="0" aria-label="wind">
+<button class="plant" aria-label="plant a stalk">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 21 V9"/>
+    <path d="M12 13 C9 13 7 11 7 8 C10 8 12 10 12 13 Z"/>
+    <path d="M12 11 C15 11 17 9 17 6 C14 6 12 8 12 11 Z"/>
+  </svg>
+</button>
+
+<script>
+(function(){
+  'use strict';
+
+  var PAPER = '#F5F0E6';
+  var INK   = '26,24,23';
+
+  var canvas = document.getElementById('stage');
+  var ctx = canvas.getContext('2d');
+  var slider = document.querySelector('.wind');
+  var plantBtn = document.querySelector('.plant');
+
+  var W = 0, H = 0, DPR = 1;
+  var wind = 0;
+  var walkers = [];
+  var MAX_WALKERS = 240;
+
+  function resize(){
+    var w = window.innerWidth, h = window.innerHeight;
+    var d = Math.min(window.devicePixelRatio || 1, 2);
+    var old = null;
+    if (canvas.width > 0 && canvas.height > 0){
+      old = document.createElement('canvas');
+      old.width = canvas.width;
+      old.height = canvas.height;
+      old.getContext('2d').drawImage(canvas, 0, 0);
+    }
+    W = w; H = h; DPR = d;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, W, H);
+    if (old){
+      ctx.drawImage(old, 0, 0, old.width, old.height, 0, 0, W, H);
+    }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function spawn(x, y, angle, width){
+    if (walkers.length >= MAX_WALKERS) return;
+    walkers.push({
+      x: x, y: y,
+      a: angle,
+      wd: width,
+      life: 0
+    });
+  }
+
+  function seedAt(x, y){
+    var base = -Math.PI / 2 + (Math.random() - 0.5) * 1.3;
+    spawn(x, y, base, 2.6 + Math.random() * 2.4);
+    if (Math.random() < 0.55){
+      spawn(x, y, base + (Math.random() - 0.5) * 1.7, 1.5 + Math.random() * 1.3);
+    }
+  }
+
+  function blot(x, y, r){
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0,   'rgba(' + INK + ',0.30)');
+    g.addColorStop(0.65,'rgba(' + INK + ',0.11)');
+    g.addColorStop(1,   'rgba(' + INK + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function stepWalker(w, i){
+    var px = w.x, py = w.y;
+    w.a += (Math.random() - 0.5) * 0.24 + wind * 0.022;
+    var speed = 0.55 + w.wd * 0.42;
+    w.x += Math.cos(w.a) * speed;
+    w.y += Math.sin(w.a) * speed;
+    w.life++;
+    w.wd *= 0.988;
+
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(' + INK + ',' + (0.35 + Math.random() * 0.5).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(w.wd, 0.35);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(w.x, w.y);
+    ctx.stroke();
+
+    if (Math.random() < 0.3){
+      ctx.strokeStyle = 'rgba(' + INK + ',0.05)';
+      ctx.lineWidth = w.wd * 2.6 + 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(w.x, w.y);
+      ctx.stroke();
+    }
+
+    if (Math.random() < 0.007){
+      blot(w.x, w.y, 2 + w.wd * 2.8 + Math.random() * 3);
+    }
+
+    if (w.wd > 1.1 && Math.random() < 0.045 && walkers.length < MAX_WALKERS){
+      var side = Math.random() < 0.5 ? -1 : 1;
+      spawn(w.x, w.y,
+        w.a + side * (0.45 + Math.random() * 0.65),
+        w.wd * (0.55 + Math.random() * 0.2));
+    }
+
+    var dead = w.wd < 0.32 ||
+               w.life > 460 ||
+               w.x < -50 || w.x > W + 50 ||
+               w.y < -50 || w.y > H + 50;
+    if (dead) walkers.splice(i, 1);
+  }
+
+  function frame(){
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(245,240,230,0.006)';
+    ctx.fillRect(0, 0, W, H);
+
+    for (var i = walkers.length - 1; i >= 0; i--){
+      stepWalker(walkers[i], i);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  canvas.addEventListener('pointerdown', function(e){
+    seedAt(e.clientX, e.clientY);
+  });
+
+  plantBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    seedAt(W * (0.15 + Math.random() * 0.7), H * (0.35 + Math.random() * 0.5));
+    if (Math.random() < 0.5){
+      seedAt(W * (0.15 + Math.random() * 0.7), H * (0.35 + Math.random() * 0.5));
+    }
+  });
+
+  slider.addEventListener('input', function(){
+    wind = Number(slider.value) / 100;
+  });
+
+  function initialGarden(){
+    var n = 3;
+    for (var k = 0; k < n; k++){
+      (function(k){
+        setTimeout(function(){
+          seedAt(W * (0.2 + 0.6 * Math.random()), H * (0.7 + 0.22 * Math.random()));
+        }, 500 + k * 900);
+      })(k);
+    }
+  }
+  initialGarden();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digits of π — a data poem</title>
+<style>
+  :root{
+    --board:#0e2a25;
+    --board-deep:#0a211d;
+    --chalk:#f2f5ef;
+    --red:#e07a5f;
+    --mono: ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --serif: ui-serif,Georgia,"Times New Roman",serif;
+    --line:rgba(242,245,239,.30);
+    --d0:#9cc3ae; --d1:#ecc985; --d2:#84a9c8; --d3:#d99198;
+    --d4:#a99bc6; --d5:#b5c48d; --d6:#cfa97f;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    min-height:100vh;
+    color:var(--chalk);
+    font-family:var(--serif);
+    background:
+      radial-gradient(130% 95% at 50% -10%, rgba(242,245,239,.075), transparent 58%),
+      radial-gradient(95% 70% at 12% 108%, rgba(242,245,239,.055), transparent 55%),
+      radial-gradient(80% 60% at 92% 96%, rgba(242,245,239,.04), transparent 50%),
+      linear-gradient(180deg, var(--board) 0%, var(--board-deep) 100%);
+    background-attachment:fixed;
+    overflow-x:hidden;
+  }
+  body::before{ /* drifting chalk smudges */
+    content:"";position:fixed;inset:-20%;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(220px 120px at 18% 22%, rgba(242,245,239,.05), transparent 70%),
+      radial-gradient(260px 140px at 78% 12%, rgba(242,245,239,.045), transparent 70%),
+      radial-gradient(300px 160px at 62% 78%, rgba(242,245,239,.04), transparent 70%),
+      radial-gradient(180px 100px at 30% 88%, rgba(242,245,239,.05), transparent 70%);
+    filter:blur(2px);
+    animation:smudge 34s ease-in-out infinite alternate;
+  }
+  @keyframes smudge{ from{transform:translate3d(-1.5%, -1%,0) rotate(-.4deg)} to{transform:translate3d(2%,1.5%,0) rotate(.5deg)} }
+
+  main{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:clamp(16px,3.5vw,40px) clamp(12px,3vw,28px) 64px}
+
+  /* ---------- header ---------- */
+  header{margin-bottom:clamp(18px,3vw,30px)}
+  .kicker{
+    font-size:clamp(.7rem,1.8vw,.82rem);letter-spacing:.34em;text-transform:uppercase;
+    opacity:.62;margin-bottom:.5em;
+  }
+  h1{
+    font-size:clamp(2.3rem,7.5vw,4.3rem);font-weight:600;line-height:1.02;letter-spacing:.01em;
+    text-shadow:0 0 14px rgba(242,245,239,.22), 0 1px 0 rgba(0,0,0,.25);
+  }
+  h1 .pi{font-style:italic;color:#fff;text-decoration:underline wavy rgba(224,122,95,.85);text-decoration-thickness:2px;text-underline-offset:.18em}
+  .sub{margin-top:.7em;font-size:clamp(.95rem,2.4vw,1.15rem);font-style:italic;opacity:.8;max-width:56ch;line-height:1.5}
+  .sub em{color:var(--red);font-style:normal;letter-spacing:.02em}
+
+  /* ---------- cards ---------- */
+  .card{
+    background:linear-gradient(160deg, rgba(242,245,239,.055), rgba(242,245,239,.02));
+    border:1.6px solid var(--line);
+    border-radius:16px 22px 14px 24px / 22px 14px 24px 16px;
+    box-shadow:inset 0 0 46px rgba(242,245,239,.03), 0 4px 18px rgba(0,0,0,.28);
+    padding:clamp(14px,2.6vw,22px);
+    animation:rise .7s cubic-bezier(.2,.8,.25,1) backwards;
+  }
+  .card:nth-child(2){animation-delay:.06s} .card:nth-child(3){animation-delay:.12s}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .chip{
+    display:inline-block;font-family:var(--serif);font-size:.68rem;letter-spacing:.28em;text-transform:uppercase;
+    border:1.4px solid var(--line);border-radius:999px;padding:.25em .9em;opacity:.75;margin-bottom:.8em;
+  }
+  .lbl{font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;opacity:.6}
+
+  /* ---------- top deck ---------- */
+  .deck{display:grid;gap:clamp(12px,2vw,18px);grid-template-columns:1fr}
+  @media(min-width:760px){ .deck{grid-template-columns:1.1fr 1fr 1.15fr;align-items:stretch} }
+
+  .counter{
+    font-family:var(--mono);font-weight:700;font-size:clamp(2.6rem,8vw,3.9rem);line-height:1;
+    letter-spacing:.02em;text-shadow:0 0 18px rgba(242,245,239,.35);
+    font-variant-numeric:tabular-nums;
+  }
+  .counter.target::before{content:"✓ ";color:var(--d0)}
+  .counter-label{margin-top:.35em;font-style:italic;opacity:.75;font-size:.92rem}
+  .counter-label b{font-family:var(--mono);font-style:normal;font-weight:600;opacity:.9}
+  .prog{height:9px;border:1.4px solid var(--line);border-radius:999px;margin-top:1em;overflow:hidden;background:rgba(0,0,0,.25)}
+  .prog > i{display:block;height:100%;width:0%;background:linear-gradient(90deg, var(--red), var(--chalk));transition:width .18s ease-out;border-radius:999px}
+  .rowline{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:.9em}
+  .small{font-size:.76rem}
+  .mono{font-family:var(--mono)}
+  .status{font-family:var(--mono);font-size:.74rem;opacity:.72;letter-spacing:.04em}
+  .chalk-btn{
+    font-family:var(--serif);color:var(--chalk);background:transparent;border:1.5px solid var(--line);
+    border-radius:10px 14px 10px 14px/14px 10px 14px 10px;padding:.42em 1em;font-size:.8rem;cursor:pointer;
+    transition:background .2s, transform .15s, box-shadow .2s;
+  }
+  .chalk-btn:hover{background:rgba(242,245,239,.1);box-shadow:0 0 14px rgba(242,245,239,.18)}
+  .chalk-btn:active{transform:translateY(1px) rotate(-.4deg)}
+  .chalk-btn.on{border-color:var(--red);color:var(--red);box-shadow:0 0 12px rgba(224,122,95,.3)}
+
+  .slider-card output{
+    display:block;font-family:var(--mono);font-weight:700;font-size:clamp(1.9rem,5vw,2.6rem);margin:.15em 0 .45em;
+    text-shadow:0 0 14px rgba(242,245,239,.3);font-variant-numeric:tabular-nums;
+  }
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;cursor:grab}
+  input[type=range]:active{cursor:grabbing}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;background:repeating-linear-gradient(90deg,var(--line) 0 7px,transparent 7px 12px)}
+  input[type=range]::-moz-range-track{height:3px;background:repeating-linear-gradient(90deg,var(--line) 0 7px,transparent 7px 12px)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:24px;height:24px;margin-top:-11px;border-radius:52% 48% 55% 45%/48% 55% 45% 52%;
+    background:var(--chalk);border:2px solid rgba(10,33,29,.9);box-shadow:0 0 16px rgba(242,245,239,.55);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:22px;height:22px;border-radius:52% 48% 55% 45%/48% 55% 45% 52%;
+    background:var(--chalk);border:2px solid rgba(10,33,29,.9);box-shadow:0 0 16px rgba(242,245,239,.55);
+  }
+  .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.68rem;opacity:.55;margin-top:-.2em}
+
+  .stat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:.5em 0;border-bottom:1.3px dashed rgba(242,245,239,.16)}
+  .stat:last-of-type{border-bottom:0}
+  .stat .k{font-style:italic;opacity:.72;font-size:.9rem}
+  .stat .v{font-family:var(--mono);font-size:.86rem;text-align:right;font-variant-numeric:tabular-nums}
+  .stat .v .pos{color:var(--d1)} .stat .v .neg{color:var(--red)}
+  .bday-row{display:flex;gap:8px;margin-top:.8em}
+  .bday-row input{
+    flex:1;min-width:0;font-family:var(--mono);font-size:.95rem;color:var(--chalk);background:rgba(0,0,0,.25);
+    border:1.5px solid var(--line);border-radius:8px 12px 8px 12px;padding:.45em .7em;letter-spacing:.14em;
+  }
+  .bday-row input:focus{outline:none;border-color:var(--d1);box-shadow:0 0 12px rgba(236,201,133,.25)}
+  .bday-result{margin-top:.55em;font-style:italic;font-size:.88rem;min-height:1.3em}
+  .bday-result.found{color:var(--d1);font-style:normal;font-family:var(--mono);font-size:.82rem}
+  .bday-result.miss{color:var(--red)}
+
+  /* ---------- strip ---------- */
+  .strip-card{margin-top:clamp(12px,2vw,18px)}
+  .strip-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:.7em}
+  .strip-title{font-style:italic;font-size:1.05rem}
+  .strip-title small{opacity:.55;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;font-style:normal;margin-left:.6em}
+  .strip-nav{display:flex;gap:6px;align-items:center}
+  #posLabel{font-family:var(--mono);font-size:.72rem;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #strip{
+    display:grid;gap:4px 6px;min-height:calc(2 * clamp(26px,4.6vw,36px));
+    font-family:var(--mono);user-select:none;-webkit-user-select:none;
+  }
+  #strip b{
+    font-weight:600;text-align:center;line-height:1.15;font-size:clamp(15px,2.6vw,21px);cursor:pointer;
+    text-shadow:0 0 8px rgba(242,245,239,.18);transition:transform .12s, text-shadow .2s, opacity .3s;
+    animation:tapin .34s cubic-bezier(.2,1.6,.4,1) backwards;
+  }
+  @keyframes tapin{from{transform:scale(2.2);opacity:0}55%{transform:scale(.86);opacity:1}to{transform:scale(1)}}
+  #strip.streaming b{animation:none}
+  #strip b:hover{transform:scale(1.35);text-shadow:0 0 12px currentColor;z-index:2}
+  #strip b.empty{opacity:.13;cursor:default;font-weight:400}
+  .scrub-row{display:flex;align-items:center;gap:12px;margin-top:.5em}
+  .scrub-row span{font-family:var(--mono);font-size:.66rem;opacity:.5;white-space:nowrap}
+
+  /* ---------- histogram ---------- */
+  .histo-card{margin-top:clamp(12px,2vw,18px);position:relative}
+  .histo-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:1.1em}
+  .histo-head .key{font-size:.78rem;font-style:italic;opacity:.75}
+  .histo-head .key i{display:inline-block;width:22px;border-top:2px dashed var(--red);vertical-align:middle;margin-right:.4em}
+  .histo{display:flex;align-items:stretch;gap:clamp(4px,1.4vw,14px);height:clamp(170px,30vw,240px)}
+  .hcol{flex:1;position:relative;cursor:pointer;min-width:0}
+  .hcount{
+    position:absolute;left:-10%;right:-10%;text-align:center;
+    bottom:calc(26px + (100% - 46px)*var(--f,0));
+    font-family:var(--mono);font-size:clamp(.58rem,1.5vw,.74rem);opacity:.85;
+    font-variant-numeric:tabular-nums;transition:bottom .25s cubic-bezier(.3,1.2,.4,1);white-space:nowrap;pointer-events:none;
+  }
+  .hfill{
+    position:absolute;left:11%;right:11%;bottom:24px;
+    height:calc((100% - 46px)*var(--f,0));
+    border-radius:5px 7px 2px 3px;
+    background-color:var(--c);
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 5px, rgba(255,255,255,0) 5px 9px),
+      linear-gradient(180deg, rgba(255,255,255,.22), rgba(0,0,0,.14));
+    box-shadow:0 0 14px rgba(242,245,239,.14), inset 0 1px 0 rgba(255,255,255,.25);
+    transition:height .25s cubic-bezier(.3,1.2,.4,1);
+    transform-origin:bottom;
+  }
+  .hcol.land .hfill{animation:bounce .34s ease-out}
+  @keyframes bounce{30%{transform:scaleY(1.07) scaleX(1.06)}60%{transform:scaleY(.97)}100%{transform:none}}
+  .hline{
+    position:absolute;left:0;right:0;bottom:calc(24px + (100% - 46px)*var(--e,0));
+    border-top:2px dashed var(--red);opacity:0;transition:bottom .3s,opacity .3s;pointer-events:none;
+  }
+  .hlab{
+    position:absolute;left:0;right:0;bottom:0;height:22px;line-height:22px;text-align:center;
+    font-family:var(--mono);font-size:clamp(.8rem,2.2vw,1.05rem);color:var(--c);text-shadow:0 0 8px rgba(242,245,239,.2);
+  }
+  .hcol:hover .hfill{box-shadow:0 0 22px rgba(242,245,239,.4)}
+  #tip{
+    position:absolute;z-index:6;pointer-events:none;opacity:0;transition:opacity .15s;
+    background:rgba(10,33,29,.96);border:1.4px solid var(--line);border-radius:10px 14px 10px 14px;
+    padding:.55em .8em;font-family:var(--mono);font-size:.74rem;line-height:1.55;white-space:nowrap;
+    box-shadow:0 6px 22px rgba(0,0,0,.5);transform:translate(-50%,-100%);
+  }
+  #tip b{color:var(--d1)} #tip .devp{color:var(--red)} #tip .devn{color:var(--d0)}
+
+  footer{margin-top:clamp(26px,5vw,48px);font-style:italic;opacity:.6;font-size:clamp(.8rem,2vw,.92rem);line-height:1.6;max-width:70ch}
+  footer b{font-style:normal;color:var(--red);letter-spacing:.04em}
+
+  /* ---------- flying particles ---------- */
+  .fly{
+    position:fixed;left:0;top:0;z-index:40;pointer-events:none;font-family:var(--mono);font-weight:700;
+    font-size:15px;text-shadow:0 0 10px rgba(242,245,239,.6);will-change:transform;
+  }
+  .puff{
+    position:fixed;left:0;top:0;z-index:39;pointer-events:none;width:26px;height:26px;margin:-13px 0 0 -13px;
+    border-radius:50%;background:radial-gradient(circle, rgba(242,245,239,.85), rgba(242,245,239,.25) 55%, transparent 72%);
+    will-change:transform,opacity;
+  }
+  @media (prefers-reduced-motion: reduce){
+    body::before{animation:none}
+    .card{animation:none}
+    #strip b{animation:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="kicker">Chalkboard Lecture № 26 · a data poem</p>
+    <h1>Digits of <span class="pi">π</span></h1>
+    <p class="sub">One infinite series, <em>coaxed</em> digit by digit through a spigot — nothing fetched, nothing cached.
+       Watch the digits drip into the bars, then scrub through the stream and look for your birthday.</p>
+  </header>
+
+  <section class="deck">
+    <div class="card">
+      <span class="chip">the spigot</span>
+      <div class="counter" id="counter">0</div>
+      <div class="counter-label">digits drawn so far — <b id="targetLabel">1,000</b> wanted</div>
+      <div class="prog"><i id="progFill"></i></div>
+      <div class="rowline">
+        <span class="status" id="statusTxt">warming the board…</span>
+        <button class="chalk-btn small" id="soundBtn" aria-pressed="false">sound: off</button>
+      </div>
+    </div>
+
+    <div class="card slider-card">
+      <label class="lbl" for="digitSlider">how many digits?</label>
+      <output class="mono" id="nOut" for="digitSlider">1,000</output>
+      <input type="range" id="digitSlider" min="0" max="11" step="1" value="6" aria-label="number of digits to compute">
+      <div class="ticks"><span>100</span><span>10,000</span></div>
+      <div class="counter-label" style="margin-top:.2em">the counter ticks as the spigot runs</div>
+    </div>
+
+    <div class="card">
+      <span class="lbl">from today's lecture</span>
+      <div class="stat"><span class="k">longest run</span><span class="v" id="stRun">—</span></div>
+      <div class="stat"><span class="k">wildest digit</span><span class="v" id="stDev">—</span></div>
+      <div class="stat"><span class="k">compute time</span><span class="v" id="stTime">—</span></div>
+      <label class="bday-row" for="bdayInput">
+        <input id="bdayInput" inputmode="numeric" placeholder="0314 — your birthday" autocomplete="off">
+        <button class="chalk-btn" id="bdayBtn" type="button">find</button>
+      </label>
+      <div class="bday-result" id="bdayResult">type digits of a date, then look.</div>
+    </div>
+  </section>
+
+  <section class="card strip-card">
+    <div class="strip-head">
+      <div class="strip-title">the stream <small>digits of π · decimals</small></div>
+      <div class="strip-nav">
+        <button class="chalk-btn small" id="toStartBtn" type="button">1st</button>
+        <button class="chalk-btn small" id="toTailBtn" type="button">latest</button>
+        <span id="posLabel">3.·</span>
+      </div>
+    </div>
+    <div id="strip" aria-label="digit strip"></div>
+    <div class="scrub-row">
+      <span>1</span>
+      <input type="range" id="scrub" min="0" max="100" step="1" value="0" aria-label="scrub through digits">
+      <span id="scrubEnd">n</span>
+    </div>
+  </section>
+
+  <section class="card histo-card">
+    <div class="histo-head">
+      <div class="strip-title">frequency of digits <small>hover a bar</small></div>
+      <div class="key"><i></i>what fairness expects</div>
+    </div>
+    <div class="histo" id="histo"></div>
+    <div id="tip"></div>
+  </section>
+
+  <footer>
+    Every digit on this board was produced <b>live</b> by a bounded spigot algorithm — a mixed-radix array that is
+    multiplied by ten and squeezed from the right, one decimal at a time, exactly as chalk would allow.
+    No network, no library; the birthday, the runs and the bars all inherit from digits minted in this tab.
+  </footer>
+</main>
+
+<script>
+'use strict';
+/* ============================================================
+   1 · THE SPIGOT — bounded Rabinowitz–Wagon style
+   pi = Σ A[i]·W[i],  W[0]=1, W[i]=i!/(2i+1)!!,  A[i]∈[0,2i+1)
+   carry rule: (2i+1)·W[i] = i·W[i-1]
+   the integer digit is A[0]+⌊tail⌋, tail estimated by a
+   64-term nested evaluation (precision ≈ 2⁻⁶⁴).
+   ============================================================ */
+function makeSpigot(n){
+  const len = Math.ceil((n + 14) * 10 / 3) + 3;
+  const A = new Float64Array(len); A.fill(2);
+  let active = len, first = true;
+  return function step(){
+    /* invariant on entry: V = Σ A[i]·W[i] ∈ [0,10)  (first call: V = π) */
+    let q = 0, hi = -1;
+    for(let i = active - 1; i >= 1; i--){
+      const ai = (first ? A[i] : A[i] * 10) + q, r = 2*i + 1;
+      let t;
+      if(ai >= 0 && ai < r){ t = 0; A[i] = ai; }
+      else { t = Math.floor(ai / r); A[i] = ai - t * r; }
+      q = t * i;
+      if(hi < 0 && (A[i] !== 0 || q !== 0)) hi = i;
+    }
+    first = false;
+    A[0] += q;
+    /* ⌊tail⌋ via nested fractions N[i] = A[i] + (i+1)/(2i+3)·N[i+1], tail = N[1]/3 */
+    let m = 0;
+    const K = active - 1 < 64 ? active - 1 : 64;
+    for(let i = K; i >= 1; i--) m = A[i] + ((i + 1) / (2*i + 3)) * m;
+    const ft = Math.floor(m / 3);
+    let d = A[0] + ft;
+    if(d < 0) d = 0; else if(d > 9) d = 9;
+    A[0] = 0;
+    A[1] -= 3 * ft;   /* remove the extracted whole units from the fractional tail */
+    if(hi < 0){ active = 2; } else if(hi + 1 < active){ active = hi + 1; }
+    return d;
+  };
+}
+
+/* ============================================================
+   2 · state & dom
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const PALETTE = ['#9cc3ae','#ecc985','#84a9c8','#d99198','#a99bc6','#b5c48d','#cfa97f'];
+const STEPS = [100,200,300,400,500,750,1000,1500,2000,3000,5000,10000];
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt = x => x.toLocaleString('en-US');
+
+let n = 1000, gen = 0, digits = [], digitsStr = '', counts = new Int32Array(10);
+let autoFollow = true, scrubStart = 0, computedOnce = false;
+let runD = -1, runLen = 0, runStartIdx = 0, best = {d:0,len:0,start:0};
+
+const counter=$('counter'), targetLabel=$('targetLabel'), progFill=$('progFill'), statusTxt=$('statusTxt');
+const slider=$('digitSlider'), nOut=$('nOut');
+const strip=$('strip'), posLabel=$('posLabel'), scrub=$('scrub'), scrubEnd=$('scrubEnd');
+const histo=$('histo'), tip=$('tip');
+const stRun=$('stRun'), stDev=$('stDev'), stTime=$('stTime');
+const bdayInput=$('bdayInput'), bdayResult=$('bdayResult');
+const soundBtn=$('soundBtn');
+const hcols=[], hfills=[], hcounts=[], hlines=[];
+
+for(let d = 0; d < 10; d++){
+  const col = document.createElement('div'); col.className = 'hcol';
+  const cnt = document.createElement('div'); cnt.className = 'hcount'; cnt.textContent = '0';
+  const fill = document.createElement('div'); fill.className = 'hfill';
+  fill.style.setProperty('--c', PALETTE[d % 7]);
+  const line = document.createElement('div'); line.className = 'hline';
+  const lab = document.createElement('div'); lab.className = 'hlab'; lab.textContent = d;
+  lab.style.setProperty('--c', PALETTE[d % 7]);
+  col.append(cnt, fill, line, lab);
+  col.addEventListener('mouseenter', () => showTip(d, col));
+  col.addEventListener('mouseleave', hideTip);
+  histo.appendChild(col);
+  hcols.push(col); hfills.push(fill); hcounts.push(cnt); hlines.push(line);
+}
+
+/* ============================================================
+   3 · compute (chunked so the board ticks)
+   ============================================================ */
+let stride = 1, flown = 0, FLIGHT_BUDGET = 340;
+
+function startCompute(nn){
+  gen++; const g = gen;
+  n = nn;
+  digits = []; digitsStr = ''; counts = new Int32Array(10);
+  runD = -1; runLen = 0; best = {d:0,len:0,start:0};
+  autoFollow = true; scrubStart = 0;
+  stride = Math.max(1, Math.ceil(n / 300)); flown = 0;
+  targetLabel.textContent = fmt(n);
+  counter.textContent = '0'; counter.classList.remove('target');
+  progFill.style.width = '0%'; statusTxt.textContent = 'spigot running…';
+  stRun.textContent = '—'; stDev.textContent = '—'; stTime.textContent = '—';
+  for(let d = 0; d < 10; d++){
+    hcols[d].style.setProperty('--f', 0);
+    hcols[d].style.setProperty('--e', 0);
+    hcols[d].classList.remove('land');
+    hcounts[d].textContent = '0';
+    hlines[d].style.opacity = 0;
+  }
+  renderStrip();
+  const step = makeSpigot(n);
+  const t0 = performance.now();
+  let lastStrip = 0;
+  (function chunk(){
+    if(g !== gen) return;
+    const c0 = performance.now();
+    while(digits.length < n && performance.now() - c0 < 11){
+      const d = step();
+      emit(d, g);
+    }
+    counter.textContent = fmt(digits.length);
+    progFill.style.width = (100 * digits.length / n).toFixed(1) + '%';
+    updateHist(false);
+    if(autoFollow && performance.now() - lastStrip > 90){ lastStrip = performance.now(); renderStrip(); }
+    if(digits.length < n) requestAnimationFrame(chunk);
+    else finishCompute(t0, g);
+  })();
+}
+
+function emit(d, g){
+  const idx = digits.length;
+  digits.push(d); digitsStr += d;
+  counts[d]++;
+  if(d === runD) runLen++;
+  else { if(runLen > best.len && runD >= 0) best = {d:runD, len:runLen, start:runStartIdx};
+         runD = d; runLen = 1; runStartIdx = idx; }
+  if(!REDUCED && idx % stride === 0 && flown < FLIGHT_BUDGET){ flown++; fly(d); }
+}
+
+function finishCompute(t0, g){
+  if(g !== gen) return;
+  if(runLen > best.len && runD >= 0) best = {d:runD, len:runLen, start:runStartIdx};
+  const ms = performance.now() - t0;
+  counter.classList.add('target'); counter.textContent = fmt(n);
+  progFill.style.width = '100%';
+  statusTxt.textContent = computedOnce ? 'recomputed on the board' : 'the board is full';
+  stTime.textContent = (ms < 1000 ? ms.toFixed(0) + ' ms' : (ms/1000).toFixed(2) + ' s') +
+                       ' · ' + fmt(digits.length) + ' digits';
+  if(best.len >= 3){
+    stRun.innerHTML = '<b style="color:' + PALETTE[best.d % 7] + '">' + best.d +
+      '</b> ×' + best.len + ' <span style="opacity:.6">#' + fmt(best.start) + '</span>';
+  } else stRun.textContent = 'none (short runs only)';
+  const exp = n / 10; let wd = 0, wv = -1;
+  for(let d = 0; d < 10; d++){ const dev = counts[d] - exp; if(Math.abs(dev) > wv){ wv = Math.abs(dev); wd = d; } }
+  const pct = (100 * wv / exp);
+  stDev.innerHTML = '<b style="color:' + PALETTE[wd % 7] + '">' + wd + '</b> <span class="' +
+    (wv >= 0 ? (counts[wd] >= exp ? 'neg' : 'pos') : 'pos') + '">' +
+    (counts[wd] >= exp ? '+' : '−') + wv.toFixed(0) + ' (' + pct.toFixed(1) + '%)</span>';
+  updateHist(true);
+  renderStrip();
+  searchBirthday();
+  computedOnce = true;
+}
+
+/* ============================================================
+   4 · histogram
+   ============================================================ */
+function updateHist(final){
+  let mx = 1;
+  for(let d = 0; d < 10; d++) mx = Math.max(mx, counts[d]);
+  const exp = n / 10;
+  for(let d = 0; d < 10; d++){
+    hcols[d].style.setProperty('--f', Math.min(1, counts[d] / mx).toFixed(4));
+    hcols[d].style.setProperty('--e', Math.min(1.02, exp / mx).toFixed(4));
+    hcounts[d].textContent = fmt(counts[d]);
+    hlines[d].style.opacity = final ? .85 : .4;
+  }
+}
+function showTip(d, col){
+  const exp = n / 10, c = counts[d], dev = c - exp;
+  const cls = dev >= 0 ? 'devp' : 'devn';
+  tip.innerHTML = 'digit <b>' + d + '</b> — count <b>' + fmt(c) + '</b><br>' +
+    'expected ' + fmt(Math.round(exp)) + ' · deviation <span class="' + cls + '">' +
+    (dev >= 0 ? '+' : '−') + Math.abs(dev).toFixed(0) +
+    ' (' + (dev >= 0 ? '+' : '−') + (100 * Math.abs(dev) / exp).toFixed(1) + '%)</span>';
+  const r = col.getBoundingClientRect(), card = histo.closest('.histo-card'), p = card.getBoundingClientRect();
+  const x = Math.min(Math.max(r.width, r.left - p.left + r.width / 2), p.width - r.width);
+  tip.style.left = x + 'px';
+  tip.style.top = (r.top - p.top + 8) + 'px';
+  tip.style.opacity = 1;
+}
+function hideTip(){ tip.style.opacity = 0; }
+
+/* ============================================================
+   5 · virtualised, scrubable digit strip
+   ============================================================ */
+function stripGeom(){
+  const w = strip.clientWidth;
+  const fs = w < 480 ? 15 : (w < 900 ? 17 : 19);
+  const cell = fs + 8;
+  const cols = Math.max(6, Math.floor((w + 6) / cell));
+  const rows = 2;
+  return {cols, rows, visible: cols * rows};
+}
+function renderStrip(){
+  const {cols, rows, visible} = stripGeom();
+  const total = digits.length || n;
+  if(autoFollow) scrubStart = Math.max(0, digits.length - visible);
+  scrubStart = Math.min(scrubStart, Math.max(0, total - visible));
+  const end = Math.min(digits.length, scrubStart + visible);
+  scrub.max = Math.max(0, total - visible);
+  scrubEnd.textContent = fmt(total);
+  let html = '';
+  for(let i = 0; i < visible; i++){
+    const gi = scrubStart + i;
+    if(gi < end){
+      const d = digits[gi];
+      html += '<b data-i="' + gi + '" style="color:' + PALETTE[d % 7] + '">' + d + '</b>';
+    } else {
+      html += '<b class="empty">·</b>';
+    }
+  }
+  strip.classList.toggle('streaming', autoFollow && digits.length < n);
+  strip.style.gridTemplateColumns = 'repeat(' + cols + ',1fr)';
+  strip.innerHTML = html;
+  const a = scrubStart + 1, b = Math.max(scrubStart, Math.min(digits.length, scrubStart + visible));
+  posLabel.textContent = digits.length ? 'digits #' + fmt(a) + '–' + fmt(b) + ' of ' + fmt(digits.length) : 'awaiting the spigot…';
+  scrub.value = autoFollow ? scrub.max : scrubStart;
+}
+strip.addEventListener('click', e => {
+  const t = e.target;
+  if(t.tagName !== 'B' || t.classList.contains('empty')) return;
+  const gi = +t.dataset.i;
+  copyText(digits[gi] + '', gi > 0
+    ? 'copied “' + digits[gi] + '” (decimal #' + fmt(gi) + ')'
+    : 'copied the integer digit “3”');
+});
+scrub.addEventListener('input', () => { autoFollow = false; scrubStart = +scrub.value; renderStrip(); });
+$('toStartBtn').addEventListener('click', () => { autoFollow = false; scrubStart = 0; renderStrip(); });
+$('toTailBtn').addEventListener('click', () => { autoFollow = true; scrubStart = Math.max(0, digits.length - stripGeom().visible); renderStrip(); });
+let rTimer;
+addEventListener('resize', () => { clearTimeout(rTimer); rTimer = setTimeout(renderStrip, 120); });
+
+/* ============================================================
+   6 · birthday finder
+   ============================================================ */
+function searchBirthday(){
+  const q = bdayInput.value.replace(/\D/g,'');
+  if(!q){ bdayResult.className = 'bday-result'; bdayResult.textContent = 'type digits of a date, then look.'; return; }
+  if(!digits.length){ bdayResult.className = 'bday-result'; bdayResult.textContent = 'the spigot has not dripped yet.'; return; }
+  const decimals = digitsStr.slice(1);
+  const idx = decimals.indexOf(q);
+  if(idx >= 0){
+    bdayResult.className = 'bday-result found';
+    bdayResult.textContent = q + ' appears at decimal #' + fmt(idx + 1);
+    if(!REDUCED){ autoFollow = false; scrubStart = Math.max(0, idx - Math.floor(stripGeom().visible / 2)); renderStrip(); }
+  } else {
+    bdayResult.className = 'bday-result miss';
+    bdayResult.textContent = 'not in these ' + fmt(digits.length) + ' digits. try a shorter form, or wind the dial up.';
+  }
+}
+$('bdayBtn').addEventListener('click', searchBirthday);
+bdayInput.addEventListener('keydown', e => { if(e.key === 'Enter') searchBirthday(); });
+bdayInput.addEventListener('input', () => { if(bdayInput.value.replace(/\D/g,'').length >= 3) searchBirthday(); });
+
+/* ============================================================
+   7 · signature effect — parabolic flight + chalk tap
+   ============================================================ */
+function fly(d){
+  if(!Element.prototype.animate) return;
+  const from = counter.getBoundingClientRect();
+  const fill = hfills[d].getBoundingClientRect();
+  const x0 = from.right - 14, y0 = from.top + from.height / 2;
+  const x1 = fill.left + fill.width / 2, y1 = Math.max(26, fill.top);
+  const el = document.createElement('b');
+  el.className = 'fly'; el.textContent = d; el.style.color = PALETTE[d % 7];
+  document.body.appendChild(el);
+  const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - (44 + Math.random() * 34);
+  const kf = [];
+  for(let k = 0; k <= 12; k++){
+    const t = k / 12, mt = 1 - t;
+    const x = mt*mt*x0 + 2*mt*t*cx + t*t*x1;
+    const y = mt*mt*y0 + 2*mt*t*cy + t*t*y1;
+    kf.push({transform:'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 - .35*t) + ')',
+             opacity: t > .86 ? Math.max(0,(1-t)/.14) : 1, offset: t});
+  }
+  const dur = 460 + Math.random() * 300;
+  const anim = el.animate(kf, {duration: dur, easing: 'cubic-bezier(.25,.4,.5,1)'});
+  anim.onfinish = anim.oncancel = () => {
+    el.remove();
+    const col = hcols[d];
+    col.classList.remove('land'); void col.offsetWidth; col.classList.add('land');
+    const puff = document.createElement('div');
+    puff.className = 'puff';
+    document.body.appendChild(puff);
+    const fr2 = hfills[d].getBoundingClientRect();
+    const px = fr2.left + fr2.width / 2, py = Math.max(20, fr2.top);
+    const pa = puff.animate(
+      [{transform:'translate(' + px + 'px,' + py + 'px) scale(.3)', opacity:.95},
+       {transform:'translate(' + px + 'px,' + py + 'px) scale(1.9)', opacity:0}],
+      {duration:280, easing:'ease-out'});
+    pa.onfinish = pa.oncancel = () => puff.remove();
+    chalkTap();
+  };
+}
+
+/* optional chalk-tap sound (off by default; unlocked by a real click) */
+let AC = null, soundOn = false, lastTap = 0;
+function chalkTap(){
+  if(!soundOn) return;
+  const now = performance.now(); if(now - lastTap < 38) return; lastTap = now;
+  try{
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime;
+    const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
+    o.type = 'square'; o.frequency.setValueAtTime(900 + Math.random() * 900, t);
+    f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2;
+    g.gain.setValueAtTime(.035, t); g.gain.exponentialRampToValueAtTime(.0001, t + .06);
+    o.connect(f); f.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t + .07);
+  }catch(e){}
+}
+soundBtn.addEventListener('click', () => {
+  soundOn = !soundOn;
+  soundBtn.textContent = 'sound: ' + (soundOn ? 'on' : 'off');
+  soundBtn.classList.toggle('on', soundOn);
+  soundBtn.setAttribute('aria-pressed', soundOn);
+  if(soundOn){ try{ AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if(AC.resume) AC.resume(); }catch(e){} }
+});
+
+/* ============================================================
+   8 · clipboard, slider, boot
+   ============================================================ */
+let toastTimer;
+function copyText(txt, msg){
+  const done = ok => {
+    statusTxt.textContent = ok ? msg : 'clipboard blocked by the browser';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { if(digits.length) statusTxt.textContent = 'the board is full'; }, 1800);
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(() => done(true), () => fallback());
+  } else fallback();
+  function fallback(){
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = 0;
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove(); done(ok);
+    }catch(e){ done(false); }
+  }
+}
+
+let sTimer;
+slider.addEventListener('input', () => {
+  const nn = STEPS[+slider.value];
+  nOut.textContent = fmt(nn);
+  clearTimeout(sTimer);
+  sTimer = setTimeout(() => startCompute(nn), 300);
+});
+
+addEventListener('load', () => setTimeout(() => startCompute(STEPS[+slider.value]), 120));
+</script>
+</body>
+</html>

@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Pendulum Wave — Hall of Kinetics, №065</title>
+<style>
+:root{
+  --paper:#F4F4F0;
+  --ink:#2B2B28;
+  --dim:#8E8E8A;
+  --hair:#D8D8D2;
+  --accent:#C44536;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--sans);
+  height:100vh;
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+::selection{background:var(--ink);color:var(--paper)}
+button{font-family:var(--mono)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:14px 22px 12px;
+  border-bottom:1px solid var(--hair);
+  font-family:var(--mono);
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.16em;
+}
+header .sub{font-weight:400;color:var(--dim)}
+header .sub b{font-weight:600;color:var(--ink)}
+
+.stage{
+  position:relative;
+  flex:1;
+  min-height:200px;
+}
+.stage canvas{
+  position:absolute;
+  inset:0;
+  display:block;
+  touch-action:manipulation;
+}
+.hud{
+  position:absolute;
+  top:12px;
+  left:16px;
+  font-family:var(--mono);
+  font-size:10px;
+  letter-spacing:.14em;
+  color:var(--dim);
+  pointer-events:none;
+  white-space:nowrap;
+}
+.ring-wrap{
+  position:absolute;
+  top:8px;
+  right:14px;
+  width:64px;
+  height:64px;
+  pointer-events:none;
+}
+.ring-wrap svg{width:100%;height:100%;display:block}
+.ring-bg{fill:none;stroke:var(--hair);stroke-width:3}
+.ring-fg{
+  fill:none;
+  stroke:var(--dim);
+  stroke-width:3;
+  stroke-linecap:round;
+  stroke-dasharray:150.8;
+  stroke-dashoffset:0;
+  transform:rotate(-90deg);
+  transform-origin:50% 50%;
+}
+.ring-label{
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-family:var(--mono);
+  font-size:11px;
+  color:var(--ink);
+}
+.ring-wrap.hot .ring-fg{stroke:var(--accent)}
+.ring-wrap.hot .ring-label{color:var(--accent)}
+
+.plaque{
+  text-align:center;
+  padding:8px 20px 16px;
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink);
+}
+.plaque strong{font-weight:600}
+.plaque .rest{color:#6E6E68}
+.hint{
+  display:block;
+  margin-top:4px;
+  font-family:var(--mono);
+  font-size:9px;
+  letter-spacing:.16em;
+  color:var(--dim);
+}
+
+.controls{
+  position:fixed;
+  right:18px;
+  bottom:18px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  padding:10px 12px;
+  background:rgba(244,244,240,.92);
+  border:1px solid var(--hair);
+  border-radius:10px;
+  box-shadow:0 6px 24px rgba(43,43,40,.08);
+  backdrop-filter:blur(6px);
+  z-index:5;
+}
+.btn{
+  font-size:10px;
+  letter-spacing:.12em;
+  padding:7px 10px;
+  background:transparent;
+  border:1px solid #C9C9C2;
+  border-radius:6px;
+  color:var(--ink);
+  cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s;
+}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.primary:hover{background:#454540}
+.seg{display:flex;gap:0}
+.seg .btn{border-radius:0;margin-left:-1px}
+.seg .btn:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.seg .btn:last-child{border-radius:0 6px 6px 0}
+.seg .btn.active{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.on{border-color:var(--accent);color:var(--accent)}
+.phase{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:10px;
+  letter-spacing:.12em;
+  color:var(--dim);
+}
+.phase input{
+  width:110px;
+  accent-color:var(--ink);
+  cursor:ew-resize;
+}
+
+@media (max-width:900px){
+  .controls{position:static;margin:0 12px 12px;justify-content:center}
+  .plaque{padding-bottom:8px}
+}
+@media (max-width:640px){
+  header{padding:10px 14px 9px;font-size:9px}
+  header .sub .hide-s{display:none}
+  .hud{font-size:8px;left:10px;top:8px}
+  .ring-wrap{width:52px;height:52px;top:5px;right:9px}
+  .ring-label{font-size:9px}
+  .plaque{font-size:13px;padding:6px 14px 8px}
+  .hint{font-size:8px}
+  .phase input{width:84px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="sub">HALL OF KINETICS <span class="hide-s">· PERMANENT COLLECTION</span></div>
+  <div class="sub"><b>№ 065</b> <span class="hide-s">— THIRTY PENDULUMS, ONE HALLWAY</span></div>
+</header>
+
+<div class="stage" id="stageWrap">
+  <canvas id="cv" aria-label="Thirty pendulums of graduated length swinging in a wave pattern"></canvas>
+  <div class="hud" id="timer">STANDBY · AWAITING RELEASE</div>
+  <div class="ring-wrap" id="ringWrap" aria-hidden="true">
+    <svg viewBox="0 0 64 64">
+      <circle class="ring-bg" cx="32" cy="32" r="24"></circle>
+      <circle class="ring-fg" id="ringFg" cx="32" cy="32" r="24"></circle>
+    </svg>
+    <div class="ring-label" id="ringLabel">45.0</div>
+  </div>
+</div>
+
+<p class="plaque">
+  <strong>Pendulum Wave</strong><span class="rest"> — the longest takes 60 oscillations to realign</span>
+  <span class="hint">CLICK ANY PENDULUM TO INVERT ITS PHASE · THE PATTERN HEALS AT UNISON</span>
+</p>
+
+<div class="controls">
+  <button id="release" class="btn primary">RELEASE</button>
+  <div class="seg" role="group" aria-label="Length distribution mode">
+    <button class="btn mode active" data-mode="wave" aria-pressed="true">WAVE</button>
+    <button class="btn mode" data-mode="snake" aria-pressed="false">SNAKE</button>
+    <button class="btn mode" data-mode="shuffle" aria-pressed="false">SHUFFLE</button>
+  </div>
+  <label class="phase">PHASE
+    <input type="range" id="phase" min="0" max="1000" value="0" aria-label="Global phase offset">
+  </label>
+  <button id="chime" class="btn" aria-pressed="false">CHIME ○</button>
+</div>
+
+<script>
+(()=>{
+'use strict';
+const N=30,F0=60,PERIOD=45,AMP=0.46,TAU=Math.PI*2;
+const MONO='ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+const RING_C=2*Math.PI*24;
+
+const wrap=document.getElementById('stageWrap');
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const timerEl=document.getElementById('timer');
+const ringFg=document.getElementById('ringFg');
+const ringWrap=document.getElementById('ringWrap');
+const ringLabel=document.getElementById('ringLabel');
+const releaseBtn=document.getElementById('release');
+const phaseIn=document.getElementById('phase');
+const chimeBtn=document.getElementById('chime');
+
+const ANCH=[[196,69,54],[217,123,79],[232,180,74],[125,156,110],[78,126,150],[107,91,140]];
+function ramp(u){
+  const x=Math.min(0.9999,Math.max(0,u))*(ANCH.length-1);
+  const i=Math.floor(x),f=x-i,a=ANCH[i],b=ANCH[i+1];
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+}
+
+const P=[];
+for(let i=0;i<N;i++)P.push({f:F0+i,x:0,py:0,L:0,r:8,sc:1,row:0,bx:0,by:0,e0:0,eSet:0,eEnd:1});
+
+let W=300,H=300,floorY=0,rows=1;
+let released=false,t=0,alignN=0,flash=0,lastTs=null,globalPhase=0;
+let ripples=[];
+let armed=false,actx=null;
+
+function layout(){
+  const rect=wrap.getBoundingClientRect();
+  W=Math.max(280,rect.width);
+  H=Math.max(240,rect.height);
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr);
+  cv.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  rows=W<640?2:1;
+  const perRow=rows===2?15:N;
+  const padX=rows===2?16:Math.max(26,W*0.035);
+  const spacing=(W-2*padX)/(rows===2?15:perRow-1);
+  const railTop=Math.max(56,H*0.10);
+  const rowGap=rows===2?Math.min(H*0.30,170):0;
+  floorY=H-Math.max(16,H*0.05);
+  const arcAmp=rows===2?6:12;
+  for(let i=0;i<N;i++){
+    const p=P[i];
+    const row=rows===2?(i<15?0:1):0;
+    const k=rows===2?i%15:i;
+    p.row=row;
+    p.x=padX+k*spacing+(row===1?spacing*0.5:0);
+    p.py=railTop+row*rowGap-arcAmp*Math.sin(Math.PI*k/(perRow-1));
+    const avail=floorY-p.py-Math.max(18,H*0.045);
+    p.L=avail*Math.pow(F0/p.f,2);
+    p.sc=(0.94+0.12*Math.sin(Math.PI*k/(perRow-1)))*(row===1&&rows===2?1.05:1);
+    p.r=Math.min(11,Math.max(4.5,spacing*0.33))*p.sc;
+  }
+}
+
+function setMode(m){
+  if(m==='wave'){
+    for(let i=0;i<N;i++)P[i].f=F0+i;
+  }else if(m==='snake'){
+    for(let i=0;i<N;i++)P[i].f=i%2===0?F0+i/2:F0+15+(i-1)/2;
+  }else{
+    const fs=[];
+    for(let i=0;i<N;i++)fs.push(F0+i);
+    for(let i=N-1;i>0;i--){
+      const j=(Math.random()*(i+1))|0;
+      const tmp=fs[i];fs[i]=fs[j];fs[j]=tmp;
+    }
+    for(let i=0;i<N;i++)P[i].f=fs[i];
+  }
+  layout();
+}
+
+function extraNow(i,tt){
+  const p=P[i];
+  if(p.e0===0)return 0;
+  const span=p.eEnd-p.eSet;
+  const pr=span<=0?1:(tt-p.eSet)/span;
+  if(pr>=1){p.e0=0;return 0;}
+  return p.e0*(1-pr);
+}
+
+function hit(mx,my){
+  let best=-1,bd=1e9;
+  for(let i=0;i<N;i++){
+    const d=Math.hypot(mx-P[i].bx,my-P[i].by);
+    if(d<bd){bd=d;best=i;}
+  }
+  return bd<=Math.max(16,P[best].r*2.1)?best:-1;
+}
+
+function chime(){
+  const now=actx.currentTime;
+  const master=actx.createGain();
+  master.gain.value=0.6;
+  master.connect(actx.destination);
+  [[523.25,0.10,3.0],[659.25,0.07,2.6],[783.99,0.05,2.2]].forEach((part,k)=>{
+    const o=actx.createOscillator();
+    o.type='sine';
+    o.frequency.value=part[0];
+    const g=actx.createGain();
+    const st=now+k*0.06;
+    g.gain.setValueAtTime(0.0001,st);
+    g.gain.linearRampToValueAtTime(part[1],st+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,st+part[2]);
+    o.connect(g);
+    g.connect(master);
+    o.start(st);
+    o.stop(st+part[2]+0.1);
+  });
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.lineWidth=1;
+  ctx.strokeStyle='rgba(142,142,138,0.13)';
+  ctx.beginPath();
+  for(const p of P){
+    ctx.moveTo(p.x,p.py+3);
+    ctx.lineTo(p.x,floorY);
+  }
+  ctx.stroke();
+  ctx.strokeStyle='rgba(43,43,40,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(10,floorY);
+  ctx.lineTo(W-10,floorY);
+  ctx.stroke();
+  ctx.strokeStyle='rgba(43,43,40,0.10)';
+  ctx.beginPath();
+  ctx.moveTo(22,floorY+7);
+  ctx.lineTo(W-22,floorY+7);
+  ctx.stroke();
+
+  const rem=released?PERIOD-(t%PERIOD):PERIOD;
+  const swell=(released&&rem<2)?(1-rem/2):0;
+  const bright=Math.min(1,swell+flash*0.55);
+
+  for(let row=0;row<rows;row++){
+    const list=[];
+    for(let i=0;i<N;i++)if(P[i].row===row)list.push(i);
+
+    ctx.strokeStyle='rgba(43,43,40,0.75)';
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    list.forEach((i,k)=>{
+      const p=P[i];
+      if(k===0)ctx.moveTo(p.x,p.py);
+      else{
+        const a=P[list[k-1]];
+        ctx.quadraticCurveTo(a.x,a.py,(a.x+p.x)/2,(a.py+p.py)/2);
+      }
+    });
+    const lastP=P[list[list.length-1]];
+    ctx.lineTo(lastP.x,lastP.py);
+    ctx.stroke();
+    ctx.lineWidth=1;
+
+    ctx.font='8px '+MONO;
+    ctx.textAlign='center';
+    for(const i of list){
+      const p=P[i];
+      ctx.fillStyle='rgba(43,43,40,0.8)';
+      ctx.beginPath();
+      ctx.arc(p.x,p.py,2,0,TAU);
+      ctx.fill();
+      if(i%5===0||i===N-1){
+        ctx.fillStyle='rgba(142,142,138,0.75)';
+        ctx.fillText(String(i+1).padStart(2,'0'),p.x,p.py-9);
+      }
+    }
+
+    for(const i of list){
+      const p=P[i];
+      let th;
+      if(released){
+        th=AMP*Math.sin(TAU*p.f*t/PERIOD+globalPhase+extraNow(i,t));
+      }else{
+        th=0.035*Math.sin(t*0.9+i*0.37);
+      }
+      p.bx=p.x+p.L*Math.sin(th);
+      p.by=p.py+p.L*Math.cos(th);
+    }
+
+    for(const i of list){
+      const p=P[i];
+      const prox=Math.max(0,Math.min(1,1-(floorY-p.by)/(H*0.55)));
+      ctx.fillStyle='rgba(216,216,210,'+(0.25+0.45*prox).toFixed(3)+')';
+      ctx.beginPath();
+      ctx.ellipse(p.bx,floorY+1,p.r*(1.1+0.9*prox),p.r*0.32,0,0,TAU);
+      ctx.fill();
+    }
+
+    const order=list.slice().sort((a,b)=>P[a].sc-P[b].sc);
+    for(const i of order){
+      const p=P[i];
+      const col=ramp(i/(N-1));
+      const cr=col[0]+(255-col[0])*0.35*bright;
+      const cg=col[1]+(255-col[1])*0.35*bright;
+      const cb=col[2]+(255-col[2])*0.35*bright;
+
+      ctx.strokeStyle='rgba(142,142,138,0.9)';
+      ctx.lineWidth=Math.max(0.75,p.sc);
+      ctx.beginPath();
+      ctx.moveTo(p.x,p.py);
+      ctx.lineTo(p.bx,p.by);
+      ctx.stroke();
+      ctx.lineWidth=1;
+
+      const r=p.r;
+      const g=ctx.createRadialGradient(p.bx-r*0.35,p.by-r*0.4,r*0.15,p.bx,p.by,r);
+      g.addColorStop(0,'rgb('+Math.round(cr+(255-cr)*0.45)+','+Math.round(cg+(255-cg)*0.45)+','+Math.round(cb+(255-cb)*0.45)+')');
+      g.addColorStop(0.55,'rgb('+Math.round(cr)+','+Math.round(cg)+','+Math.round(cb)+')');
+      g.addColorStop(1,'rgb('+Math.round(cr*0.72)+','+Math.round(cg*0.72)+','+Math.round(cb*0.72)+')');
+
+      if(bright>0.03){
+        ctx.shadowColor='rgba('+Math.round(cr)+','+Math.round(cg)+','+Math.round(cb)+',0.8)';
+        ctx.shadowBlur=16*bright;
+      }
+      ctx.fillStyle=g;
+      ctx.beginPath();
+      ctx.arc(p.bx,p.by,r,0,TAU);
+      ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.strokeStyle='rgba(43,43,40,0.30)';
+      ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(p.bx-r*0.33,p.by-r*0.38,r*0.22,0,TAU);
+      ctx.fill();
+    }
+  }
+
+  for(let k=ripples.length-1;k>=0;k--){
+    const rp=ripples[k];
+    const age=t-rp.rt;
+    if(age>1.1){ripples.splice(k,1);continue;}
+    const a=1-age/1.1;
+    ctx.strokeStyle='rgba(196,69,54,'+(0.5*a).toFixed(3)+')';
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.arc(rp.x,rp.y,6+age*46,0,TAU);
+    ctx.stroke();
+    ctx.lineWidth=1;
+  }
+}
+
+function hud(){
+  let rem;
+  if(!released){
+    rem=PERIOD;
+    timerEl.textContent='STANDBY · AWAITING RELEASE';
+  }else{
+    rem=PERIOD-(t%PERIOD);
+    const mm=Math.floor(t/60);
+    const ss=(t%60).toFixed(1).padStart(4,'0');
+    timerEl.textContent='T+'+mm+':'+ss+' · CYCLE '+String(alignN+1).padStart(2,'0')+' · UNISON −'+rem.toFixed(1)+'S';
+  }
+  ringFg.style.strokeDashoffset=String(RING_C*(1-rem/PERIOD));
+  ringLabel.textContent=rem.toFixed(1);
+  ringWrap.classList.toggle('hot',released&&(rem<2||flash>0.05));
+}
+
+function frame(ts){
+  if(lastTs===null)lastTs=ts;
+  let dt=(ts-lastTs)/1000;
+  lastTs=ts;
+  if(dt>0.05)dt=0.05;
+  t+=dt;
+  if(released){
+    const n=Math.floor(t/PERIOD);
+    if(n>alignN){
+      alignN=n;
+      flash=1;
+      if(armed&&actx)chime();
+    }
+  }
+  flash=Math.max(0,flash-dt*0.9);
+  draw();
+  hud();
+  requestAnimationFrame(frame);
+}
+
+releaseBtn.addEventListener('click',()=>{
+  t=0;
+  alignN=0;
+  released=true;
+  ripples.length=0;
+  for(const p of P)p.e0=0;
+});
+
+document.querySelectorAll('.mode').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.mode').forEach(b=>{
+      b.classList.remove('active');
+      b.setAttribute('aria-pressed','false');
+    });
+    btn.classList.add('active');
+    btn.setAttribute('aria-pressed','true');
+    setMode(btn.dataset.mode);
+  });
+});
+
+phaseIn.addEventListener('input',()=>{
+  globalPhase=(phaseIn.value/1000)*TAU;
+});
+
+chimeBtn.addEventListener('click',()=>{
+  armed=!armed;
+  if(armed&&!actx){
+    try{
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+    }catch(e){
+      armed=false;
+    }
+  }
+  if(actx&&actx.state==='suspended')actx.resume();
+  chimeBtn.textContent=armed?'CHIME ●':'CHIME ○';
+  chimeBtn.setAttribute('aria-pressed',String(armed));
+  chimeBtn.classList.toggle('on',armed);
+});
+
+cv.addEventListener('pointerdown',e=>{
+  const rect=cv.getBoundingClientRect();
+  const mx=e.clientX-rect.left;
+  const my=e.clientY-rect.top;
+  const i=hit(mx,my);
+  if(i>=0){
+    const p=P[i];
+    p.e0+=Math.PI;
+    p.eSet=t;
+    p.eEnd=(Math.floor(t/PERIOD)+1)*PERIOD;
+    if(p.eEnd-p.eSet<0.25)p.eEnd+=PERIOD;
+    ripples.push({x:mx,y:my,rt:t});
+  }
+});
+
+cv.addEventListener('pointermove',e=>{
+  const rect=cv.getBoundingClientRect();
+  cv.style.cursor=hit(e.clientX-rect.left,e.clientY-rect.top)>=0?'pointer':'default';
+});
+
+if(window.ResizeObserver){
+  new ResizeObserver(layout).observe(wrap);
+}
+window.addEventListener('resize',layout);
+
+setMode('wave');
+layout();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Terminal Weather — KODA / 07</title>
+<meta name="description" content="A fictional green-screen weather terminal with an animated ASCII Doppler radar.">
+<style>
+:root{
+  --bg:#050A05;
+  --deep:#0F2A0F;
+  --phosphor:#33FF66;
+  --phosphor-rgb:51,255,102;
+  --pale:#B6FFB6;
+  --pale-rgb:182,255,182;
+  --amber:#FFB000;
+  --amber-rgb:255,176,0;
+  --line:rgba(51,255,102,.16);
+  --line-strong:rgba(51,255,102,.34);
+  --dim:rgba(182,255,182,.56);
+  --faint:rgba(182,255,182,.32);
+  --font:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+html{background:var(--bg)}
+body{
+  margin:0;
+  min-height:100vh;
+  display:grid;
+  place-items:center;
+  padding:16px;
+  overflow:hidden;
+  color:var(--phosphor);
+  font-family:var(--font);
+  background:
+    radial-gradient(ellipse at 50% 38%,rgba(51,255,102,.055) 0%,rgba(5,10,5,0) 46%),
+    radial-gradient(ellipse at 50% 100%,rgba(15,42,15,.38) 0%,rgba(5,10,5,0) 62%),
+    var(--bg);
+}
+::selection{background:rgba(51,255,102,.26);color:var(--pale)}
+*::-webkit-scrollbar{width:6px;height:6px}
+*::-webkit-scrollbar-track{background:rgba(5,10,5,.55)}
+*::-webkit-scrollbar-thumb{background:rgba(51,255,102,.2)}
+
+.terminal{
+  position:relative;
+  isolation:isolate;
+  width:min(1500px,100%);
+  height:calc(100vh - 32px);
+  height:calc(100dvh - 32px);
+  min-height:420px;
+  display:grid;
+  grid-template-rows:auto auto minmax(0,1fr) auto;
+  overflow:hidden;
+  border:1px solid rgba(51,255,102,.32);
+  border-radius:7px;
+  background:
+    linear-gradient(180deg,rgba(15,42,15,.3) 0%,rgba(5,10,5,.92) 16%,rgba(5,10,5,.97) 100%);
+  box-shadow:
+    0 0 0 1px rgba(5,10,5,.9),
+    0 0 42px rgba(51,255,102,.08),
+    inset 0 0 90px rgba(51,255,102,.045),
+    0 32px 90px rgba(0,0,0,.72);
+}
+.terminal::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:3;
+  pointer-events:none;
+  background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 48%,rgba(0,0,0,.46) 100%);
+}
+.terminal::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:4;
+  pointer-events:none;
+  opacity:.33;
+  mix-blend-mode:multiply;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.2) 3px,rgba(0,0,0,.2) 4px);
+}
+.beam{
+  position:absolute;
+  left:0;
+  right:0;
+  top:-24%;
+  height:26%;
+  z-index:1;
+  pointer-events:none;
+  background:linear-gradient(to bottom,rgba(51,255,102,0),rgba(51,255,102,.055),rgba(51,255,102,0));
+  animation:beam 9s linear infinite;
+}
+@keyframes beam{to{top:112%}}
+
+.topbar,.rulebar,.workspace,.console{position:relative;z-index:2}
+
+.topbar{
+  display:flex;
+  align-items:center;
+  gap:.65rem;
+  flex-wrap:wrap;
+  padding:.62rem 1rem;
+  border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(15,42,15,.28),rgba(5,10,5,.05));
+}
+.brand{
+  display:flex;
+  align-items:baseline;
+  gap:.55rem;
+  min-width:0;
+  white-space:nowrap;
+}
+.brand-mark{
+  color:var(--phosphor);
+  font-size:.78rem;
+  letter-spacing:-.13em;
+  opacity:.8;
+  text-shadow:0 0 8px rgba(51,255,102,.6);
+}
+.brand-title{
+  color:var(--pale);
+  font-size:.76rem;
+  letter-spacing:.17em;
+  text-shadow:0 0 9px rgba(182,255,182,.16);
+}
+.brand-slash{color:var(--phosphor)}
+.build{
+  color:var(--faint);
+  font-size:.51rem;
+  letter-spacing:.11em;
+  padding:.12rem .3rem;
+  border:1px solid rgba(51,255,102,.2);
+}
+.station{
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  gap:.45rem;
+  color:var(--faint);
+  font-size:.57rem;
+  letter-spacing:.11em;
+  white-space:nowrap;
+}
+.status-dot{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--phosphor);
+  box-shadow:0 0 8px rgba(51,255,102,.9);
+  animation:dot-pulse 2.6s ease-in-out infinite;
+}
+@keyframes dot-pulse{0%,100%{opacity:.58}50%{opacity:1}}
+.station-divider{color:rgba(51,255,102,.3)}
+.status-text{color:var(--pale)}
+.clock{
+  display:flex;
+  align-items:baseline;
+  gap:.35rem;
+  margin-left:.5rem;
+  color:var(--pale);
+  font-size:.72rem;
+  letter-spacing:.08em;
+  white-space:nowrap;
+  text-shadow:0 0 9px rgba(51,255,102,.18);
+}
+.clock-label{color:var(--faint);font-size:.48rem;letter-spacing:.14em}
+
+.rulebar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  padding:.3rem 1rem;
+  border-bottom:1px solid var(--line);
+  color:rgba(182,255,182,.36);
+  font-size:.52rem;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  white-space:nowrap;
+  overflow:hidden;
+}
+.rulebar span{overflow:hidden;text-overflow:ellipsis}
+
+.workspace{
+  min-height:0;
+  display:grid;
+  grid-template-columns:minmax(0,.91fr) minmax(0,1.09fr);
+  grid-template-rows:minmax(0,1fr) auto;
+  grid-template-areas:"forecast radar" "alerts radar";
+  gap:10px;
+  padding:10px;
+  overflow:hidden;
+}
+.panel{
+  position:relative;
+  min-width:0;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  border:1px solid var(--line);
+  background:
+    linear-gradient(180deg,rgba(15,42,15,.26) 0%,rgba(5,10,5,.22) 60%,rgba(5,10,5,.08) 100%);
+  box-shadow:inset 0 0 45px rgba(51,255,102,.025);
+}
+.panel.pulse{animation:panel-pulse .9s ease-out}
+@keyframes panel-pulse{
+  0%{box-shadow:inset 0 0 45px rgba(51,255,102,.025)}
+  18%{box-shadow:inset 0 0 38px rgba(51,255,102,.09),0 0 0 1px rgba(51,255,102,.46)}
+  100%{box-shadow:inset 0 0 45px rgba(51,255,102,.025)}
+}
+.forecast-panel{grid-area:forecast;overflow:hidden}
+.alerts-panel{grid-area:alerts;overflow:hidden}
+.radar-panel{grid-area:radar;overflow:hidden}
+
+.panel-head{
+  flex:none;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.55rem;
+  padding:.52rem .7rem .45rem;
+  border-bottom:1px solid var(--line);
+  color:var(--dim);
+  font-size:.56rem;
+  letter-spacing:.17em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.panel-title{color:var(--phosphor);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.panel-title::before{content:"▚";margin-right:.42rem;opacity:.62}
+.panel-meta{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  color:var(--faint);
+  font-size:.51rem;
+  letter-spacing:.1em;
+}
+
+.forecast-panel .panel-body{
+  min-height:0;
+  padding:.85rem .9rem 1rem;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  display:flex;
+  flex-direction:column;
+  gap:.85rem;
+  scrollbar-width:thin;
+}
+.now{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:1rem;
+  flex-wrap:wrap;
+}
+.now-readout{min-width:0}
+.temp-line{display:flex;align-items:flex-start;line-height:.72}
+.temp{
+  display:inline-block;
+  color:var(--pale);
+  font-size:clamp(3.25rem,5.2vw,5.3rem);
+  letter-spacing:-.1em;
+  font-weight:400;
+  text-shadow:0 0 22px rgba(182,255,182,.24),0 0 3px rgba(182,255,182,.36);
+}
+.unit{
+  margin-top:.42rem;
+  margin-left:.08rem;
+  color:var(--phosphor);
+  font-size:.95rem;
+  letter-spacing:.02em;
+}
+.cond{
+  margin-top:.46rem;
+  color:var(--phosphor);
+  font-size:.71rem;
+  letter-spacing:.11em;
+  white-space:nowrap;
+}
+.cond-sep{margin:0 .38rem;color:rgba(51,255,102,.34)}
+.cond-sub{color:var(--dim);font-size:.56rem;letter-spacing:.1em}
+.now-meta{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(4.2rem,auto));
+  gap:.22rem .9rem;
+  padding-bottom:.22rem;
+  font-size:.55rem;
+  letter-spacing:.08em;
+  color:var(--faint);
+}
+.now-meta div{display:flex;align-items:baseline;justify-content:space-between;gap:.7rem;border-bottom:1px dotted rgba(51,255,102,.13);padding:.12rem 0}
+.now-meta .mv{color:var(--pale);font-size:.61rem;letter-spacing:.04em}
+
+.trace{
+  padding-top:.65rem;
+  border-top:1px solid rgba(51,255,102,.12);
+}
+.trace-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  color:var(--faint);
+  font-size:.49rem;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.spark{
+  margin-top:.38rem;
+  width:100%;
+  overflow:hidden;
+  color:var(--phosphor);
+  font-size:clamp(1.08rem,2.55vw,1.48rem);
+  line-height:1;
+  letter-spacing:.18em;
+  white-space:nowrap;
+  text-shadow:0 0 9px rgba(51,255,102,.2);
+}
+.trace-axis{
+  display:flex;
+  justify-content:space-between;
+  margin-top:.35rem;
+  color:rgba(182,255,182,.28);
+  font-size:.46rem;
+  letter-spacing:.1em;
+}
+
+.days{
+  border-top:1px solid rgba(51,255,102,.12);
+}
+.days-head,.day-row{
+  display:grid;
+  grid-template-columns:2.25rem 1.15rem minmax(0,1fr) auto 2.15rem;
+  align-items:center;
+  gap:.42rem;
+}
+.days-head{
+  padding:.52rem .1rem .28rem;
+  color:rgba(182,255,182,.3);
+  font-size:.46rem;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+}
+.day-row{
+  padding:.4rem .1rem;
+  border-top:1px dotted rgba(51,255,102,.11);
+  color:var(--dim);
+  font-size:.63rem;
+  letter-spacing:.05em;
+}
+.day-row.today{
+  color:var(--pale);
+  background:linear-gradient(90deg,rgba(51,255,102,.055),rgba(51,255,102,0));
+}
+.day-row .day{color:var(--faint);letter-spacing:.08em}
+.day-row.today .day{color:var(--pale)}
+.day-row .sky{color:var(--phosphor);font-size:.66rem;white-space:nowrap}
+.day-row .day-cond{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-row .temps{color:var(--pale);white-space:nowrap;font-variant-numeric:tabular-nums}
+.day-row .lo{color:var(--faint)}
+.day-row .pop{text-align:right;color:var(--faint);font-size:.55rem;font-variant-numeric:tabular-nums}
+.day-row .pop.high{color:var(--amber)}
+
+.alerts-panel .panel-head{color:var(--amber)}
+.alerts-panel .panel-title{color:var(--amber)}
+.alerts-panel .panel-title::before{opacity:.9}
+.alert-body{
+  min-height:74px;
+  padding:.65rem .78rem .7rem;
+  display:flex;
+  flex-direction:column;
+  gap:.42rem;
+}
+.alert-transmission{
+  color:var(--pale);
+  font-size:.68rem;
+  line-height:1.52;
+  letter-spacing:.015em;
+  overflow-wrap:anywhere;
+}
+.alert-time{color:var(--amber);margin-right:.35rem}
+.alert-slash{color:rgba(255,176,0,.38);margin-right:.45rem}
+.alert-meta{
+  color:rgba(182,255,182,.3);
+  font-size:.47rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.block-cursor{
+  display:inline-block;
+  width:.5em;
+  height:1.02em;
+  margin-left:.2em;
+  transform:translateY(.14em);
+  background:var(--phosphor);
+  box-shadow:0 0 8px rgba(51,255,102,.55);
+  animation:blink 1.05s steps(1) infinite;
+}
+.alerts-panel[data-kind="severe"]{
+  border-color:rgba(255,176,0,.52);
+  box-shadow:inset 0 0 34px rgba(255,176,0,.055);
+}
+.alerts-panel[data-kind="severe"] .block-cursor{
+  background:var(--amber);
+  box-shadow:0 0 8px rgba(255,176,0,.7);
+}
+.alerts-panel[data-kind="severe"] .alert-transmission{color:#ffd075}
+.alerts-panel[data-kind="severe"] .alert-meta{color:rgba(255,176,0,.46)}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+.radar-panel{
+  background:
+    radial-gradient(ellipse at 50% 48%,rgba(15,42,15,.2),rgba(5,10,5,.2) 75%);
+}
+.radar-stage{
+  position:relative;
+  flex:1 1 auto;
+  min-height:190px;
+  margin:.58rem .62rem 0;
+  border:1px solid rgba(51,255,102,.12);
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at center,rgba(51,255,102,.035),rgba(51,255,102,0) 67%),
+    #040804;
+}
+.radar-stage canvas{
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  filter:drop-shadow(0 0 2px rgba(51,255,102,.16));
+}
+.radar-strip{
+  flex:none;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:1px;
+  margin-top:.58rem;
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+  background:var(--line);
+}
+.radar-strip > div{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:.12rem;
+  padding:.38rem .62rem;
+  background:rgba(5,10,5,.94);
+}
+.radar-strip span{
+  color:rgba(182,255,182,.3);
+  font-size:.44rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.radar-strip strong{
+  color:var(--pale);
+  font-size:.6rem;
+  font-weight:400;
+  letter-spacing:.045em;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.radar-legend{
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:.45rem;
+  flex-wrap:wrap;
+  padding:.4rem .62rem .48rem;
+  color:rgba(182,255,182,.3);
+  font-size:.43rem;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+}
+.legend-scale{
+  display:flex;
+  align-items:baseline;
+  color:var(--phosphor);
+  font-size:.56rem;
+  letter-spacing:.08em;
+}
+.legend-scale i{font-style:normal}
+.legend-scale i:nth-child(1){opacity:.28}
+.legend-scale i:nth-child(2){opacity:.4}
+.legend-scale i:nth-child(3){opacity:.54}
+.legend-scale i:nth-child(4){opacity:.68}
+.legend-scale i:nth-child(5){opacity:.83}
+.legend-scale i:nth-child(6){opacity:1;color:var(--amber)}
+.legend-rule{width:1.6rem;height:1px;background:linear-gradient(90deg,rgba(51,255,102,.08),rgba(255,176,0,.55))}
+.legend-note{margin-left:auto;color:rgba(51,255,102,.42);letter-spacing:.12em;white-space:nowrap}
+
+.console{
+  flex:none;
+  border-top:1px solid var(--line-strong);
+  background:rgba(4,8,4,.96);
+  box-shadow:0 -9px 28px rgba(0,0,0,.28);
+}
+.log{
+  max-height:76px;
+  overflow-y:auto;
+  padding:.5rem 1rem .12rem;
+  color:var(--dim);
+  font-size:.61rem;
+  line-height:1.48;
+  scrollbar-width:thin;
+}
+.log-line{white-space:pre-wrap;overflow-wrap:anywhere}
+.log-line.ok{color:var(--phosphor)}
+.log-line.dim{color:var(--faint)}
+.log-line.err{color:var(--amber)}
+.log-line.cmd{color:var(--pale)}
+.echo-prompt{color:var(--amber)}
+.cmdline{
+  display:flex;
+  align-items:center;
+  gap:.45rem;
+  padding:.42rem 1rem .2rem;
+  font-size:.78rem;
+  cursor:text;
+}
+.ps1{
+  flex:none;
+  color:var(--phosphor);
+  white-space:nowrap;
+  text-shadow:0 0 8px rgba(51,255,102,.2);
+}
+.ps1-user{color:var(--pale)}
+.ps1-dim{color:rgba(51,255,102,.5)}
+.ps1-path{color:var(--phosphor)}
+.ps1-dollar{margin-left:.2rem;color:var(--amber)}
+.cmdline input{
+  flex:1 1 auto;
+  min-width:0;
+  width:100%;
+  padding:.08rem 0;
+  border:0;
+  outline:0;
+  background:transparent;
+  color:var(--pale);
+  caret-color:var(--amber);
+  font:inherit;
+  letter-spacing:.035em;
+}
+.cmdline input::placeholder{color:rgba(182,255,182,.22)}
+.cmd-hint{
+  flex:none;
+  color:rgba(182,255,182,.25);
+  font-size:.49rem;
+  letter-spacing:.08em;
+}
+.cmdline:focus-within .ps1{text-shadow:0 0 12px rgba(51,255,102,.5)}
+.console-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  padding:.1rem 1rem .42rem;
+  color:rgba(182,255,182,.23);
+  font-size:.43rem;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.foot-pos{overflow:hidden;text-overflow:ellipsis}
+
+.flash{
+  position:fixed;
+  inset:0;
+  z-index:99;
+  pointer-events:none;
+  opacity:0;
+  background:radial-gradient(ellipse at 50% 38%,rgba(182,255,182,.92),rgba(51,255,102,.2) 45%,rgba(51,255,102,0) 72%);
+  mix-blend-mode:screen;
+}
+.flash.fire{animation:strike .62s steps(1,end)}
+@keyframes strike{
+  0%{opacity:0}
+  4%{opacity:.4}
+  8%{opacity:0}
+  13%{opacity:.18}
+  18%{opacity:0}
+  100%{opacity:0}
+}
+
+.terminal.storm .status-dot{background:var(--amber);box-shadow:0 0 11px rgba(255,176,0,.95);animation-duration:.72s}
+.terminal.storm .status-text{color:var(--amber)}
+.terminal.storm .radar-stage{border-color:rgba(255,176,0,.28)}
+.terminal.storm .radar-panel .panel-title{color:var(--amber)}
+.terminal.storm .radar-panel .panel-title::before{opacity:1}
+.terminal.storm .legend-note{color:rgba(255,176,0,.65)}
+
+.noscript{
+  position:fixed;
+  inset:0;
+  z-index:200;
+  display:grid;
+  place-items:center;
+  padding:2rem;
+  background:var(--bg);
+  color:var(--pale);
+  font-family:var(--font);
+  font-size:.8rem;
+}
+
+@media (max-width:860px){
+  .workspace{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    grid-template-areas:"forecast" "radar" "alerts";
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
+  .forecast-panel{overflow:visible}
+  .forecast-panel .panel-body{overflow-y:visible}
+  .radar-panel{height:clamp(355px,52vh,470px)}
+  .radar-stage{min-height:215px}
+  .alert-body{min-height:68px}
+}
+
+@media (max-width:700px){
+  body{padding:0;background:var(--bg)}
+  .terminal{
+    width:100%;
+    height:100vh;
+    height:100dvh;
+    min-height:0;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+  }
+  .topbar{padding:.56rem .72rem}
+  .rulebar{padding:.27rem .72rem}
+  .workspace{padding:8px;gap:8px}
+  .log{padding:.45rem .72rem .1rem;max-height:58px}
+  .cmdline{padding:.42rem .72rem .18rem;font-size:.74rem}
+  .console-foot{padding:.08rem .72rem .38rem}
+  .cmd-hint{display:none}
+  .foot-pos{display:none}
+  .beam{display:none}
+}
+
+@media (max-width:520px){
+  .station{
+    order:3;
+    width:100%;
+    margin-left:0;
+    padding-top:.42rem;
+    border-top:1px dotted rgba(51,255,102,.12);
+    font-size:.5rem;
+  }
+  .clock{margin-left:auto}
+  .rulebar{font-size:.46rem}
+  .workstation-rule{display:none}
+  .now-meta{grid-template-columns:repeat(2,minmax(3.8rem,auto));font-size:.5rem}
+  .temp{font-size:clamp(3rem,15vw,4rem)}
+}
+
+@media (max-width:380px){
+  .build{display:none}
+  .brand-title{font-size:.63rem;letter-spacing:.14em}
+  .clock{font-size:.64rem}
+  .panel-head{font-size:.51rem;padding:.48rem .55rem .4rem}
+  .panel-meta{font-size:.46rem}
+  .forecast-panel .panel-body{padding:.7rem .65rem .8rem;gap:.72rem}
+  .now{gap:.65rem}
+  .temp{font-size:3.15rem}
+  .unit{font-size:.82rem;margin-top:.32rem}
+  .now-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .6rem;font-size:.47rem}
+  .now-meta div{gap:.35rem}
+  .now-meta .mv{font-size:.54rem}
+  .spark{font-size:1.02rem;letter-spacing:.1em}
+  .days-head,.day-row{grid-template-columns:1.9rem .9rem minmax(0,1fr) auto 1.9rem;gap:.32rem}
+  .days-head{font-size:.43rem}
+  .day-row{font-size:.56rem;padding:.37rem .05rem}
+  .day-row .sky{font-size:.6rem}
+  .day-row .pop{font-size:.5rem}
+  .alert-body{padding:.58rem .6rem .62rem}
+  .alert-transmission{font-size:.61rem}
+  .alert-meta{font-size:.42rem;letter-spacing:.08em}
+  .radar-strip > div{padding:.35rem .45rem}
+  .radar-strip span{font-size:.4rem}
+  .radar-strip strong{font-size:.54rem}
+  .radar-legend{padding:.35rem .48rem .42rem;gap:.35rem;font-size:.4rem}
+  .legend-scale{font-size:.52rem}
+  .legend-note{display:none}
+  .console-foot{font-size:.4rem}
+  .term-rule{display:none}
+  .radar-panel{height:clamp(335px,50vh,430px)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .beam{display:none}
+  .status-dot{animation:none}
+  .block-cursor{animation-duration:2s}
+  .panel.pulse{animation:none;border-color:rgba(51,255,102,.52)}
+  .flash.fire{animation-duration:.01s}
+}
+</style>
+</head>
+<body>
+<div class="terminal" id="terminal">
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▚▞</span>
+      <span class="brand-title">TERMINAL<span class="brand-slash">/</span>WEATHER</span>
+      <span class="build">NODE 07</span>
+    </div>
+    <div class="station">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span class="status-text" id="statusText">UPLINK STABLE</span>
+      <span class="station-divider">/</span>
+      <span>KODA · GREYHAVEN COAST</span>
+    </div>
+    <div class="clock"><span class="clock-label">UTC</span><span id="clock">00:00:00</span></div>
+  </header>
+
+  <div class="rulebar">
+    <span>WEATHER OPS / DOPPLER COMPOSITE</span>
+    <span id="dateLine">2026.12.08 / CYCLE 096</span>
+  </div>
+
+  <main class="workspace">
+    <section class="panel forecast-panel" id="forecastPanel" aria-labelledby="forecastTitle">
+      <div class="panel-head">
+        <span class="panel-title" id="forecastTitle">LOCAL FORECAST</span>
+        <span class="panel-meta">KODA / <span id="forecastStamp">UPDATED 00:00</span></span>
+      </div>
+      <div class="panel-body">
+        <div class="now">
+          <div class="now-readout">
+            <div class="temp-line"><span class="temp" id="tempValue">14</span><span class="unit">°C</span></div>
+            <div class="cond"><span id="condMain">LOW CLOUD</span><span class="cond-sep">/</span><span class="cond-sub" id="condSub">DRIZZLE</span></div>
+          </div>
+          <div class="now-meta">
+            <div><span>FEELS</span><span class="mv" id="feelsValue">11°</span></div>
+            <div><span>WIND</span><span class="mv" id="windValue">W 18</span></div>
+            <div><span>HUMID</span><span class="mv" id="humValue">92%</span></div>
+            <div><span>PRESSURE</span><span class="mv" id="presValue">1004</span></div>
+          </div>
+        </div>
+
+        <div class="trace">
+          <div class="trace-head"><span>24H TEMPERATURE</span><span>MIN 09 / MAX 17</span></div>
+          <div class="spark" id="spark" aria-hidden="true"></div>
+          <div class="trace-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+        </div>
+
+        <div class="days">
+          <div class="days-head"><span>DAY</span><span>SKY</span><span>CONDITION</span><span>HI/LO</span><span>POP</span></div>
+          <div id="daysBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel radar-panel" id="radarPanel" aria-labelledby="radarTitle">
+      <div class="panel-head">
+        <span class="panel-title" id="radarTitle">DOPPLER ARRAY</span>
+        <span class="panel-meta"><span id="radarMeta">RANGE 120 KM</span> / <span class="term-rule">ELEV 0.5°</span></span>
+      </div>
+      <div class="radar-stage" id="radarStage">
+        <canvas id="radarCanvas" role="img" aria-label="Animated ASCII Doppler radar sweeping over the Greyhaven coast, revealing bands of precipitation.">ASCII Doppler radar. Precipitation echoes visible as shaded character fields.</canvas>
+      </div>
+      <div class="radar-strip">
+        <div><span>BEARING</span><strong id="sweepReadout">000°</strong></div>
+        <div><span>RANGE</span><strong id="rangeReadout">120 KM</strong></div>
+        <div><span>PRECIP COR</span><strong id="cellReadout">62KM · 42DBZ</strong></div>
+      </div>
+      <div class="radar-legend">
+        <span>DBZ</span>
+        <span class="legend-scale" aria-hidden="true"><i>.</i><i>:</i><i>=</i><i>+</i><i>#</i><i>@</i></span>
+        <span>LIGHT</span>
+        <span class="legend-rule" aria-hidden="true"></span>
+        <span>HEAVY</span>
+        <span class="legend-note" id="radarNote">SCAN ACTIVE</span>
+      </div>
+    </section>
+
+    <section class="panel alerts-panel" id="alertsPanel" data-kind="normal" aria-labelledby="alertsTitle" aria-live="polite">
+      <div class="panel-head">
+        <span class="panel-title" id="alertsTitle">ALERT STREAM</span>
+        <span class="panel-meta" id="alertTag">ADVISORY 01</span>
+      </div>
+      <div class="alert-body">
+        <div class="alert-transmission">
+          <span class="alert-time" id="alertTime">00:00</span><span class="alert-slash">//</span><span id="alertText">SYNCING BULLETIN STREAM</span><span class="block-cursor" id="alertCursor" aria-hidden="true"></span>
+        </div>
+        <div class="alert-meta" id="alertMeta">KODA MET OFFICE / AUTO-TRANSMISSION</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="console">
+    <div class="log" id="log" role="log" aria-live="polite" aria-label="Terminal output"></div>
+    <form class="cmdline" id="cmdForm" autocomplete="off">
+      <label class="ps1" for="cmdInput"><span class="ps1-user">guest@koda</span><span class="ps1-dim">:</span><span class="ps1-path">~</span><span class="ps1-dollar">$</span></label>
+      <input id="cmdInput" name="cmd" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="go" aria-label="Enter terminal command" placeholder="type a command">
+      <span class="cmd-hint" aria-hidden="true">[HELP]</span>
+    </form>
+    <div class="console-foot">
+      <span>↑↓ HISTORY&nbsp;&nbsp;TAB COMPLETE&nbsp;&nbsp;CTRL+L CLEAR</span>
+      <span class="foot-pos">KODA/07 · 47.60N 122.33W</span>
+    </div>
+  </footer>
+</div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+<noscript><div class="noscript">JAVASCRIPT REQUIRED // TERMINAL OFFLINE</div></noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const pad2 = n => String(n).padStart(2, '0');
+  const pad3 = n => String(Math.round(n) % 360).padStart(3, '0');
+
+  const terminal = $('#terminal');
+  const clockEl = $('#clock');
+  const dateLine = $('#dateLine');
+  const statusText = $('#statusText');
+  const logEl = $('#log');
+  const input = $('#cmdInput');
+  const form = $('#cmdForm');
+  const forecastPanel = $('#forecastPanel');
+  const radarPanel = $('#radarPanel');
+  const forecastStamp = $('#forecastStamp');
+  const alertsPanelEl = $('#alertsPanel');
+  const alertTag = $('#alertTag');
+  const alertTime = $('#alertTime');
+  const alertText = $('#alertText');
+  const alertMeta = $('#alertMeta');
+  const sparkEl = $('#spark');
+  const daysBody = $('#daysBody');
+  const tempValue = $('#tempValue');
+  const condMain = $('#condMain');
+  const condSub = $('#condSub');
+  const feelsValue = $('#feelsValue');
+  const windValue = $('#windValue');
+  const humValue = $('#humValue');
+  const presValue = $('#presValue');
+  const radarMeta = $('#radarMeta');
+  const rangeReadout = $('#rangeReadout');
+  const sweepReadout = $('#sweepReadout');
+  const cellReadout = $('#cellReadout');
+  const radarNote = $('#radarNote');
+  const flashEl = $('#flash');
+
+  const state = {
+    range: 120,
+    sweep: 0,
+    storm: false,
+    stormLevel: 0,
+    alertIndex: 0,
+    alertSeq: 0,
+    history: [],
+    historyIndex: 0
+  };
+
+  function tickClock() {
+    const now = new Date();
+    clockEl.textContent = pad2(now.getUTCHours()) + ':' + pad2(now.getUTCMinutes()) + ':' + pad2(now.getUTCSeconds());
+  }
+
+  function stampDate() {
+    const now = new Date();
+    dateLine.textContent = now.toISOString().slice(0, 10).replace(/-/g, '.') + ' / CYCLE 096';
+    forecastStamp.textContent = 'UPDATED ' + clockEl.textContent.slice(0, 5);
+  }
+
+  const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const DAY_DATA = [
+    { sky: '~', cond: 'DRIZZLE', hi: 14, lo: 9, pop: 68 },
+    { sky: '=', cond: 'FOG', hi: 13, lo: 8, pop: 45 },
+    { sky: '/', cond: 'RAIN', hi: 15, lo: 10, pop: 82 },
+    { sky: '\\', cond: 'CLEARING', hi: 17, lo: 9, pop: 32 },
+    { sky: 'O', cond: 'SUN', hi: 19, lo: 10, pop: 8 }
+  ];
+
+  function renderDays() {
+    const today = new Date().getUTCDay();
+    const fragment = document.createDocumentFragment();
+    DAY_DATA.forEach((day, index) => {
+      const row = document.createElement('div');
+      row.className = 'day-row' + (index === 0 ? ' today' : '');
+      if (index === 0) row.setAttribute('aria-current', 'date');
+
+      const name = document.createElement('span');
+      name.className = 'day';
+      name.textContent = DAY_NAMES[(today + index) % 7];
+
+      const sky = document.createElement('span');
+      sky.className = 'sky';
+      sky.textContent = day.sky;
+
+      const cond = document.createElement('span');
+      cond.className = 'day-cond';
+      cond.textContent = day.cond;
+
+      const temps = document.createElement('span');
+      temps.className = 'temps';
+      temps.textContent = String(day.hi).padStart(2, '0') + '/';
+      const lo = document.createElement('span');
+      lo.className = 'lo';
+      lo.textContent = String(day.lo).padStart(2, '0');
+      temps.appendChild(lo);
+
+      const pop = document.createElement('span');
+      pop.className = 'pop' + (day.pop >= 60 ? ' high' : '');
+      pop.textContent = day.pop + '%';
+
+      row.append(name, sky, cond, temps, pop);
+      fragment.appendChild(row);
+    });
+    daysBody.replaceChildren(fragment);
+  }
+
+  const TRACE_BASE = [11, 10, 10, 9, 9, 8, 9, 11, 13, 15, 16, 15, 14, 13, 12, 11];
+  let traceValues = TRACE_BASE.slice();
+  const traceChars = '▁▂▃▄▅▆▇█';
+
+  function renderSpark(jitter) {
+    if (jitter) {
+      traceValues = traceValues.map(value => {
+        const shift = Math.random() < 0.24 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+        return Math.max(8, Math.min(17, value + shift));
+      });
+    }
+    const lo = Math.min.apply(null, traceValues);
+    const hi = Math.max.apply(null, traceValues);
+    const spread = Math.max(1, hi - lo);
+    sparkEl.textContent = traceValues.map(value => {
+      const level = Math.round(((value - lo) / spread) * (traceChars.length - 1));
+      return traceChars.charAt(level);
+    }).join('');
+    sparkEl.setAttribute('aria-label', '24 hour temperature trace, minimum ' + lo + ' degrees, maximum ' + hi + ' degrees.');
+  }
+
+  function print(text, kind) {
+    const line = document.createElement('div');
+    line.className = 'log-line' + (kind ? ' ' + kind : '');
+    line.textContent = text;
+    logEl.appendChild(line);
+    while (logEl.children.length > 40) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function echo(text) {
+    const line = document.createElement('div');
+    line.className = 'log-line cmd';
+    const prompt = document.createElement('span');
+    prompt.className = 'echo-prompt';
+    prompt.textContent = 'guest@koda:~$ ';
+    line.append(prompt, document.createTextNode(text));
+    logEl.appendChild(line);
+    while (logEl.children.length > 40) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function pulse(element) {
+    if (!element) return;
+    element.classList.remove('pulse');
+    void element.offsetWidth;
+    element.classList.add('pulse');
+    window.setTimeout(() => element.classList.remove('pulse'), 950);
+  }
+
+  const ALERTS = [
+    {
+      tag: 'ADVISORY 01',
+      text: 'FOG ADVISORY // Coastal belt. Visibility below 1 km after 22:00; marine layer deepening. Ridge roads hazardous.',
+      meta: 'KODA MET OFFICE / AUTO-TRANSMISSION / PRIORITY 3',
+      severe: false
+    },
+    {
+      tag: 'ADVISORY 02',
+      text: 'SMALL CRAFT ADVISORY // Northwest swell 2.4 m. Gusts to 35 km/h near the headlands. Harbor limit 4.',
+      meta: 'KODA COAST GUARD / AUTO-TRANSMISSION / PRIORITY 3',
+      severe: false
+    },
+    {
+      tag: 'WATCH 03',
+      text: 'FLOOD WATCH // Slow-moving front west of Greyhaven. 38 mm expected in six hours. Low-lying roads may pond.',
+      meta: 'KODA MET OFFICE / HYDROLOGY DESK / PRIORITY 2',
+      severe: false
+    }
+  ];
+
+  const STORM_ALERT = {
+    tag: 'WARNING 07',
+    text: 'SEVERE STORM WARNING // Cell 07 tracking northeast at 28 km/h. 52 mm/h rainfall, frequent lightning. Shelter now.',
+    meta: 'KODA EMERGENCY NET / PRIORITY 1 / BROADCAST ACTIVE',
+    severe: true
+  };
+
+  let alertTimer = 0;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function typeAlert(bulletin) {
+    state.alertSeq += 1;
+    const sequence = state.alertSeq;
+    window.clearTimeout(alertTimer);
+    alertText.textContent = '';
+    alertTag.textContent = bulletin.tag;
+    alertTime.textContent = clockEl.textContent.slice(0, 5);
+    alertMeta.textContent = bulletin.meta;
+    alertsPanelEl.dataset.kind = bulletin.severe ? 'severe' : 'normal';
+    alertsPanelEl.classList.remove('pulse');
+    void alertsPanelEl.offsetWidth;
+    alertsPanelEl.classList.add('pulse');
+
+    if (reduceMotion) {
+      alertText.textContent = bulletin.text;
+      return;
+    }
+
+    let index = 0;
+    const text = bulletin.text;
+
+    function step() {
+      if (sequence !== state.alertSeq) return;
+      index += 1;
+      alertText.textContent = text.slice(0, index);
+      if (index >= text.length) return;
+      const character = text.charAt(index - 1);
+      let delay = 14 + Math.random() * 22;
+      if (character === '.') delay = 190;
+      else if (character === ',') delay = 96;
+      else if (character === '/') delay = 32;
+      alertTimer = window.setTimeout(step, delay);
+    }
+
+    step();
+  }
+
+  function setStormVisual(active) {
+    terminal.classList.toggle('storm', active);
+    statusText.textContent = active ? 'SEVERE STORM / CELL 07' : 'UPLINK STABLE';
+    radarNote.textContent = active ? 'STORM ECHO' : 'SCAN ACTIVE';
+    tempValue.textContent = active ? '12' : '14';
+    condMain.textContent = active ? 'SQUALL LINE' : 'LOW CLOUD';
+    condSub.textContent = active ? 'LIGHTNING' : 'DRIZZLE';
+    feelsValue.textContent = active ? '08°' : '11°';
+    windValue.textContent = active ? 'NE 46' : 'W 18';
+    humValue.textContent = active ? '97%' : '92%';
+    presValue.textContent = active ? '992' : '1004';
+  }
+
+  function lightning(delay) {
+    window.setTimeout(() => {
+      flashEl.classList.remove('fire');
+      void flashEl.offsetWidth;
+      flashEl.classList.add('fire');
+    }, delay || 0);
+  }
+
+  function doForecast() {
+    renderSpark(true);
+    forecastStamp.textContent = 'UPDATED ' + clockEl.textContent.slice(0, 5);
+    pulse(forecastPanel);
+    if (state.storm) {
+      print('FORECAST REFRESHED // SQUALL LINE · 12°C · NE 46 · HEAVY RAIN', 'err');
+    } else {
+      print('FORECAST REFRESHED // LOW CLOUD · 14°C · DRIZZLE · 68% BY 22:00', 'ok');
+    }
+  }
+
+  function doRadar() {
+    state.range = state.range === 120 ? 240 : 120;
+    rangeReadout.textContent = state.range + ' KM';
+    radarMeta.textContent = 'RANGE ' + state.range + ' KM';
+    pulse(radarPanel);
+    print('DOPPLER RANGE SET TO ' + state.range + ' KM // ARRAY RESYNCHRONIZED', 'ok');
+  }
+
+  function doAlerts() {
+    state.alertIndex = (state.alertIndex + 1) % ALERTS.length;
+    typeAlert(ALERTS[state.alertIndex]);
+    print('BULLETIN ' + ALERTS[state.alertIndex].tag + ' // STREAM RE-OPENED', 'ok');
+  }
+
+  function doStorm() {
+    if (state.storm) {
+      print('CELL 07 ALREADY ACTIVE // TYPE CALM TO STAND DOWN', 'err');
+      return;
+    }
+    state.storm = true;
+    setStormVisual(true);
+    typeAlert(STORM_ALERT);
+    print('SEVERE STORM INITIATED // CELL 07 TRACKING NE AT 28 KM/H', 'err');
+    lightning(70);
+    lightning(820);
+  }
+
+  function doCalm() {
+    if (!state.storm) {
+      print('NO ACTIVE STORM CELLS // SKY: LOW CLOUD', 'ok');
+      return;
+    }
+    state.storm = false;
+    setStormVisual(false);
+    typeAlert(ALERTS[state.alertIndex]);
+    print('STORM CELL 07 DISSIPATED // ADVISORIES REMAIN IN EFFECT', 'ok');
+  }
+
+  function doStatus() {
+    print('SYS ONLINE | RANGE ' + state.range + ' KM | SWEEP ' + pad3(state.sweep) + '° | CELL 07 ' + (state.storm ? 'SEVERE' : 'QUIET') + ' | ALERTS 3 | UPLINK 98%', 'ok');
+  }
+
+  function doHelp() {
+    print('COMMANDS // forecast · radar · alerts · storm · calm · status · clear · help', 'ok');
+    print('KEYS // ↑↓ history · TAB completion · CTRL+L clear console', 'dim');
+  }
+
+  const ALIASES = {
+    '?': 'help',
+    'h': 'help',
+    'fc': 'forecast',
+    'wx': 'forecast',
+    'forecast': 'forecast',
+    'scan': 'radar',
+    'r': 'radar',
+    'radar': 'radar',
+    'alert': 'alerts',
+    'alerts': 'alerts',
+    'storm': 'storm',
+    'calm': 'calm',
+    'status': 'status',
+    'clear': 'clear',
+    'cls': 'clear',
+    'help': 'help'
+  };
+
+  const COMPLETIONS = ['forecast', 'radar', 'alerts', 'storm', 'calm', 'status', 'clear', 'help'];
+
+  function execute(raw) {
+    const line = raw.trim();
+    if (!line) return;
+    if (state.history[state.history.length - 1] !== line) state.history.push(line);
+    state.historyIndex = state.history.length;
+    echo(line);
+
+    const parts = line.split(/\s+/);
+    const typed = parts[0].toLowerCase();
+    const command = ALIASES[typed] || typed;
+
+    switch (command) {
+      case 'forecast':
+        doForecast();
+        break;
+      case 'radar':
+        doRadar();
+        break;
+      case 'alerts':
+        doAlerts();
+        break;
+      case 'storm':
+        doStorm();
+        break;
+      case 'calm':
+        doCalm();
+        break;
+      case 'status':
+        doStatus();
+        break;
+      case 'clear':
+        logEl.replaceChildren();
+        break;
+      case 'help':
+        doHelp();
+        break;
+      default:
+        print('ERR: COMMAND "' + typed + '" NOT FOUND // TYPE HELP', 'err');
+    }
+  }
+
+  function setInput(value) {
+    input.value = value;
+    window.requestAnimationFrame(() => {
+      try {
+        input.setSelectionRange(value.length, value.length);
+      } catch (error) {
+        void error;
+      }
+    });
+  }
+
+  function completeCommand() {
+    const raw = input.value.trim().toLowerCase();
+    if (!raw || /\s/.test(raw)) return;
+    const matches = COMPLETIONS.filter(command => command.startsWith(raw));
+    if (matches.length === 1) {
+      setInput(matches[0]);
+      return;
+    }
+    if (matches.length > 1) {
+      let prefix = matches[0];
+      matches.forEach(match => {
+        while (!match.startsWith(prefix)) prefix = prefix.slice(0, -1);
+      });
+      if (prefix.length > raw.length) {
+        setInput(prefix);
+      } else {
+        print('OPTIONS // ' + matches.join('  '), 'dim');
+      }
+    }
+  }
+
+  input.addEventListener('keydown', event => {
+    if (event.key === 'ArrowUp') {
+      if (!state.history.length) return;
+      event.preventDefault();
+      state.historyIndex = Math.max(0, state.historyIndex - 1);
+      setInput(state.history[state.historyIndex] || '');
+    } else if (event.key === 'ArrowDown') {
+      if (!state.history.length) return;
+      event.preventDefault();
+      state.historyIndex = Math.min(state.history.length, state.historyIndex + 1);
+      setInput(state.history[state.historyIndex] || '');
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      completeCommand();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
+      event.preventDefault();
+      logEl.replaceChildren();
+    }
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const value = input.value;
+    input.value = '';
+    execute(value);
+    input.focus();
+  });
+
+  $('.cmdline').addEventListener('click', () => input.focus());
+
+  function frac(value) {
+    return value - Math.floor(value);
+  }
+
+  function initRadar() {
+    const stage = $('#radarStage');
+    const canvas = $('#radarCanvas');
+    if (!stage || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    const RAMP = ' .:-=+*#%@';
+    const GREEN = [];
+    const PALE = [];
+    const AMBER = [];
+    for (let index = 0; index < 10; index += 1) {
+      GREEN.push('rgba(51,255,102,' + Math.min(1, 0.22 + index * 0.08).toFixed(3) + ')');
+      PALE.push('rgba(182,255,182,' + Math.min(1, 0.35 + index * 0.07).toFixed(3) + ')');
+      AMBER.push('rgba(255,176,0,' + Math.min(1, 0.34 + index * 0.07).toFixed(3) + ')');
+    }
+
+    const BLOBS = [
+      { brg: 236, dist: 0.56, sx: 0.20, sy: 0.065, rot: -0.62, peak: 0.48, phase: 0.4 },
+      { brg: 258, dist: 0.39, sx: 0.17, sy: 0.070, rot: -0.62, peak: 0.52, phase: 1.8 },
+      { brg: 214, dist: 0.33, sx: 0.15, sy: 0.080, rot: -0.62, peak: 0.58, phase: 3.1 },
+      { brg: 352, dist: 0.61, sx: 0.11, sy: 0.095, rot: 0.10, peak: 0.53, phase: 2.2 },
+      { brg: 18, dist: 0.39, sx: 0.11, sy: 0.085, rot: 0.20, peak: 0.42, phase: 4.0 },
+      { brg: 78, dist: 0.51, sx: 0.080, sy: 0.105, rot: 0.35, peak: 0.64, phase: 5.2 },
+      { brg: 164, dist: 0.67, sx: 0.24, sy: 0.070, rot: 0.18, peak: 0.32, phase: 0.9 },
+      { brg: 300, dist: 0.19, sx: 0.34, sy: 0.24, rot: -0.20, peak: 0.17, phase: 3.7 }
+    ];
+
+    const metrics = {
+      width: 0,
+      height: 0,
+      dpr: 1,
+      cols: 0,
+      rows: 0,
+      charW: 0,
+      charH: 0,
+      fontSize: 10,
+      cx: 0,
+      cy: 0,
+      radius: 0
+    };
+
+    function measure() {
+      const rect = stage.getBoundingClientRect();
+      const width = Math.max(1, Math.floor(rect.width));
+      const height = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const size = Math.max(8.5, Math.min(12.5, Math.sqrt((width * height) / 1810)));
+      ctx.font = size + 'px ' + FONT;
+      const charW = ctx.measureText('M').width || size * 0.6;
+      const charH = size * 1.17;
+      const cols = Math.max(16, Math.floor(width / charW));
+      const rows = Math.max(9, Math.floor(height / charH));
+
+      metrics.width = width;
+      metrics.height = height;
+      metrics.dpr = dpr;
+      metrics.cols = cols;
+      metrics.rows = rows;
+      metrics.charW = charW;
+      metrics.charH = charH;
+      metrics.fontSize = size;
+      metrics.cx = width / 2;
+      metrics.cy = height / 2;
+      metrics.radius = Math.min(width, height) * 0.44;
+      ctx.font = size + 'px ' + FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+    }
+
+    function fillText(text, column, row, color) {
+      if (column < 0 || row < 0 || column >= metrics.cols || row >= metrics.rows) return;
+      ctx.fillStyle = color;
+      ctx.fillText(text, column * metrics.charW, row * metrics.charH);
+    }
+
+    function paint(now) {
+      const width = metrics.width;
+      const height = metrics.height;
+      const charW = metrics.charW;
+      const charH = metrics.charH;
+      const cols = metrics.cols;
+      const rows = metrics.rows;
+      const cx = metrics.cx;
+      const cy = metrics.cy;
+      const radius = metrics.radius;
+      if (!width || !height) return;
+
+      ctx.setTransform(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 1.2);
+      glow.addColorStop(0, 'rgba(51,255,102,0.042)');
+      glow.addColorStop(0.68, 'rgba(51,255,102,0.012)');
+      glow.addColorStop(1, 'rgba(51,255,102,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.font = metrics.fontSize + 'px ' + FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+
+      ctx.fillStyle = 'rgba(51,255,102,0.05)';
+      for (let row = 1; row < rows; row += 3) {
+        for (let column = 1; column < cols; column += 4) {
+          ctx.fillText('.', column * charW, row * charH);
+        }
+      }
+
+      function drawRing(fraction, glyph) {
+        const ringRadius = radius * fraction;
+        const steps = Math.max(90, Math.floor(ringRadius * 1.35));
+        const seen = new Set();
+        ctx.fillStyle = 'rgba(51,255,102,0.135)';
+        for (let step = 0; step < steps; step += 1) {
+          const angle = (step / steps) * Math.PI * 2;
+          const px = cx + Math.cos(angle) * ringRadius;
+          const py = cy + Math.sin(angle) * ringRadius;
+          if (px < 0 || py < 0 || px >= width || py >= height) continue;
+          const column = Math.min(cols - 1, Math.max(0, Math.floor(px / charW)));
+          const row = Math.min(rows - 1, Math.max(0, Math.floor(py / charH)));
+          const key = row * cols + column;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          ctx.fillText(glyph, column * charW, row * charH);
+        }
+      }
+
+      drawRing(0.34, '.');
+      drawRing(0.67, '.');
+      drawRing(1, '.');
+
+      ctx.fillStyle = 'rgba(51,255,102,0.075)';
+      const middleX = Math.floor(cx / charW);
+      const middleY = Math.floor(cy / charH);
+      for (let column = 0; column < cols; column += 2) {
+        if (column !== middleX) ctx.fillText('.', column * charW, middleY * charH);
+      }
+      for (let row = 0; row < rows; row += 2) {
+        if (row !== middleY) ctx.fillText('.', middleX * charW, row * charH);
+      }
+
+      const scale = 120 / state.range;
+      const stormLevel = state.stormLevel;
+      const centers = [];
+
+      BLOBS.forEach(blob => {
+        const drift = Math.sin(now * 0.000035 + blob.phase) * 1.9;
+        const bearing = (blob.brg + drift) * Math.PI / 180;
+        const distance = blob.dist * scale;
+        centers.push({
+          x: cx + Math.sin(bearing) * distance * radius,
+          y: cy - Math.cos(bearing) * distance * radius,
+          sx: Math.max(3, blob.sx * scale * radius),
+          sy: Math.max(3, blob.sy * scale * radius),
+          cos: Math.cos(blob.rot),
+          sin: Math.sin(blob.rot),
+          peak: blob.peak
+        });
+      });
+
+      if (stormLevel > 0.01) {
+        const bearing = (74 + Math.sin(now * 0.0012) * 2.2) * Math.PI / 180;
+        const distance = (0.44 + Math.sin(now * 0.0007) * 0.012) * scale;
+        centers.push({
+          x: cx + Math.sin(bearing) * distance * radius,
+          y: cy - Math.cos(bearing) * distance * radius,
+          sx: Math.max(3, 0.055 * scale * radius),
+          sy: Math.max(3, 0.075 * scale * radius),
+          cos: Math.cos(0.4),
+          sin: Math.sin(0.4),
+          peak: 0.95 * stormLevel
+        });
+      }
+
+      const sweep = state.sweep;
+      const noiseSeed = Math.floor(now / 300);
+
+      for (let row = 0; row < rows; row += 1) {
+        const py = (row + 0.5) * charH;
+        const dy = py - cy;
+        for (let column = 0; column < cols; column += 1) {
+          const px = (column + 0.5) * charW;
+          const dx = px - cx;
+          const normalizedRadius = Math.sqrt(dx * dx + dy * dy) / radius;
+          if (normalizedRadius > 1.02) continue;
+
+          let field = 0;
+          for (let index = 0; index < centers.length; index += 1) {
+            const center = centers[index];
+            const offsetX = px - center.x;
+            const offsetY = py - center.y;
+            const rotatedX = offsetX * center.cos + offsetY * center.sin;
+            const rotatedY = -offsetX * center.sin + offsetY * center.cos;
+            const q = (rotatedX / center.sx) * (rotatedX / center.sx) + (rotatedY / center.sy) * (rotatedY / center.sy);
+            if (q < 10) field += center.peak * Math.exp(-q * 1.15);
+          }
+
+          if (field < 0.055) continue;
+          const noise = frac(Math.sin(column * 12.9898 + row * 78.233 + noiseSeed * 0.171) * 43758.5453);
+          field += (noise - 0.5) * 0.055;
+          if (field < 0.045) continue;
+
+          let bearing = Math.atan2(dx, -dy) * 180 / Math.PI;
+          bearing = (bearing + 360) % 360;
+          let delta = sweep - bearing;
+          if (delta < 0) delta += 360;
+          const trail = Math.exp(-delta / 50);
+          let value = field * (0.215 + 1.13 * trail);
+          if (value < 0.035) continue;
+          if (value > 1.15) value = 1.15;
+
+          const level = Math.max(1, Math.min(9, Math.floor(value * 9.6)));
+          const glyph = RAMP.charAt(level);
+          let color;
+          if (stormLevel > 0.35 && value > 0.68) color = AMBER[level];
+          else if (value > 0.72) color = PALE[level];
+          else color = GREEN[level];
+          fillText(glyph, column, row, color);
+        }
+      }
+
+      const sweepRadians = state.sweep * Math.PI / 180;
+      const sine = Math.sin(sweepRadians);
+      const cosine = Math.cos(sweepRadians);
+      let sweepGlyph = '|';
+      if (Math.abs(sine) > 0.9) sweepGlyph = '-';
+      else if (Math.abs(cosine) > 0.9) sweepGlyph = '|';
+      else sweepGlyph = sine * cosine >= 0 ? '/' : '\\';
+
+      const lineSteps = Math.max(24, Math.ceil(radius / 3.2));
+      const sweptCells = new Set();
+      ctx.fillStyle = 'rgba(182,255,182,0.82)';
+      for (let step = 1; step <= lineSteps; step += 1) {
+        const distance = (step / lineSteps) * radius * 0.995;
+        const px = cx + sine * distance;
+        const py = cy - cosine * distance;
+        if (px < 0 || py < 0 || px >= width || py >= height) continue;
+        const column = Math.min(cols - 1, Math.max(0, Math.floor(px / charW)));
+        const row = Math.min(rows - 1, Math.max(0, Math.floor(py / charH)));
+        const key = row * cols + column;
+        if (sweptCells.has(key)) continue;
+        sweptCells.add(key);
+        ctx.fillText(step % 7 === 0 ? '+' : sweepGlyph, column * charW, row * charH);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(182,255,182,0.95)';
+      ctx.fillText('+', cx, cy - charH * 0.55);
+      ctx.font = Math.round(metrics.fontSize * 0.8) + 'px ' + FONT;
+      ctx.fillStyle = 'rgba(51,255,102,0.62)';
+      ctx.fillText('KODA', cx, cy + charH * 0.35);
+
+      ctx.font = Math.round(Math.max(8.5, metrics.fontSize * 1.02)) + 'px ' + FONT;
+      ctx.fillStyle = 'rgba(51,255,102,0.43)';
+      ctx.fillText('N', cx, Math.max(0, cy - radius - metrics.fontSize * 1.45));
+      ctx.fillText('S', cx, Math.min(height - metrics.fontSize * 1.2, cy + radius + metrics.fontSize * 0.22));
+      ctx.textAlign = 'left';
+      ctx.fillText('E', Math.min(width - metrics.fontSize * 0.7, cx + radius + metrics.fontSize * 0.35), cy - metrics.fontSize * 0.5);
+      ctx.textAlign = 'right';
+      ctx.fillText('W', Math.max(metrics.fontSize * 0.6, cx - radius - metrics.fontSize * 0.35), cy - metrics.fontSize * 0.5);
+      ctx.textAlign = 'left';
+    }
+
+    measure();
+    if ('ResizeObserver' in window) {
+      const observer = new ResizeObserver(measure);
+      observer.observe(stage);
+    } else {
+      window.addEventListener('resize', measure);
+    }
+
+    let lastTime = performance.now();
+    let lastPaint = 0;
+    function frame(now) {
+      const delta = Math.min(70, Math.max(0, now - lastTime));
+      lastTime = now;
+      const target = state.storm ? 1 : 0;
+      state.stormLevel += (target - state.stormLevel) * Math.min(1, delta / 600);
+      state.sweep = (state.sweep + delta * 0.042 * (state.storm ? 1.18 : 1)) % 360;
+      if (now - lastPaint > 58) {
+        paint(now);
+        lastPaint = now;
+      }
+      window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }
+
+  tickClock();
+  stampDate();
+  renderDays();
+  renderSpark(false);
+  initRadar();
+
+  print('KODA MET UPLINK ESTABLISHED // DOPPLER ARRAY ONLINE', 'ok');
+  print('TYPE HELP FOR COMMANDS // ↑↓ HISTORY · TAB COMPLETE', 'dim');
+  print('ALERT STREAM: 3 ACTIVE BULLETINS // 1 PRIORITY', 'dim');
+
+  window.setInterval(() => {
+    tickClock();
+    const seconds = Date.now() / 1000;
+    const bearing = Math.round(state.sweep) % 360;
+    sweepReadout.textContent = String(bearing).padStart(3, '0') + '°';
+    const distance = (state.storm ? 46 : 62) + Math.round(Math.sin(seconds * 0.7) * 2);
+    const dbz = (state.storm ? 52 : 40) + Math.round(Math.sin(seconds * 1.8) * 3);
+    cellReadout.textContent = distance + 'KM · ' + dbz + 'DBZ';
+  }, 320);
+
+  window.setTimeout(() => {
+    if (state.alertSeq === 0) typeAlert(ALERTS[0]);
+  }, 840);
+
+  if (window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
+    window.setTimeout(() => input.focus(), 500);
+  }
+})();
+</script>
+</body>
+</html>

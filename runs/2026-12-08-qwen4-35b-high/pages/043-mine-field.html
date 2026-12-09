@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Mine Field</title>
+<style>
+  :root{
+    --field:#e8e6df;
+    --cell:#dcd9cf;
+    --mine:#b23a2a;
+    --flag:#2f6f6a;
+    --ink:#35332c;
+    --muted:#807d70;
+    --line:#c9c5b6;
+    --cell:30px;
+    --gap:3px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    min-height:100dvh;
+    background:
+      radial-gradient(1100px 700px at 50% -10%, #ece9df 0%, #dbd8cc 55%, #cbc8bb 100%);
+    color:var(--ink);
+    font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-font-smoothing:antialiased;
+  }
+  [hidden]{ display:none !important; }
+  :focus-visible{ outline:2px solid var(--flag); outline-offset:2px; }
+
+  .wrap{
+    max-width:760px;
+    margin:0 auto;
+    padding:26px 16px 60px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+  }
+
+  .top{ text-align:center; }
+  .wordmark{
+    margin:0;
+    font-size:clamp(20px, 4.5vw, 30px);
+    font-weight:800;
+    letter-spacing:.3em;
+    text-transform:uppercase;
+    text-indent:.3em;
+    color:var(--ink);
+  }
+  .wordmark em{ font-style:normal; color:var(--flag); }
+  .tag{
+    margin:6px 0 0;
+    font-size:11px;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+
+  .hud{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+  }
+  .gauge{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    min-width:96px;
+    padding:9px 14px 8px;
+    border-radius:12px;
+    background:linear-gradient(#d9d6ca,#e2dfd4);
+    border:1px solid var(--line);
+    box-shadow:inset 0 2px 5px rgba(80,74,52,.18), inset 0 -1px 0 #fff;
+  }
+  .g-label{
+    font-size:9px;
+    font-weight:700;
+    letter-spacing:.24em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+  .g-value{
+    font-size:21px;
+    font-weight:800;
+    line-height:1;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+  .g-value.neg{ color:var(--mine); }
+  .g-ico{ position:absolute; right:9px; top:9px; opacity:.75; }
+  .mine-ico{ width:11px; height:11px; border-radius:50%; background:var(--ink); }
+  .mine-ico::before,.mine-ico::after{
+    content:""; position:absolute; left:50%; top:50%;
+    transform:translate(-50%,-50%); background:var(--ink); border-radius:2px;
+  }
+  .mine-ico::before{ width:17px; height:2px; }
+  .mine-ico::after{ width:2px; height:17px; }
+  .clock-ico{ width:13px; height:13px; border:2px solid #6f6c5e; border-radius:50%; }
+  .clock-ico::before{
+    content:""; position:absolute; left:50%; top:2px; width:2px; height:4px;
+    transform:translateX(-50%); background:#6f6c5e; border-radius:1px;
+  }
+  .clock-ico::after{
+    content:""; position:absolute; left:50%; top:50%; width:4px; height:2px;
+    transform:translateY(-50%); background:#6f6c5e; border-radius:1px;
+  }
+
+  .reset{
+    width:54px; height:54px;
+    border-radius:15px;
+    border:1px solid #c4c0b1;
+    background:linear-gradient(#f2efe8,#ddd9cd);
+    box-shadow:0 3px 0 #c4c0b1, inset 0 1px 0 #fff;
+    cursor:pointer;
+    padding:0;
+    transition:transform .06s ease, box-shadow .06s ease;
+  }
+  .reset:hover{ background:linear-gradient(#f6f3ec,#e2ded2); }
+  .reset:active{ transform:translateY(3px); box-shadow:0 0 0 #c4c0b1, inset 0 1px 0 #fff; }
+  .rb-mine{ position:relative; display:block; width:22px; height:22px; margin:0 auto; }
+  .reset.spin .rb-mine{ animation:spinup .55s cubic-bezier(.4,.1,.2,1); }
+  @keyframes spinup{ to{ transform:rotate(360deg); } }
+  .rb-spike{
+    position:absolute; left:50%; top:50%;
+    width:27px; height:2.6px; border-radius:2px; background:var(--ink);
+    transform:translate(-50%,-50%);
+  }
+  .rb-spike.s2{ transform:translate(-50%,-50%) rotate(90deg); }
+  .rb-spike.s3{ transform:translate(-50%,-50%) rotate(45deg); }
+  .rb-spike.s4{ transform:translate(-50%,-50%) rotate(-45deg); }
+  .rb-core{
+    position:absolute; inset:3px; border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #6d6957, #34322a 72%);
+  }
+  .rb-core::after{
+    content:""; position:absolute; left:22%; top:16%; width:24%; height:24%;
+    border-radius:50%; background:rgba(255,255,255,.9);
+  }
+
+  .chips{ display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+  .chip{
+    padding:8px 15px;
+    border-radius:999px;
+    border:1px solid var(--line);
+    background:#e6e3d8;
+    color:#6d6a5c;
+    font-family:inherit;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  .chip:hover{ border-color:#b3ae9c; color:#4c4a3e; }
+  .chip.is-active{
+    background:var(--flag);
+    border-color:var(--flag);
+    color:#f3f1e9;
+    box-shadow:0 3px 10px rgba(47,111,106,.35);
+  }
+
+  .custom{
+    display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:center;
+    gap:12px; padding:14px 16px;
+    background:#e6e3d8; border:1px solid var(--line); border-radius:14px;
+    box-shadow:inset 0 1px 0 #fff;
+  }
+  .custom label{
+    display:flex; flex-direction:column; gap:4px;
+    font-size:9px; font-weight:700; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .custom input{
+    width:70px; padding:7px 8px;
+    border:1px solid var(--line); border-radius:8px;
+    background:#f4f2ea; color:var(--ink);
+    font-family:inherit; font-size:14px; font-weight:700;
+    font-variant-numeric:tabular-nums;
+  }
+  .custom input:focus{ outline:2px solid var(--flag); outline-offset:1px; }
+  .deploy{
+    padding:9px 18px; border-radius:9px;
+    border:1px solid #245652;
+    background:linear-gradient(#357973,#2b625d);
+    color:#f3f1e9; cursor:pointer;
+    font-family:inherit; font-size:11px; font-weight:800;
+    letter-spacing:.14em; text-transform:uppercase;
+    box-shadow:0 2px 0 #245652;
+  }
+  .deploy:active{ transform:translateY(2px); box-shadow:0 0 0 #245652; }
+
+  .board-wrap{ max-width:100%; overflow-x:auto; padding:4px; }
+  .board{
+    position:relative;
+    display:grid;
+    grid-template-columns:repeat(var(--cols,9), var(--cell));
+    gap:var(--gap);
+    width:max-content;
+    margin:0 auto;
+    padding:10px;
+    background-color:var(--field);
+    background-image:radial-gradient(rgba(90,85,65,.06) 1px, transparent 1.4px);
+    background-size:12px 12px;
+    border:1px solid #cfcbbd;
+    border-radius:14px;
+    box-shadow:0 14px 34px rgba(56,50,32,.2), inset 0 1px 0 #fff;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+    touch-action:manipulation;
+    transition:box-shadow .4s ease;
+  }
+  .board.won{
+    box-shadow:0 14px 34px rgba(56,50,32,.2), 0 0 0 3px rgba(47,111,106,.4), inset 0 1px 0 #fff;
+  }
+  .board.in{ animation:board-in .4s cubic-bezier(.2,.8,.3,1); }
+  @keyframes board-in{ from{ opacity:0; transform:scale(.985); } }
+  .board.shake{ animation:shake .45s ease; }
+  @keyframes shake{
+    10%{ transform:translate(-5px,2px); }
+    30%{ transform:translate(5px,-2px); }
+    50%{ transform:translate(-4px,2px); }
+    70%{ transform:translate(4px,-1px); }
+    90%{ transform:translate(-2px,0); }
+  }
+
+  .cell{
+    position:relative;
+    width:var(--cell); height:var(--cell);
+    border-radius:4px;
+    background:transparent;
+    cursor:pointer;
+  }
+  .cell::before{
+    content:""; position:absolute; inset:0; z-index:1;
+    border-radius:4px;
+    background:linear-gradient(160deg,#e4e1d6,#d4d1c4);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.6),
+      inset 0 -2px 0 rgba(90,84,62,.16),
+      0 1px 1px rgba(90,84,62,.12);
+    pointer-events:none;
+  }
+  .cell:not(.open):hover::before{ background:linear-gradient(160deg,#eae7dc,#dcd8cb); }
+  .cell:not(.open):active::before,
+  .cell.pressing:not(.open)::before{ transform:scale(.92); }
+  .cell.open{ cursor:default; box-shadow:inset 0 1px 3px rgba(70,64,44,.13); }
+  .cell.open::before{
+    animation:cover-off .32s var(--d,0ms) cubic-bezier(.3,.7,.3,1) forwards;
+  }
+  @keyframes cover-off{
+    to{ opacity:0; transform:scale(.45) rotate(5deg); }
+  }
+  .cell.mine-shown::before{
+    animation:cover-off .3s var(--d,0ms) cubic-bezier(.3,.7,.3,1) forwards;
+  }
+  .cell.mine-shown{ background:#e9dad3; }
+  .cell.boom{
+    background:var(--mine);
+    box-shadow:inset 0 0 14px rgba(60,10,4,.4), 0 0 0 2px rgba(178,58,42,.35);
+  }
+  .cell.deny{ animation:cellshake .26s ease; }
+  @keyframes cellshake{ 25%{ transform:translateX(-2px); } 75%{ transform:translateX(2px); } }
+
+  .num{
+    position:absolute; inset:0; z-index:2;
+    display:grid; place-items:center;
+    font-weight:800;
+    font-size:calc(var(--cell) * .5);
+    line-height:1;
+    font-variant-numeric:tabular-nums;
+    opacity:0; transform:scale(.4);
+    pointer-events:none;
+    text-shadow:0 1px 0 rgba(255,255,255,.5);
+  }
+  .cell.open .num{
+    animation:num-in .3s calc(var(--d,0ms) + .1s) cubic-bezier(.2,.9,.3,1.4) forwards;
+  }
+  @keyframes num-in{ to{ opacity:1; transform:scale(1); } }
+  .n1{ color:#4f6d9e; } .n2{ color:#5e7d54; } .n3{ color:#b0574a; } .n4{ color:#6b5b95; }
+  .n5{ color:#9c6b45; } .n6{ color:#47807c; } .n7{ color:#8a5560; } .n8{ color:#6e6e66; }
+
+  .flag{
+    position:absolute; inset:0; z-index:3;
+    pointer-events:none;
+    transform-origin:50% 82%;
+    animation:flag-in .32s cubic-bezier(.2,.9,.3,1.4);
+  }
+  @keyframes flag-in{
+    from{ transform:scale(0); }
+    60%{ transform:scale(1.16); }
+    to{ transform:scale(1); }
+  }
+  .flag .pole{
+    position:absolute; left:45%; top:16%;
+    width:2px; height:66%;
+    background:#4a473c; border-radius:1px;
+  }
+  .flag .base{
+    position:absolute; left:35%; bottom:15%;
+    width:30%; height:3px;
+    background:#4a473c; border-radius:2px;
+  }
+  .flag .cloth{
+    position:absolute; left:calc(45% + 2px); top:16%;
+    width:34%; height:30%;
+    background:linear-gradient(120deg,#3a837c,#2f6f6a 55%,#275c57);
+    clip-path:polygon(0 0, 100% 50%, 0 100%);
+    transform-origin:left center;
+    animation:cloth 1.3s ease-in-out infinite;
+  }
+  @keyframes cloth{
+    0%,100%{ transform:skewY(0deg) scaleX(1); }
+    30%{ transform:skewY(3.5deg) scaleX(.95); }
+    65%{ transform:skewY(-3deg) scaleX(1.03); }
+  }
+  .cell.wrong .flag::before,
+  .cell.wrong .flag::after{
+    content:""; position:absolute; left:6%; top:calc(50% - 1.5px);
+    width:88%; height:3px; border-radius:2px; background:var(--mine);
+  }
+  .cell.wrong .flag::before{ transform:rotate(45deg); }
+  .cell.wrong .flag::after{ transform:rotate(-45deg); }
+
+  .mine-glyph{ position:absolute; inset:0; z-index:2; opacity:0; pointer-events:none; }
+  .cell.mine-shown .mine-glyph{
+    animation:mine-pop .4s var(--d,0ms) cubic-bezier(.2,.9,.3,1.4) forwards;
+  }
+  @keyframes mine-pop{
+    from{ opacity:0; transform:scale(.3); }
+    70%{ opacity:1; transform:scale(1.15); }
+    to{ opacity:1; transform:scale(1); }
+  }
+  .mg-s{
+    position:absolute; left:50%; top:50%;
+    width:88%; height:9%; border-radius:99px; background:#2c2a23;
+    transform:translate(-50%,-50%);
+  }
+  .mg-s.b{ transform:translate(-50%,-50%) rotate(90deg); }
+  .mg-s.c{ transform:translate(-50%,-50%) rotate(45deg); }
+  .mg-s.d{ transform:translate(-50%,-50%) rotate(-45deg); }
+  .mg-core{
+    position:absolute; left:24%; top:24%; width:52%; height:52%;
+    border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #6a6656, #26241d 72%);
+  }
+  .mg-core::after{
+    content:""; position:absolute; left:20%; top:16%; width:26%; height:26%;
+    border-radius:50%; background:rgba(255,255,255,.85);
+  }
+
+  .ring{
+    position:absolute; z-index:5;
+    border:3px solid rgba(47,111,106,.55);
+    border-radius:50%;
+    pointer-events:none;
+    animation:ringx .55s ease-out forwards;
+  }
+  .ring.red{ border-color:rgba(178,58,42,.6); }
+  @keyframes ringx{
+    from{ transform:scale(.15); opacity:.9; }
+    to{ transform:scale(1); opacity:0; }
+  }
+
+  .overlay{
+    position:fixed; inset:0; z-index:60;
+    display:grid; place-items:center;
+    padding:20px;
+    background:rgba(58,54,42,.35);
+    backdrop-filter:blur(4px);
+    -webkit-backdrop-filter:blur(4px);
+    opacity:0; visibility:hidden;
+    transition:opacity .25s ease, visibility .25s ease;
+  }
+  .overlay.show{ opacity:1; visibility:visible; }
+  .panel{
+    width:min(340px, 92vw);
+    padding:24px 26px 22px;
+    text-align:center;
+    background:#f2f0e8;
+    border:1px solid #d9d5c6;
+    border-radius:16px;
+    box-shadow:0 24px 60px rgba(40,36,22,.35);
+    transform:translateY(10px) scale(.96);
+    transition:transform .3s cubic-bezier(.2,.8,.3,1.2);
+  }
+  .overlay.show .panel{ transform:none; }
+  .ov-title{
+    margin:0;
+    font-size:20px; font-weight:800;
+    letter-spacing:.18em; text-transform:uppercase;
+  }
+  .ov-title.win{ color:var(--flag); }
+  .ov-title.lose{ color:var(--mine); }
+  .ov-sub{ margin:6px 0 16px; font-size:13px; color:var(--muted); }
+  .record{
+    display:inline-block; margin-bottom:12px;
+    padding:4px 12px; border-radius:999px;
+    background:var(--flag); color:#f3f1e9;
+    font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase;
+  }
+  .srow{
+    display:flex; justify-content:space-between; gap:24px;
+    padding:8px 2px;
+    border-bottom:1px dashed #d9d5c6;
+    font-size:13px; color:#5c594c;
+  }
+  .srow b{ font-variant-numeric:tabular-nums; color:var(--ink); }
+  .ov-btns{ display:flex; justify-content:center; gap:10px; margin-top:18px; }
+  .btn{
+    padding:10px 18px; border-radius:10px; cursor:pointer;
+    font-family:inherit; font-size:12px; font-weight:800;
+    letter-spacing:.1em; text-transform:uppercase;
+    transition:transform .06s ease;
+  }
+  .btn:active{ transform:translateY(2px); }
+  .btn-primary{
+    border:1px solid #245652;
+    background:linear-gradient(#357973,#2b625d);
+    color:#f3f1e9; box-shadow:0 2px 0 #245652;
+  }
+  .btn-ghost{
+    border:1px solid var(--line);
+    background:transparent; color:#5c594c;
+  }
+
+  .best{
+    margin:0;
+    font-size:12px; letter-spacing:.08em; color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .hints{
+    margin:0; max-width:420px;
+    font-size:11px; line-height:1.7; text-align:center;
+    letter-spacing:.04em; color:#94917f;
+  }
+  .hints b{ color:#6d6a5c; font-weight:700; }
+
+  @media (max-width:420px){
+    .hud{ gap:10px; }
+    .gauge{ min-width:84px; padding:8px 10px 7px; }
+    .g-value{ font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1 class="wordmark">Mine<em>Field</em></h1>
+    <p class="tag">flag the danger &middot; clear the field</p>
+  </header>
+
+  <section class="hud" aria-label="game status">
+    <div class="gauge">
+      <span class="g-ico mine-ico" aria-hidden="true"></span>
+      <span class="g-label">mines</span>
+      <span class="g-value" id="minesLeft">10</span>
+    </div>
+    <button class="reset" id="resetBtn" type="button" aria-label="Reset field">
+      <span class="rb-mine" aria-hidden="true">
+        <span class="rb-spike s1"></span>
+        <span class="rb-spike s2"></span>
+        <span class="rb-spike s3"></span>
+        <span class="rb-spike s4"></span>
+        <span class="rb-core"></span>
+      </span>
+    </button>
+    <div class="gauge">
+      <span class="g-ico clock-ico" aria-hidden="true"></span>
+      <span class="g-label">time</span>
+      <span class="g-value" id="timer">00:00</span>
+    </div>
+  </section>
+
+  <nav class="chips" id="chips" aria-label="difficulty">
+    <button class="chip is-active" type="button" data-d="easy">Easy 9&times;9</button>
+    <button class="chip" type="button" data-d="medium">Medium 16&times;16</button>
+    <button class="chip" type="button" data-d="custom">Custom</button>
+  </nav>
+
+  <form class="custom" id="customPanel" hidden>
+    <label>Rows<input type="number" id="cRows" min="5" max="24" step="1" value="12" inputmode="numeric" autocomplete="off"></label>
+    <label>Cols<input type="number" id="cCols" min="5" max="30" step="1" value="18" inputmode="numeric" autocomplete="off"></label>
+    <label>Mines<input type="number" id="cMines" min="1" step="1" value="30" inputmode="numeric" autocomplete="off"></label>
+    <button class="deploy" type="submit">Deploy</button>
+  </form>
+
+  <div class="board-wrap" id="boardWrap">
+    <div class="board" id="board" style="--cols:9"></div>
+  </div>
+
+  <p class="best" id="bestLine"></p>
+  <p class="hints">
+    <b>click</b> reveals &middot; <b>right-click / long-press</b> flags &middot;
+    <b>middle-click or click a number</b> chords &middot; <b>R</b> resets
+  </p>
+</main>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="panel">
+    <h2 class="ov-title" id="ovTitle"></h2>
+    <p class="ov-sub" id="ovSub"></p>
+    <div id="ovRecord"></div>
+    <div id="ovStats"></div>
+    <div class="ov-btns">
+      <button class="btn btn-primary" id="againBtn" type="button">Play again</button>
+      <button class="btn btn-ghost" id="closeBtn" type="button">View field</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var board = document.getElementById('board');
+  var wrap = document.getElementById('boardWrap');
+  var minesLeftEl = document.getElementById('minesLeft');
+  var timerEl = document.getElementById('timer');
+  var resetBtn = document.getElementById('resetBtn');
+  var chipsEl = document.getElementById('chips');
+  var customPanel = document.getElementById('customPanel');
+  var cRows = document.getElementById('cRows');
+  var cCols = document.getElementById('cCols');
+  var cMines = document.getElementById('cMines');
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ovTitle');
+  var ovSub = document.getElementById('ovSub');
+  var ovRecord = document.getElementById('ovRecord');
+  var ovStats = document.getElementById('ovStats');
+  var againBtn = document.getElementById('againBtn');
+  var closeBtn = document.getElementById('closeBtn');
+  var bestLine = document.getElementById('bestLine');
+
+  var PRESETS = { easy:{r:9,c:9,m:10}, medium:{r:16,c:16,m:40} };
+  var BEST_KEY = 'minefield.best.v1';
+  var store = {
+    get:function(k){ try{ return JSON.parse(localStorage.getItem(k)) || {}; }catch(e){ return {}; } },
+    set:function(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  };
+
+  var S = null;
+  var tick = null;
+  var lastTouchFlag = 0;
+
+  function fmt(t){
+    t = Math.max(0, Math.min(t, 5999));
+    var m = Math.floor(t/60), s = t%60;
+    return (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+  }
+  function clampInt(v, min, max){
+    v = Math.round(v);
+    if(!isFinite(v)) v = min;
+    return Math.max(min, Math.min(max, v));
+  }
+  function bestKey(){ return S.rows+'x'+S.cols+'x'+S.mines; }
+
+  function neighbors(i, fn){
+    var r = Math.floor(i/S.cols), c = i%S.cols;
+    for(var dr=-1; dr<=1; dr++){
+      for(var dc=-1; dc<=1; dc++){
+        if(!dr && !dc) continue;
+        var nr = r+dr, nc = c+dc;
+        if(nr<0 || nc<0 || nr>=S.rows || nc>=S.cols) continue;
+        fn(nr*S.cols+nc);
+      }
+    }
+  }
+
+  function newGame(rows, cols, mines, label){
+    if(tick){ clearInterval(tick); tick = null; }
+    var total = rows*cols;
+    mines = clampInt(mines, 1, total - Math.min(9, total-1));
+    S = {
+      rows:rows, cols:cols, mines:mines, total:total, label:label,
+      placed:false, over:false, won:false,
+      flags:0, revealed:0, elapsed:0,
+      grid:new Array(total)
+    };
+    for(var i=0;i<total;i++){
+      S.grid[i] = { mine:false, adj:0, flag:false, open:false, el:null, num:null };
+    }
+    board.style.setProperty('--cols', cols);
+    board.innerHTML = '';
+    var frag = document.createDocumentFragment();
+    for(var j=0;j<total;j++){
+      var d = document.createElement('div');
+      d.className = 'cell';
+      d.dataset.i = j;
+      var n = document.createElement('span');
+      n.className = 'num';
+      d.appendChild(n);
+      frag.appendChild(d);
+      S.grid[j].el = d;
+      S.grid[j].num = n;
+    }
+    board.appendChild(frag);
+    board.classList.remove('won','shake');
+    board.classList.remove('in'); void board.offsetWidth; board.classList.add('in');
+    overlay.classList.remove('show');
+    updateHUD();
+    updateBest();
+    layout();
+  }
+
+  function layout(){
+    if(!S) return;
+    var pad = 10, gap = 3;
+    var availW = wrap.clientWidth - pad*2;
+    var rect = board.getBoundingClientRect();
+    var availH = window.innerHeight - rect.top - 24;
+    var cell = Math.floor((availW - gap*(S.cols-1)) / S.cols);
+    if(availH > 150){
+      cell = Math.min(cell, Math.floor((availH - pad*2 - gap*(S.rows-1)) / S.rows));
+    }
+    cell = Math.max(14, Math.min(46, cell));
+    board.style.setProperty('--cell', cell+'px');
+  }
+
+  function placeMines(safe){
+    var excl = {};
+    excl[safe] = true;
+    if(S.total - S.mines >= 9){
+      neighbors(safe, function(j){ excl[j] = true; });
+    }
+    var pool = [];
+    for(var i=0;i<S.total;i++){ if(!excl[i]) pool.push(i); }
+    for(var k=pool.length-1;k>0;k--){
+      var r = Math.floor(Math.random()*(k+1));
+      var t = pool[k]; pool[k] = pool[r]; pool[r] = t;
+    }
+    for(var m=0;m<S.mines;m++){ S.grid[pool[m]].mine = true; }
+    for(var c=0;c<S.total;c++){
+      if(S.grid[c].mine) continue;
+      var n = 0;
+      neighbors(c, function(j){ if(S.grid[j].mine) n++; });
+      S.grid[c].adj = n;
+    }
+    S.placed = true;
+  }
+
+  function startTimer(){
+    var t0 = Date.now();
+    tick = setInterval(function(){
+      S.elapsed = Math.floor((Date.now()-t0)/1000);
+      timerEl.textContent = fmt(S.elapsed);
+    }, 250);
+  }
+  function stopTimer(){ if(tick){ clearInterval(tick); tick = null; } }
+
+  function updateHUD(){
+    var left = S.mines - S.flags;
+    minesLeftEl.textContent = left;
+    minesLeftEl.classList.toggle('neg', left < 0);
+    timerEl.textContent = fmt(S.elapsed);
+  }
+
+  function updateBest(){
+    var all = store.get(BEST_KEY);
+    var b = all[bestKey()];
+    bestLine.textContent = S.label + ' · best ' + (b!=null ? fmt(b) : '—');
+  }
+
+  function makeFlag(){
+    var f = document.createElement('span');
+    f.className = 'flag';
+    f.innerHTML = '<i class="pole"></i><i class="cloth"></i><i class="base"></i>';
+    return f;
+  }
+
+  function setFlag(i, on){
+    var c = S.grid[i];
+    if(c.open || on === c.flag) return;
+    c.flag = on;
+    if(on){
+      S.flags++;
+      c.el.appendChild(makeFlag());
+    } else {
+      S.flags--;
+      var f = c.el.querySelector('.flag');
+      if(f) f.remove();
+    }
+    updateHUD();
+  }
+
+  function flood(origin){
+    var out = [];
+    var seen = {};
+    seen[origin] = true;
+    var q = [origin];
+    while(q.length){
+      var i = q.shift();
+      var c = S.grid[i];
+      if(c.open || c.flag) continue;
+      c.open = true;
+      S.revealed++;
+      out.push(i);
+      if(c.adj === 0){
+        neighbors(i, function(j){
+          if(!seen[j] && !S.grid[j].open && !S.grid[j].flag){
+            seen[j] = true;
+            q.push(j);
+          }
+        });
+      }
+    }
+    return out;
+  }
+
+  function animateReveal(list, origin){
+    var or = Math.floor(origin/S.cols), oc = origin%S.cols;
+    for(var k=0;k<list.length;k++){
+      var i = list[k];
+      var c = S.grid[i];
+      var r = Math.floor(i/S.cols), col = i%S.cols;
+      var dist = Math.sqrt((r-or)*(r-or) + (col-oc)*(col-oc));
+      var delay = Math.min(520, dist*26 + Math.random()*18);
+      c.el.style.setProperty('--d', delay+'ms');
+      if(c.adj > 0){
+        c.num.textContent = c.adj;
+        c.num.classList.add('n'+c.adj);
+      }
+      c.el.classList.add('open');
+    }
+  }
+
+  function ring(i, red){
+    var cellEl = S.grid[i].el;
+    var size = parseFloat(getComputedStyle(board).getPropertyValue('--cell')) || 30;
+    var s = size*2.6;
+    var r = document.createElement('span');
+    r.className = 'ring' + (red ? ' red' : '');
+    r.style.width = s+'px';
+    r.style.height = s+'px';
+    r.style.left = (cellEl.offsetLeft + size/2 - s/2)+'px';
+    r.style.top = (cellEl.offsetTop + size/2 - s/2)+'px';
+    board.appendChild(r);
+    setTimeout(function(){ r.remove(); }, 650);
+  }
+
+  function ensureGlyph(c){
+    if(c.el.querySelector('.mine-glyph')) return;
+    var g = document.createElement('span');
+    g.className = 'mine-glyph';
+    g.innerHTML = '<i class="mg-s a"></i><i class="mg-s b"></i><i class="mg-s c"></i><i class="mg-s d"></i><i class="mg-core"></i>';
+    c.el.appendChild(g);
+  }
+
+  function deny(c){
+    c.el.classList.remove('deny');
+    void c.el.offsetWidth;
+    c.el.classList.add('deny');
+  }
+
+  function tap(i){
+    if(S.over) return;
+    var c = S.grid[i];
+    if(c.open){
+      if(c.adj > 0) chord(i);
+      return;
+    }
+    if(c.flag) return;
+    if(!S.placed){
+      placeMines(i);
+      startTimer();
+    }
+    if(c.mine){
+      c.open = true;
+      S.revealed++;
+      lose(i, i);
+      return;
+    }
+    var list = flood(i);
+    animateReveal(list, i);
+    ring(i, false);
+    updateHUD();
+    if(S.revealed === S.total - S.mines) win();
+  }
+
+  function chord(i){
+    if(S.over) return;
+    var c = S.grid[i];
+    if(!c.open || c.adj === 0) return;
+    var flags = 0, closed = [];
+    neighbors(i, function(j){
+      var g = S.grid[j];
+      if(g.flag) flags++;
+      else if(!g.open) closed.push(j);
+    });
+    if(flags !== c.adj){ deny(c); return; }
+    if(!closed.length) return;
+    var boom = -1;
+    for(var k=0;k<closed.length;k++){
+      if(S.grid[closed[k]].mine){ boom = closed[k]; break; }
+    }
+    if(boom >= 0){
+      S.grid[boom].open = true;
+      S.revealed++;
+      lose(boom, i);
+      return;
+    }
+    var all = [];
+    for(var m=0;m<closed.length;m++){
+      var res = flood(closed[m]);
+      all = all.concat(res);
+    }
+    animateReveal(all, i);
+    ring(i, false);
+    updateHUD();
+    if(S.revealed === S.total - S.mines) win();
+  }
+
+  function lose(hit, origin){
+    if(S.over) return;
+    S.over = true;
+    S.won = false;
+    stopTimer();
+    var or = Math.floor(origin/S.cols), oc = origin%S.cols;
+    S.grid.forEach(function(c, i){
+      if(c.mine){
+        if(c.flag) return;
+        c.open = true;
+        var r = Math.floor(i/S.cols), col = i%S.cols;
+        var dist = Math.sqrt((r-or)*(r-or) + (col-oc)*(col-oc));
+        var delay = Math.min(600, dist*30 + Math.random()*30);
+        c.el.style.setProperty('--d', delay+'ms');
+        ensureGlyph(c);
+        c.el.classList.add('mine-shown');
+        if(i === hit) c.el.classList.add('boom');
+      } else if(c.flag){
+        c.el.classList.add('wrong');
+      }
+    });
+    ring(origin, true);
+    board.classList.remove('shake'); void board.offsetWidth; board.classList.add('shake');
+    updateHUD();
+    setTimeout(function(){ showOverlay(false, false); }, 1000);
+  }
+
+  function win(){
+    if(S.over) return;
+    S.over = true;
+    S.won = true;
+    stopTimer();
+    var all = store.get(BEST_KEY);
+    var k = bestKey();
+    var prev = all[k];
+    var record = (prev == null) || (S.elapsed < prev);
+    if(record){ all[k] = S.elapsed; store.set(BEST_KEY, all); }
+    updateBest();
+    board.classList.add('won');
+    var placed = 0;
+    S.grid.forEach(function(c, i){
+      if(c.mine && !c.flag){
+        var d = 150 + placed*28;
+        placed++;
+        setTimeout(function(){ if(S.over && S.won) setFlag(i, true); }, d);
+      }
+    });
+    setTimeout(function(){ showOverlay(true, record); }, 650 + Math.min(placed*28, 700));
+  }
+
+  function statRow(label, val){
+    var d = document.createElement('div');
+    d.className = 'srow';
+    var s = document.createElement('span');
+    s.textContent = label;
+    var b = document.createElement('b');
+    b.textContent = val;
+    d.appendChild(s);
+    d.appendChild(b);
+    return d;
+  }
+
+  function showOverlay(won, record){
+    ovTitle.textContent = won ? 'Field cleared' : 'Direct hit';
+    ovTitle.className = 'ov-title ' + (won ? 'win' : 'lose');
+    ovSub.textContent = won
+      ? 'Every mine accounted for. Clean sweep.'
+      : 'One wrong step. The field keeps its secret.';
+    ovRecord.innerHTML = '';
+    if(won && record && S.elapsed > 0){
+      var pill = document.createElement('span');
+      pill.className = 'record';
+      pill.textContent = 'new record';
+      ovRecord.appendChild(pill);
+    }
+    ovStats.innerHTML = '';
+    var best = store.get(BEST_KEY)[bestKey()];
+    ovStats.appendChild(statRow('Time', fmt(S.elapsed)));
+    ovStats.appendChild(statRow('Best', best != null ? fmt(best) : '—'));
+    ovStats.appendChild(statRow('Field', S.rows + '×' + S.cols));
+    ovStats.appendChild(statRow(won ? 'Mines' : 'Mines left', won ? S.mines : (S.mines - S.flags)));
+    overlay.classList.add('show');
+  }
+
+  function resetGame(){
+    newGame(S.rows, S.cols, S.mines, S.label);
+  }
+
+  chipsEl.addEventListener('click', function(e){
+    var b = e.target.closest('.chip');
+    if(!b) return;
+    var d = b.dataset.d;
+    var all = chipsEl.querySelectorAll('.chip');
+    for(var i=0;i<all.length;i++) all[i].classList.toggle('is-active', all[i] === b);
+    if(d === 'custom'){
+      customPanel.hidden = false;
+      applyCustom();
+    } else {
+      customPanel.hidden = true;
+      var p = PRESETS[d];
+      newGame(p.r, p.c, p.m, d === 'easy' ? 'Easy' : 'Medium');
+    }
+  });
+
+  function applyCustom(){
+    var r = clampInt(parseFloat(cRows.value), 5, 24);
+    var c = clampInt(parseFloat(cCols.value), 5, 30);
+    var total = r*c;
+    var mMax = total - Math.min(9, total-1);
+    var m = clampInt(parseFloat(cMines.value), 1, mMax);
+    cRows.value = r; cCols.value = c; cMines.value = m;
+    newGame(r, c, m, 'Custom');
+  }
+
+  customPanel.addEventListener('submit', function(e){
+    e.preventDefault();
+    applyCustom();
+  });
+  cRows.addEventListener('change', applyCustom);
+  cCols.addEventListener('change', applyCustom);
+  cMines.addEventListener('change', applyCustom);
+
+  resetBtn.addEventListener('click', function(){
+    resetBtn.classList.remove('spin');
+    void resetBtn.offsetWidth;
+    resetBtn.classList.add('spin');
+    setTimeout(resetGame, 120);
+  });
+
+  againBtn.addEventListener('click', function(){
+    overlay.classList.remove('show');
+    resetGame();
+  });
+  closeBtn.addEventListener('click', function(){
+    overlay.classList.remove('show');
+  });
+
+  board.addEventListener('click', function(e){
+    var el = e.target.closest('.cell');
+    if(!el || !S) return;
+    tap(parseInt(el.dataset.i, 10));
+  });
+
+  board.addEventListener('contextmenu', function(e){
+    e.preventDefault();
+    if(Date.now() - lastTouchFlag < 800) return;
+    var el = e.target.closest('.cell');
+    if(!el || !S) return;
+    var i = parseInt(el.dataset.i, 10);
+    var c = S.grid[i];
+    if(S.over || c.open) return;
+    setFlag(i, !c.flag);
+  });
+
+  board.addEventListener('mousedown', function(e){
+    if(e.button === 1) e.preventDefault();
+  });
+  board.addEventListener('auxclick', function(e){
+    if(e.button !== 1) return;
+    e.preventDefault();
+    var el = e.target.closest('.cell');
+    if(!el || !S) return;
+    chord(parseInt(el.dataset.i, 10));
+  });
+
+  var touchTimer = null, touchStart = null, touchMoved = false, touchHandled = false, touchCell = -1, touchTime = 0, pressingEl = null;
+
+  function clearPress(){
+    if(pressingEl){ pressingEl.classList.remove('pressing'); pressingEl = null; }
+  }
+
+  board.addEventListener('touchstart', function(e){
+    if(e.touches.length !== 1) return;
+    var t = e.touches[0];
+    touchStart = { x:t.clientX, y:t.clientY };
+    touchTime = Date.now();
+    touchMoved = false;
+    touchHandled = false;
+    var el = document.elementFromPoint(t.clientX, t.clientY);
+    el = el ? el.closest('.cell') : null;
+    touchCell = el ? parseInt(el.dataset.i, 10) : -1;
+    if(el){ pressingEl = el; el.classList.add('pressing'); }
+    clearTimeout(touchTimer);
+    touchTimer = setTimeout(function(){
+      if(touchCell >= 0 && S && !S.over){
+        var c = S.grid[touchCell];
+        if(!c.open && !c.flag){
+          setFlag(touchCell, true);
+          lastTouchFlag = Date.now();
+          if(navigator.vibrate) navigator.vibrate(12);
+        }
+        touchHandled = true;
+        clearPress();
+      }
+    }, 380);
+  }, { passive:true });
+
+  board.addEventListener('touchmove', function(e){
+    if(!touchStart) return;
+    var t = e.touches[0];
+    var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+    if(dx*dx + dy*dy > 144){
+      touchMoved = true;
+      clearTimeout(touchTimer);
+      clearPress();
+    }
+  }, { passive:true });
+
+  board.addEventListener('touchend', function(e){
+    clearTimeout(touchTimer);
+    clearPress();
+    if(touchMoved || !touchStart){ touchStart = null; return; }
+    var dt = Date.now() - touchTime;
+    touchStart = null;
+    if(touchHandled){
+      touchHandled = false;
+      e.preventDefault();
+      return;
+    }
+    if(dt < 350 && touchCell >= 0){
+      e.preventDefault();
+      tap(touchCell);
+    }
+  }, { passive:false });
+
+  board.addEventListener('touchcancel', function(){
+    clearTimeout(touchTimer);
+    clearPress();
+    touchStart = null;
+  }, { passive:true });
+
+  window.addEventListener('keydown', function(e){
+    var tag = (e.target && e.target.tagName) || '';
+    if(tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if(e.key === 'r' || e.key === 'R'){ resetBtn.click(); }
+    else if(e.key === 'Escape'){ overlay.classList.remove('show'); }
+  });
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', layout);
+
+  newGame(PRESETS.easy.r, PRESETS.easy.c, PRESETS.easy.m, 'Easy');
+})();
+</script>
+</body>
+</html>

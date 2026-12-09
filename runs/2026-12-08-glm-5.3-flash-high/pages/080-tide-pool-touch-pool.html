@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Lives in the Gap Between Tides</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#39413E}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default}
+.caption{position:fixed;top:max(16px,env(safe-area-inset-top));left:18px;max-width:min(360px,72vw);pointer-events:none;color:#EAF2EE;text-shadow:0 1px 14px rgba(8,18,18,.6)}
+.caption h1{font:italic 600 clamp(19px,3.4vw,30px)/1.15 Georgia,'Times New Roman',serif;margin:0 0 7px;letter-spacing:.01em}
+.caption p{font:italic 400 clamp(12px,1.8vw,15px)/1.4 Georgia,'Times New Roman',serif;margin:0;color:rgba(234,242,238,.85)}
+.hint{position:fixed;right:18px;bottom:86px;font:500 11px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.06em;color:rgba(234,242,238,.75);text-shadow:0 1px 8px rgba(8,18,18,.6);pointer-events:none;animation:hintFade 1.2s ease 8s forwards}
+@keyframes hintFade{to{opacity:0}}
+.controls{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;padding:10px 18px;background:rgba(14,21,22,.52);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(234,242,238,.16);border-radius:999px;max-width:calc(100vw - 20px);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#DFE9E4}
+.lbl{font-size:10px;font-weight:600;letter-spacing:.2em}
+.tick{font-size:9px;font-weight:500;letter-spacing:.12em;color:rgba(223,233,228,.6)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:clamp(120px,36vw,300px);height:22px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#5CC8D7,#7A6A55)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#EAF2EE;border:2px solid #26302E;margin-top:-6px;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#5CC8D7,#7A6A55)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#EAF2EE;border:2px solid #26302E;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+#nightBtn{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid rgba(234,242,238,.3);background:rgba(234,242,238,.06);color:#DFE9E4;font:600 10px/1 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.18em;cursor:pointer}
+#nightBtn .dot{width:8px;height:8px;border-radius:50%;background:#39494A;transition:background .4s,box-shadow .4s}
+#nightBtn.on .dot{background:#BFD9E8;box-shadow:0 0 9px #BFD9E8}
+@media (max-width:420px){.controls{border-radius:18px;gap:10px;padding:10px 12px}.hint{bottom:110px;right:12px}}
+</style>
+</head>
+<body>
+<canvas id="pool"></canvas>
+<header class="caption">
+  <h1>What Lives in the Gap Between Tides</h1>
+  <p>&mdash; between high and low, a crowded republic</p>
+</header>
+<div class="hint">touch a creature &middot; fish flee your shadow</div>
+<div class="controls">
+  <span class="lbl">TIDE</span>
+  <span class="tick">HIGH</span>
+  <input type="range" id="tide" min="0" max="100" value="40" aria-label="Tide level, high to low">
+  <span class="tick">LOW</span>
+  <button id="nightBtn" aria-pressed="false"><span class="dot"></span><span class="txt">NIGHT</span></button>
+</div>
+<script>
+const canvas=document.getElementById('pool'),ctx=canvas.getContext('2d');
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+const rgba=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+const angDiff=(a,b)=>{let d=(a-b)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d;};
+function mulberry32(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const ROCK=[85,96,92],ROCK_N=[33,40,42],WATER=[92,200,215],WATER_N=[36,104,126];
+const BARN=[201,196,184],AN1=[232,141,103],AN2=[142,92,122],SHELL=[217,119,46];
+const WEED=[62,92,70],WEED_DRY=[126,120,96],SKY=[191,217,232];
+const F_TOP=[40,68,78],F_BELLY=[205,226,236];
+let W,H,cx,cy,maxR,minR,R=0,T=0;
+let tideTarget=0.6,tideK=0.6,nightTarget=0,nightK=0;
+let rocks=[],pebbles=[],barns=[],anems=[],limpets=[],weeds=[],hermits=[],fishes=[],glints=[],ripples=[];
+let activeMeet=null;
+const px={x:-999,y:-999,last:-99,down:false};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TS=RM?0.45:1;
+const calcR=()=>minR+(maxR-minR)*tideK;
+function layout(){
+  W=innerWidth;H=innerHeight;
+  const d=Math.min(devicePixelRatio||1,2);
+  canvas.width=W*d;canvas.height=H*d;
+  ctx.setTransform(d,0,0,d,0,0);
+  cx=W/2;cy=H*0.54;
+  maxR=Math.min(W,H)*0.46;minR=maxR*0.42;
+  R=calcR();
+  const rnd=mulberry32(80);
+  rocks=[];pebbles=[];barns=[];anems=[];limpets=[];weeds=[];hermits=[];fishes=[];
+  const nR=Math.max(11,Math.round((W+H)/150));
+  for(let i=0;i<nR;i++){
+    const a=i/nR*TAU+rnd()*0.3,rr=maxR*(1.05+rnd()*0.26);
+    const rx=maxR*(0.10+rnd()*0.13),ry=rx*(0.55+rnd()*0.5);
+    rocks.push({x:cx+Math.cos(a)*rr*1.18,y:cy+Math.sin(a)*rr*0.96,rx,ry,rot:rnd()*TAU,sh:rnd(),j:Array.from({length:10},()=>rnd()*0.5-0.25),inner:false});
+  }
+  for(let i=0;i<4;i++){
+    const a=rnd()*TAU,rr=maxR*(0.5+rnd()*0.32);
+    const rx=maxR*(0.05+rnd()*0.055),ry=rx*(0.7+rnd()*0.4);
+    rocks.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,rx,ry,rot:rnd()*TAU,sh:rnd(),j:Array.from({length:10},()=>rnd()*0.5-0.25),inner:true});
+  }
+  for(let i=0;i<46;i++)pebbles.push({x:rnd()*W,y:rnd()*H,r:1+rnd()*3,tone:rnd()});
+  const hosts=[];
+  rocks.forEach((r,i)=>{if(i%3===1||r.inner)hosts.push(r);});
+  for(const r of hosts){
+    const n=4+rnd()*5|0;
+    for(let k=0;k<n;k++){
+      const bx=r.x+(rnd()*2-1)*r.rx*0.65,by=r.y+(rnd()*2-1)*r.ry*0.65;
+      barns.push({x:bx,y:by,r:2.4+rnd()*2.6,ph:rnd()*TAU});
+    }
+  }
+  for(let i=0;i<6;i++){
+    const a=rnd()*TAU,rr=maxR*(0.32+rnd()*0.62);
+    const x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
+    const n=12+rnd()*5|0,tents=[];
+    for(let j=0;j<n;j++)tents.push({ang:j/n*TAU+rnd()*0.25,len:12+rnd()*14,ph:rnd()*TAU,c:rnd()<0.5?AN1:AN2,w:1.6+rnd()*1.4});
+    anems.push({x,y,base:5+rnd()*4,tents,emerge:1,state:'idle',timer:0,wet:1});
+  }
+  for(let i=0;i<7;i++){
+    const a=rnd()*TAU,rr=maxR*(0.3+rnd()*0.66);
+    limpets.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,r:4.5+rnd()*4,ph:rnd()*TAU,clampK:0,clampT:0,wet:1});
+  }
+  for(let i=0;i<11;i++){
+    const a=rnd()*TAU,rr=maxR*(0.58+rnd()*0.38);
+    const blades=[];
+    for(let b=0;b<3;b++)blades.push({len:maxR*(0.08+rnd()*0.10),ph:rnd()*TAU,wd:2+rnd()*2.5,a:0.5+rnd()*0.4});
+    weeds.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,ang:rnd()*TAU,ph:rnd()*TAU,blades,wet:1});
+  }
+  for(let i=0;i<2;i++){
+    const a=rnd()*TAU,rr=maxR*0.5;
+    hermits.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,dir:rnd()*TAU,sp:0.7+rnd()*0.5,seed:rnd()*10,walkPhase:0,state:'walk',t:0,cool:0,pulse:0,shell:{r:12-i*3,tone:rnd()},wet:1});
+  }
+  for(let i=0;i<7;i++){
+    const a=rnd()*TAU,rr=Math.random()*maxR*0.65;
+    fishes.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,ang:rnd()*TAU,sc:0.7+rnd()*0.6,ph:rnd()*TAU,speedNow:0});
+  }
+}
+function updateWet(c,dt){
+  const target=Math.hypot(c.x-cx,c.y-cy)<R-3?1:0;
+  c.wet+=(target-c.wet)*Math.min(1,dt*1.6);
+}
+function updateAnem(a,dt){
+  updateWet(a,dt);
+  if(a.state==='in'){a.emerge-=dt*2.4;if(a.emerge<=0){a.emerge=0;a.state='wait';a.timer=2.5+Math.random()*3;}}
+  else if(a.state==='wait'){a.timer-=dt;if(a.timer<=0)a.state='out';}
+  else if(a.state==='out'){a.emerge=Math.min(1,a.emerge+dt*0.16);if(a.emerge>=1)a.state='idle';}
+}
+function updateLimpet(l,dt){
+  updateWet(l,dt);
+  l.clampT-=dt;
+  const tgt=l.clampT>0?1:0;
+  l.clampK+=(tgt-l.clampK)*Math.min(1,dt*7);
+}
+function updateHermit(h,dt){
+  updateWet(h,dt);
+  h.pulse=Math.max(0,h.pulse-dt*2.5);
+  h.cool=Math.max(0,h.cool-dt);
+  if(h.state==='meet')return;
+  if(h.state==='hide'){h.t-=dt;if(h.t<=0)h.state='walk';return;}
+  const f=lerp(0.07,1,h.wet);
+  const dc=Math.hypot(h.x-cx,h.y-cy);
+  if(dc>maxR*0.92){const want=Math.atan2(cy-h.y,cx-h.x);h.dir+=angDiff(want,h.dir)*Math.min(1,dt*3);}
+  h.dir+=Math.sin(T*0.6+h.seed)*0.55*dt+(Math.random()-0.5)*0.7*dt;
+  const v=h.sp*26*f;
+  h.x+=Math.cos(h.dir)*v*dt;h.y+=Math.sin(h.dir)*v*dt;
+  h.walkPhase+=v*dt*0.42;
+  h.x=clamp(h.x,12,W-12);h.y=clamp(h.y,12,H-12);
+}
+function updateFish(f,dt){
+  let sp=26*f.sc;
+  const pd=Math.hypot(f.x-px.x,f.y-px.y);
+  const ps=pointerStrength();
+  if(ps>0.05&&pd<95){
+    const away=Math.atan2(f.y-px.y,f.x-px.x);
+    f.ang+=angDiff(away+Math.sin(T*3+f.ph)*0.4,f.ang)*Math.min(1,dt*8);
+    sp*=3.4;
+  }else{
+    f.ang+=Math.sin(T*0.8+f.ph)*1.2*dt+(Math.random()-0.5)*0.8*dt;
+  }
+  const dc=Math.hypot(f.x-cx,f.y-cy);
+  if(dc>R*0.85){const want=Math.atan2(cy-f.y,cx-f.x);f.ang+=angDiff(want,f.ang)*Math.min(1,dt*4);sp*=1.6;}
+  f.speedNow=sp;
+  f.x+=Math.cos(f.ang)*sp*dt;f.y+=Math.sin(f.ang)*sp*dt;
+  if(f.x<8){f.x=8;f.ang=Math.PI-f.ang;}
+  if(f.x>W-8){f.x=W-8;f.ang=Math.PI-f.ang;}
+  if(f.y<8){f.y=8;f.ang=-f.ang;}
+  if(f.y>H-8){f.y=H-8;f.ang=-f.ang;}
+}
+function update(dt){
+  R=calcR();
+  tideK+=(tideTarget-tideK)*Math.min(1,dt*0.55);
+  nightK+=(nightTarget-nightK)*Math.min(1,dt*1.4);
+  R=calcR();
+  for(const a of anems)updateAnem(a,dt);
+  for(const l of limpets)updateLimpet(l,dt);
+  for(const h of hermits)updateHermit(h,dt);
+  for(const w of weeds)updateWet(w,dt);
+  for(const f of fishes)updateFish(f,dt);
+  if(activeMeet){
+    activeMeet.t-=dt;
+    if(activeMeet.t<=0){
+      const[a,b]=activeMeet.pair;
+      const s=a.shell;a.shell=b.shell;b.shell=s;
+      a.pulse=b.pulse=1;
+      a.state=b.state='walk';a.cool=b.cool=9;
+      a.dir=Math.atan2(a.y-b.y,a.x-b.x)+(Math.random()-0.5);
+      b.dir=Math.atan2(b.y-a.y,b.x-a.x)+(Math.random()-0.5);
+      activeMeet=null;
+    }
+  }else if(hermits.length===2){
+    const[a,b]=hermits;
+    if(a.state==='walk'&&b.state==='walk'&&a.cool<=0&&b.cool<=0&&Math.hypot(a.x-b.x,a.y-b.y)<28){
+      a.state=b.state='meet';
+      a.dir=Math.atan2(b.y-a.y,b.x-a.x);b.dir=Math.atan2(a.y-b.y,a.x-b.x);
+      activeMeet={pair:[a,b],t:1.25};
+    }
+  }
+  if(Math.random()<dt*7*(1-nightK*0.45)){
+    for(let k=0;k<3;k++){
+      const a=Math.random()*TAU,rr=Math.sqrt(Math.random())*R*0.9;
+      glints.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,life:1,sz:2+Math.random()*4});
+      break;
+    }
+  }
+  for(let i=glints.length-1;i>=0;i--){glints[i].life-=dt*1.3;if(glints[i].life<=0)glints.splice(i,1);}
+  for(let i=ripples.length-1;i>=0;i--){
+    const r=ripples[i];r.r+=dt*80;
+    if(r.r>r.max)ripples.splice(i,1);
+  }
+}
+function pointerStrength(){
+  const ago=T-px.last;
+  return Math.max(px.down?1:0,px.last<0?0:Math.exp(-ago*1.4));
+}
+function waterPath(r){
+  ctx.beginPath();
+  const n=72;
+  for(let i=0;i<=n;i++){
+    const a=i/n*TAU;
+    const rr=r*(1+0.025*Math.sin(a*3+T*0.7*TS)+0.018*Math.sin(a*7-T*1.1*TS)+0.012*Math.sin(a*11+T*1.7*TS));
+    const x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  }
+  ctx.closePath();
+}
+function caustics(r,clip){
+  ctx.save();
+  if(clip){waterPath(r);ctx.clip();}
+  ctx.globalCompositeOperation='lighter';
+  const n=clip?7:5;
+  const alpha=(clip?0.05+0.05*(1-tideK):0.024)*(1-nightK*0.55);
+  const col=mix([214,242,248],SKY,nightK);
+  const refr=1+(1-tideK)*0.5;
+  const off=(1-tideK)*80;
+  ctx.strokeStyle=rgba(col,alpha);
+  for(let i=0;i<n;i++){
+    ctx.lineWidth=1+(i%3);
+    ctx.beginPath();
+    for(let x=-20;x<=W+20;x+=10){
+      const y=cy+Math.sin(x*0.012*refr+T*(0.5+i*0.13)*TS+i*2.1)*(28+i*6)*refr-off+Math.sin(x*0.031-T*0.9*TS+i)*14;
+      x<=-20?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  for(let i=0;i<n;i++){
+    ctx.lineWidth=1+(i%3);
+    ctx.beginPath();
+    for(let y=-20;y<=H+20;y+=10){
+      const x=cx+Math.sin(y*0.014*refr-T*(0.4+i*0.11)*TS+i*1.7)*(24+i*5)*refr+off*0.6+Math.sin(y*0.027+T*0.7*TS+i)*10;
+      y<=-20?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawRock(r,rockCol){
+  ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot);
+  const base=mix(rockCol,[0,0,0],0.12+r.sh*0.15);
+  const g=ctx.createRadialGradient(-r.rx*0.35,-r.ry*0.35,r.ry*0.15,0,0,Math.max(r.rx,r.ry)*1.1);
+  g.addColorStop(0,rgba(mix(base,[255,255,255],0.12)));
+  g.addColorStop(1,rgba(mix(base,[0,0,0],0.3)));
+  ctx.fillStyle=g;
+  ctx.beginPath();
+  const m=r.j.length;
+  for(let i=0;i<=m;i++){
+    const a=i/m*TAU,k=1+r.j[i%m];
+    const x=Math.cos(a)*r.rx*k,y=Math.sin(a)*r.ry*k;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  }
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=rgba([18,24,23],0.25);ctx.lineWidth=1;ctx.stroke();
+  ctx.restore();
+}
+function drawBarn(b,waterCol){
+  const sub=Math.hypot(b.x-cx,b.y-cy)<R;
+  const c=mix(BARN,waterCol,sub?0.22:0);
+  ctx.fillStyle=rgba(c);ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.fill();
+  ctx.fillStyle=rgba(mix(c,[40,44,42],0.45));ctx.beginPath();ctx.arc(b.x,b.y,b.r*0.55,0,TAU);ctx.fill();
+  ctx.fillStyle=rgba(mix(c,[255,255,255],0.4),0.7);ctx.beginPath();ctx.arc(b.x-b.r*0.3,b.y-b.r*0.3,b.r*0.22,0,TAU);ctx.fill();
+}
+function drawWeed(w){
+  const wet=w.wet;
+  ctx.lineCap='round';
+  for(const b of w.blades){
+    const sway=Math.sin(T*0.8*TS+b.ph)*(10+16*wet)+Math.sin(T*0.33*TS+w.ph)*8*wet;
+    const dx=Math.cos(w.ang),dy=Math.sin(w.ang),pxx=-dy,pyy=dx;
+    const L=b.len*(0.6+0.4*wet);
+    const tx=dx*L+pxx*sway,ty=dy*L+pyy*sway;
+    const mx2=dx*L*0.5+pxx*sway*0.4,my2=dy*L*0.5+pyy*sway*0.4;
+    ctx.strokeStyle=rgba(mix(WEED,WEED_DRY,1-wet),b.a);
+    ctx.lineWidth=b.wd;
+    ctx.beginPath();ctx.moveTo(w.x,w.y);ctx.quadraticCurveTo(w.x+mx2,w.y+my2,w.x+tx,w.y+ty);ctx.stroke();
+  }
+}
+function drawLimpet(l){
+  const k=l.clampK,br=1+0.03*Math.sin(T*2*TS+l.ph)*(1-k);
+  ctx.save();ctx.translate(l.x,l.y);ctx.scale(br,br*(1-0.22*k));
+  const col=mix(BARN,[150,146,136],0.3*(1-l.wet));
+  const g=ctx.createRadialGradient(-l.r*0.25,-l.r*0.25,l.r*0.15,0,0,l.r);
+  g.addColorStop(0,rgba(mix(col,[255,255,255],0.35)));
+  g.addColorStop(1,rgba(mix(col,[30,34,32],0.45)));
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,0,l.r,l.r*0.85,0,0,TAU);ctx.fill();
+  ctx.strokeStyle=rgba(mix(col,[30,34,32],0.5),0.7);ctx.lineWidth=1;
+  for(let i=0;i<7;i++){
+    const a=i/7*TAU+l.ph;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*l.r*0.85,Math.sin(a)*l.r*0.7);ctx.stroke();
+  }
+  ctx.strokeStyle=rgba(mix(col,[30,34,32],0.55),0.8);
+  ctx.beginPath();ctx.ellipse(0,0,l.r,l.r*0.85,0,0,TAU);ctx.stroke();
+  ctx.restore();
+}
+function drawAnem(a){
+  const dry=1-a.wet;
+  ctx.save();ctx.translate(a.x,a.y);
+  ctx.fillStyle=rgba(mix(mix(AN2,[40,30,36],0.45),[150,140,130],0.4*dry));
+  ctx.beginPath();ctx.ellipse(0,0,a.base,a.base*0.75,0,0,TAU);ctx.fill();
+  ctx.fillStyle=rgba(mix(AN1,[120,60,50],0.35),0.9);
+  ctx.beginPath();ctx.ellipse(0,0,a.base*0.55,a.base*0.4,0,0,TAU);ctx.fill();
+  if(nightK>0.03){ctx.shadowColor='rgba(191,232,240,0.9)';ctx.shadowBlur=7*nightK;}
+  ctx.lineCap='round';
+  for(const t of a.tents){
+    const sway=Math.sin(T*1.4*TS+t.ph)*(0.35*a.wet+0.05);
+    const ang=t.ang+sway*0.6;
+    const len=t.len*a.emerge*(1+0.09*Math.sin(T*2*TS+t.ph));
+    if(len<0.5)continue;
+    const tx=Math.cos(ang)*len,ty=Math.sin(ang)*len;
+    const pxx=-Math.sin(ang),pyy=Math.cos(ang);
+    const swx=pxx*sway*len*0.4,swy=pyy*sway*len*0.4;
+    const col=mix(t.c,[150,140,130],0.4*dry);
+    ctx.strokeStyle=rgba(col,0.92);ctx.lineWidth=t.w;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(tx*0.45+swx,ty*0.45+swy,tx,ty);ctx.stroke();
+    ctx.fillStyle=rgba(mix(col,[255,255,255],0.25));
+    ctx.beginPath();ctx.arc(tx,ty,1.9*a.emerge+0.4,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+}
+function drawHermit(h){
+  const c=mix(SHELL,[176,84,52],h.shell.tone);
+  const r=h.shell.r*(1+0.25*h.pulse);
+  ctx.save();ctx.translate(h.x,h.y);
+  if(h.state!=='hide'){
+    const moving=h.state==='walk'&&h.wet>0.2;
+    ctx.strokeStyle=rgba([96,52,32],0.9);ctx.lineWidth=2;ctx.lineCap='round';
+    for(const s of[-1,1])for(let i=0;i<3;i++){
+      const la=h.dir+s*(0.55+i*0.5)+(moving?Math.sin(h.walkPhase*8+i*2.1+s)*0.22:0);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(la)*r*0.5,Math.sin(la)*r*0.5);
+      ctx.lineTo(Math.cos(la)*r*1.25,Math.sin(la)*r*1.25);
+      ctx.stroke();
+    }
+    ctx.fillStyle=rgba([140,62,38]);
+    for(const s of[-1,1]){
+      const ca=h.dir+s*0.38;
+      ctx.beginPath();ctx.arc(Math.cos(ca)*r*0.95,Math.sin(ca)*r*0.95,2.6,0,TAU);ctx.fill();
+    }
+    ctx.fillStyle='rgba(20,26,28,0.95)';
+    for(const s of[-1,1]){
+      const ea=h.dir+s*0.16;
+      ctx.beginPath();ctx.arc(Math.cos(ea)*r*1.06,Math.sin(ea)*r*1.06,1.1,0,TAU);ctx.fill();
+    }
+  }
+  const g=ctx.createRadialGradient(-r*0.3,-r*0.3,r*0.15,0,0,r);
+  g.addColorStop(0,rgba(mix(c,[255,255,255],0.3)));
+  g.addColorStop(1,rgba(mix(c,[0,0,0],0.25)));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();
+  ctx.strokeStyle=rgba(mix(c,[0,0,0],0.4));ctx.lineWidth=Math.max(1.4,r*0.14);
+  ctx.beginPath();
+  for(let a2=0;a2<4.2;a2+=0.2){
+    const rr=r*(1-a2/4.8);
+    const x=Math.cos(a2+0.6)*rr*0.85,y=Math.sin(a2+0.6)*rr*0.85;
+    a2===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  ctx.fillStyle=rgba(mix(c,[0,0,0],0.5));
+  ctx.beginPath();ctx.arc(Math.cos(h.dir)*r*0.8,Math.sin(h.dir)*r*0.8,r*0.34,0,TAU);ctx.fill();
+  ctx.restore();
+}
+function drawFish(f,overlay){
+  const sc=f.sc,L=10*sc;
+  ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.ang);
+  if(overlay){
+    ctx.fillStyle='rgba(228,242,248,0.3)';
+    ctx.beginPath();ctx.ellipse(0,0,L*0.55,L*0.2,0,0,TAU);ctx.fill();
+    ctx.restore();return;
+  }
+  const wag=Math.sin(T*11*TS+f.ph)*(0.45+(f.speedNow>60?0.35:0));
+  ctx.fillStyle=rgba(F_TOP,0.85);
+  ctx.beginPath();
+  ctx.moveTo(-L*0.4,0);
+  ctx.lineTo(-L*0.95,-L*0.3+wag*4);
+  ctx.lineTo(-L*0.95,L*0.3+wag*4);
+  ctx.closePath();ctx.fill();
+  const g=ctx.createLinearGradient(0,-L*0.25,0,L*0.25);
+  g.addColorStop(0,rgba(F_TOP));g.addColorStop(1,rgba(F_BELLY));
+  ctx.fillStyle=g;
+  ctx.beginPath();ctx.ellipse(0,0,L*0.55,L*0.22,0,0,TAU);ctx.fill();
+  ctx.fillStyle='rgba(20,30,34,0.9)';
+  ctx.beginPath();ctx.arc(L*0.38,-L*0.05,1.1,0,TAU);ctx.fill();
+  ctx.restore();
+}
+function draw(){
+  const rockCol=mix(ROCK,ROCK_N,nightK);
+  const waterCol=mix(WATER,WATER_N,nightK);
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,rgba(mix(rockCol,[255,255,255],0.06)));
+  g.addColorStop(1,rgba(mix(rockCol,[0,0,0],0.32)));
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const p of pebbles){
+    ctx.fillStyle=rgba(mix(rockCol,p.tone>0.5?[255,255,255]:[0,0,0],0.12+0.12*p.tone));
+    ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*0.7,p.tone*TAU,0,TAU);ctx.fill();
+  }
+  for(const r of rocks)drawRock(r,rockCol);
+  caustics(R,false);
+  for(const b of barns)drawBarn(b,waterCol);
+  for(const w of weeds)drawWeed(w);
+  for(const l of limpets)drawLimpet(l);
+  for(const a of anems)drawAnem(a);
+  for(const h of hermits)drawHermit(h);
+  for(const f of fishes)drawFish(f,false);
+  waterPath(R);
+  const wg=ctx.createRadialGradient(cx,cy,R*0.1,cx,cy,R);
+  wg.addColorStop(0,rgba(mix(waterCol,[16,64,86],0.35),0.82));
+  wg.addColorStop(0.75,rgba(waterCol,0.62));
+  wg.addColorStop(1,rgba(mix(waterCol,[255,255,255],0.25),0.42));
+  ctx.fillStyle=wg;ctx.fill();
+  ctx.save();
+  waterPath(R);ctx.clip();
+  const sg=ctx.createLinearGradient(0,cy-R,0,cy-R*0.2);
+  sg.addColorStop(0,rgba(SKY,0.3*(0.4+0.6*tideK)*(1-nightK*0.7)));
+  sg.addColorStop(1,rgba(SKY,0));
+  ctx.fillStyle=sg;ctx.fillRect(cx-R,cy-R,2*R,R*0.9);
+  const ps=pointerStrength();
+  const pin=Math.hypot(px.x-cx,px.y-cy)<R;
+  if(ps>0.02&&pin){
+    const dg=ctx.createRadialGradient(px.x,px.y,4,px.x,px.y,70);
+    dg.addColorStop(0,rgba([8,26,32],0.3*ps));
+    dg.addColorStop(1,'rgba(8,26,32,0)');
+    ctx.fillStyle=dg;
+    ctx.beginPath();ctx.arc(px.x,px.y,70,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+  caustics(R,true);
+  waterPath(R);
+  ctx.strokeStyle=rgba(mix(waterCol,[255,255,255],0.5),0.35);
+  ctx.lineWidth=2;ctx.stroke();
+  for(const f of fishes)drawFish(f,true);
+  for(const gl of glints){
+    const k=Math.sin((1-gl.life)*Math.PI);
+    ctx.strokeStyle=rgba([235,248,252],0.75*k);
+    ctx.lineWidth=1;
+    const s=gl.sz*k+1;
+    ctx.beginPath();
+    ctx.moveTo(gl.x-s,gl.y);ctx.lineTo(gl.x+s,gl.y);
+    ctx.moveTo(gl.x,gl.y-s);ctx.lineTo(gl.x,gl.y+s);
+    ctx.stroke();
+  }
+  for(const rp of ripples){
+    const k=1-rp.r/rp.max;
+    ctx.strokeStyle=rgba([228,246,250],rp.a*k);
+    ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(rp.x,rp.y,rp.r,0,TAU);ctx.stroke();
+    ctx.strokeStyle=rgba([228,246,250],rp.a*k*0.5);
+    ctx.beginPath();ctx.arc(rp.x,rp.y,rp.r*0.6,0,TAU);ctx.stroke();
+  }
+  if(nightK>0.01){
+    ctx.fillStyle=rgba([8,12,16],0.28*nightK);
+    ctx.fillRect(0,0,W,H);
+  }
+}
+const tideEl=document.getElementById('tide');
+tideEl.addEventListener('input',()=>{tideTarget=1-tideEl.value/100;});
+const nightBtn=document.getElementById('nightBtn');
+nightBtn.addEventListener('click',()=>{
+  nightTarget=nightTarget?0:1;
+  nightBtn.classList.toggle('on',!!nightTarget);
+  nightBtn.querySelector('.txt').textContent=nightTarget?'DAY':'NIGHT';
+  nightBtn.setAttribute('aria-pressed',String(!!nightTarget));
+});
+function pos(e){const r=canvas.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];}
+canvas.addEventListener('pointermove',e=>{
+  [px.x,px.y]=pos(e);px.last=T;
+  let hover=false;
+  for(const a of anems)if(Math.hypot(a.x-px.x,a.y-px.y)<32)hover=true;
+  for(const l of limpets)if(Math.hypot(l.x-px.x,l.y-px.y)<26)hover=true;
+  for(const h of hermits)if(Math.hypot(h.x-px.x,h.y-px.y)<30)hover=true;
+  canvas.style.cursor=hover?'pointer':'default';
+});
+canvas.addEventListener('pointerdown',e=>{
+  const[x,y]=pos(e);
+  px.x=x;px.y=y;px.down=true;px.last=T;
+  for(const a of anems)if(Math.hypot(a.x-x,a.y-y)<34&&a.emerge>0.15)a.state='in';
+  for(const l of limpets)if(Math.hypot(l.x-x,l.y-y)<26)l.clampT=2.6;
+  for(const h of hermits)if(Math.hypot(h.x-x,h.y-y)<32&&h.state==='walk'){h.state='hide';h.t=2.2;}
+  const inWater=Math.hypot(x-cx,y-cy)<R;
+  ripples.push({x,y,r:3,max:inWater?46+Math.random()*26:24,a:inWater?0.55:0.2});
+});
+addEventListener('pointerup',()=>{px.down=false;});
+addEventListener('pointercancel',()=>{px.down=false;});
+addEventListener('resize',layout);
+layout();
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);
+  last=now;
+  T+=dt*TS;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

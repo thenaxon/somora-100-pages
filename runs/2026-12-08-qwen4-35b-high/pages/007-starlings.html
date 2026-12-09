@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Starlings</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #241b3e; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #sky {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; cursor: crosshair;
+  }
+  .title {
+    position: fixed; top: 14px; left: 18px; z-index: 2;
+    font-size: 11px; letter-spacing: .44em; text-transform: uppercase;
+    color: rgba(244, 232, 208, .5); pointer-events: none;
+  }
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 2;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(18, 14, 30, .58);
+    border-top: 1px solid rgba(244, 232, 208, .12);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .ctl {
+    display: flex; align-items: center; gap: 9px;
+    color: rgba(244, 232, 208, .78);
+    font-size: 11px; letter-spacing: .13em; text-transform: uppercase;
+  }
+  .ctl input[type="range"] {
+    width: 118px; accent-color: #e2725b; cursor: pointer;
+  }
+  #scatter {
+    font: inherit; font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: #f4e8d0; background: transparent;
+    border: 1px solid rgba(244, 232, 208, .35); border-radius: 999px;
+    padding: 7px 18px; cursor: pointer;
+  }
+  #scatter:hover { background: rgba(226, 114, 91, .18); border-color: rgba(226, 114, 91, .7); }
+  #scatter:active { transform: translateY(1px); }
+  .cap {
+    margin-left: auto; font-size: 11px; letter-spacing: .06em;
+    color: #9c8db1;
+  }
+  @media (max-width: 640px) {
+    .ctl input[type="range"] { width: 82px; }
+    .cap { flex-basis: 100%; margin: 0; text-align: center; order: 9; }
+    .bar { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="title" aria-hidden="true">Starlings</div>
+<div class="bar">
+  <label class="ctl"><span>Cohesion</span><input id="coh" type="range" min="0" max="100" value="55"></label>
+  <label class="ctl"><span>Alignment</span><input id="ali" type="range" min="0" max="100" value="72"></label>
+  <label class="ctl"><span>Separation</span><input id="sep" type="range" min="0" max="100" value="62"></label>
+  <button id="scatter" type="button">Scatter</button>
+  <span class="cap">the cursor is the hawk &middot; double&#8209;tap to scatter</span>
+</div>
+<script>
+(function () {
+  'use strict';
+  var TAU = Math.PI * 2;
+  var cv = document.getElementById('sky');
+  var ctx = cv.getContext('2d');
+  var bg = document.createElement('canvas');
+  var bx = bg.getContext('2d');
+
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var FADE = reduced ? 0.55 : 0.15;
+  var BIRD = '#120e1e';
+
+  var sliders = {
+    coh: document.getElementById('coh'),
+    ali: document.getElementById('ali'),
+    sep: document.getElementById('sep')
+  };
+  var params = { coh: 0.55, ali: 0.72, sep: 0.62 };
+  function readSliders() {
+    params.coh = sliders.coh.value / 100;
+    params.ali = sliders.ali.value / 100;
+    params.sep = sliders.sep.value / 100;
+  }
+  for (var key in sliders) sliders[key].addEventListener('input', readSliders);
+
+  var pointer = { x: -1e4, y: -1e4, hx: -1e4, hy: -1e4, hvx: 0, hvy: 1, active: false };
+  var panic = 0;
+  var W = 0, H = 0, DPR = 1;
+  var boids = [];
+  var CELL = 52, cols = 1, rows = 1, grid = [];
+
+  function clampi(v, m) { return v < 0 ? 0 : (v >= m ? m - 1 : v); }
+
+  function targetCount() {
+    return Math.max(90, Math.min(340, Math.round(W * H / 6500)));
+  }
+
+  function newBoid() {
+    var cx = W * 0.5 + (Math.random() - 0.5) * W * 0.4;
+    var cy = H * 0.4 + (Math.random() - 0.5) * H * 0.3;
+    var a = Math.random() * TAU;
+    var sp = 1.6 + Math.random() * 1.4;
+    return {
+      x: cx, y: cy,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      ph: Math.random() * TAU,
+      s: 2.3 + Math.random() * 1.9
+    };
+  }
+
+  function syncBoids() {
+    var n = targetCount();
+    while (boids.length < n) boids.push(newBoid());
+    if (boids.length > n) boids.length = n;
+  }
+
+  function ridge(baseY, amp, color, spikeP) {
+    bx.fillStyle = color;
+    bx.beginPath();
+    bx.moveTo(-10, baseY + 90);
+    var x = -10;
+    while (x < W + 30) {
+      var w = 13 + Math.random() * 26;
+      var y = baseY - Math.random() * amp;
+      if (Math.random() < spikeP) {
+        bx.lineTo(x, y);
+        bx.lineTo(x + w * 0.32, baseY - amp * (1.25 + Math.random() * 0.9));
+        bx.lineTo(x + w * 0.64, y);
+      } else {
+        bx.lineTo(x, y);
+      }
+      x += w;
+    }
+    bx.lineTo(W + 10, baseY + 90);
+    bx.closePath();
+    bx.fill();
+  }
+
+  function paintBG() {
+    bx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var hz = H * 0.8;
+
+    var g = bx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#241b3e');
+    g.addColorStop(0.42, '#3a2d54');
+    g.addColorStop(0.66, '#6b5a7e');
+    g.addColorStop(0.82, '#c76a5b');
+    g.addColorStop(0.92, '#e2725b');
+    g.addColorStop(1, '#e2725b');
+    bx.fillStyle = g;
+    bx.fillRect(0, 0, W, H);
+
+    var ns = Math.round(Math.min(240, Math.max(70, W * H / 9000)));
+    bx.fillStyle = '#f4e8d0';
+    for (var i = 0; i < ns; i++) {
+      var sy = Math.random() * hz * 0.8;
+      var a = (1 - sy / (hz * 0.8)) * 0.75 + 0.08;
+      bx.globalAlpha = Math.min(1, a) * (0.35 + Math.random() * 0.65);
+      var r = Math.random() * 1.1 + 0.3;
+      bx.beginPath();
+      bx.arc(Math.random() * W, sy, r, 0, TAU);
+      bx.fill();
+    }
+    bx.globalAlpha = 1;
+
+    var mx = W * 0.74, my = H * 0.2;
+    var mr = Math.max(14, Math.min(W, H) * 0.045);
+    var rg = bx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 4);
+    rg.addColorStop(0, 'rgba(244,232,208,0.35)');
+    rg.addColorStop(0.4, 'rgba(244,232,208,0.12)');
+    rg.addColorStop(1, 'rgba(244,232,208,0)');
+    bx.fillStyle = rg;
+    bx.beginPath();
+    bx.arc(mx, my, mr * 4, 0, TAU);
+    bx.fill();
+
+    bx.fillStyle = '#f4e8d0';
+    bx.beginPath();
+    bx.arc(mx, my, mr, 0, TAU);
+    bx.fill();
+    bx.fillStyle = 'rgba(107,90,126,0.16)';
+    bx.beginPath(); bx.arc(mx - mr * 0.3, my - mr * 0.15, mr * 0.22, 0, TAU); bx.fill();
+    bx.beginPath(); bx.arc(mx + mr * 0.25, my + mr * 0.3, mr * 0.14, 0, TAU); bx.fill();
+    bx.beginPath(); bx.arc(mx + mr * 0.1, my - mr * 0.4, mr * 0.1, 0, TAU); bx.fill();
+
+    rg = bx.createLinearGradient(0, hz - H * 0.26, 0, hz);
+    rg.addColorStop(0, 'rgba(107,90,126,0)');
+    rg.addColorStop(1, 'rgba(107,90,126,0.4)');
+    bx.fillStyle = rg;
+    bx.fillRect(0, hz - H * 0.26, W, H * 0.26);
+
+    ridge(hz + 2, 34, 'rgba(74,58,94,0.9)', 0.10);
+    bx.fillStyle = '#120e1e';
+    bx.fillRect(0, hz + 12, W, H - hz - 12);
+    ridge(hz + 12, 46, '#120e1e', 0.32);
+
+    rg = bx.createRadialGradient(W / 2, H * 0.42, Math.min(W, H) * 0.35, W / 2, H * 0.42, Math.max(W, H) * 0.75);
+    rg.addColorStop(0, 'rgba(10,7,20,0)');
+    rg.addColorStop(1, 'rgba(10,7,20,0.4)');
+    bx.fillStyle = rg;
+    bx.fillRect(0, 0, W, H);
+  }
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    bg.width = cv.width;
+    bg.height = cv.height;
+    cols = Math.max(1, Math.ceil(W / CELL));
+    rows = Math.max(1, Math.ceil(H / CELL));
+    grid = new Array(cols * rows);
+    for (var i = 0; i < grid.length; i++) grid[i] = [];
+    paintBG();
+    syncBoids();
+    for (var j = 0; j < boids.length; j++) {
+      var b = boids[j];
+      if (b.x > W) b.x = Math.random() * W;
+      if (b.y > H) b.y = Math.random() * H;
+    }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bg, 0, 0, W, H);
+  }
+
+  function scatter() {
+    panic = reduced ? 30 : 85;
+    var cx = W / 2, cy = H * 0.45;
+    for (var i = 0; i < boids.length; i++) {
+      var b = boids[i];
+      var dx = b.x - cx, dy = b.y - cy;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.6;
+      var f = 2.6 + Math.random() * 3.4;
+      b.vx += Math.cos(a) * f;
+      b.vy += Math.sin(a) * f;
+    }
+  }
+
+  function update(dt) {
+    if (panic > 0) panic -= dt;
+    var slow = reduced ? 0.7 : 1;
+    var maxSp = (panic > 0 ? 4.9 : 3.4) * slow;
+    var minSp = 1.25 * slow;
+    var MF = 0.085;
+    var wC = params.coh * 1.05;
+    var wA = params.ali * 1.15;
+    var wS = params.sep * 1.45;
+    if (panic > 0) { wC *= 0.15; wA *= 0.45; }
+
+    var i, gx, gy, k;
+    for (i = 0; i < grid.length; i++) grid[i].length = 0;
+    for (i = 0; i < boids.length; i++) {
+      var nb = boids[i];
+      gx = clampi((nb.x / CELL) | 0, cols);
+      gy = clampi((nb.y / CELL) | 0, rows);
+      grid[gy * cols + gx].push(i);
+    }
+
+    var R2 = CELL * CELL, SEP2 = 23 * 23, RH = 150, RH2 = RH * RH;
+    var mT = 60, mB = Math.max(H - 130, 80), mL = 50, mR = Math.max(W - 50, 60);
+
+    for (i = 0; i < boids.length; i++) {
+      var b = boids[i];
+      var ax = 0, ay = 0, n = 0, avx = 0, avy = 0, cxs = 0, cys = 0, sx = 0, sy = 0;
+      gx = clampi((b.x / CELL) | 0, cols);
+      gy = clampi((b.y / CELL) | 0, rows);
+      var y0 = gy > 0 ? gy - 1 : 0, y1 = gy < rows - 1 ? gy + 1 : rows - 1;
+      var x0 = gx > 0 ? gx - 1 : 0, x1 = gx < cols - 1 ? gx + 1 : cols - 1;
+      for (var yy = y0; yy <= y1; yy++) {
+        for (var xx = x0; xx <= x1; xx++) {
+          var cellArr = grid[yy * cols + xx];
+          for (k = 0; k < cellArr.length; k++) {
+            var j = cellArr[k];
+            if (j === i) continue;
+            var o = boids[j];
+            var dx = o.x - b.x, dy = o.y - b.y;
+            var d2 = dx * dx + dy * dy;
+            if (d2 > R2) continue;
+            n++;
+            avx += o.vx; avy += o.vy;
+            cxs += dx; cys += dy;
+            if (d2 < SEP2 && d2 > 0.01) {
+              var inv = 1 / d2;
+              sx -= dx * inv;
+              sy -= dy * inv;
+            }
+          }
+        }
+      }
+
+      var fx = 0, fy = 0, m, ddx, ddy, fm;
+      if (n > 0) {
+        m = Math.sqrt(avx * avx + avy * avy);
+        if (m > 0.001) {
+          ddx = avx / m * maxSp - b.vx;
+          ddy = avy / m * maxSp - b.vy;
+          fm = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+          if (fm > MF) { ddx = ddx / fm * MF; ddy = ddy / fm * MF; }
+          fx += ddx * wA; fy += ddy * wA;
+        }
+        var tx = cxs / n, ty = cys / n;
+        m = Math.sqrt(tx * tx + ty * ty);
+        if (m > 0.001) {
+          ddx = tx / m * maxSp - b.vx;
+          ddy = ty / m * maxSp - b.vy;
+          fm = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+          if (fm > MF) { ddx = ddx / fm * MF; ddy = ddy / fm * MF; }
+          fx += ddx * wC; fy += ddy * wC;
+        }
+        m = Math.sqrt(sx * sx + sy * sy);
+        if (m > 0.001) {
+          ddx = sx / m * maxSp - b.vx;
+          ddy = sy / m * maxSp - b.vy;
+          fm = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+          if (fm > MF) { ddx = ddx / fm * MF; ddy = ddy / fm * MF; }
+          fx += ddx * wS; fy += ddy * wS;
+        }
+      }
+
+      ax += fx + (Math.random() - 0.5) * 0.03;
+      ay += fy + (Math.random() - 0.5) * 0.03;
+
+      ax += (W * 0.5 - b.x) * 0.00042;
+      ay += (H * 0.4 - b.y) * 0.00042;
+
+      if (b.x < mL) ax += (mL - b.x) * 0.0045;
+      else if (b.x > mR) ax -= (b.x - mR) * 0.0045;
+      if (b.y < mT) ay += (mT - b.y) * 0.0045;
+      else if (b.y > mB) ay -= (b.y - mB) * 0.0045;
+
+      if (pointer.active) {
+        var hdx = b.x - pointer.hx, hdy = b.y - pointer.hy;
+        var hd2 = hdx * hdx + hdy * hdy;
+        if (hd2 < RH2 && hd2 > 1) {
+          var hd = Math.sqrt(hd2);
+          var f = 1 - hd / RH;
+          var ux = hdx / hd, uy = hdy / hd;
+          var push = f * f * (panic > 0 ? 3.2 : 2.2);
+          ax += ux * push - uy * f * 0.9;
+          ay += uy * push + ux * f * 0.9;
+        }
+      }
+
+      b.vx += ax * dt;
+      b.vy += ay * dt;
+      var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      if (sp < 0.0001) { b.vx = minSp; b.vy = 0; sp = minSp; }
+      if (sp > maxSp) { b.vx = b.vx / sp * maxSp; b.vy = b.vy / sp * maxSp; }
+      else if (sp < minSp) { b.vx = b.vx / sp * minSp; b.vy = b.vy / sp * minSp; }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.ph += (0.22 + sp * 0.05) * dt;
+
+      if (b.x < -30) b.x = -30;
+      if (b.x > W + 30) b.x = W + 30;
+      if (b.y < -30) b.y = -30;
+      if (b.y > H + 30) b.y = H + 30;
+    }
+
+    if (pointer.active) {
+      var t = Math.min(1, 0.22 * dt);
+      var nx = pointer.hx + (pointer.x - pointer.hx) * t;
+      var ny = pointer.hy + (pointer.y - pointer.hy) * t;
+      pointer.hvx = nx - pointer.hx;
+      pointer.hvy = ny - pointer.hy;
+      pointer.hx = nx;
+      pointer.hy = ny;
+    }
+  }
+
+  function draw(t) {
+    ctx.globalAlpha = FADE;
+    ctx.drawImage(bg, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = BIRD;
+    ctx.beginPath();
+    for (var i = 0; i < boids.length; i++) {
+      var b = boids[i];
+      var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
+      var c = b.vx / sp, s = b.vy / sp;
+      var px = -s, py = c;
+      var sz = b.s;
+      var ws = sz * (1.05 + Math.sin(b.ph) * 0.5);
+      ctx.moveTo(b.x + c * sz * 1.5, b.y + s * sz * 1.5);
+      ctx.lineTo(b.x - c * sz * 0.1 + px * ws, b.y - s * sz * 0.1 + py * ws);
+      ctx.lineTo(b.x - c * sz * 1.25, b.y - s * sz * 1.25);
+      ctx.lineTo(b.x - c * sz * 0.1 - px * ws, b.y - s * sz * 0.1 - py * ws);
+      ctx.closePath();
+    }
+    ctx.fill();
+
+    if (pointer.active && pointer.hx > -9e3) {
+      ctx.strokeStyle = 'rgba(226,114,91,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(pointer.hx, pointer.hy, 34 + Math.sin(t * 0.003) * 2.5, 0, TAU);
+      ctx.stroke();
+
+      var hvx = pointer.hvx, hvy = pointer.hvy;
+      var hm = Math.sqrt(hvx * hvx + hvy * hvy);
+      if (hm < 0.2) { hvx = 0; hvy = 1; hm = 1; }
+      var c = hvx / hm, s = hvy / hm;
+      var px = -s, py = c;
+      var sz = 9;
+      var ws = sz * (1.1 + Math.sin(t * 0.02) * 0.35);
+      ctx.fillStyle = BIRD;
+      ctx.beginPath();
+      ctx.moveTo(pointer.hx + c * sz * 1.7, pointer.hy + s * sz * 1.7);
+      ctx.lineTo(pointer.hx - c * sz * 0.15 + px * ws, pointer.hy - s * sz * 0.15 + py * ws);
+      ctx.lineTo(pointer.hx - c * sz * 1.4, pointer.hy - s * sz * 1.4);
+      ctx.lineTo(pointer.hx - c * sz * 0.15 - px * ws, pointer.hy - s * sz * 0.15 - py * ws);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = (now - last) / 16.667;
+    last = now;
+    if (dt > 2.5) dt = 2.5;
+    if (dt < 0.1) dt = 0.1;
+    update(dt);
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+
+  window.addEventListener('pointermove', function (e) {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    if (!pointer.active) {
+      pointer.hx = e.clientX;
+      pointer.hy = e.clientY;
+      pointer.active = true;
+    }
+  });
+  window.addEventListener('pointerdown', function (e) {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.hx = e.clientX;
+    pointer.hy = e.clientY;
+    pointer.active = true;
+  });
+  window.addEventListener('pointercancel', function () { pointer.active = false; });
+  document.addEventListener('mouseleave', function () { pointer.active = false; });
+
+  var lastTap = 0;
+  cv.addEventListener('touchstart', function () {
+    var now = performance.now();
+    if (now - lastTap < 330) scatter();
+    lastTap = now;
+  }, { passive: true });
+  cv.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  cv.addEventListener('dblclick', scatter);
+
+  document.getElementById('scatter').addEventListener('click', scatter);
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      scatter();
+    }
+  });
+
+  readSliders();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

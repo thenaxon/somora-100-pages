@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Desk Orrery</title>
+<style>
+  :root{
+    --parchment:#efe6d4;
+    --ink:#3a3126;
+    --gilt:#a8842c;
+    --shadow:#6b5b43;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    font-family:Garamond,"EB Garamond","Times New Roman",serif;
+    color:var(--ink);
+    background:
+      radial-gradient(ellipse at 50% 30%, rgba(255,250,235,.55), rgba(0,0,0,0) 60%),
+      radial-gradient(ellipse at 50% 115%, rgba(107,91,67,.28), rgba(0,0,0,0) 55%),
+      repeating-linear-gradient(0deg, rgba(107,91,67,.030) 0 2px, rgba(0,0,0,0) 2px 5px),
+      repeating-linear-gradient(90deg, rgba(107,91,67,.022) 0 3px, rgba(0,0,0,0) 3px 7px),
+      var(--parchment);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:18px 8px;
+    -webkit-user-select:none; user-select:none;
+  }
+  .frame{
+    width:min(94vw, 72vh, 640px);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+  }
+  header{
+    width:100%;
+    text-align:center;
+    font-variant:small-caps;
+  }
+  header .rule{
+    display:flex; align-items:center; gap:12px;
+    font-size:clamp(19px, 4.6vw, 30px);
+    letter-spacing:.14em;
+  }
+  header .rule::before, header .rule::after{
+    content:"";
+    flex:1;
+    height:0;
+    border-top:1px solid var(--ink);
+    border-bottom:1px solid rgba(58,49,38,.45);
+    padding-bottom:2px;
+    opacity:.7;
+  }
+  header .sub{
+    margin-top:4px;
+    font-style:italic;
+    font-variant:normal;
+    font-size:clamp(11px, 2.6vw, 14px);
+    color:var(--shadow);
+    letter-spacing:.04em;
+  }
+  #stage{
+    position:relative;
+    width:100%;
+    aspect-ratio:1/1;
+    border:1px solid rgba(58,49,38,.75);
+    outline:1px solid rgba(58,49,38,.45);
+    outline-offset:4px;
+    box-shadow:
+      inset 0 0 46px rgba(107,91,67,.28),
+      inset 0 0 6px rgba(58,49,38,.18),
+      0 3px 14px rgba(58,49,38,.22);
+    background:
+      radial-gradient(circle at 50% 46%, rgba(255,251,238,.5), rgba(0,0,0,0) 62%),
+      rgba(239,230,212,.35);
+  }
+  #cv{ display:block; width:100%; height:100%; touch-action:none; }
+
+  /* ---- index-card annotation ---- */
+  #card{
+    position:absolute;
+    left:50%; bottom:3.5%;
+    width:min(330px, 88%);
+    padding:16px 20px 14px 44px;
+    background:
+      linear-gradient(90deg, rgba(0,0,0,0) 30px, rgba(168,74,58,.4) 30px, rgba(168,74,58,.4) 31px, rgba(0,0,0,0) 31px),
+      repeating-linear-gradient(rgba(0,0,0,0) 0 21px, rgba(107,91,67,.28) 21px 22px),
+      #f6eeda;
+    border:1px solid rgba(58,49,38,.6);
+    box-shadow:0 6px 16px rgba(58,49,38,.35), 0 1px 3px rgba(58,49,38,.3);
+    transform:translate(-50%, 14px) rotate(-1.4deg) scale(.96);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .28s ease, transform .28s ease;
+    font-size:14px;
+    line-height:22px;
+  }
+  #card.open{
+    opacity:1;
+    pointer-events:auto;
+    transform:translate(-50%, 0) rotate(-1.4deg) scale(1);
+  }
+  #card h3{
+    font-variant:small-caps;
+    font-size:19px;
+    letter-spacing:.1em;
+    font-weight:normal;
+    border-bottom:3px double rgba(58,49,38,.7);
+    padding-bottom:3px;
+    margin-bottom:6px;
+  }
+  #card h3 em{ font-style:italic; font-size:14px; color:var(--shadow); letter-spacing:.03em; }
+  #card .rows{ display:grid; grid-template-columns:auto 1fr; column-gap:10px; }
+  #card dt{ font-variant:small-caps; letter-spacing:.06em; color:var(--shadow); }
+  #card dd{ text-align:right; }
+  #card .note{
+    margin-top:6px;
+    font-style:italic;
+    color:#4a4032;
+  }
+  #cardClose{
+    position:absolute; top:6px; right:9px;
+    background:none; border:none; cursor:pointer;
+    font-family:inherit; font-size:16px; color:var(--shadow);
+    padding:2px 5px; line-height:1;
+  }
+  #cardClose:hover{ color:var(--ink); }
+
+  /* ---- brass plaque control bar ---- */
+  .plaque{
+    position:relative;
+    width:100%;
+    padding:13px 30px;
+    border-radius:7px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 1px, rgba(0,0,0,0) 1px 3px),
+      linear-gradient(175deg, #d9c07a 0%, #c2a24e 34%, #a8842c 62%, #8f6f22 100%);
+    border:1px solid #6f5719;
+    box-shadow:
+      inset 0 1px 0 rgba(255,244,205,.7),
+      inset 0 -2px 5px rgba(74,56,14,.55),
+      0 4px 10px rgba(58,49,38,.35);
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    gap:14px 26px;
+  }
+  .screw{
+    position:absolute; width:9px; height:9px; border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #efe0ac, #8f7326 58%, #5c470f);
+    box-shadow:inset 0 -1px 1px rgba(0,0,0,.5), 0 1px 1px rgba(255,240,200,.5);
+  }
+  .screw::after{
+    content:""; position:absolute; left:1px; right:1px; top:4px; height:1px;
+    background:rgba(60,45,8,.8); transform:rotate(38deg);
+  }
+  .screw.tl{ top:6px; left:8px; } .screw.tr{ top:6px; right:8px; }
+  .screw.bl{ bottom:6px; left:8px; } .screw.br{ bottom:6px; right:8px; }
+
+  .ctl{ display:flex; align-items:center; gap:12px; }
+  .ctl .cap{
+    font-variant:small-caps; letter-spacing:.12em; font-size:12px;
+    color:#3d2f0c; text-shadow:0 1px 0 rgba(255,240,200,.55);
+  }
+  .knobwrap{ position:relative; width:76px; height:76px; display:flex; align-items:center; justify-content:center; }
+  .knob{
+    width:56px; height:56px; border-radius:50%;
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255,246,214,.9), rgba(0,0,0,0) 46%),
+      repeating-conic-gradient(rgba(80,60,14,.28) 0deg 3deg, rgba(0,0,0,0) 3deg 12deg),
+      radial-gradient(circle at 50% 50%, #d3b567 0%, #a8842c 62%, #7c6119 100%);
+    border:1px solid #5c470f;
+    box-shadow:inset 0 -3px 6px rgba(74,56,14,.6), inset 0 2px 3px rgba(255,244,205,.7), 0 2px 4px rgba(58,49,38,.4);
+    cursor:grab;
+    touch-action:none;
+    position:relative;
+  }
+  .knob:active{ cursor:grabbing; }
+  .knob .needle{
+    position:absolute; left:50%; top:5px;
+    width:3px; height:19px; margin-left:-1.5px;
+    background:linear-gradient(#3d2f0c, #6b5410);
+    border-radius:2px;
+    transform-origin:50% 23px;
+    box-shadow:0 0 1px rgba(255,240,200,.6);
+  }
+  .knoblab{
+    position:absolute; font-size:10px; font-variant:small-caps; letter-spacing:.05em;
+    color:#3d2f0c; text-shadow:0 1px 0 rgba(255,240,200,.55);
+  }
+  .knoblab.l{ left:0; bottom:6px; } .knoblab.r{ right:0; bottom:6px; }
+
+  .readout{
+    min-width:118px;
+    padding:6px 12px;
+    border-radius:3px;
+    background:linear-gradient(rgba(58,49,38,.16), rgba(58,49,38,.26));
+    box-shadow:inset 0 2px 4px rgba(58,40,4,.55), 0 1px 0 rgba(255,240,200,.5);
+    text-align:center;
+  }
+  .readout .ro-lab{
+    display:block; font-variant:small-caps; letter-spacing:.16em; font-size:10px;
+    color:#3d2f0c; opacity:.85;
+  }
+  .readout .ro-val{
+    display:block; font-size:16px; letter-spacing:.04em; color:#2c230e;
+    text-shadow:0 1px 0 rgba(255,240,200,.5);
+    font-variant:small-caps;
+  }
+
+  .switch{ display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .switch input{ position:absolute; opacity:0; width:0; height:0; }
+  .slot{
+    position:relative; width:46px; height:20px; border-radius:11px;
+    background:linear-gradient(rgba(58,49,38,.32), rgba(58,49,38,.18));
+    box-shadow:inset 0 2px 4px rgba(58,40,4,.6), 0 1px 0 rgba(255,240,200,.5);
+    border:1px solid rgba(74,56,14,.7);
+  }
+  .lever{
+    position:absolute; top:1px; left:1px;
+    width:16px; height:16px; border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, #f2e3b0, #b6913a 55%, #7c6119);
+    box-shadow:0 1px 3px rgba(40,28,2,.6), inset 0 -1px 2px rgba(74,56,14,.7);
+    transition:left .22s ease;
+  }
+  .switch input:checked + .slot .lever{ left:27px; }
+  .swlab{
+    font-variant:small-caps; letter-spacing:.12em; font-size:13px;
+    color:#3d2f0c; text-shadow:0 1px 0 rgba(255,240,200,.55);
+  }
+
+  footer{
+    font-size:11.5px;
+    font-style:italic;
+    color:var(--shadow);
+    letter-spacing:.04em;
+    text-align:center;
+  }
+  @media (max-width:430px){
+    .plaque{ padding:12px 22px; gap:10px 18px; }
+    .readout{ min-width:104px; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header>
+    <div class="rule">The Desk Orrery</div>
+    <div class="sub">being an engraving of the eight primary planets, their periods set truly to scale</div>
+  </header>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <aside id="card" aria-live="polite">
+      <button id="cardClose" title="Close">&#10005;</button>
+      <h3><span id="cardName">—</span> &nbsp;<em id="cardLatin"></em></h3>
+      <dl class="rows">
+        <dt>Distance</dt><dd id="cardAU"></dd>
+        <dt>Period</dt><dd id="cardPeriod"></dd>
+        <dt>Diameter</dt><dd id="cardDia"></dd>
+      </dl>
+      <p class="note" id="cardNote"></p>
+    </aside>
+  </div>
+
+  <div class="plaque">
+    <span class="screw tl"></span><span class="screw tr"></span>
+    <span class="screw bl"></span><span class="screw br"></span>
+
+    <div class="ctl">
+      <div class="knobwrap">
+        <span class="knoblab l">1</span>
+        <div class="knob" id="knob" title="Turn to set the pace"><div class="needle" id="needle"></div></div>
+        <span class="knoblab r">100</span>
+      </div>
+      <div class="readout">
+        <span class="ro-lab">Velocity</span>
+        <span class="ro-val" id="speedOut">1.0 yr · s⁻¹</span>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <label class="switch">
+        <input type="checkbox" id="tglLabels" checked>
+        <span class="slot"><span class="lever"></span></span>
+        <span class="swlab">Labels</span>
+      </label>
+      <label class="switch">
+        <input type="checkbox" id="tglTrails" checked>
+        <span class="slot"><span class="lever"></span></span>
+        <span class="swlab">Trails</span>
+      </label>
+    </div>
+
+    <div class="readout">
+      <span class="ro-lab">Elapsed</span>
+      <span class="ro-val" id="elapsedOut">0.0 years</span>
+    </div>
+  </div>
+
+  <footer>drag a planet along its orbit &nbsp;·&nbsp; scroll or turn the dial to alter the pace &nbsp;·&nbsp; click a planet for its card</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TAU = Math.PI * 2;
+  var INK = "#3a3126", GILT = "#a8842c", SHADOW = "#6b5b43";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+
+  /* distance in AU, true period in years, drawn size at sc=1, wash colour */
+  var PLANETS = [
+    { name:"Mercury", latin:"Mercurius", a:0.387, period:0.2408, size:3.2, color:"#8d7c63", phase:2.1,
+      au:"0.39 AU", per:"87.97 days", dia:"4,879 km",
+      note:"The swift courier: scorched by day and frozen by night, it runs its errand in eighty-eight days." },
+    { name:"Venus", latin:"Venus", a:0.723, period:0.6152, size:4.6, color:"#c8a558", phase:4.4,
+      au:"0.72 AU", per:"224.7 days", dia:"12,104 km",
+      note:"Veiled in cloud and the brightest of the wanderers, wrapped in a heavier air than any found here." },
+    { name:"Earth", latin:"Terra", a:1.000, period:1.0000, size:4.8, color:"#7c8a74", phase:0.7,
+      au:"1.00 AU", per:"365.25 days", dia:"12,756 km",
+      note:"Our own ground; the only shore known to us, and the one on which this ink was spilled." },
+    { name:"Mars", latin:"Mars", a:1.524, period:1.8808, size:3.9, color:"#a2593a", phase:5.6,
+      au:"1.52 AU", per:"687.0 days", dia:"6,792 km",
+      note:"The rust-red wanderer: a pale, cold world crowned by the tallest mountain known." },
+    { name:"Jupiter", latin:"Iuppiter", a:5.203, period:11.862, size:9.5, color:"#b3854f", phase:1.8,
+      au:"5.20 AU", per:"11.86 years", dia:"142,984 km",
+      note:"The greatest of them; a storm twice the width of the Earth has raged within its bands for centuries." },
+    { name:"Saturn", latin:"Saturnus", a:9.537, period:29.457, size:8.2, color:"#c3a86b", phase:3.4,
+      au:"9.54 AU", per:"29.46 years", dia:"120,536 km",
+      note:"The ringed jewel, so light of substance that it would float upon a sufficiently great sea." },
+    { name:"Uranus", latin:"Uranus", a:19.19, period:84.02, size:6.2, color:"#8fa5a1", phase:0.2,
+      au:"19.19 AU", per:"84.0 years", dia:"51,118 km",
+      note:"Struck upon its side, it does not walk its orbit but rolls along it, pole first." },
+    { name:"Neptune", latin:"Neptunus", a:30.07, period:164.8, size:5.9, color:"#66789a", phase:2.9,
+      au:"30.07 AU", per:"164.8 years", dia:"49,528 km",
+      note:"The far blue: found by mathematics before it was ever seen through a glass." }
+  ];
+  /* radial placement: compress real distances so all eight rings fit the stage */
+  var rFrac = [0.312, 0.351, 0.376, 0.414, 0.573, 0.686, 0.859, 1.0];
+  PLANETS.forEach(function(p, i){ p.frac = rFrac[i]; p.off = 0; p.trail = []; });
+
+  var TRAIL_MAX = 110;
+
+  var t = 0;                    /* simulated years elapsed */
+  var speedLog = 0;             /* log10 of years-per-second, 0..2  ->  1..100 */
+  var showLabels = true, showTrails = true;
+  var size = 0, dpr = 1, cx = 0, cy = 0, R = 0, sunR = 0, sc = 1;
+  var off = document.createElement("canvas");
+  var octx = off.getContext("2d");
+  var dragIdx = -1, downOnStage = false, moved = 0, lastPX = 0, lastPY = 0;
+
+  function speed(){ return Math.pow(10, speedLog); }
+
+  /* ---------- geometry & engraved orbit layer ---------- */
+  function resize(){
+    var rect = stage.getBoundingClientRect();
+    size = Math.max(200, Math.round(rect.width));
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    cv.width = Math.round(size * dpr);
+    cv.height = Math.round(size * dpr);
+    cx = size / 2; cy = size / 2;
+    R = size * 0.405;
+    sunR = size * 0.046;
+    sc = Math.max(0.55, size / 560);
+    buildOrbits();
+  }
+
+  function buildOrbits(){
+    off.width = cv.width; off.height = cv.height;
+    var g = octx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.translate(cx, cy);
+
+    /* outer degree rim */
+    var rim = R + 16 * sc;
+    g.strokeStyle = "rgba(58,49,38,.55)";
+    g.lineWidth = 0.8;
+    g.beginPath(); g.arc(0, 0, rim, 0, TAU); g.stroke();
+    g.beginPath(); g.arc(0, 0, rim + 5 * sc, 0, TAU); g.stroke();
+    for (var d = 0; d < 360; d += 5){
+      var a = d * Math.PI / 180 - Math.PI / 2;
+      var long = d % 30 === 0;
+      var r0 = rim + 0.5, r1 = rim + (long ? 5 : 2.6) * sc;
+      g.strokeStyle = "rgba(58,49,38," + (long ? ".6" : ".4") + ")";
+      g.lineWidth = long ? 1 : 0.6;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      g.stroke();
+      if (long){
+        g.save();
+        g.translate(Math.cos(a) * (rim + 12 * sc), Math.sin(a) * (rim + 12 * sc));
+        g.rotate(a + Math.PI / 2);
+        g.fillStyle = "rgba(58,49,38,.62)";
+        g.font = (9 * sc + 2) + "px Garamond, 'Times New Roman', serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(String(d), 0, 0);
+        g.restore();
+      }
+    }
+
+    /* the eight orbits: fine double circles with hand-hatching between */
+    PLANETS.forEach(function(p){
+      var r = p.frac * R;
+      g.strokeStyle = "rgba(58,49,38,.8)";
+      g.lineWidth = 0.9;
+      g.beginPath(); g.arc(0, 0, r - 1.3 * sc, 0, TAU); g.stroke();
+      g.lineWidth = 0.7;
+      g.beginPath(); g.arc(0, 0, r + 1.3 * sc, 0, TAU); g.stroke();
+      g.strokeStyle = "rgba(58,49,38,.34)";
+      g.lineWidth = 0.55;
+      for (var k = 0; k < 120; k++){
+        var aa = k * TAU / 120;
+        var ca = Math.cos(aa), sa = Math.sin(aa);
+        g.beginPath();
+        g.moveTo(ca * (r - 1.3 * sc), sa * (r - 1.3 * sc));
+        g.lineTo(ca * (r + 1.3 * sc), sa * (r + 1.3 * sc));
+        g.stroke();
+      }
+    });
+  }
+
+  /* ---------- sun ---------- */
+  function drawSun(){
+    var rot = t * 0.12;
+    ctx.save();
+    ctx.translate(cx, cy);
+    /* halo hatching */
+    ctx.strokeStyle = "rgba(168,132,44,.5)";
+    ctx.lineWidth = 0.7;
+    for (var k = 0; k < 36; k++){
+      var a = k * TAU / 36 + rot * 0.4;
+      var ca = Math.cos(a), sa = Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(ca * (sunR + 2.5 * sc), sa * (sunR + 2.5 * sc));
+      ctx.lineTo(ca * (sunR + 6 * sc), sa * (sunR + 6 * sc));
+      ctx.stroke();
+    }
+    /* rays */
+    for (var j = 0; j < 16; j++){
+      var b = j * TAU / 16 + rot;
+      var cb = Math.cos(b), sb = Math.sin(b);
+      var len = (j % 2 ? 1.45 : 1.85) * sunR;
+      ctx.strokeStyle = j % 2 ? "rgba(168,132,44,.65)" : "rgba(58,49,38,.6)";
+      ctx.lineWidth = j % 2 ? 0.9 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(cb * (sunR + 6.5 * sc), sb * (sunR + 6.5 * sc));
+      ctx.lineTo(cb * (sunR + 6.5 * sc + len), sb * (sunR + 6.5 * sc + len));
+      ctx.stroke();
+    }
+    /* disc */
+    ctx.beginPath(); ctx.arc(0, 0, sunR, 0, TAU);
+    ctx.fillStyle = "rgba(168,132,44,.20)";
+    ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, sunR * 0.62, 0, TAU);
+    ctx.strokeStyle = "rgba(58,49,38,.55)"; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 1.3 * sc, 0, TAU);
+    ctx.fillStyle = GILT; ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- planets ---------- */
+  function planetPos(p){
+    var r = p.frac * R;
+    var a = p.phase + t / p.period * TAU + p.off;
+    return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, r: p.size * sc, a: a };
+  }
+
+  function drawTrails(){
+    if (!showTrails) return;
+    ctx.lineWidth = 1.1 * sc;
+    ctx.lineCap = "round";
+    for (var i = 0; i < PLANETS.length; i++){
+      var tr = PLANETS[i].trail, n = tr.length;
+      for (var k = 1; k < n; k++){
+        var al = (k / n) * 0.5;
+        ctx.strokeStyle = "rgba(107,91,67," + al.toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.moveTo(tr[k - 1].x, tr[k - 1].y);
+        ctx.lineTo(tr[k].x, tr[k].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawPlanet(p, pos){
+    var x = pos.x, y = pos.y, r = pos.r;
+
+    /* Saturn's rings, engraved double ellipse */
+    if (p.name === "Saturn"){
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(-0.38);
+      ctx.strokeStyle = "rgba(58,49,38,.7)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 2.05, r * 0.62, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.62, r * 0.48, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+
+    /* body */
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
+
+    /* Jupiter bands + great spot */
+    if (p.name === "Jupiter"){
+      ctx.strokeStyle = "rgba(58,49,38,.30)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.32); ctx.lineTo(x + r, y - r * 0.32); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - r, y + r * 0.34); ctx.lineTo(x + r, y + r * 0.34); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x + r * 0.3, y + r * 0.05, r * 0.26, r * 0.15, 0, 0, TAU);
+      ctx.fillStyle = "rgba(122,62,40,.55)"; ctx.fill();
+    }
+    if (p.name === "Earth"){
+      ctx.fillStyle = "rgba(58,49,38,.22)";
+      ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.1, r * 0.42, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + r * 0.35, y + r * 0.35, r * 0.3, 0, TAU); ctx.fill();
+    }
+
+    /* crescent shadow, the dark limb turned away from the sun */
+    var ux = cx - x, uy = cy - y;
+    var d = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= d; uy /= d;
+    var offD = r * 0.62;
+    ctx.beginPath();
+    ctx.arc(x - ux * offD, y - uy * offD, r * 1.04, 0, TAU);
+    ctx.fillStyle = "rgba(107,91,67,.62)";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+
+  function drawLabels(){
+    if (!showLabels) return;
+    ctx.font = (10.5 * sc + 1.5) + "px Garamond, 'Times New Roman', serif";
+    try { ctx.letterSpacing = "1px"; } catch(e){}
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    for (var i = 0; i < PLANETS.length; i++){
+      var p = PLANETS[i], pos = planetPos(p);
+      var ly = pos.y - pos.r - 7 * sc - 3;
+      ctx.strokeStyle = "rgba(58,49,38,.5)";
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y - pos.r - 2);
+      ctx.lineTo(pos.x, ly + 1.5);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(58,49,38,.85)";
+      ctx.fillText(p.name.toUpperCase(), pos.x, ly);
+    }
+    try { ctx.letterSpacing = "0px"; } catch(e){}
+  }
+
+  /* ---------- main loop ---------- */
+  var lastTime = null, uiAcc = 0;
+  function frame(now){
+    if (lastTime == null) lastTime = now;
+    var dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    t += dt * speed();
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(off, 0, 0, size, size);
+
+    /* trail bookkeeping */
+    for (var i = 0; i < PLANETS.length; i++){
+      var p = PLANETS[i], pos = planetPos(p);
+      if (showTrails && dragIdx !== i){
+        var tr = p.trail, last = tr[tr.length - 1];
+        if (!last || (Math.abs(last.x - pos.x) + Math.abs(last.y - pos.y)) < R * 0.9){
+          tr.push({ x: pos.x, y: pos.y });
+          if (tr.length > TRAIL_MAX) tr.shift();
+        } else {
+          tr.length = 0;
+        }
+      }
+    }
+
+    drawTrails();
+    drawSun();
+    for (var j = 0; j < PLANETS.length; j++) drawPlanet(PLANETS[j], planetPos(PLANETS[j]));
+    drawLabels();
+
+    uiAcc += dt;
+    if (uiAcc > 0.1){
+      uiAcc = 0;
+      var y = t;
+      var s = y < 100 ? y.toFixed(1) : (y < 10000 ? String(Math.round(y)) : (y / 1000).toFixed(1) + "k");
+      elapsedOut.textContent = s + " years";
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- controls ---------- */
+  var knob = document.getElementById("knob");
+  var needle = document.getElementById("needle");
+  var speedOut = document.getElementById("speedOut");
+  var elapsedOut = document.getElementById("elapsedOut");
+
+  function fmtSpeed(s){ return (s < 9.95 ? s.toFixed(1) : String(Math.round(s))) + " yr · s⁻¹"; }
+  function updateSpeedUI(){
+    needle.style.transform = "rotate(" + (-135 + (speedLog / 2) * 270) + "deg)";
+    speedOut.textContent = fmtSpeed(speed());
+  }
+  function setSpeedLog(v){
+    speedLog = Math.max(0, Math.min(2, v));
+    updateSpeedUI();
+  }
+
+  /* knob drag: vertical motion turns the dial */
+  var knobDrag = null;
+  knob.addEventListener("pointerdown", function(e){
+    knobDrag = { y: e.clientY };
+    knob.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  knob.addEventListener("pointermove", function(e){
+    if (!knobDrag) return;
+    setSpeedLog(speedLog + (knobDrag.y - e.clientY) * 0.01);
+    knobDrag.y = e.clientY;
+  });
+  knob.addEventListener("pointerup", function(){ knobDrag = null; });
+  knob.addEventListener("pointercancel", function(){ knobDrag = null; });
+  knob.addEventListener("dblclick", function(){ setSpeedLog(0); });
+
+  /* scroll over the stage alters the pace */
+  stage.addEventListener("wheel", function(e){
+    e.preventDefault();
+    setSpeedLog(speedLog - e.deltaY * 0.0012);
+  }, { passive:false });
+
+  /* toggles */
+  document.getElementById("tglLabels").addEventListener("change", function(){
+    showLabels = this.checked;
+  });
+  document.getElementById("tglTrails").addEventListener("change", function(){
+    showTrails = this.checked;
+    if (!showTrails) PLANETS.forEach(function(p){ p.trail.length = 0; });
+  });
+
+  /* ---------- index card ---------- */
+  var card = document.getElementById("card");
+  var cardOpen = false;
+  function openCard(i){
+    var p = PLANETS[i];
+    document.getElementById("cardName").textContent = p.name;
+    document.getElementById("cardLatin").textContent = p.latin;
+    document.getElementById("cardAU").textContent = p.au;
+    document.getElementById("cardPeriod").textContent = p.per;
+    document.getElementById("cardDia").textContent = p.dia;
+    document.getElementById("cardNote").textContent = p.note;
+    card.classList.add("open");
+    cardOpen = true;
+  }
+  function closeCard(){
+    card.classList.remove("open");
+    cardOpen = false;
+  }
+  document.getElementById("cardClose").addEventListener("click", closeCard);
+
+  /* ---------- pointer on the stage: drag, click, hover ---------- */
+  function localXY(e){
+    var rect = cv.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+  function hitTest(pt){
+    for (var i = PLANETS.length - 1; i >= 0; i--){
+      var pos = planetPos(PLANETS[i]);
+      var dx = pt.x - pos.x, dy = pt.y - pos.y;
+      var hit = Math.max(13 * sc + 5, pos.r + 9);
+      if (dx * dx + dy * dy < hit * hit) return i;
+    }
+    return -1;
+  }
+
+  cv.addEventListener("pointerdown", function(e){
+    var pt = localXY(e);
+    dragIdx = hitTest(pt);
+    downOnStage = true;
+    moved = 0;
+    lastPX = pt.x; lastPY = pt.y;
+    if (dragIdx >= 0){
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = "grabbing";
+    }
+    e.preventDefault();
+  });
+
+  cv.addEventListener("pointermove", function(e){
+    var pt = localXY(e);
+    if (dragIdx >= 0){
+      moved += Math.abs(pt.x - lastPX) + Math.abs(pt.y - lastPY);
+      lastPX = pt.x; lastPY = pt.y;
+      var p = PLANETS[dragIdx];
+      var ang = Math.atan2(pt.y - cy, pt.x - cx);
+      p.off = ang - (p.phase + t / p.period * TAU);
+      p.trail.length = 0;
+    } else if (downOnStage){
+      moved += Math.abs(pt.x - lastPX) + Math.abs(pt.y - lastPY);
+      lastPX = pt.x; lastPY = pt.y;
+    } else {
+      cv.style.cursor = hitTest(pt) >= 0 ? "grab" : "default";
+    }
+  });
+
+  function endPointer(e){
+    if (!downOnStage) return;
+    downOnStage = false;
+    if (dragIdx >= 0){
+      if (moved < 6) openCard(dragIdx);
+      dragIdx = -1;
+      cv.style.cursor = "grab";
+    } else if (moved < 6 && cardOpen){
+      closeCard();
+    }
+  }
+  cv.addEventListener("pointerup", endPointer);
+  cv.addEventListener("pointercancel", function(){ downOnStage = false; dragIdx = -1; });
+  cv.addEventListener("pointerleave", function(){ if (dragIdx < 0) cv.style.cursor = "default"; });
+
+  /* ---------- boot ---------- */
+  if (window.ResizeObserver){
+    new ResizeObserver(resize).observe(stage);
+  } else {
+    window.addEventListener("resize", resize);
+  }
+  resize();
+  updateSpeedUI();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

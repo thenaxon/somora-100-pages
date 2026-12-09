@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Color of Weather — A Weather Diary</title>
+<style>
+  :root{
+    --paper:#f6f6f1;
+    --ink:#22303a;
+    --ink-soft:#5b6a74;
+    --line:rgba(34,48,58,.13);
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  *,*::before,*::after{ box-sizing:border-box; }
+
+  html{ -webkit-text-size-adjust:100%; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    font-family:var(--sans);
+    color:var(--ink);
+    background:var(--paper);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow-x:hidden;
+  }
+
+  ::selection{ background:rgba(52,89,149,.22); }
+
+  .wash{
+    position:fixed;
+    inset:-12%;
+    z-index:0;
+    pointer-events:none;
+    opacity:0;
+    background-color:var(--paper);
+    transition:opacity 3.6s ease;
+    will-change:opacity, transform;
+    animation:drift 72s ease-in-out infinite alternate;
+  }
+  .wash.show{ opacity:1; }
+  #washB{ animation-delay:-28s; }
+
+  @keyframes drift{
+    from{ transform:translate3d(-1.4%,-1%,0) scale(1.04); }
+    to{ transform:translate3d(1.4%,1.6%,0) scale(1.09); }
+  }
+
+  .page{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width:1180px;
+    margin:0 auto;
+    padding:clamp(20px,4.6vw,54px) clamp(16px,4vw,44px) 38px;
+  }
+
+  .mono{ font-family:var(--mono); }
+
+  .masthead{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:14px 44px;
+    margin-bottom:clamp(22px,3.6vw,40px);
+  }
+
+  .eyebrow{
+    margin:0 0 10px;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.17em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+
+  .masthead h1{
+    margin:0;
+    font-size:clamp(2.15rem,6vw,3.8rem);
+    line-height:.98;
+    letter-spacing:-.042em;
+    font-weight:600;
+    text-wrap:balance;
+  }
+
+  .lede{
+    flex:0 1 320px;
+    max-width:34ch;
+    margin:0 0 5px;
+    font-size:clamp(13px,1.4vw,15px);
+    line-height:1.6;
+    color:var(--ink-soft);
+    text-wrap:pretty;
+  }
+
+  .layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:clamp(16px,3vw,30px);
+    align-items:start;
+  }
+
+  .calendar,
+  .detail-inner{
+    background:linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.6));
+    border:1px solid rgba(255,255,255,.9);
+    border-radius:clamp(16px,2.5vw,24px);
+    box-shadow:
+      0 24px 60px -42px rgba(34,48,58,.6),
+      0 1px 0 rgba(255,255,255,.65) inset;
+    backdrop-filter:blur(14px) saturate(1.04);
+    -webkit-backdrop-filter:blur(14px) saturate(1.04);
+  }
+
+  .calendar{
+    padding:clamp(12px,2.2vw,24px);
+    min-width:0;
+  }
+
+  .cal-head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:14px;
+  }
+
+  .month{ min-width:0; }
+
+  .month h2{
+    margin:0;
+    font-size:clamp(1.2rem,2.6vw,1.65rem);
+    line-height:1.1;
+    letter-spacing:-.02em;
+    font-weight:600;
+  }
+
+  .readout{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-height:14px;
+    margin:6px 0 0;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.02em;
+    color:var(--ink-soft);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+
+  .readout-dot{
+    flex:none;
+    width:8px;
+    height:8px;
+    border-radius:50%;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.09);
+  }
+
+  .nav{
+    display:flex;
+    gap:8px;
+    flex:none;
+    padding-top:2px;
+  }
+
+  .nav button{
+    appearance:none;
+    -webkit-appearance:none;
+    width:36px;
+    height:36px;
+    display:grid;
+    place-items:center;
+    padding:0;
+    border-radius:50%;
+    border:1px solid rgba(34,48,58,.14);
+    background:rgba(255,255,255,.7);
+    color:var(--ink);
+    cursor:pointer;
+    transition:transform .18s ease, background .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  .nav button:hover:not(:disabled){
+    background:#fff;
+    border-color:rgba(34,48,58,.24);
+    transform:translateY(-1px);
+    box-shadow:0 7px 16px -9px rgba(34,48,58,.55);
+  }
+  .nav button:active:not(:disabled){ transform:translateY(0); }
+  .nav button:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
+  .nav button:disabled{ opacity:.3; cursor:default; }
+  .nav svg{ display:block; }
+
+  .weekdays{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:clamp(4px,.9vw,8px);
+    margin-bottom:6px;
+    padding:0 2px;
+  }
+  .weekdays span{
+    font-size:8.5px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    text-align:center;
+    opacity:.82;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:clamp(4px,.9vw,8px);
+  }
+
+  .blank{ aspect-ratio:1; }
+
+  .day{
+    position:relative;
+    aspect-ratio:1;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    padding:0 1px;
+    border:0;
+    border-radius:clamp(6px,1.1vw,11px);
+    background:var(--tile,#e8edf0);
+    color:var(--tile-ink,#22303a);
+    font-family:var(--mono);
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,.13),
+      0 1px 2px rgba(34,48,58,.1);
+    transition:transform .18s cubic-bezier(.2,.7,.2,1), box-shadow .18s ease;
+    animation:pop .5s cubic-bezier(.2,.8,.25,1) backwards;
+  }
+
+  .day::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    pointer-events:none;
+    background:linear-gradient(155deg, rgba(255,255,255,.36), rgba(255,255,255,0) 46%, rgba(0,0,0,.06));
+  }
+
+  .day .n{
+    position:relative;
+    z-index:1;
+    font-size:clamp(9.5px,1.35vw,12.5px);
+    font-weight:500;
+    line-height:1;
+    letter-spacing:-.02em;
+  }
+
+  .day .nm{
+    display:none;
+    position:relative;
+    z-index:1;
+    font-size:8.5px;
+    letter-spacing:.05em;
+    text-transform:lowercase;
+    opacity:.68;
+  }
+
+  .day:hover{
+    transform:translateY(-2px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,.22),
+      0 9px 18px -9px rgba(34,48,58,.5);
+  }
+
+  .day:focus-visible{
+    outline:2px solid var(--ink);
+    outline-offset:2px;
+  }
+
+  .day.is-selected{
+    transform:translateY(-1px);
+    z-index:2;
+    box-shadow:
+      0 0 0 2px rgba(250,250,246,.95),
+      0 0 0 3.5px rgba(34,48,58,.78),
+      0 11px 22px -11px rgba(34,48,58,.55);
+  }
+
+  @keyframes pop{
+    from{ opacity:0; transform:scale(.86); }
+    to{ opacity:1; transform:scale(1); }
+  }
+
+  .tally{
+    display:flex;
+    gap:1px;
+    height:6px;
+    margin-top:clamp(12px,2vw,16px);
+    border-radius:999px;
+    overflow:hidden;
+    background:rgba(34,48,58,.06);
+  }
+  .tally span{
+    display:block;
+    flex-basis:0;
+    min-width:2px;
+    height:100%;
+    transform-origin:left center;
+    animation:grow .7s cubic-bezier(.2,.8,.25,1) backwards;
+  }
+
+  @keyframes grow{
+    from{ transform:scaleX(0); }
+    to{ transform:scaleX(1); }
+  }
+
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px 14px;
+    margin-top:10px;
+  }
+  .legend span{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.03em;
+    color:var(--ink-soft);
+  }
+  .legend i{
+    display:block;
+    width:7px;
+    height:7px;
+    border-radius:50%;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+  }
+
+  .detail{ min-width:0; }
+
+  .detail-inner{
+    padding:clamp(12px,1.7vw,16px);
+  }
+  .detail-inner.reveal{
+    animation:rise .52s cubic-bezier(.2,.7,.2,1);
+  }
+
+  @keyframes rise{
+    from{ opacity:0; transform:translateY(7px); }
+    to{ opacity:1; transform:none; }
+  }
+
+  .bigswatch{
+    position:relative;
+    height:clamp(150px,20vw,196px);
+    border-radius:clamp(11px,1.7vw,16px);
+    overflow:hidden;
+    isolation:isolate;
+    background-color:#F2F7F9;
+    color:#3A4A54;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);
+    transition:background-color 1s ease, color 1s ease;
+  }
+
+  .bigswatch::before{
+    content:"";
+    position:absolute;
+    inset:-25%;
+    background:
+      radial-gradient(52% 50% at 70% 18%, rgba(255,255,255,.62), rgba(255,255,255,0) 62%),
+      radial-gradient(40% 42% at 32% 58%, rgba(255,255,255,.28), rgba(255,255,255,0) 66%);
+  }
+
+  .bigswatch::after{
+    content:"";
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
+    height:38%;
+    background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.1));
+  }
+
+  .bigswatch[data-color="storm"]::before{
+    background:
+      radial-gradient(60% 70% at 50% -12%, rgba(255,255,255,.3), rgba(255,255,255,0) 62%),
+      radial-gradient(80% 60% at 20% 110%, rgba(0,0,0,.18), rgba(0,0,0,0) 60%);
+  }
+  .bigswatch[data-color="storm"]::after{
+    background:linear-gradient(180deg, rgba(0,0,0,.16), rgba(0,0,0,0) 42%, rgba(0,0,0,.2));
+  }
+
+  .bigswatch[data-color="sun"]::before{
+    background:
+      radial-gradient(46% 50% at 26% 82%, rgba(255,246,214,.95), rgba(255,246,214,0) 62%),
+      radial-gradient(50% 50% at 82% 8%, rgba(255,255,255,.38), rgba(255,255,255,0) 60%);
+  }
+
+  .bigswatch[data-color="haze"]::before{
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0) 0 26%, rgba(255,255,255,.2) 26% 30%, rgba(255,255,255,0) 30% 58%, rgba(255,255,255,.18) 58% 62%, rgba(255,255,255,0) 62%),
+      radial-gradient(60% 60% at 30% 60%, rgba(255,250,230,.55), rgba(255,250,230,0) 65%);
+  }
+
+  .bigswatch[data-color="rain"]::before{
+    background:
+      repeating-linear-gradient(112deg, rgba(255,255,255,.2) 0 1.5px, rgba(255,255,255,0) 1.5px 10px),
+      radial-gradient(60% 50% at 60% 20%, rgba(255,255,255,.24), rgba(255,255,255,0) 62%);
+  }
+
+  .bigswatch[data-color="cloud"]::before{
+    background:
+      radial-gradient(42% 46% at 30% 34%, rgba(255,255,255,.8), rgba(255,255,255,0) 66%),
+      radial-gradient(38% 40% at 68% 56%, rgba(255,255,255,.6), rgba(255,255,255,0) 66%),
+      radial-gradient(30% 34% at 52% 18%, rgba(255,255,255,.5), rgba(255,255,255,0) 66%);
+  }
+
+  .big-num{
+    position:absolute;
+    left:clamp(12px,2vw,18px);
+    bottom:clamp(2px,.9vw,7px);
+    z-index:2;
+    font-family:var(--mono);
+    font-size:clamp(2.9rem,5vw,3.8rem);
+    font-weight:400;
+    line-height:1;
+    letter-spacing:-.08em;
+    opacity:.82;
+  }
+
+  .detail-date{
+    margin:clamp(14px,2vw,18px) 3px 3px;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.04em;
+    color:var(--ink-soft);
+  }
+
+  .detail-color{
+    margin:0 3px 8px;
+    font-size:clamp(1.55rem,2.4vw,1.9rem);
+    line-height:1.05;
+    letter-spacing:-.025em;
+    font-weight:600;
+  }
+
+  .detail-entry{
+    margin:0 3px 17px;
+    min-height:6em;
+    font-size:clamp(13.5px,1.5vw,14.5px);
+    line-height:1.65;
+    color:#33424e;
+    text-wrap:pretty;
+  }
+
+  .detail-meta{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    padding-top:12px;
+    border-top:1px solid rgba(34,48,58,.12);
+  }
+
+  .meta-k{
+    display:block;
+    margin-bottom:3px;
+    font-family:var(--mono);
+    font-size:8.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+
+  .meta-v{
+    font-size:12.5px;
+    color:var(--ink);
+  }
+
+  .detail-palette{
+    display:flex;
+    gap:7px;
+    margin-top:16px;
+    padding-top:12px;
+    border-top:1px solid rgba(34,48,58,.08);
+  }
+  .detail-palette span{
+    width:12px;
+    height:12px;
+    border-radius:50%;
+    background:var(--c,#ddd);
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+    transition:transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s ease;
+  }
+  .detail-palette span.is-on{
+    transform:scale(1.25);
+    box-shadow:
+      0 0 0 2px rgba(255,255,255,.9),
+      0 0 0 3px rgba(34,48,58,.5);
+  }
+
+  .foot{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    gap:8px 20px;
+    margin-top:clamp(26px,4vw,44px);
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    opacity:.85;
+  }
+
+  @media (min-width:700px){
+    .day .nm{ display:block; }
+  }
+
+  @media (min-width:960px){
+    .layout{
+      grid-template-columns:minmax(0,1fr) 348px;
+      gap:clamp(20px,2.6vw,34px);
+    }
+    .detail{ position:sticky; top:28px; }
+  }
+
+  @media (max-width:560px){
+    .masthead{ gap:12px; margin-bottom:22px; }
+    .lede{ max-width:100%; font-size:13px; }
+    .weekdays span{ font-size:8px; letter-spacing:.04em; }
+    .nav button{ width:34px; height:34px; }
+    .detail-entry{ min-height:0; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .wash{ animation:none; transition-duration:.2s; }
+    .day{ animation:none; transition:none; }
+    .day:hover{ transform:none; }
+    .detail-inner.reveal{ animation:none; }
+    .tally span{ animation:none; }
+    .bigswatch{ transition:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wash" id="washA" aria-hidden="true"></div>
+<div class="wash" id="washB" aria-hidden="true"></div>
+
+<div class="page">
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">A weather diary · 2025–2026</p>
+      <h1>The Color of Weather</h1>
+    </div>
+    <p class="lede">A year of skies, kept as colour. Choose a day to read what the weather was like.</p>
+  </header>
+
+  <div class="layout">
+    <section class="calendar" aria-label="Weather calendar">
+      <div class="cal-head">
+        <div class="month">
+          <h2 id="monthLabel">November 2025</h2>
+          <p class="readout" id="readout">30 days · mostly cloud</p>
+        </div>
+        <div class="nav">
+          <button type="button" id="prevMonth" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button type="button" id="nextMonth" aria-label="Next month">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="weekdays" aria-hidden="true">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+
+      <div class="grid" id="grid" aria-label="Days of the month"></div>
+
+      <div class="tally" id="tally" aria-hidden="true"></div>
+      <div class="legend" id="legend" aria-hidden="true"></div>
+    </section>
+
+    <aside class="detail" aria-label="Day entry">
+      <div class="detail-inner" id="detailInner">
+        <div class="bigswatch" id="bigSwatch" data-color="cloud">
+          <span class="big-num" id="bigNum">12</span>
+        </div>
+        <p class="detail-date" id="detailDate">Wednesday 12 November 2025</p>
+        <h2 class="detail-color" id="detailColor">Cloud</h2>
+        <p class="detail-entry" id="detailEntry">No edges to the clouds today, just one even sheet of light. A day that asked nothing of me.</p>
+        <div class="detail-meta">
+          <div class="meta-item">
+            <span class="meta-k">Light</span>
+            <span class="meta-v" id="metaLight">Flat, even</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-k">Air</span>
+            <span class="meta-v" id="metaAir">Still and close</span>
+          </div>
+        </div>
+        <div class="detail-palette" id="detailPalette" aria-hidden="true"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    <span>Five skies: cloud, storm, sun, haze, rain.</span>
+    <span>An almanac, kept by hand.</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PALETTE = {
+    cloud: { label: "Cloud", hex: "#F2F7F9", ink: "#3A4A54" },
+    storm: { label: "Storm", hex: "#345995", ink: "#EDF3FA" },
+    sun:   { label: "Sun",   hex: "#F4A261", ink: "#42260F" },
+    haze:  { label: "Haze",  hex: "#E9C46A", ink: "#403206" },
+    rain:  { label: "Rain",  hex: "#8AB6D6", ink: "#16303F" }
+  };
+
+  var KEYS = ["cloud", "storm", "sun", "haze", "rain"];
+  var WEIGHT = { cloud: 26, storm: 16, sun: 18, haze: 16, rain: 24 };
+
+  var META = {
+    cloud: { light: "Flat, even", air: "Still and close" },
+    storm: { light: "Low, electric", air: "Restless" },
+    sun:   { light: "Bright, direct", air: "Dry and warm" },
+    haze:  { light: "Thick, golden", air: "Slow, suspended" },
+    rain:  { light: "Diffuse, cool", air: "Wet and clean" }
+  };
+
+  var ENTRIES = {
+    cloud: [
+      "No edges to the clouds today, just one even sheet of light. A day that asked nothing of me.",
+      "The sky stayed low and quiet, a ceiling of soft white. I kept the window open and heard the street going on without me.",
+      "Grey-white all afternoon. I worked slowly in the flat, kind light and let the hours blur.",
+      "The clouds never quite rained. They hung there all day, thinking it over.",
+      "A pale lid over the town. Even the shadows forgot where they were meant to fall."
+    ],
+    storm: [
+      "The sky went dark blue at three and stayed that way. The rain arrived sideways, then left in a hurry.",
+      "Thunder somewhere over the hill, more felt than heard. I turned all the lights on early.",
+      "Storm light — that strange brightness under a black sky. The whole street looked lit from below.",
+      "The wind pushed at the windows all evening. I made tea and listened to it try.",
+      "Everything turned deep and electric for an hour, then the air was washed clean."
+    ],
+    sun: [
+      "Sun all day, warm and a little too bright at noon. I ate lunch outside with my eyes closed.",
+      "The light came in at a low angle and laid a stripe across the floor. It stayed for hours.",
+      "A generous day. The kind that makes the washing smell like outside.",
+      "Bright from the first thing. Everything had a shadow, and every shadow was in a good mood.",
+      "Late sun the colour of apricots. I stood in it longer than I meant to."
+    ],
+    haze: [
+      "The hills were only an idea today. Everything past the garden went soft and gold.",
+      "A warm haze settled in and blurred the roofs. The light was thick as honey.",
+      "Dust and pollen in the air, with a low pale sun behind it. The afternoon felt slowed down.",
+      "The distance disappeared around noon. I liked not being able to see too far.",
+      "Golden and vague all day. Even the town seemed muffled, as if under a blanket."
+    ],
+    rain: [
+      "Fine rain, barely there — the kind that soaks you slowly while you insist it isn't raining.",
+      "Rain on and off, and a sky the colour of old blue china. I watched it from the doorway.",
+      "A wet blue afternoon. The gutters sang and the street smelled of stone.",
+      "Rain all morning, soft and steady. The garden drank it up without a sound.",
+      "The rain stopped just before dark, and everything held the last of the light."
+    ]
+  };
+
+  var MONTH_LONG = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var DAY_LONG = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var DAY_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+  var grid = document.getElementById("grid");
+  var monthLabel = document.getElementById("monthLabel");
+  var readout = document.getElementById("readout");
+  var tally = document.getElementById("tally");
+  var legend = document.getElementById("legend");
+  var prevBtn = document.getElementById("prevMonth");
+  var nextBtn = document.getElementById("nextMonth");
+  var detail = document.getElementById("detailInner");
+  var detailDate = document.getElementById("detailDate");
+  var detailColor = document.getElementById("detailColor");
+  var detailEntry = document.getElementById("detailEntry");
+  var metaLight = document.getElementById("metaLight");
+  var metaAir = document.getElementById("metaAir");
+  var bigSwatch = document.getElementById("bigSwatch");
+  var bigNum = document.getElementById("bigNum");
+  var paletteWrap = document.getElementById("detailPalette");
+  var washA = document.getElementById("washA");
+  var washB = document.getElementById("washB");
+
+  var activeWash = washA;
+  var lastWashKey = null;
+  var selectedTile = null;
+  var idleReadout = "";
+  var dayColors = new Map();
+  var paletteDots = new Map();
+
+  var months = [];
+  for (var mi = 0; mi < 12; mi++) {
+    var md = new Date(2025, 8 + mi, 1);
+    months.push({ y: md.getFullYear(), m: md.getMonth() });
+  }
+
+  var monthIndex = months.findIndex(function(x){ return x.y === 2025 && x.m === 10; });
+  if (monthIndex < 0) monthIndex = 0;
+
+  var selected = { y: 2025, m: 10, d: 12 };
+
+  function hash(str){
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++){
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function hexToRgb(hex){
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function mix(a, b, t){
+    var A = hexToRgb(a);
+    var B = hexToRgb(b);
+    var out = [0, 1, 2].map(function(i){
+      var v = Math.round(A[i] + (B[i] - A[i]) * t);
+      return ("0" + v.toString(16)).slice(-2);
+    });
+    return "#" + out.join("");
+  }
+
+  function rgba(hex, alpha){
+    var c = hexToRgb(hex);
+    return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + alpha + ")";
+  }
+
+  function keyFor(y, m, d){
+    var r = hash("c|" + y + "|" + m + "|" + d) % 1000;
+    var acc = 0;
+    for (var i = 0; i < KEYS.length; i++){
+      var k = KEYS[i];
+      acc += WEIGHT[k] * 10;
+      if (r < acc) return k;
+    }
+    return "cloud";
+  }
+
+  function entryFor(y, m, d, key){
+    var pool = ENTRIES[key];
+    return pool[hash("e|" + y + "|" + m + "|" + d + "|" + key) % pool.length];
+  }
+
+  function shortDate(y, m, d){
+    return DAY_SHORT[new Date(y, m, d).getDay()] + " " + d + " " + MONTH_SHORT[m];
+  }
+
+  function washGradient(key){
+    var c = PALETTE[key].hex;
+    var light = mix(c, "#ffffff", 0.74);
+    var pale = mix(c, "#ffffff", 0.87);
+    var warm = mix(c, "#F4A261", 0.32);
+    var deep = mix(c, "#345995", 0.3);
+
+    return "radial-gradient(75rem 55rem at 8% -8%, " + rgba(c, 0.38) + " 0%, rgba(0,0,0,0) 60%)," +
+           "radial-gradient(60rem 50rem at 92% 92%, " + rgba(warm, 0.3) + " 0%, rgba(0,0,0,0) 62%)," +
+           "radial-gradient(55rem 55rem at 55% 45%, " + rgba(deep, 0.12) + " 0%, rgba(0,0,0,0) 65%)," +
+           "linear-gradient(165deg, " + light + " 0%, " + pale + " 48%, #F5F6F2 100%)";
+  }
+
+  function setWash(key){
+    if (key === lastWashKey) return;
+    lastWashKey = key;
+    var next = activeWash === washA ? washB : washA;
+    next.style.backgroundImage = washGradient(key);
+    next.classList.add("show");
+    activeWash.classList.remove("show");
+    activeWash = next;
+  }
+
+  function revealCard(){
+    detail.classList.remove("reveal");
+    void detail.offsetWidth;
+    detail.classList.add("reveal");
+  }
+
+  function showDay(y, m, d, key, animate){
+    var p = PALETTE[key];
+    var date = new Date(y, m, d);
+
+    bigNum.textContent = String(d);
+    bigSwatch.style.backgroundColor = p.hex;
+    bigSwatch.style.color = p.ink;
+    bigSwatch.dataset.color = key;
+
+    detailDate.textContent = DAY_LONG[date.getDay()] + " " + d + " " + MONTH_LONG[m] + " " + y;
+    detailColor.textContent = p.label;
+    detailEntry.textContent = entryFor(y, m, d, key);
+    metaLight.textContent = META[key].light;
+    metaAir.textContent = META[key].air;
+
+    paletteDots.forEach(function(dot, k){
+      dot.classList.toggle("is-on", k === key);
+    });
+
+    if (animate) revealCard();
+    setWash(key);
+  }
+
+  function preview(y, m, d, key){
+    readout.innerHTML = '<span class="readout-dot" style="background:' + PALETTE[key].hex + '"></span>' +
+      shortDate(y, m, d) + " · " + PALETTE[key].label;
+  }
+
+  function endPreview(){
+    readout.innerHTML = idleReadout;
+  }
+
+  function select(y, m, d, key, tile){
+    if (selectedTile && selectedTile !== tile){
+      selectedTile.classList.remove("is-selected");
+      selectedTile.setAttribute("aria-pressed", "false");
+    }
+    selectedTile = tile;
+    tile.classList.add("is-selected");
+    tile.setAttribute("aria-pressed", "true");
+    selected = { y: y, m: m, d: d };
+    showDay(y, m, d, key, true);
+  }
+
+  function buildTally(counts){
+    tally.innerHTML = "";
+    KEYS.forEach(function(k, i){
+      var n = counts[k] || 0;
+      if (!n) return;
+      var seg = document.createElement("span");
+      seg.style.flexGrow = String(n);
+      seg.style.background = PALETTE[k].hex;
+      seg.style.animationDelay = (i * 60) + "ms";
+      seg.title = PALETTE[k].label + ": " + n + (n === 1 ? " day" : " days");
+      tally.appendChild(seg);
+    });
+  }
+
+  function syncNav(){
+    prevBtn.disabled = monthIndex === 0;
+    nextBtn.disabled = monthIndex === months.length - 1;
+  }
+
+  function renderMonth(animateCard){
+    var mo = months[monthIndex];
+    var y = mo.y;
+    var m = mo.m;
+    var days = new Date(y, m + 1, 0).getDate();
+    var lead = (new Date(y, m, 1).getDay() + 6) % 7;
+
+    monthLabel.textContent = MONTH_LONG[m] + " " + y;
+
+    grid.innerHTML = "";
+    selectedTile = null;
+    dayColors = new Map();
+
+    if (selected.y !== y || selected.m !== m){
+      selected = { y: y, m: m, d: Math.min(selected.d, days) };
+    }
+
+    var counts = {};
+    var frag = document.createDocumentFragment();
+
+    for (var b = 0; b < lead; b++){
+      var blank = document.createElement("span");
+      blank.className = "blank";
+      blank.setAttribute("aria-hidden", "true");
+      frag.appendChild(blank);
+    }
+
+    for (var d = 1; d <= days; d++){
+      var key = keyFor(y, m, d);
+      dayColors.set(d, key);
+      counts[key] = (counts[key] || 0) + 1;
+
+      var p = PALETTE[key];
+      var tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "day";
+      tile.dataset.day = String(d);
+      tile.dataset.color = key;
+      tile.style.setProperty("--tile", p.hex);
+      tile.style.setProperty("--tile-ink", p.ink);
+      tile.style.animationDelay = Math.min((lead + d - 1) * 12, 220) + "ms";
+      tile.setAttribute("aria-pressed", d === selected.d ? "true" : "false");
+      tile.setAttribute("aria-label", DAY_LONG[new Date(y, m, d).getDay()] + " " + d + " " + MONTH_LONG[m] + ", " + p.label);
+
+      var num = document.createElement("span");
+      num.className = "n";
+      num.textContent = String(d);
+      var name = document.createElement("span");
+      name.className = "nm";
+      name.textContent = p.label.toLowerCase();
+      tile.appendChild(num);
+      tile.appendChild(name);
+
+      (function(dd, kk, tt){
+        tt.addEventListener("pointerenter", function(){ preview(y, m, dd, kk); });
+        tt.addEventListener("pointerleave", endPreview);
+        tt.addEventListener("focus", function(){ preview(y, m, dd, kk); });
+        tt.addEventListener("blur", endPreview);
+        tt.addEventListener("click", function(){ select(y, m, dd, kk, tt); });
+      })(d, key, tile);
+
+      if (d === selected.d) selectedTile = tile;
+      frag.appendChild(tile);
+    }
+
+    grid.appendChild(frag);
+
+    if (selectedTile) selectedTile.classList.add("is-selected");
+
+    var topKey = KEYS[0];
+    var topCount = -1;
+    KEYS.forEach(function(k){
+      var n = counts[k] || 0;
+      if (n > topCount){ topCount = n; topKey = k; }
+    });
+
+    idleReadout = '<span class="readout-dot" style="background:' + PALETTE[topKey].hex + '"></span>' +
+      days + " days · mostly " + PALETTE[topKey].label.toLowerCase();
+    readout.innerHTML = idleReadout;
+
+    buildTally(counts);
+    showDay(y, m, selected.d, dayColors.get(selected.d), !!animateCard);
+    syncNav();
+  }
+
+  function buildLegend(){
+    KEYS.forEach(function(k){
+      var item = document.createElement("span");
+      var dot = document.createElement("i");
+      dot.style.background = PALETTE[k].hex;
+      item.appendChild(dot);
+      item.appendChild(document.createTextNode(PALETTE[k].label));
+      legend.appendChild(item);
+    });
+  }
+
+  function buildPaletteDots(){
+    KEYS.forEach(function(k){
+      var dot = document.createElement("span");
+      dot.style.setProperty("--c", PALETTE[k].hex);
+      dot.title = PALETTE[k].label;
+      paletteWrap.appendChild(dot);
+      paletteDots.set(k, dot);
+    });
+  }
+
+  function onGridKey(e){
+    var handled = ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"];
+    if (handled.indexOf(e.key) === -1) return;
+
+    var tiles = Array.prototype.slice.call(grid.querySelectorAll(".day"));
+    if (!tiles.length) return;
+
+    var i = tiles.indexOf(document.activeElement);
+    if (i < 0) return;
+
+    var n = i;
+    if (e.key === "ArrowRight") n = i + 1;
+    if (e.key === "ArrowLeft") n = i - 1;
+    if (e.key === "ArrowDown") n = i + 7;
+    if (e.key === "ArrowUp") n = i - 7;
+    if (e.key === "Home") n = 0;
+    if (e.key === "End") n = tiles.length - 1;
+
+    if (n >= 0 && n < tiles.length){
+      e.preventDefault();
+      tiles[n].focus();
+    }
+  }
+
+  prevBtn.addEventListener("click", function(){
+    if (monthIndex > 0){
+      monthIndex -= 1;
+      renderMonth(true);
+    }
+  });
+
+  nextBtn.addEventListener("click", function(){
+    if (monthIndex < months.length - 1){
+      monthIndex += 1;
+      renderMonth(true);
+    }
+  });
+
+  grid.addEventListener("keydown", onGridKey);
+
+  buildLegend();
+  buildPaletteDots();
+  renderMonth(false);
+})();
+</script>
+</body>
+</html>

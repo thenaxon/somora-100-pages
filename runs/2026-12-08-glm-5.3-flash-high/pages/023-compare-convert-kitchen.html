@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kitchen Ratios — scale any recipe</title>
+<style>
+  :root{
+    --board:#2F4A3E;
+    --board-deep:#284136;
+    --chalk:#F2EFE6;
+    --chalk-dim:rgba(242,239,230,.62);
+    --chalk-faint:rgba(242,239,230,.28);
+    --line:rgba(242,239,230,.18);
+    --yellow:#E5C15C;
+    --yellow-soft:rgba(229,193,92,.16);
+    --tomato:#C4553B;
+    --sans:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:var(--sans);
+    color:var(--chalk);
+    background:
+      radial-gradient(1100px 560px at 85% -8%, rgba(242,239,230,.06), transparent 60%),
+      radial-gradient(900px 520px at -12% 104%, rgba(229,193,92,.06), transparent 55%),
+      radial-gradient(700px 400px at 110% 90%, rgba(196,85,59,.05), transparent 60%),
+      var(--board);
+    min-height:100vh;
+    padding:clamp(16px,4vw,44px) clamp(12px,4vw,24px) 64px;
+    line-height:1.45;
+  }
+  .wrap{max-width:720px;margin:0 auto}
+
+  header{margin-bottom:26px}
+  .kicker{
+    font-family:var(--mono);
+    font-size:.7rem;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--tomato);margin-bottom:10px;
+  }
+  .kicker b{color:var(--chalk-dim);font-weight:400}
+  h1{
+    font-size:clamp(2.1rem,6.5vw,3.1rem);
+    font-weight:700;letter-spacing:-.02em;line-height:1.05;
+  }
+  h1 em{font-style:normal;color:var(--yellow)}
+  .sub{margin-top:10px;color:var(--chalk-dim);max-width:34em;font-size:.95rem}
+  header::after{
+    content:'';display:block;margin-top:18px;height:5px;
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  }
+
+  .card{
+    background:rgba(242,239,230,.045);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:18px 20px 20px;
+    margin-bottom:16px;
+    box-shadow:0 6px 24px rgba(0,0,0,.16);
+  }
+  .card-label{
+    display:flex;align-items:center;gap:.6rem;
+    font-size:.66rem;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--chalk-dim);margin-bottom:14px;
+  }
+  .card-label::before{
+    content:'';width:7px;height:7px;background:var(--yellow);
+    transform:rotate(45deg);flex:none;
+  }
+
+  .input-row{
+    display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:12px;
+  }
+  .field label{
+    display:block;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--chalk-dim);margin-bottom:6px;
+  }
+  .field input[type=number],.selwrap select{
+    width:100%;font-family:var(--mono);font-size:1.15rem;
+    color:var(--chalk);background:rgba(0,0,0,.22);
+    border:1px solid var(--line);border-radius:7px;
+    padding:10px 12px;outline:none;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  .field input[type=number]:focus,.selwrap select:focus{
+    border-color:var(--yellow);box-shadow:0 0 0 3px var(--yellow-soft);
+  }
+  .field input::-webkit-inner-spin-button{opacity:.4}
+  .selwrap{position:relative}
+  .selwrap select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:30px}
+  .selwrap select option{background:var(--board-deep);color:var(--chalk)}
+  .selwrap::after{
+    content:'▾';position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    color:var(--yellow);pointer-events:none;font-size:.85rem;
+  }
+  .density-note{
+    margin-top:12px;padding-top:11px;border-top:1px dashed var(--line);
+    font-size:.8rem;color:var(--chalk-dim);
+  }
+  .density-note b{color:var(--yellow);font-weight:600;font-family:var(--mono)}
+  .density-note .tom{color:var(--tomato)}
+
+  .factor-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+  .fbtn{
+    font-family:var(--mono);font-size:1rem;
+    color:var(--chalk);background:rgba(0,0,0,.18);
+    border:1px solid var(--line);border-radius:7px;
+    padding:9px 14px;cursor:pointer;
+    transition:border-color .15s, background .15s, transform .1s;
+  }
+  .fbtn:hover{border-color:var(--yellow);background:var(--yellow-soft)}
+  .fbtn:active{transform:scale(.95)}
+  .fbtn.on{background:var(--tomato);border-color:var(--tomato);color:var(--chalk)}
+  .factor-read{
+    margin-left:auto;font-family:var(--mono);
+    font-size:clamp(1.5rem,5vw,2rem);font-weight:700;color:var(--yellow);
+    letter-spacing:-.02em;min-width:3.2em;text-align:right;
+  }
+  .slider-row{display:flex;align-items:center;gap:14px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;height:26px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:3px;background:rgba(242,239,230,.28);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+    background:var(--yellow);border:3px solid var(--board);
+    box-shadow:0 0 0 2px rgba(242,239,230,.55);margin-top:-8.5px;
+  }
+  input[type=range]::-moz-range-track{height:3px;background:rgba(242,239,230,.28);border-radius:2px}
+  input[type=range]::-moz-range-thumb{
+    width:15px;height:15px;border-radius:50%;background:var(--yellow);
+    border:3px solid var(--board);box-shadow:0 0 0 2px rgba(242,239,230,.55);
+  }
+  .slider-ends{font-family:var(--mono);font-size:.72rem;color:var(--chalk-faint)}
+
+  .results-grid{display:grid;grid-template-columns:1fr 188px;gap:20px;align-items:start}
+
+  .t-head,.t-row{display:grid;grid-template-columns:1.25fr 1fr .85fr;gap:8px;align-items:baseline}
+  .t-head{
+    font-size:.62rem;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--chalk-faint);padding:0 10px 8px;
+    border-bottom:1px solid var(--line);
+  }
+  .t-head span:nth-child(2){color:rgba(229,193,92,.75)}
+  .t-head span:last-child,.t-base{text-align:right}
+  .t-row{
+    padding:11px 10px;border-bottom:1px dashed rgba(242,239,230,.12);
+    border-left:3px solid transparent;border-radius:3px;
+    transition:background .15s, border-color .15s;cursor:default;
+  }
+  .t-row.equiv{background:rgba(229,193,92,.07)}
+  .t-row.equiv.self{background:rgba(229,193,92,.15);border-left-color:var(--yellow)}
+  .t-name{font-size:.85rem;color:var(--chalk-dim)}
+  .t-name i{font-style:normal;font-family:var(--mono);font-size:.72rem;color:var(--chalk-faint);margin-left:5px}
+  .t-scaled{font-family:var(--mono);font-size:1.4rem;font-weight:600;letter-spacing:-.01em}
+  .t-base{font-family:var(--mono);font-size:.88rem;color:var(--chalk-faint)}
+  .t-base em{display:block;font-family:var(--sans);font-style:normal;font-size:.58rem;letter-spacing:.16em;text-transform:uppercase}
+
+  .cup-side{text-align:center}
+  .cup-svg{width:100%;max-width:170px;display:block;margin:0 auto}
+  #surface{transform-box:fill-box;transform-origin:center;animation:wob 2.6s ease-in-out infinite}
+  @keyframes wob{0%,100%{transform:scaleX(1)}50%{transform:scaleX(1.05) translateY(.4px)}}
+  .cup-wrap.slosh #surface{animation:slosh .9s ease-out}
+  @keyframes slosh{0%{transform:scaleX(1.24)}55%{transform:scaleX(.9)}78%{transform:scaleX(1.07)}100%{transform:scaleX(1)}}
+  .cup-wrap{transition:filter .2s}
+  .cup-wrap.lit{filter:drop-shadow(0 0 6px rgba(229,193,92,.55))}
+  .cup-read{font-family:var(--mono);font-size:.82rem;color:var(--chalk-dim);margin-top:4px}
+  .cup-read b{color:var(--yellow);font-weight:600}
+  .cup-read .over{color:var(--tomato)}
+  .cup-cap{font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;color:var(--chalk-faint);margin-top:3px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .chip{
+    font-family:var(--sans);font-size:.82rem;color:var(--chalk);
+    background:rgba(0,0,0,.18);border:1px dashed rgba(242,239,230,.3);
+    border-radius:999px;padding:8px 14px;cursor:pointer;
+    transition:border-color .15s, background .15s, color .15s;
+  }
+  .chip small{color:var(--chalk-faint);font-size:.7rem;margin-left:6px;font-family:var(--mono)}
+  .chip:hover{border-color:var(--yellow);background:var(--yellow-soft)}
+  .chip.on{background:var(--tomato);border-color:var(--tomato);border-style:solid}
+  .chip.on small{color:rgba(242,239,230,.75)}
+
+  .rpanel{border-top:1px dashed var(--line);padding-top:13px}
+  .rpanel .hint{color:var(--chalk-faint);font-size:.84rem}
+  .rpanel h3{font-size:1rem;margin-bottom:2px}
+  .rpanel h3 span{color:var(--yellow);font-family:var(--mono);font-size:.8rem;margin-left:8px;font-weight:400}
+  .rpanel .tip{font-size:.72rem;color:var(--chalk-faint);margin-bottom:10px}
+  .rline{
+    display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;
+    width:100%;text-align:left;font-family:inherit;font-size:.9rem;color:var(--chalk);
+    background:none;border:none;border-bottom:1px dashed rgba(242,239,230,.12);
+    padding:9px 6px;cursor:pointer;border-radius:3px;
+    transition:background .13s;
+  }
+  .rline:hover{background:rgba(229,193,92,.1)}
+  .rline .rn{color:var(--chalk-dim)}
+  .rline .ra{margin-left:auto;font-family:var(--mono);font-size:1.02rem;font-weight:600}
+  .rline .ra i{font-style:normal;font-size:.72rem;font-weight:400;color:var(--chalk-faint);margin-left:8px}
+
+  footer{
+    margin-top:30px;text-align:center;font-size:.72rem;color:var(--chalk-faint);
+    font-family:var(--mono);letter-spacing:.06em;line-height:1.8;
+  }
+  footer b{color:var(--tomato);font-weight:400}
+
+  @media (max-width:620px){
+    .results-grid{grid-template-columns:1fr}
+    .cup-side{order:-1;max-width:230px;margin:0 auto 6px}
+    .t-head{display:none}
+    .t-row{
+      display:block;padding:12px 12px 12px 14px;margin-bottom:8px;
+      border:1px solid var(--line);border-left:3px solid var(--chalk-faint);
+      background:rgba(0,0,0,.14);
+    }
+    .t-row.equiv{border-color:rgba(229,193,92,.5);border-left-color:var(--yellow)}
+    .t-name{display:block;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--chalk-dim);margin-bottom:3px}
+    .t-scaled{font-size:1.55rem}
+    .t-base{margin-top:2px}
+    .t-base em{display:inline;margin-right:6px}
+    .input-row{grid-template-columns:1fr 1fr}
+    .input-row .field:first-child{grid-column:1 / -1}
+    .factor-read{width:100%;margin-left:0;text-align:left;order:-1}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="kicker">● Batch №023 <b>— pantry arithmetic</b></div>
+    <h1>Kitchen <em>Ratios</em></h1>
+    <p class="sub">Type a quantity, pick a unit, choose an ingredient — every equivalent recomputes instantly, in honest fractions, entirely offline.</p>
+  </header>
+
+  <section class="card">
+    <div class="card-label">The measure</div>
+    <div class="input-row">
+      <div class="field">
+        <label for="qty">Quantity</label>
+        <input id="qty" type="number" value="2" min="0" step="any" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="unit">Unit</label>
+        <div class="selwrap"><select id="unit"></select></div>
+      </div>
+      <div class="field">
+        <label for="ing">Ingredient</label>
+        <div class="selwrap"><select id="ing"></select></div>
+      </div>
+    </div>
+    <p class="density-note" id="dnote"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-label">Scale factor</div>
+    <div class="factor-row" id="fbtns"></div>
+    <div class="slider-row">
+      <span class="slider-ends">×¼</span>
+      <input id="slider" type="range" min="0.25" max="4" step="0.01" value="1" aria-label="Custom scale factor">
+      <span class="slider-ends">×4</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-label">Equivalents</div>
+    <div class="results-grid">
+      <div>
+        <div class="t-head"><span>Unit</span><span id="headFactor">scaled ×1</span><span>Base</span></div>
+        <div id="rows"></div>
+      </div>
+      <aside class="cup-side">
+        <div class="cup-wrap" id="cupWrap">
+          <svg class="cup-svg" id="cupSvg" viewBox="0 0 180 212" aria-hidden="true">
+            <defs>
+              <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#EDD283"/>
+                <stop offset="1" stop-color="#D4AC45"/>
+              </linearGradient>
+              <clipPath id="cupClip">
+                <path d="M40,46 L150,46 L150,168 Q150,182 136,182 L54,182 Q40,182 40,168 Z"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#cupClip)">
+              <rect x="46" y="46" width="7" height="136" fill="#F2EFE6" opacity=".1"/>
+              <rect id="liqRect" x="40" y="182" width="110" height="0" fill="url(#liq)"/>
+              <ellipse id="surface" cx="95" cy="182" rx="55" ry="5.5" fill="#F4E0A0" opacity="0"/>
+            </g>
+            <g id="ticks"></g>
+            <path d="M27,31 L40,46" fill="none" stroke="rgba(242,239,230,.85)" stroke-width="3" stroke-linecap="round"/>
+            <path d="M40,46 L40,168 Q40,182 54,182 L136,182 Q150,182 150,168 L150,46" fill="none" stroke="rgba(242,239,230,.85)" stroke-width="3" stroke-linecap="round"/>
+            <path d="M150,72 C177,72 177,134 150,134" fill="none" stroke="rgba(242,239,230,.85)" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p class="cup-read" id="cupRead"></p>
+        <p class="cup-cap">2-cup liquid measure</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-label">Base recipes</div>
+    <div class="chips" id="chips"></div>
+    <div class="rpanel" id="rpanel"></div>
+  </section>
+
+  <footer>
+    densities are everyday kitchen averages — flour settles, sugar varies, taste as you go<br>
+    file <b>№023</b> of 100 · no network, no libraries · works from a double-click
+  </footer>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(s){ return document.querySelector(s); };
+
+  var DENS = {
+    apflour:{name:'All-purpose flour', d:120},
+    bflour:{name:'Bread flour', d:127},
+    sugar:{name:'Granulated sugar', d:200},
+    bsugar:{name:'Brown sugar, packed', d:220},
+    butter:{name:'Butter', d:227},
+    milk:{name:'Milk', d:240},
+    water:{name:'Water', d:240},
+    oil:{name:'Olive oil', d:216},
+    honey:{name:'Honey', d:340},
+    salt:{name:'Salt, fine', d:273},
+    cocoa:{name:'Cocoa powder', d:100},
+    oats:{name:'Rolled oats', d:90},
+    rice:{name:'Rice, uncooked', d:200},
+    bp:{name:'Baking powder', d:222},
+    yeast:{name:'Yeast, active dry', d:152},
+    vinegar:{name:'Vinegar', d:240},
+    onion:{name:'Onion, chopped', d:160},
+    garlic:{name:'Garlic, minced', d:140},
+    curry:{name:'Curry powder', d:130},
+    tomato:{name:'Tomato, crushed', d:240},
+    egg:{name:'Egg, beaten', d:243}
+  };
+  var PICKER = ['apflour','bflour','sugar','bsugar','butter','milk','water','oil','honey','salt','cocoa','oats'];
+
+  var RECIPES = [
+    {name:'Fluffy pancakes', meta:'makes 4–5', lines:[
+      {k:'apflour',q:2,u:'cups'},{k:'sugar',q:2,u:'tbsp'},{k:'bp',q:2,u:'tbsp'},
+      {k:'salt',q:0.5,u:'tsp'},{k:'milk',q:1.5,u:'cups'},{k:'egg',q:3,u:'tbsp'},{k:'butter',q:4,u:'tbsp'}]},
+    {name:'Classic vinaigrette', meta:'≈ ¾ cup', lines:[
+      {k:'oil',q:6,u:'tbsp'},{k:'vinegar',q:2,u:'tbsp'},{k:'honey',q:1,u:'tsp'},{k:'salt',q:0.25,u:'tsp'}]},
+    {name:'No-knead bread', meta:'one loaf', lines:[
+      {k:'bflour',q:3,u:'cups'},{k:'water',q:1.5,u:'cups'},{k:'yeast',q:2,u:'tsp'},{k:'salt',q:1.75,u:'tsp'}]},
+    {name:'Steamed rice', meta:'2 servings', lines:[
+      {k:'rice',q:1,u:'cups'},{k:'water',q:1.5,u:'cups'}]},
+    {name:'Curry base', meta:'sauce for 4', lines:[
+      {k:'oil',q:3,u:'tbsp'},{k:'onion',q:2,u:'cups'},{k:'garlic',q:2,u:'tbsp'},
+      {k:'curry',q:2,u:'tbsp'},{k:'tomato',q:1.5,u:'cups'},{k:'salt',q:1,u:'tsp'}]},
+    {name:'Simple syrup', meta:'1:1, keeps a month', lines:[
+      {k:'sugar',q:1,u:'cups'},{k:'water',q:1,u:'cups'}]}
+  ];
+
+  var UNITS = [
+    {k:'g', label:'Grams', abbr:'g'},
+    {k:'oz', label:'Ounces', abbr:'oz'},
+    {k:'cups', label:'Cups', abbr:'cp'},
+    {k:'tbsp', label:'Tablespoons', abbr:'tbsp'},
+    {k:'tsp', label:'Teaspoons', abbr:'tsp'}
+  ];
+  var IN_UNITS = [
+    ['cups','cups'],['tbsp','tablespoons'],['tsp','teaspoons'],
+    ['g','grams'],['oz','ounces'],['lb','pounds'],['ml','millilitres']
+  ];
+  var FB = [[0.5,'½'],[0.75,'¾'],[1,'1'],[1.5,'1½'],[2,'2'],[3,'3']];
+
+  var OZ = 28.3495, LB = 453.592, ML = 240;
+  var state = { qty:2, unit:'cups', key:'water', custom:null, factor:1, recipe:-1 };
+
+  function toCups(q,u,d){
+    switch(u){
+      case 'g': return q/d;
+      case 'oz': return q*OZ/d;
+      case 'lb': return q*LB/d;
+      case 'ml': return q/ML;
+      case 'tbsp': return q/16;
+      case 'tsp': return q/48;
+      default: return q;
+    }
+  }
+  function fromCups(c,u,d){
+    switch(u){
+      case 'g': return c*d;
+      case 'oz': return c*d/OZ;
+      case 'cups': return c;
+      case 'tbsp': return c*16;
+      case 'tsp': return c*48;
+      default: return c*ML;
+    }
+  }
+
+  function numFmt(v){
+    if(!isFinite(v)) return '–';
+    var a = Math.abs(v), s;
+    if(a >= 100) s = String(Math.round(v));
+    else if(a >= 10) s = String(Math.round(v*10)/10);
+    else s = String(Math.round(v*100)/100);
+    return s;
+  }
+  var FR = [[1/8,'⅛'],[1/4,'¼'],[1/3,'⅓'],[3/8,'⅜'],[1/2,'½'],[5/8,'⅝'],[2/3,'⅔'],[3/4,'¾'],[7/8,'⅞']];
+  function fracFmt(v){
+    if(!isFinite(v)) return '–';
+    if(v < 0) return '−' + fracFmt(-v);
+    if(v === 0) return '0';
+    if(v >= 100) return numFmt(v);
+    var w = Math.floor(v + 1e-9), r = v - w;
+    var be = Math.min(r, Math.abs(1-r));
+    if(be < 0.041) return r < 0.5 ? (w ? String(w) : '0') : String(w+1);
+    var bs = null;
+    for(var i=0;i<FR.length;i++){
+      var e = Math.abs(r - FR[i][0]);
+      if(e < be){ be = e; bs = FR[i][1]; }
+    }
+    if(bs && be < 0.045) return (w ? w+'': '') + bs;
+    return numFmt(v);
+  }
+  function fmtFor(u,v){
+    switch(u){
+      case 'g': return numFmt(v);
+      case 'oz': return v >= 32 ? numFmt(v) : fracFmt(v);
+      case 'tbsp': return v >= 24 ? numFmt(v) : fracFmt(v);
+      case 'tsp': return v >= 48 ? numFmt(v) : fracFmt(v);
+      default: return fracFmt(v);
+    }
+  }
+  function density(){
+    return state.custom ? state.custom.d : DENS[state.key].d;
+  }
+
+  var els = {
+    qty:$('#qty'), unit:$('#unit'), ing:$('#ing'), dnote:$('#dnote'),
+    fbtns:$('#fbtns'), slider:$('#slider'), headFactor:$('#headFactor'),
+    rows:$('#rows'), cupWrap:$('#cupWrap'), liqRect:$('#liqRect'),
+    surface:$('#surface'), ticks:$('#ticks'), cupRead:$('#cupRead'),
+    chips:$('#chips'), rpanel:$('#rpanel')
+  };
+
+  IN_UNITS.forEach(function(u){
+    var o = document.createElement('option');
+    o.value = u[0]; o.textContent = u[1];
+    els.unit.appendChild(o);
+  });
+  els.unit.value = 'cups';
+
+  PICKER.forEach(function(k){
+    var o = document.createElement('option');
+    o.value = k;
+    o.textContent = DENS[k].name + ' · ' + DENS[k].d + ' g/cup';
+    els.ing.appendChild(o);
+  });
+
+  var rowRefs = [];
+  UNITS.forEach(function(u){
+    var row = document.createElement('div');
+    row.className = 't-row';
+    row.innerHTML =
+      '<span class="t-name">'+u.label+'<i>'+u.abbr+'</i></span>' +
+      '<span class="t-scaled"></span>' +
+      '<span class="t-base"><em>base</em><span></span></span>';
+    els.rows.appendChild(row);
+    rowRefs.push({unit:u.k, row:row, scaled:row.querySelector('.t-scaled'), base:row.querySelector('.t-base span')});
+    row.addEventListener('mouseenter', function(){
+      rowRefs.forEach(function(r){ r.row.classList.add('equiv'); });
+      row.classList.add('self');
+      if(u.k === 'cups') els.cupWrap.classList.add('lit');
+    });
+    row.addEventListener('mouseleave', function(){
+      rowRefs.forEach(function(r){ r.row.classList.remove('equiv'); });
+      row.classList.remove('self');
+      els.cupWrap.classList.remove('lit');
+    });
+  });
+
+  FB.forEach(function(pair){
+    var b = document.createElement('button');
+    b.className = 'fbtn';
+    b.type = 'button';
+    b.textContent = '×' + pair[1];
+    b.addEventListener('click', function(){
+      els.slider.value = pair[0];
+      state.factor = pair[0];
+      render(true);
+    });
+    els.fbtns.appendChild(b);
+  });
+  var fbtnList = [].slice.call(els.fbtns.children);
+
+  (function buildTicks(){
+    var NS = 'http://www.w3.org/2000/svg';
+    var labels = {0.5:'½',1:'1',1.5:'1½',2:'2'};
+    for(var l=0.25; l<=2.001; l+=0.25){
+      var y = 182 - (l/2)*136;
+      var major = labels[l] !== undefined;
+      var line = document.createElementNS(NS,'line');
+      line.setAttribute('x1',40); line.setAttribute('x2', major?60:50);
+      line.setAttribute('y1',y); line.setAttribute('y2',y);
+      line.setAttribute('stroke', major?'rgba(242,239,230,.7)':'rgba(242,239,230,.35)');
+      line.setAttribute('stroke-width', major?2:1.4);
+      els.ticks.appendChild(line);
+      if(major){
+        var t = document.createElementNS(NS,'text');
+        t.setAttribute('x',66); t.setAttribute('y',y+3.5);
+        t.setAttribute('fill','rgba(242,239,230,.6)');
+        t.setAttribute('font-size','10');
+        t.setAttribute('font-family','ui-monospace,Menlo,Consolas,monospace');
+        t.textContent = labels[l];
+        els.ticks.appendChild(t);
+      }
+    }
+  })();
+
+  var curLevel = 0, tgtLevel = 0, raf = null;
+  function drawCup(level){
+    var L = Math.max(0, Math.min(2, level));
+    var sy = 182 - (L/2)*136;
+    els.liqRect.setAttribute('y', sy);
+    els.liqRect.setAttribute('height', 182 - sy);
+    els.surface.setAttribute('cy', sy);
+    els.surface.setAttribute('opacity', (182 - sy) > 3 ? '1' : '0');
+  }
+  function animateCup(){
+    curLevel += (tgtLevel - curLevel) * 0.13;
+    if(Math.abs(tgtLevel - curLevel) < 0.0015){
+      curLevel = tgtLevel;
+      drawCup(curLevel);
+      raf = null;
+      return;
+    }
+    drawCup(curLevel);
+    raf = requestAnimationFrame(animateCup);
+  }
+  function setCup(level){
+    tgtLevel = level;
+    if(!raf) raf = requestAnimationFrame(animateCup);
+  }
+  var sloshT = null;
+  function slosh(){
+    els.cupWrap.classList.remove('slosh');
+    void els.cupWrap.offsetWidth;
+    els.cupWrap.classList.add('slosh');
+    clearTimeout(sloshT);
+    sloshT = setTimeout(function(){ els.cupWrap.classList.remove('slosh'); }, 950);
+  }
+
+  function render(withSlosh){
+    var d = density();
+    var c = toCups(state.qty, state.unit, d);
+    var f = state.factor;
+
+    rowRefs.forEach(function(r){
+      r.scaled.textContent = fmtFor(r.unit, fromCups(c*f, r.unit, d));
+      r.base.textContent = fmtFor(r.unit, fromCups(c, r.unit, d));
+    });
+
+    var fTxt = fracFmt(f);
+    els.headFactor.textContent = 'scaled ×' + fTxt;
+    fbtnList.forEach(function(b,i){
+      b.classList.toggle('on', Math.abs(FB[i][0] - f) < 0.005);
+    });
+    var readout = document.querySelector('.factor-read');
+    readout.textContent = '×' + fTxt;
+
+    if(state.custom){
+      els.dnote.innerHTML = '<b>'+state.custom.d+' g/cup</b> · '+state.custom.name+
+        ' <span class="tom">(recipe ingredient)</span> — used for every volume ⇄ weight swap.';
+    } else {
+      var ing = DENS[state.key];
+      els.dnote.innerHTML = '1 cup of <b>'+ing.name+'</b> ≈ <b>'+ing.d+' g</b> — every volume ⇄ weight conversion below leans on this density.';
+    }
+
+    var cups = c*f;
+    setCup(cups);
+    var cupTxt;
+    if(cups > 2){
+      cupTxt = '<b>'+fracFmt(cups)+'</b> cups <span class="over">— over the 2-cup measure!</span>';
+    } else if(cups <= 0){
+      cupTxt = 'the measure sits empty';
+    } else {
+      cupTxt = '<b>'+fracFmt(cups)+'</b> cup'+(cups === 1 ? '' : 's')+' in the measure';
+    }
+    els.cupRead.innerHTML = cupTxt;
+
+    renderRecipe();
+    if(withSlosh) slosh();
+  }
+
+  function renderRecipe(){
+    if(state.recipe < 0){
+      els.rpanel.innerHTML = '<p class="hint">Pick a base recipe above — it loads here line by line, already scaled by your factor. Tap any line to send it to the measure.</p>';
+      return;
+    }
+    var r = RECIPES[state.recipe];
+    var html = '<h3>'+r.name+'<span>×'+fracFmt(state.factor)+'</span></h3>'+
+               '<p class="tip">tap a line to load it into the measure</p>';
+    r.lines.forEach(function(ln){
+      var d = DENS[ln.k].d;
+      var sq = ln.q * state.factor;
+      html += '<button type="button" class="rline" data-k="'+ln.k+'" data-q="'+ln.q+'" data-u="'+ln.u+'">'+
+        '<span class="rn">'+DENS[ln.k].name+'</span>'+
+        '<span class="ra">'+fracFmt(sq)+' '+ln.u+'<i>'+numFmt(sq*d)+' g · base '+fracFmt(ln.q)+' '+ln.u+'</i></span>'+
+        '</button>';
+    });
+    els.rpanel.innerHTML = html;
+    [].slice.call(els.rpanel.querySelectorAll('.rline')).forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var k = btn.getAttribute('data-k');
+        state.qty = parseFloat(btn.getAttribute('data-q'));
+        state.unit = btn.getAttribute('data-u');
+        els.qty.value = state.qty;
+        els.unit.value = state.unit;
+        if(PICKER.indexOf(k) >= 0){
+          state.key = k; state.custom = null;
+          els.ing.value = k;
+        } else {
+          state.custom = {name:DENS[k].name, d:DENS[k].d};
+        }
+        render(true);
+      });
+    });
+  }
+
+  RECIPES.forEach(function(r,i){
+    var b = document.createElement('button');
+    b.className = 'chip';
+    b.type = 'button';
+    b.innerHTML = r.name + '<small>' + r.meta + '</small>';
+    b.addEventListener('click', function(){
+      if(state.recipe === i){
+        state.recipe = -1;
+        b.classList.remove('on');
+        renderRecipe();
+        return;
+      }
+      state.recipe = i;
+      [].slice.call(els.chips.children).forEach(function(c){ c.classList.remove('on'); });
+      b.classList.add('on');
+      renderRecipe();
+    });
+    els.chips.appendChild(b);
+  });
+
+  els.qty.addEventListener('input', function(){
+    state.qty = parseFloat(els.qty.value) || 0;
+    render(true);
+  });
+  els.unit.addEventListener('change', function(){
+    state.unit = els.unit.value;
+    render(true);
+  });
+  els.ing.addEventListener('change', function(){
+    state.key = els.ing.value;
+    state.custom = null;
+    render(true);
+  });
+  els.slider.addEventListener('input', function(){
+    state.factor = parseFloat(els.slider.value);
+    render(false);
+  });
+
+  render(false);
+})();
+</script>
+</body>
+</html>

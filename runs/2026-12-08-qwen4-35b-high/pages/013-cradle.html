@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cradle</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #241d16;
+    color: #f2e6c8;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  .corner {
+    position: absolute;
+    pointer-events: none;
+    color: rgba(242, 230, 200, 0.5);
+    font-size: 10px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+  }
+  #wordmark { top: 14px; left: 18px; }
+  #hint {
+    bottom: 10px; right: 16px;
+    letter-spacing: 0.08em;
+    text-transform: none;
+    color: rgba(242, 230, 200, 0.35);
+  }
+  #controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 14px;
+    background: linear-gradient(#1b140d, #150f09);
+    border-top: 1px solid rgba(176, 141, 63, 0.35);
+    font-size: 12px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field label {
+    color: rgba(242, 230, 200, 0.6);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  input[type="range"] { accent-color: #b08d3f; width: 110px; margin: 0; }
+  .val {
+    min-width: 2.8em;
+    color: #f2e6c8;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+  button {
+    background: transparent;
+    border: 1px solid rgba(176, 141, 63, 0.6);
+    color: #e8d9ae;
+    border-radius: 6px;
+    padding: 5px 16px;
+    font: inherit;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+  }
+  button:hover { background: rgba(176, 141, 63, 0.18); }
+  button:active { background: rgba(176, 141, 63, 0.32); }
+  #readout {
+    color: rgba(242, 230, 200, 0.75);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    min-width: 13em;
+  }
+  @media (max-width: 620px) {
+    #readout { width: 100%; text-align: center; min-width: 0; order: 9; }
+    input[type="range"] { width: 86px; }
+    #controls { gap: 6px 14px; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="corner" id="wordmark">Cradle</div>
+    <div class="corner" id="hint">drag a sphere aside &middot; release &middot; R resets</div>
+  </div>
+  <div id="controls">
+    <div class="field">
+      <label for="count">Spheres</label>
+      <input id="count" type="range" min="3" max="7" step="1" value="5">
+      <span class="val" id="countOut">5</span>
+    </div>
+    <div class="field">
+      <label for="damp">Damping</label>
+      <input id="damp" type="range" min="0" max="1" step="0.01" value="0.10">
+      <span class="val" id="dampOut">0.10</span>
+    </div>
+    <div class="field">
+      <label for="grav">Gravity</label>
+      <input id="grav" type="range" min="2" max="30" step="0.1" value="9.8">
+      <span class="val" id="gravOut">9.8</span>
+    </div>
+    <button id="reset" type="button">Reset</button>
+    <span id="readout"></span>
+  </div>
+<script>
+(function () {
+  'use strict';
+
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('cv');
+  var ctx = canvas.getContext('2d');
+  var readout = document.getElementById('readout');
+  var countEl = document.getElementById('count');
+  var dampEl = document.getElementById('damp');
+  var gravEl = document.getElementById('grav');
+  var countOut = document.getElementById('countOut');
+  var dampOut = document.getElementById('dampOut');
+  var gravOut = document.getElementById('gravOut');
+  var resetBtn = document.getElementById('reset');
+
+  var TAU = Math.PI * 2;
+  var params = { n: 5, damping: 0.10, g: 9.8, e: 0.985, Lp: 1.15 };
+  var spheres = [];
+  var G = null;
+  var dpr = 1;
+  var drags = new Map();
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  function rebuild(lift) {
+    spheres = [];
+    for (var i = 0; i < params.n; i++) spheres.push({ th: 0, w: 0 });
+    if (lift && spheres.length) spheres[0].th = -1.0;
+    drags.clear();
+    canvas.style.cursor = 'grab';
+  }
+
+  function computeG() {
+    var W = stage.clientWidth || 1;
+    var H = stage.clientHeight || 1;
+    var n = params.n;
+    var d = Math.min(W * 0.92 / (n + 1.7), H * 0.22, 150);
+    d = Math.max(d, 12);
+    var r = d / 2;
+    var barH = Math.max(8, r * 0.36);
+    var barY = Math.max(18, H * 0.13);
+    var pivotY = barY + barH;
+    var baseH = Math.max(10, r * 0.5);
+    var baseBot = H * 0.9;
+    var baseTop = baseBot - baseH;
+    var L = Math.max(r * 1.6, baseTop - pivotY - r * 1.6);
+    var cx = W / 2;
+    var half = (n - 1) * d / 2;
+    var postGap = Math.max(14, r * 0.85);
+    var frameHalf = half + r + postGap;
+    var postW = Math.max(5, r * 0.16);
+    var pivots = [];
+    for (var i = 0; i < n; i++) pivots.push(cx - half + i * d);
+    G = {
+      W: W, H: H, d: d, r: r, cx: cx, pivots: pivots,
+      pivotY: pivotY, barY: barY, barH: barH,
+      baseTop: baseTop, baseBot: baseBot, baseH: baseH,
+      L: L, frameHalf: frameHalf, postW: postW
+    };
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var W = stage.clientWidth, H = stage.clientHeight;
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
+    computeG();
+  }
+
+  function isDragged(i) {
+    var it = drags.values(), s = it.next();
+    while (!s.done) { if (s.value.i === i) return true; s = it.next(); }
+    return false;
+  }
+
+  function sphereCenter(i) {
+    var s = spheres[i];
+    return {
+      x: G.pivots[i] + G.L * Math.sin(s.th),
+      y: G.pivotY + G.L * Math.cos(s.th)
+    };
+  }
+
+  function collide(i, j) {
+    var A = spheres[i], B = spheres[j];
+    var dia = G.d;
+    var x1 = G.pivots[i] + G.L * Math.sin(A.th);
+    var y1 = G.pivotY + G.L * Math.cos(A.th);
+    var x2 = G.pivots[j] + G.L * Math.sin(B.th);
+    var y2 = G.pivotY + G.L * Math.cos(B.th);
+    var dx = x2 - x1, dy = y2 - y1;
+    var dist = Math.hypot(dx, dy) || 0.0001;
+    var eps = dia * 0.004;
+    if (dist >= dia - eps) return;
+    var nx = dx / dist, ny = dy / dist;
+    var im1 = isDragged(i) ? 0 : 1;
+    var im2 = isDragged(j) ? 0 : 1;
+    if (im1 + im2 === 0) return;
+    var t1 = Math.cos(A.th) * nx - Math.sin(A.th) * ny;
+    var t2 = Math.cos(B.th) * nx - Math.sin(B.th) * ny;
+    var vn1 = A.w * params.Lp * t1;
+    var vn2 = B.w * params.Lp * t2;
+    var vrel = vn2 - vn1;
+    if (vrel < 0) {
+      var jimp = -(1 + params.e) * vrel / (im1 + im2);
+      A.w += (-jimp * im1 * t1) / params.Lp;
+      B.w += (jimp * im2 * t2) / params.Lp;
+    }
+    var ov = dia - dist;
+    if (ov > eps) {
+      var s1 = im1 / (im1 + im2), s2 = im2 / (im1 + im2);
+      var ca = Math.max(0.25, Math.cos(A.th));
+      var cb = Math.max(0.25, Math.cos(B.th));
+      A.th += (-ov * s1 * nx) / (G.L * ca);
+      B.th += (ov * s2 * nx) / (G.L * cb);
+    }
+  }
+
+  function step(h) {
+    var i;
+    for (i = 0; i < spheres.length; i++) {
+      if (isDragged(i)) continue;
+      var s = spheres[i];
+      s.w += (-(params.g / params.Lp) * Math.sin(s.th) - params.damping * s.w) * h;
+      s.th += s.w * h;
+    }
+    for (var pass = 0; pass < 3; pass++)
+      for (i = 0; i < spheres.length - 1; i++)
+        collide(i, i + 1);
+  }
+
+  function pointerPos(e) {
+    var rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function hitTest(p) {
+    var best = -1, bd = 1e9;
+    for (var i = 0; i < spheres.length; i++) {
+      var c = sphereCenter(i);
+      var dd = Math.hypot(p.x - c.x, p.y - c.y);
+      if (dd < G.r * 1.35 && dd < bd) { bd = dd; best = i; }
+    }
+    return best;
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var p = pointerPos(e);
+    var i = hitTest(p);
+    if (i < 0) return;
+    var it = drags.values(), s = it.next();
+    while (!s.done) { if (s.value.i === i) return; s = it.next(); }
+    canvas.setPointerCapture(e.pointerId);
+    drags.set(e.pointerId, { i: i, samples: [{ t: performance.now(), th: spheres[i].th }] });
+    spheres[i].w = 0;
+    canvas.style.cursor = 'grabbing';
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    var d = drags.get(e.pointerId);
+    if (!d) return;
+    var p = pointerPos(e);
+    var s = spheres[d.i];
+    var th = clamp(Math.atan2(p.x - G.pivots[d.i], p.y - G.pivotY), -1.35, 1.35);
+    s.th = th;
+    var now = performance.now();
+    d.samples.push({ t: now, th: th });
+    while (d.samples.length > 1 && now - d.samples[0].t > 140) d.samples.shift();
+    var a = d.samples[0], b = d.samples[d.samples.length - 1];
+    var dt = (b.t - a.t) / 1000;
+    s.w = dt > 0.015 ? clamp((b.th - a.th) / dt, -14, 14) : 0;
+  });
+
+  function endDrag(e) {
+    var d = drags.get(e.pointerId);
+    if (!d) return;
+    drags.delete(e.pointerId);
+    var s = spheres[d.i];
+    var last = d.samples[d.samples.length - 1];
+    if (performance.now() - last.t > 90) s.w = 0;
+    if (drags.size === 0) canvas.style.cursor = 'grab';
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  function resetState() {
+    for (var i = 0; i < spheres.length; i++) { spheres[i].th = 0; spheres[i].w = 0; }
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'r' || e.key === 'R') resetState();
+  });
+
+  countEl.addEventListener('input', function () {
+    params.n = +countEl.value;
+    countOut.textContent = countEl.value;
+    rebuild(false);
+    computeG();
+  });
+  dampEl.addEventListener('input', function () {
+    params.damping = +dampEl.value;
+    dampOut.textContent = params.damping.toFixed(2);
+  });
+  gravEl.addEventListener('input', function () {
+    params.g = +gravEl.value;
+    gravOut.textContent = params.g.toFixed(1);
+  });
+  resetBtn.addEventListener('click', resetState);
+
+  function rr(x, y, w, h, rad) {
+    rad = Math.min(rad, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function draw() {
+    if (!G || G.W < 10) return;
+    var W = G.W, H = G.H, r = G.r, cx = G.cx, i;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var wall = ctx.createLinearGradient(0, 0, 0, H);
+    wall.addColorStop(0, '#2a2118');
+    wall.addColorStop(0.55, '#241d16');
+    wall.addColorStop(1, '#191309');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, W, H);
+
+    var glow = ctx.createRadialGradient(cx, G.pivotY + G.L * 0.5, r, cx, G.pivotY + G.L * 0.5, Math.max(W, H) * 0.75);
+    glow.addColorStop(0, 'rgba(242,230,200,0.06)');
+    glow.addColorStop(1, 'rgba(242,230,200,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    var desk = ctx.createLinearGradient(0, G.baseBot, 0, H);
+    desk.addColorStop(0, '#171009');
+    desk.addColorStop(1, '#120e0a');
+    ctx.fillStyle = desk;
+    ctx.fillRect(0, G.baseBot, W, H - G.baseBot);
+    ctx.fillStyle = 'rgba(242,230,200,0.05)';
+    ctx.fillRect(0, G.baseBot, W, 1);
+
+    var slabHalf = G.frameHalf + G.postW + r * 0.9;
+    var wood = ctx.createLinearGradient(0, G.baseTop, 0, G.baseBot);
+    wood.addColorStop(0, '#4b311d');
+    wood.addColorStop(1, '#2b1b0e');
+    ctx.fillStyle = wood;
+    rr(cx - slabHalf, G.baseTop, slabHalf * 2, G.baseH, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(176,141,63,0.85)';
+    ctx.fillRect(cx - slabHalf + 3, G.baseTop, slabHalf * 2 - 6, 2.5);
+    ctx.fillStyle = 'rgba(242,230,200,0.3)';
+    ctx.fillRect(cx - slabHalf + 3, G.baseTop, slabHalf * 2 - 6, 1);
+
+    var shadowY = G.baseTop + G.baseH * 0.45;
+    for (i = 0; i < spheres.length; i++) {
+      var c = sphereCenter(i);
+      var restY = G.pivotY + G.L;
+      var lift = clamp(restY - c.y, 0, G.L);
+      var t = Math.abs(Math.sin(spheres[i].th));
+      var rx = r * (1.12 + 1.8 * t + 0.8 * Math.min(lift / (G.L * 0.7), 1));
+      var ry = rx * 0.26;
+      var a = 0.42 * (1 - 0.6 * Math.min(lift / (G.L * 0.9), 1));
+      ctx.save();
+      ctx.translate(c.x, shadowY);
+      ctx.scale(1, ry / rx);
+      var sg = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+      sg.addColorStop(0, 'rgba(18,14,10,' + a.toFixed(3) + ')');
+      sg.addColorStop(1, 'rgba(18,14,10,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (i = -1; i <= 1; i += 2) {
+      var px = cx + i * G.frameHalf;
+      var pg = ctx.createLinearGradient(px - G.postW / 2, 0, px + G.postW / 2, 0);
+      pg.addColorStop(0, '#5c461c');
+      pg.addColorStop(0.35, '#cfae60');
+      pg.addColorStop(0.55, '#b08d3f');
+      pg.addColorStop(1, '#4a3814');
+      ctx.fillStyle = pg;
+      rr(px - G.postW / 2, G.barY + 2, G.postW, G.baseTop + 3 - G.barY - 2, G.postW / 2);
+      ctx.fill();
+    }
+
+    var barHalf = G.frameHalf + G.postW + 6;
+    var bg = ctx.createLinearGradient(0, G.barY, 0, G.barY + G.barH);
+    bg.addColorStop(0, '#e3c477');
+    bg.addColorStop(0.45, '#b08d3f');
+    bg.addColorStop(1, '#6a5220');
+    ctx.fillStyle = bg;
+    rr(cx - barHalf, G.barY, barHalf * 2, G.barH, G.barH / 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242,230,200,0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (i = 0; i < spheres.length; i++) {
+      ctx.beginPath();
+      ctx.arc(G.pivots[i], G.pivotY - 2, Math.max(2.2, r * 0.1), 0, TAU);
+      ctx.fillStyle = '#5c461c';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(G.pivots[i] - r * 0.03, G.pivotY - 2 - r * 0.03, Math.max(1, r * 0.04), 0, TAU);
+      ctx.fillStyle = 'rgba(242,230,200,0.55)';
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(230,215,180,0.45)';
+    ctx.lineWidth = 1;
+    for (i = 0; i < spheres.length; i++) {
+      var sc = sphereCenter(i);
+      var vx = G.pivots[i] - sc.x, vy = G.pivotY - sc.y;
+      var vl = Math.hypot(vx, vy) || 1;
+      ctx.beginPath();
+      ctx.moveTo(G.pivots[i], G.pivotY - 1);
+      ctx.lineTo(sc.x + (vx / vl) * r * 0.98, sc.y + (vy / vl) * r * 0.98);
+      ctx.stroke();
+    }
+
+    for (i = 0; i < spheres.length; i++) {
+      var p = sphereCenter(i);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, TAU);
+      ctx.clip();
+      var mg = ctx.createRadialGradient(p.x - r * 0.38, p.y - r * 0.42, r * 0.08, p.x, p.y, r * 1.02);
+      mg.addColorStop(0, '#f2e6c8');
+      mg.addColorStop(0.22, '#c9cdd4');
+      mg.addColorStop(0.62, '#8f959e');
+      mg.addColorStop(0.88, '#565b64');
+      mg.addColorStop(1, '#3c4046');
+      ctx.fillStyle = mg;
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+      var bounce = ctx.createRadialGradient(p.x + r * 0.15, p.y + r * 0.75, 0, p.x + r * 0.15, p.y + r * 0.75, r * 0.85);
+      bounce.addColorStop(0, 'rgba(176,141,63,0.30)');
+      bounce.addColorStop(0.6, 'rgba(176,141,63,0.10)');
+      bounce.addColorStop(1, 'rgba(176,141,63,0)');
+      ctx.fillStyle = bounce;
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+      var spec = ctx.createRadialGradient(p.x - r * 0.4, p.y - r * 0.45, 0, p.x - r * 0.4, p.y - r * 0.45, r * 0.5);
+      spec.addColorStop(0, 'rgba(255,252,240,0.95)');
+      spec.addColorStop(0.35, 'rgba(255,250,235,0.35)');
+      spec.addColorStop(1, 'rgba(255,250,235,0)');
+      ctx.fillStyle = spec;
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r - 0.5, 0, TAU);
+      ctx.strokeStyle = 'rgba(18,14,10,0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    var vg = ctx.createRadialGradient(cx, H * 0.45, Math.min(W, H) * 0.35, cx, H * 0.45, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, 'rgba(10,7,4,0)');
+    vg.addColorStop(1, 'rgba(10,7,4,0.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  var lastRO = 0;
+  function updateReadout(now) {
+    if (now - lastRO < 120) return;
+    lastRO = now;
+    var lifted = 0, E = 0;
+    for (var i = 0; i < spheres.length; i++) {
+      var s = spheres[i];
+      if (Math.abs(s.th) > 0.03) lifted++;
+      E += 0.5 * Math.pow(params.Lp * s.w, 2) + params.g * params.Lp * (1 - Math.cos(s.th));
+    }
+    readout.textContent = lifted + ' lifted · ' + E.toFixed(2) + ' J';
+  }
+
+  var last = performance.now();
+  var acc = 0;
+  var H = 1 / 240;
+  function frame(now) {
+    var dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+    acc += dt;
+    var it = 0;
+    while (acc >= H && it < 12) { step(H); acc -= H; it++; }
+    if (it === 12) acc = 0;
+    draw();
+    updateReadout(now);
+    requestAnimationFrame(frame);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(resize).observe(stage);
+  }
+  window.addEventListener('resize', resize);
+
+  rebuild(true);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

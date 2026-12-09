@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cron Decoder</title>
+<style>
+  :root{
+    --navy:#0F172A;
+    --navy-deep:#0A1120;
+    --slate:#E2E8F0;
+    --sky:#38BDF8;
+    --pink:#F472B6;
+    --grey:#94A3B8;
+    --line:rgba(148,163,184,.16);
+    --line-strong:rgba(148,163,184,.3);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(circle at 15% 0%, rgba(56,189,248,.10), transparent 45%),
+      radial-gradient(circle at 92% 100%, rgba(244,114,182,.08), transparent 45%),
+      var(--navy);
+    color:var(--slate);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    min-height:100%;
+    display:flex;
+    flex-direction:column;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background-image:
+      linear-gradient(rgba(148,163,184,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,.045) 1px, transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(circle at 50% 30%, black, transparent 90%);
+    z-index:0;
+  }
+  .wrap{
+    width:100%;
+    max-width:1080px;
+    margin:0 auto;
+    padding:30px 22px 56px;
+    position:relative;
+    z-index:1;
+    display:flex;
+    flex-direction:column;
+    gap:26px;
+    flex:1;
+  }
+
+  /* ─ Header ─ */
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .glyph{
+    width:34px;height:34px;
+    border-radius:9px;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg, rgba(56,189,248,.18), rgba(244,114,182,.14));
+    border:1px solid var(--line-strong);
+    box-shadow:0 0 18px rgba(56,189,248,.18), inset 0 0 12px rgba(56,189,248,.08);
+    color:var(--sky);
+    font-size:16px;
+    flex-shrink:0;
+  }
+  h1{
+    font-size:clamp(1.1rem,3vw,1.5rem);
+    font-weight:600;
+    letter-spacing:.02em;
+  }
+  h1 span{color:var(--sky)}
+  .sub{
+    font-size:.68rem;
+    color:var(--grey);
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    opacity:.75;
+  }
+
+  /* ─ Syntax toggle ─ */
+  .syntax{
+    display:inline-flex;
+    padding:3px;
+    border:1px solid var(--line-strong);
+    border-radius:9px;
+    background:rgba(15,23,42,.6);
+    gap:3px;
+  }
+  .syntax button{
+    font:inherit;
+    font-size:.72rem;
+    letter-spacing:.06em;
+    color:var(--grey);
+    background:transparent;
+    border:0;
+    padding:7px 13px;
+    border-radius:6px;
+    cursor:pointer;
+    transition:color .2s, background .2s;
+    white-space:nowrap;
+  }
+  .syntax button.on{
+    color:var(--navy-deep);
+    background:linear-gradient(180deg,var(--sky),#0ea5e9);
+    font-weight:600;
+    box-shadow:0 0 14px rgba(56,189,248,.35);
+  }
+  .syntax button:not(.on):hover{color:var(--slate)}
+
+  /* ─ Input ─ */
+  .input-zone{
+    background:linear-gradient(180deg, rgba(15,23,42,.9), rgba(10,17,32,.9));
+    border:1px solid var(--line-strong);
+    border-radius:14px;
+    padding:16px 18px;
+    transition:border-color .25s, box-shadow .25s;
+    box-shadow:0 20px 50px -20px rgba(0,0,0,.7);
+  }
+  .input-zone:focus-within{
+    border-color:rgba(56,189,248,.55);
+    box-shadow:0 0 0 1px rgba(56,189,248,.25), 0 20px 50px -20px rgba(0,0,0,.7), 0 0 40px -10px rgba(56,189,248,.25);
+  }
+  .input-zone.err{
+    border-color:rgba(244,114,182,.6);
+    box-shadow:0 0 0 1px rgba(244,114,182,.22), 0 0 40px -12px rgba(244,114,182,.35);
+  }
+  .field-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .prompt-mark{
+    color:var(--sky);
+    font-size:1.05rem;
+    user-select:none;
+    opacity:.8;
+    flex-shrink:0;
+  }
+  #cron{
+    flex:1;
+    min-width:0;
+    background:transparent;
+    border:0;
+    outline:0;
+    color:var(--slate);
+    font:inherit;
+    font-size:clamp(.92rem,2.4vw,1.28rem);
+    letter-spacing:.08em;
+    padding:6px 0;
+    caret-color:var(--sky);
+  }
+  #cron::placeholder{color:rgba(148,163,184,.45);letter-spacing:.04em}
+  .copy-btn{
+    flex-shrink:0;
+    font:inherit;
+    font-size:.68rem;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--grey);
+    background:rgba(148,163,184,.08);
+    border:1px solid var(--line);
+    border-radius:7px;
+    padding:8px 11px;
+    cursor:pointer;
+    transition:all .18s;
+    white-space:nowrap;
+  }
+  .copy-btn:hover{color:var(--sky);border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.08)}
+  .copy-btn.copied{color:var(--navy-deep);background:var(--sky);border-color:var(--sky);font-weight:600}
+  .error-msg{
+    margin-top:12px;
+    font-size:.78rem;
+    color:var(--pink);
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-height:0;
+    overflow:hidden;
+    transition:min-height .2s;
+  }
+  .error-msg:empty{display:none}
+  .error-msg::before{content:"!";
+    width:16px;height:16px;flex-shrink:0;
+    display:grid;place-items:center;
+    border:1px solid rgba(244,114,182,.5);
+    border-radius:50%;
+    font-size:.62rem;
+    font-weight:700;
+  }
+
+  /* ─ Explanation ─ */
+  .explain{
+    font-size:clamp(1.02rem,2.7vw,1.42rem);
+    line-height:1.62;
+    letter-spacing:.005em;
+    font-weight:400;
+    max-width:900px;
+    min-height:2.2em;
+  }
+  .explain .hl{color:var(--sky);font-weight:600}
+  .explain .hl-pink{color:var(--pink);font-weight:600}
+  .explain .muted{color:var(--grey)}
+  .explain .sep{color:rgba(148,163,184,.4);padding:0 .1em}
+  .explain .bad{color:var(--pink);opacity:.85}
+
+  /* ─ Presets ─ */
+  .presets{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    align-items:center;
+  }
+  .presets .label{
+    font-size:.64rem;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--grey);
+    opacity:.65;
+    margin-right:2px;
+  }
+  .chip{
+    font:inherit;
+    font-size:.74rem;
+    color:var(--grey);
+    background:rgba(148,163,184,.06);
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:6px 12px;
+    cursor:pointer;
+    transition:all .18s;
+    white-space:nowrap;
+    letter-spacing:.02em;
+  }
+  .chip:hover{
+    color:var(--slate);
+    border-color:rgba(56,189,248,.55);
+    background:rgba(56,189,248,.08);
+    transform:translateY(-1px);
+  }
+  .chip:active{transform:translateY(0)}
+
+  /* ─ Timeline ─ */
+  .timeline-sec{
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    flex:1;
+  }
+  .tl-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+  .tl-title{
+    font-size:.68rem;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--grey);
+  }
+  .tl-title b{color:var(--sky);font-weight:600}
+  .tl-hint{font-size:.66rem;color:var(--grey);opacity:.6}
+  .tl-scroller{
+    overflow-x:auto;
+    overflow-y:hidden;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:
+      linear-gradient(180deg, rgba(10,17,32,.75), rgba(15,23,42,.5));
+    padding:20px 4px 18px;
+    position:relative;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(56,189,248,.3) transparent;
+  }
+  .tl-scroller::-webkit-scrollbar{height:6px}
+  .tl-scroller::-webkit-scrollbar-track{background:transparent}
+  .tl-scroller::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+  .tl-track{
+    display:flex;
+    align-items:flex-start;
+    min-height:150px;
+    padding:0 18px;
+    width:max-content;
+    min-width:100%;
+    position:relative;
+  }
+  /* baseline rail */
+  .tl-track::before{
+    content:"";
+    position:absolute;
+    left:0;right:0;
+    top:78px;
+    height:1px;
+    background:linear-gradient(90deg, transparent, var(--line-strong) 8%, var(--line-strong) 92%, transparent);
+  }
+  .node{
+    width:112px;
+    flex-shrink:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    position:relative;
+    padding-top:0;
+    opacity:0;
+    transform:translateX(-26px);
+  }
+  .node.slide-in{
+    animation:slideIn .5s cubic-bezier(.22,1,.36,1) forwards;
+  }
+  @keyframes slideIn{
+    to{opacity:1;transform:translateX(0)}
+  }
+  .node .day-badge{
+    height:24px;
+    font-size:.6rem;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--grey);
+    opacity:.7;
+    display:flex;
+    align-items:center;
+    margin-bottom:2px;
+  }
+  .node .time{
+    font-size:.96rem;
+    font-weight:600;
+    color:var(--slate);
+    letter-spacing:.02em;
+    height:26px;
+    display:flex;
+    align-items:center;
+  }
+  .node .marker-wrap{
+    height:52px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    position:relative;
+  }
+  .node .stem{
+    width:1px;
+    height:26px;
+    background:linear-gradient(180deg, transparent, var(--line-strong));
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translateX(-50%);
+  }
+  .dot{
+    width:11px;height:11px;
+    border-radius:50%;
+    background:var(--sky);
+    border:2px solid var(--navy);
+    box-shadow:0 0 0 1px rgba(56,189,248,.5);
+    position:relative;
+    z-index:2;
+    transform:scale(0);
+  }
+  .node.pop .dot{
+    animation:pop .45s cubic-bezier(.34,1.56,.64,1) forwards;
+  }
+  .node.pop .dot{animation-delay:.12s}
+  @keyframes pop{
+    0%{transform:scale(0)}
+    60%{transform:scale(1.35)}
+    100%{transform:scale(1)}
+  }
+  .node .glow{
+    position:absolute;
+    width:34px;height:34px;
+    left:50%;top:50%;
+    margin:-17px 0 0 -17px;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(56,189,248,.45), transparent 70%);
+    opacity:0;
+    z-index:1;
+  }
+  .node.pop .glow{animation:glowPulse 1.8s ease-out forwards;animation-delay:.2s}
+  @keyframes glowPulse{
+    0%{opacity:0;transform:scale(.4)}
+    35%{opacity:1;transform:scale(1)}
+    100%{opacity:.18;transform:scale(1.1)}
+  }
+  .node .date{
+    margin-top:6px;
+    font-size:.64rem;
+    color:var(--grey);
+    opacity:.8;
+    letter-spacing:.02em;
+    white-space:nowrap;
+  }
+  .node .rel{
+    margin-top:2px;
+    font-size:.58rem;
+    color:var(--sky);
+    opacity:.65;
+    letter-spacing:.04em;
+    white-space:nowrap;
+  }
+  .node:first-child .time{color:var(--sky)}
+  .node:first-child .dot{background:var(--pink);box-shadow:0 0 0 1px rgba(244,114,182,.55),0 0 14px rgba(244,114,182,.4)}
+
+  .empty-tl{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    min-height:150px;
+    color:var(--grey);
+    font-size:.8rem;
+    opacity:.55;
+    letter-spacing:.04em;
+  }
+
+  footer{
+    font-size:.62rem;
+    color:var(--grey);
+    opacity:.45;
+    letter-spacing:.08em;
+    text-align:center;
+    padding-top:4px;
+  }
+
+  @media (max-width:520px){
+    .wrap{padding:22px 14px 40px;gap:20px}
+    .input-zone{padding:13px 13px}
+    .copy-btn span{display:none}
+    .copy-btn::after{content:"Copy"}
+    .copy-btn{padding:8px 10px}
+    .node{width:96px}
+    .explain{line-height:1.55}
+    header{gap:12px}
+  }
+  @media (max-width:360px){
+    .brand{gap:9px}
+    .glyph{width:30px;height:30px}
+    .syntax button{padding:6px 9px;font-size:.66rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms !important;animation-delay:0ms !important;transition-duration:.001ms !important}
+    .node{opacity:1;transform:none}
+    .node .dot{transform:scale(1)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="glyph">◷</div>
+      <div>
+        <h1>Cron <span>Decoder</span></h1>
+        <div class="sub">schedule syntax → plain english</div>
+      </div>
+    </div>
+    <div class="syntax" role="group" aria-label="Field syntax">
+      <button data-fields="5" class="on">5 fields</button>
+      <button data-fields="6">6 fields</button>
+    </div>
+  </header>
+
+  <div class="input-zone" id="zone">
+    <div class="field-row">
+      <span class="prompt-mark">$</span>
+      <input id="cron" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             placeholder="*/15 9-17 * * 1-5" aria-label="Cron expression">
+      <button class="copy-btn" id="copyBtn" title="Copy the explanation"><span>Copy</span></button>
+    </div>
+    <div class="error-msg" id="error" role="alert"></div>
+  </div>
+
+  <div class="explain" id="explain" aria-live="polite"></div>
+
+  <div class="presets" id="presets">
+    <span class="label">Presets</span>
+  </div>
+
+  <div class="timeline-sec">
+    <div class="tl-head">
+      <div class="tl-title">Next <b id="runCount">8</b> runs</div>
+      <div class="tl-hint">scroll → to explore</div>
+    </div>
+    <div class="tl-scroller">
+      <div class="tl-track" id="track"></div>
+    </div>
+  </div>
+
+  <footer>5-field: minute · hour · dom · month · dow &nbsp;|&nbsp; 6-field: second + above</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const MONTHS_AB = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const DAYS_AB = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+  const PRESETS = [
+    {ex:"*/15 9-17 * * 1-5", label:"Weekday every 15m"},
+    {ex:"0 0 * * *", label:"Daily midnight"},
+    {ex:"0 9 * * 1", label:"Mon 9:00"},
+    {ex:"0 0 1 * *", label:"1st of month"},
+    {ex:"30 2 * * *", label:"02:30 daily"},
+    {ex:"0 */6 * * *", label:"Every 6 hours"},
+    {ex:"0 0 * * 5", label:"Fridays midnight"},
+    {ex:"15 8 * * 1-5", label:"8:15 weekdays"}
+  ];
+
+  const el = {
+    input: document.getElementById('cron'),
+    explain: document.getElementById('explain'),
+    error: document.getElementById('error'),
+    zone: document.getElementById('zone'),
+    track: document.getElementById('track'),
+    presets: document.getElementById('presets'),
+    copy: document.getElementById('copyBtn'),
+    runCount: document.getElementById('runCount')
+  };
+
+  let fieldCount = 5;
+  let lastExplanation = "";
+  let debounce = null;
+  let animToken = 0;
+
+  /* ───────────── Cron parsing ───────────── */
+
+  // Expand one field into a sorted list of valid numeric values.
+  // ctx: { min, max, names, allowDow7 }
+  function parseField(raw, ctx){
+    if(raw === undefined || raw === "") throw new Error("A field is empty.");
+    const parts = raw.split(",");
+    const out = new Set();
+    for(const partRaw of parts){
+      const part = partRaw.trim();
+      if(part === "") throw new Error("Empty list item in “" + raw + "”.");
+      if(part === "*"){
+        for(let v=ctx.min; v<=ctx.max; v++) out.add(v);
+        continue;
+      }
+      // Range and step:  a-b/s   a/s   */s   a-b
+      let step = 1;
+      let body = part;
+      const slash = part.indexOf("/");
+      if(slash !== -1){
+        const stepStr = part.slice(slash+1);
+        body = part.slice(0, slash);
+        if(!/^\d+$/.test(stepStr)) throw new Error("Invalid step in “" + part + "”.");
+        step = parseInt(stepStr,10);
+        if(step === 0) throw new Error("Step must be at least 1.");
+      }
+      let lo, hi;
+      if(body === "*" || body === ""){
+        lo = ctx.min; hi = ctx.max;
+      } else if(body.indexOf("-") !== -1){
+        const bits = body.split("-");
+        if(bits.length !== 2) throw new Error("Invalid range “" + body + "”.");
+        lo = nameToNum(bits[0], ctx);
+        hi = nameToNum(bits[1], ctx);
+        if(ctx.allowDow7){
+          if(lo === 0 && /^7$/.test(bits[0].trim())) lo = 7;
+          if(hi === 0 && /^7$/.test(bits[1].trim())) hi = 7;
+        }
+        if(lo === null || hi === null) throw new Error("Unknown value in “" + body + "”.");
+        if(lo > hi) throw new Error("Range start is after end in “" + body + "”.");
+      } else {
+        lo = nameToNum(body, ctx);
+        hi = (slash !== -1) ? ctx.max : lo; // "a/s" means a-max/s
+        if(lo === null) throw new Error("Unknown value “" + body + "”.");
+      }
+      for(let v=lo; v<=hi; v+=step) out.add(v);
+    }
+    let arr = Array.from(out).sort((a,b)=>a-b);
+    if(arr.length === 0) throw new Error("Field “" + raw + "” selects nothing.");
+    return arr;
+  }
+
+  function nameToNum(str, ctx){
+    const s = str.trim().toLowerCase();
+    if(/^-?\d+$/.test(s)){
+      let n = parseInt(s,10);
+      if(ctx.allowDow7 && n === 7) n = 0; // Sunday as 7
+      if(n < ctx.min || n > ctx.max) return null;
+      return n;
+    }
+    if(ctx.names){
+      const idx = ctx.names.indexOf(s);
+      if(idx !== -1) return idx + (ctx.nameBase || 0);
+    }
+    return null;
+  }
+
+  function fieldCtx(kind){
+    if(kind === 'sec')  return {min:0,max:59,names:null};
+    if(kind === 'min')  return {min:0,max:59,names:null};
+    if(kind === 'hour') return {min:0,max:23,names:null};
+    if(kind === 'dom')  return {min:1,max:31,names:null};
+    if(kind === 'mon')  return {min:1,max:12,names:MONTHS_AB.map(m=>m.toLowerCase()),nameBase:1};
+    if(kind === 'dow')  return {min:0,max:7,names:DAYS_AB.map(d=>d.toLowerCase()),allowDow7:true};
+  }
+
+  function parseCron(expr, fields){
+    const tokens = expr.trim().split(/\s+/);
+    if(tokens.length !== fields){
+      throw new Error("Expected " + fields + " fields, got " + tokens.length + ".");
+    }
+    const kinds = fields === 5
+      ? ['min','hour','dom','mon','dow']
+      : ['sec','min','hour','dom','mon','dow'];
+    const res = {};
+    const names = fields === 5
+      ? ['minute','hour','day of month','month','day of week']
+      : ['second','minute','hour','day of month','month','day of week'];
+    tokens.forEach((t,i)=>{
+      res[kinds[i]] = parseField(t, fieldCtx(kinds[i]));
+      res[kinds[i]+"_raw"] = t;
+    });
+    res._fieldNames = names;
+    return res;
+  }
+
+  /* ───────────── English description ───────────── */
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function listPhrase(vals, kind){
+    const n = vals.length;
+    if(kind === 'mon'){
+      if(n === 12) return "every month";
+      return humanList(vals.map(v=>MONTHS[v-1]));
+    }
+    if(kind === 'dow'){
+      const norm = Array.from(new Set(vals.map(v=>v===7?0:v))).sort((a,b)=>a-b);
+      if(norm.length === 7) return "every day of the week";
+      return humanList(norm.map(v=>DAYS[v]));
+    }
+    return humanList(vals.map(String));
+  }
+
+  function humanList(arr){
+    if(arr.length === 0) return "";
+    if(arr.length === 1) return arr[0];
+    if(arr.length === 2) return arr[0] + " and " + arr[1];
+    return arr.slice(0,-1).join(", ") + " and " + arr[arr.length-1];
+  }
+
+  // compact description of a numeric field
+  function describeNumeric(raw, vals, kind, ctx){
+    const min = ctx.min, max = ctx.max;
+    const full = vals.length === (max-min+1);
+    const s = raw.trim();
+    if(s === "*") return {text:"every " + unitName(kind), kind:"every", full:true, raw:s};
+
+    // step over full range
+    let m = s.match(/^\*\/(\d+)$/);
+    if(m){
+      const step = +m[1];
+      if(step === 1) return {text:"every " + unitName(kind), full:true, raw:s};
+      if(kind==='min' && step===1) {}
+      return {text:"every " + step + " " + unitNamePlural(kind), full:true, step, raw:s};
+    }
+    // range with step  a-b/s
+    m = s.match(/^(\S+?)-(\S+?)\/(\d+)$/);
+    if(m && kind!=='mon' && kind!=='dow' && ctx.names===null){
+      const step=+m[3];
+      const lo = +m[1], hi=+m[2];
+      return {text:"every " + step + " " + unitNamePlural(kind) + " from " + lo + " to " + hi, raw:s};
+    }
+    // range a-b
+    m = s.match(/^(\S+?)-(\S+)$/);
+    if(m){
+      if(kind==='dow'){
+        const lo = m[1], hi=m[2];
+        return {text:"from " + dowName(lo) + " through " + dowName(hi), kind:'range', raw:s};
+      }
+      if(kind==='mon'){
+        return {text:"from " + monthName(m[1]) + " through " + monthName(m[2]), kind:'range', raw:s};
+      }
+      if(kind==='hour'){
+        return {text:"every hour from " + pad(+m[1]) + ":00 to " + pad(+m[2]) + ":59", raw:s};
+      }
+      if(kind==='min'){
+        return {text:"minutes " + +m[1] + " through " + +m[2], raw:s};
+      }
+      return {text:"every " + unitName(kind) + " from " + m[1] + " to " + m[2], raw:s};
+    }
+    // step a/s
+    m = s.match(/^([^*\-\/]+)\/(\d+)$/);
+    if(m){
+      const step=+m[2];
+      if(kind==='min') return {text:"every " + step + " minutes starting at minute " + m[1], raw:s};
+      if(kind==='hour') return {text:"every " + step + " hours starting at " + pad(+m[1]) + ":00", raw:s};
+      return {text:"every " + step + " " + unitNamePlural(kind) + " starting at " + m[1], raw:s};
+    }
+    // list / single
+    if(full) return {text:"every " + unitName(kind), full:true, raw:s};
+    return {text:listPhrase(vals, kind), kind:'list', raw:s};
+  }
+
+  function unitName(kind){
+    return {sec:'second',min:'minute',hour:'hour',dom:'day',mon:'month',dow:'day of the week'}[kind] || kind;
+  }
+  function unitNamePlural(kind){
+    return {sec:'seconds',min:'minutes',hour:'hours',dom:'days',mon:'months',dow:'days'}[kind] || kind;
+  }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function dowName(s){
+    const n = nameToNum(s, fieldCtx('dow'));
+    if(n===null) return s;
+    return DAYS[n];
+  }
+  function monthName(s){
+    const n = nameToNum(s, fieldCtx('mon'));
+    if(n===null) return s;
+    return MONTHS[n-1];
+  }
+
+  function buildExplanation(c){
+    const fields = c._fieldNames;
+    const ctxs = {sec:fieldCtx('sec'),min:fieldCtx('min'),hour:fieldCtx('hour'),dom:fieldCtx('dom'),mon:fieldCtx('mon'),dow:fieldCtx('dow')};
+    const has = k => c[k] !== undefined;
+
+    // Time phrase
+    const timeParts = [];
+    const minRaw = c.min_raw, hourRaw = c.hour_raw;
+    const secRaw = has('sec') ? c.sec_raw : null;
+    const minFull = c.min.length===60;
+    const hourFull = c.hour.length===24;
+
+    // Describe at-time-of-day cluster elegantly
+    let clockPhrase = "";
+
+    if(secRaw !== null && !minFull){
+      const d = describeNumeric(secRaw, c.sec, 'sec', ctxs.sec);
+      timeParts.push(d.text);
+    }
+
+    if(minFull && hourFull){
+      clockPhrase = "every minute";
+      if(secRaw !== null && !/^\*$/.test(secRaw)){
+        const d = describeNumeric(secRaw, c.sec, 'sec', ctxs.sec);
+        clockPhrase = "every minute at second " + (c.sec.length===1 ? c.sec[0] : listPhrase(c.sec,'sec'));
+      }
+    } else if(hourFull && !minFull){
+      const d = describeNumeric(minRaw, c.min, 'min', ctxs.min);
+      if(minRaw.trim() === "*") clockPhrase = "every minute, every hour";
+      else if(c.min.length===1) clockPhrase = "at minute " + pad(c.min[0]) + " of every hour";
+      else if(minRaw.trim().indexOf('/')!==-1) clockPhrase = d.text + ", every hour";
+      else clockPhrase = "at minutes " + listPhrase(c.min,'min') + " of every hour";
+    } else if(!hourFull && minFull){
+      clockPhrase = "every minute during hour " + scheduleHourList(c.hour);
+    } else {
+      // specific-ish minutes and hours
+      clockPhrase = formatClock(rawToTimes(c.min, c.hour, c.sec), minRaw, hourRaw, secRaw, c);
+    }
+
+    // Date phrase
+    const dateSegs = [];
+    const dowFull = !has('dow') ? true : c.dow.length >= 7;
+    const domFull = c.dom.length === 31;
+    const monFull = c.mon.length === 12;
+
+    // day of month
+    let domPhrase = "";
+    if(!domFull){
+      const d = describeNumeric(c.dom_raw, c.dom, 'dom', ctxs.dom);
+      if(c.dom_raw.trim() === "*") domPhrase = "";
+      else if(c.dom.length===1) domPhrase = "on the " + ordinal(c.dom[0]);
+      else if(/^\*\//.test(c.dom_raw.trim())) domPhrase = "every " + c.dom_raw.trim().split('/')[1] + " days";
+      else domPhrase = "on day" + (c.dom.length>1?"s ":" ") + listPhrase(c.dom,'dom');
+    }
+
+    // month
+    let monPhrase = "";
+    if(!monFull){
+      const d = describeNumeric(c.mon_raw, c.mon, 'mon', ctxs.mon);
+      if(c.mon_raw.trim() === "*") monPhrase = "";
+      else if(c.mon.length===1) monPhrase = "in " + MONTHS[c.mon[0]-1];
+      else if(/^(\S+?)-(\S+)$/.test(c.mon_raw.trim()) ) monPhrase = "from " + monthName(c.mon_raw.trim().split('-')[0]) + " through " + monthName(c.mon_raw.trim().split('-')[1]);
+      else if(/^\*\//.test(c.mon_raw.trim())) monPhrase = "every " + c.mon_raw.trim().split('/')[1] + " months";
+      else monPhrase = "in " + listPhrase(c.mon,'mon');
+    }
+
+    // day of week
+    let dowPhrase = "";
+    if(has('dow') && !dowFull){
+      const d = describeNumeric(c.dow_raw, c.dow, 'dow', ctxs.dow);
+      const s = c.dow_raw.trim();
+      if(s === "*") dowPhrase = "";
+      else if(c.dow.length===1) dowPhrase = "on " + DAYS[c.dow[0]===7?0:c.dow[0]];
+      else if(s === "1-5") dowPhrase = "on weekdays";
+      else if(/^(\S+?)-(\S+)$/.test(s) && s.indexOf('/')===-1){
+        const lo = nameToNum(s.split('-')[0], fieldCtx('dow'));
+        const hi = nameToNum(s.split('-')[1], fieldCtx('dow'));
+        if(lo!==null && hi!==null && lo<=hi && lo!==0 && hi!==6)
+          dowPhrase = "on " + DAYS[lo] + " through " + DAYS[hi];
+        else if(s === "0-6" || s==="1-7") dowPhrase = "";
+        else if(lo!==null && hi!==null) dowPhrase = "on " + DAYS[lo] + " through " + DAYS[hi];
+      }
+      else if(/^\*\//.test(s)) dowPhrase = "every " + s.split('/')[1] + " days of the week";
+      else if(c.dow.length>=2){
+        const norm = Array.from(new Set(c.dow.map(v=>v===7?0:v))).sort((a,b)=>a-b);
+        if(norm.length===5 && !norm.includes(0) && !norm.includes(6)) dowPhrase = "on weekdays";
+        else if(norm.length===2 && norm.includes(0) && norm.includes(6)) dowPhrase = "on weekends";
+        else dowPhrase = "on " + humanList(norm.map(v=>DAYS[v]));
+      }
+      else dowPhrase = "on " + listPhrase(c.dow,'dow');
+    }
+
+    // Assemble natural language
+    let html = "";
+
+    // Time clause
+    html += "<span class='hl'>" + escapeHtml(cap(clockPhrase)) + "</span>";
+
+    // Date clause combining dom / month / dow
+    const dateClauses = [];
+    if(domPhrase) dateClauses.push(domPhrase);
+    if(monPhrase) dateClauses.push(monPhrase);
+    if(dowPhrase) dateClauses.push(dowPhrase);
+
+    if(dateClauses.length){
+      html += "<span class='sep'> · </span>" + escapeHtml(dateClauses.join(" "));
+    } else {
+      html += "<span class='sep'> · </span><span class='muted'>every day</span>";
+    }
+
+    // trailing context: timezone-ish / restatement
+    const summary = buildSummary(c);
+    if(summary.extra){
+      html += "<span class='sep'> · </span><span class='hl-pink'>" + escapeHtml(summary.extra) + "</span>";
+    }
+
+    lastExplanation = stripHtml(html);
+    return html;
+  }
+
+  function buildSummary(c){
+    // Friendly high-level cadence restatement
+    const hasSec = c.sec !== undefined;
+    const minFull = c.min.length===60;
+    const hourFull = c.hour.length===24;
+    const domFull = c.dom.length===31;
+    const monFull = c.mon.length===12;
+    const dowFull = !c.dow || c.dow.length>=7;
+    const dateEvery = domFull && monFull && dowFull;
+
+    if(dateEvery){
+      if(hasSec && c.sec.length===1 && minFull && hourFull)
+        return {extra:"at second " + pad(c.sec[0]) + " of every minute"};
+      if(minFull && hourFull && (!hasSec || c.sec.length===60)) return {extra:"continuously"};
+      if(hourFull && minFull) return {};
+    }
+    return {};
+  }
+
+  function scheduleHourList(hours){
+    if(hours.length===1) return pad(hours[0]) + ":00–" + pad(hours[0]) + ":59";
+    if(hours.length<=4) return hours.map(h=>pad(h)).join(", ");
+    return humanList(hours.slice(0,3).map(pad)) + "…";
+  }
+
+  function rawToTimes(minArr, hourArr, secArr){
+    return {hours:hourArr, minutes:minArr, seconds:secArr||[0]};
+  }
+
+  // Format a compact "at HH:MM" style phrase for small discrete sets
+  function formatClock(times, minRaw, hourRaw, secRaw, c){
+    const minArr = c.min, hourArr = c.hour;
+    const secArr = c.sec;
+    const minCount = minArr.length, hourCount = hourArr.length;
+    const secCount = secArr ? secArr.length : 1;
+    const total = minCount*hourCount*secCount;
+
+    const secSuffix = (secArr && secArr.length===1 && secArr[0]!==0)
+      ? ":" + pad(secArr[0]) : "";
+
+    // minutes simple list
+    let minPart;
+    if(minArr.length===1){
+      minPart = pad(minArr[0]);
+    } else if(minRaw.trim() === "*") {
+      minPart = null;
+    } else if(/^\*\/(\d+)$/.test(minRaw.trim())){
+      const s = +minRaw.trim().split('/')[1];
+      return "every " + s + " minutes during " + hoursPhrase(hourArr);
+    } else if(minArr.length<=4){
+      minPart = humanList(minArr.map(pad));
+    } else {
+      minPart = null;
+    }
+
+    if(minPart === null){
+      return "at minutes " + listPhrase(minArr,'min') + " during " + hoursPhrase(hourArr);
+    }
+
+    // Now hours
+    let hourPart;
+    if(hourArr.length===1){
+      hourPart = pad(hourArr[0]);
+    } else if(hourRaw.trim() === "*"){
+      hourPart = null;
+    } else if(hourArr.length<=4){
+      hourPart = humanList(hourArr.map(h=>pad(h)));
+    } else {
+      hourPart = null;
+    }
+
+    if(total <= 6 && minArr.length===1){
+      // enumerate exact times
+      const times=[];
+      for(const h of hourArr) for(const m of minArr) for(const s of (secArr||[0]))
+        times.push(pad(h)+":"+pad(m)+secSuffix);
+      return "at " + humanList(times);
+    }
+    if(total <= 12 && hourArr.length<=4 && minArr.length<=3){
+      const times=[];
+      for(const h of hourArr) for(const m of minArr) for(const s of (secArr||[0]))
+        times.push(pad(h)+":"+pad(m)+secSuffix);
+      return "at " + humanList(times);
+    }
+
+    if(hourPart === null && minPart !== null){
+      return "at minute" + (minArr.length>1?"s ":" ") + minPart + " of every hour";
+    }
+    if(hourPart !== null && minPart !== null){
+      if(hourArr.length===1){
+        return "at " + hourPart + ":" + minPart + secSuffix;
+      }
+      return "at " + minPart + " past hours " + hourPart;
+    }
+    return "at minutes " + listPhrase(minArr,'min') + " during " + hoursPhrase(hourArr);
+  }
+
+  function hoursPhrase(hours){
+    if(hours.length===24) return "every hour";
+    if(hours.length===1) return "hour " + pad(hours[0]);
+    const sorted = hours.slice().sort((a,b)=>a-b);
+    // detect contiguous run
+    let contiguous = true;
+    for(let i=1;i<sorted.length;i++) if(sorted[i] !== sorted[i-1]+1) contiguous=false;
+    if(contiguous && sorted.length>=3){
+      return "hours " + pad(sorted[0]) + "–" + pad(sorted[sorted.length-1]);
+    }
+    return "hours " + humanList(sorted.map(pad));
+  }
+
+  function ordinal(n){
+    const s=["th","st","nd","rd"], v=n%100;
+    return n + (s[(v-20)%10] || s[v] || s[0]);
+  }
+  function cap(s){ return s ? s.charAt(0).toUpperCase()+s.slice(1) : s; }
+  function stripHtml(h){ return h.replace(/<[^>]+>/g,""); }
+
+  /* ───────────── Next run computation ───────────── */
+
+  // Return array of future Date objects (up to `count`), scanning up to a horizon.
+  function nextRuns(c, count){
+    const hasSec = c.sec !== undefined;
+    const secSet = hasSec ? new Set(c.sec) : new Set([0]);
+    const minSet = new Set(c.min);
+    const hourSet = new Set(c.hour);
+    const domSet = new Set(c.dom);
+    const monSet = new Set(c.mon);
+    const dowSet = new Set(c.dow.map(v=>v===7?0:v));
+
+    const domRestricted = c.dom.length !== 31;
+    const dowRestricted = c.dow.length < 7;
+    const monthRestricted = c.mon.length !== 12;
+
+    const out = [];
+    const start = new Date();
+    // round up to next second
+    start.setMilliseconds(0);
+    start.setSeconds(start.getSeconds()+1);
+
+    const MAX_ITER = 200000;
+    let iter = 0;
+    let d = new Date(start.getTime());
+
+    // Fast-forward helpers
+    const maxYear = start.getFullYear() + 8;
+
+    while(out.length < count && iter < MAX_ITER){
+      iter++;
+
+      if(!monthRestricted){
+        // ok
+      } else if(!monSet.has(d.getMonth()+1)){
+        // jump to first day of next matching month
+        let m = d.getMonth()+1;
+        let y = d.getFullYear();
+        let found=false;
+        for(let k=0;k<24;k++){
+          m++;
+          if(m>12){m=1;y++;}
+          if(monSet.has(m)){ d=new Date(y,m-1,1,0,0,0,0); found=true; break; }
+        }
+        if(!found) break;
+        if(d.getFullYear()>maxYear) break;
+        continue;
+      }
+
+      const dom = d.getDate();
+      const dow = d.getDay();
+
+      let dayMatch;
+      if(!domRestricted && dowRestricted){
+        dayMatch = dowSet.has(dow);
+      } else if(domRestricted && !dowRestricted){
+        dayMatch = domSet.has(dom);
+      } else if(domRestricted && dowRestricted){
+        // Vixie cron: when both are restricted, either may match
+        dayMatch = domSet.has(dom) || dowSet.has(dow);
+      } else {
+        dayMatch = true;
+      }
+
+      if(!dayMatch){
+        // advance to next day midnight
+        d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1, 0,0,0,0);
+        if(d.getFullYear()>maxYear) break;
+        continue;
+      }
+
+      if(!hourSet.has(d.getHours())){
+        // advance to next hour
+        d = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()+1, 0,0,0);
+        if(d.getFullYear()>maxYear) break;
+        continue;
+      }
+      if(!minSet.has(d.getMinutes())){
+        d = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()+1, 0,0);
+        continue;
+      }
+      if(!secSet.has(d.getSeconds())){
+        d = new Date(d.getTime()+1000);
+        continue;
+      }
+      if(d > new Date(maxYear,11,31,23,59,59)){
+        break;
+      }
+      out.push(new Date(d.getTime()));
+      d = new Date(d.getTime()+1000);
+    }
+    return out;
+  }
+
+  /* ───────────── Rendering ───────────── */
+
+  function render(){
+    const expr = el.input.value;
+    el.error.textContent = "";
+    el.zone.classList.remove('err');
+
+    if(expr.trim() === ""){
+      el.explain.innerHTML = "<span class='muted'>Type a cron expression above, or pick a preset.</span>";
+      renderTimeline([]);
+      return;
+    }
+
+    let parsed;
+    try{
+      parsed = parseCron(expr, fieldCount);
+    } catch(err){
+      el.error.textContent = err.message;
+      el.zone.classList.add('err');
+      el.explain.innerHTML = "<span class='muted'>—</span>";
+      renderTimeline([]);
+      return;
+    }
+
+    let html;
+    try{
+      html = buildExplanation(parsed);
+    } catch(err){
+      html = "<span class='bad'>Couldn't decode this expression.</span>";
+    }
+    el.explain.innerHTML = html;
+
+    let runs = [];
+    try{
+      runs = nextRuns(parsed, 8);
+    } catch(err){ runs = []; }
+    renderTimeline(runs);
+  }
+
+  function renderTimeline(runs){
+    animToken++;
+    const token = animToken;
+    el.track.innerHTML = "";
+
+    if(!runs.length){
+      const e = document.createElement('div');
+      e.className = 'empty-tl';
+      e.textContent = el.input.value.trim() === "" ? "— no schedule —" : "no upcoming runs found";
+      el.track.appendChild(e);
+      return;
+    }
+    el.runCount.textContent = runs.length;
+
+    const now = new Date();
+    const nodes = [];
+    runs.forEach((d, i)=>{
+      const node = document.createElement('div');
+      node.className = 'node';
+      node.style.animationDelay = (i*0.07) + 's';
+
+      const dayBadge = document.createElement('div');
+      dayBadge.className = 'day-badge';
+      const sameDay = d.toDateString() === now.toDateString();
+      const tomorrow = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).toDateString() === d.toDateString();
+      dayBadge.textContent = sameDay ? "today" : tomorrow ? "tomorrow" : DAYS_AB[d.getDay()];
+
+      const time = document.createElement('div');
+      time.className = 'time';
+      time.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()) + (fieldCount===6 ? ":"+pad(d.getSeconds()) : "");
+
+      const mwrap = document.createElement('div');
+      mwrap.className = 'marker-wrap';
+      mwrap.innerHTML = "<div class='stem'></div><div class='glow'></div><div class='dot'></div>";
+
+      const dateLbl = document.createElement('div');
+      dateLbl.className = 'date';
+      dateLbl.textContent = MONTHS_AB[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+
+      const rel = document.createElement('div');
+      rel.className = 'rel';
+      rel.textContent = relTime(now, d);
+
+      node.appendChild(dayBadge);
+      node.appendChild(time);
+      node.appendChild(mwrap);
+      node.appendChild(dateLbl);
+      node.appendChild(rel);
+
+      el.track.appendChild(node);
+      nodes.push(node);
+    });
+
+    // Trigger the slide + pop sequence
+    nodes.forEach((node, i)=>{
+      // slide in delay is on the node style; apply classes after paint
+      setTimeout(()=>{
+        if(token !== animToken) return;
+        node.classList.add('slide-in');
+        setTimeout(()=>{
+          if(token !== animToken) return;
+          node.classList.add('pop');
+        }, 90);
+      }, 20 + i*60);
+    });
+  }
+
+  function relTime(now, d){
+    const diff = Math.round((d - now)/1000);
+    if(diff < 60) return "in " + diff + "s";
+    if(diff < 3600) return "in " + Math.round(diff/60) + "m";
+    if(diff < 86400) return "in " + Math.round(diff/3600) + "h";
+    const days = Math.round(diff/86400);
+    return "in " + days + "d";
+  }
+
+  /* ───────────── Presets ───────────── */
+
+  function buildPresets(){
+    PRESETS.forEach(p=>{
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.type = 'button';
+      b.textContent = p.label;
+      b.title = p.ex;
+      b.addEventListener('click', ()=>{
+        el.input.value = p.ex;
+        render();
+        el.input.focus();
+        el.input.setSelectionRange(p.ex.length, p.ex.length);
+      });
+      el.presets.appendChild(b);
+    });
+  }
+
+  /* ───────────── Copy ───────────── */
+
+  el.copy.addEventListener('click', ()=>{
+    const text = lastExplanation || el.explain.textContent.trim();
+    if(!text){ return; }
+    const done = ()=>{
+      el.copy.classList.add('copied');
+      el.copy.querySelector('span') && (el.copy.querySelector('span').textContent='Copied');
+      setTimeout(()=>{
+        el.copy.classList.remove('copied');
+        const sp = el.copy.querySelector('span');
+        if(sp) sp.textContent = 'Copy';
+      },1400);
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else fallback();
+    function fallback(){
+      const ta=document.createElement('textarea');
+      ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(e){}
+      document.body.removeChild(ta);
+    }
+  });
+
+  /* ───────────── Syntax toggle ───────────── */
+
+  document.querySelectorAll('.syntax button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const n = +btn.dataset.fields;
+      if(n === fieldCount) return;
+      fieldCount = n;
+      document.querySelectorAll('.syntax button').forEach(b=>b.classList.toggle('on', b===btn));
+      // convert between 5 and 6 fields, preserving intent
+      const tokens = el.input.value.trim().split(/\s+/).filter(Boolean);
+      if(tokens.length === 5 && n === 6){
+        el.input.value = "0 " + tokens.join(" ");
+      } else if(tokens.length === 6 && n === 5){
+        el.input.value = tokens.slice(1).join(" ");
+      }
+      render();
+    });
+  });
+
+  /* ───────────── Events ───────────── */
+
+  el.input.addEventListener('input', ()=>{
+    clearTimeout(debounce);
+    debounce = setTimeout(render, 110);
+  });
+
+  // placeholders / initial
+  buildPresets();
+  el.input.value = "*/15 9-17 * * 1-5";
+  render();
+  el.input.focus();
+
+})();
+</script>
+</body>
+</html>

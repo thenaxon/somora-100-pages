@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Echo Maze</title>
+<style>
+  :root{
+    --black:#07070A;
+    --bone:#E0E0E0;
+    --violet:#7B61FF;
+    --aqua:#00D9C0;
+    --coral:#FF6B6B;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0;padding:0;height:100%;width:100%;
+    background:var(--black);color:var(--bone);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    overflow:hidden;
+    overscroll-behavior:none;
+  }
+  #stage{
+    position:fixed;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    touch-action:none;
+  }
+  canvas{display:block;position:absolute;inset:0;width:100%;height:100%;}
+  /* subtle vignette + grain overlay */
+  #vignette{
+    position:absolute;inset:0;pointer-events:none;z-index:5;
+    background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,.55) 78%, rgba(0,0,0,.92) 100%);
+    mix-blend-mode:multiply;
+  }
+  #grain{
+    position:absolute;inset:0;pointer-events:none;z-index:6;opacity:.045;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    animation:grainShift 1.2s steps(4) infinite;
+  }
+  @keyframes grainShift{
+    0%{transform:translate(0,0);}
+    25%{transform:translate(-3%,2%);}
+    50%{transform:translate(2%,-2%);}
+    75%{transform:translate(-2%,-1%);}
+    100%{transform:translate(0,0);}
+  }
+
+  /* HUD */
+  .hud{
+    position:absolute;z-index:10;
+    font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--bone);opacity:.85;user-select:none;pointer-events:none;
+    text-shadow:0 0 12px rgba(0,217,192,.18);
+    line-height:1.7;
+  }
+  #hudTL{top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));}
+  #hudTR{top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));text-align:right;}
+  #hudBL{bottom:max(16px,env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));}
+  #hudBR{bottom:max(16px,env(safe-area-inset-bottom));right:max(16px,env(safe-area-inset-right));text-align:right;}
+
+  .label{color:rgba(224,224,224,.42);font-size:9px;letter-spacing:.3em;}
+  .stat{font-size:15px;letter-spacing:.12em;color:var(--bone);}
+  .stat .unit{font-size:9px;letter-spacing:.22em;color:rgba(224,224,224,.4);margin-left:5px;}
+  #pingVal{color:var(--aqua);text-shadow:0 0 14px rgba(0,217,192,.55);}
+  #pingVal.low{color:var(--coral);text-shadow:0 0 14px rgba(255,107,107,.6);}
+  #timerVal{color:var(--violet);text-shadow:0 0 14px rgba(123,97,255,.5);}
+
+  /* compass/arrow */
+  #compass{
+    position:absolute;z-index:9;
+    width:92px;height:92px;
+    right:max(20px,env(safe-area-inset-right));
+    bottom:calc(max(72px,env(safe-area-inset-bottom)) + 72px);
+    border-radius:50%;
+    border:1px solid rgba(123,97,255,.25);
+    pointer-events:none;
+    display:flex;align-items:center;justify-content:center;
+    opacity:.9;
+  }
+  #compass::before{
+    content:"";position:absolute;inset:8px;border-radius:50%;
+    border:1px dashed rgba(224,224,224,.09);
+  }
+  #arrow{
+    position:absolute;left:50%;top:50%;
+    width:14px;height:16px;margin-left:-7px;margin-top:-11px;
+    background:var(--coral);
+    clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);
+    filter:drop-shadow(0 0 6px rgba(255,107,107,.85));
+    transform-origin:50% 55%;
+    transition:transform .12s linear;
+  }
+  #compass .dist{
+    position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);
+    font-size:9px;letter-spacing:.2em;color:rgba(224,224,224,.5);white-space:nowrap;
+  }
+
+  /* ping button */
+  #pingBtn{
+    position:absolute;z-index:12;
+    left:50%;transform:translateX(-50%);
+    bottom:max(20px,env(safe-area-inset-bottom));
+    width:74px;height:74px;border-radius:50%;
+    background:radial-gradient(circle at 50% 40%, rgba(0,217,192,.16), rgba(0,217,192,.03) 70%);
+    border:1px solid rgba(0,217,192,.5);
+    color:var(--aqua);
+    font-family:inherit;font-size:9px;letter-spacing:.24em;text-transform:uppercase;
+    cursor:pointer;user-select:none;
+    box-shadow:0 0 0 0 rgba(0,217,192,.35), inset 0 0 18px rgba(0,217,192,.12);
+    transition:transform .08s ease, box-shadow .3s ease, border-color .3s;
+    -webkit-user-select:none;
+  }
+  #pingBtn:active{transform:translateX(-50%) scale(.93);}
+  #pingBtn.pulse{animation:btnPulse .5s ease-out;}
+  @keyframes btnPulse{
+    0%{box-shadow:0 0 0 0 rgba(0,217,192,.5), inset 0 0 18px rgba(0,217,192,.25);}
+    100%{box-shadow:0 0 0 26px rgba(0,217,192,0), inset 0 0 18px rgba(0,217,192,.12);}
+  }
+  #pingBtn:disabled{opacity:.3;border-color:rgba(255,107,107,.35);color:var(--coral);cursor:default;}
+  #pingBtn .sub{display:block;font-size:7px;letter-spacing:.18em;color:rgba(224,224,224,.35);margin-top:3px;}
+
+  /* overlay panels */
+  .overlay{
+    position:absolute;inset:0;z-index:20;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:28px;
+    background:radial-gradient(ellipse at center, rgba(7,7,10,.55), rgba(7,7,10,.94) 75%);
+    backdrop-filter:blur(2px);
+    opacity:1;transition:opacity .6s ease;
+  }
+  .overlay.hidden{opacity:0;pointer-events:none;}
+  .overlay h1{
+    font-size:clamp(30px,7vw,58px);
+    font-weight:400;letter-spacing:.32em;margin:0 0 4px;
+    color:var(--bone);
+    text-shadow:0 0 30px rgba(123,97,255,.55), 0 0 70px rgba(123,97,255,.25);
+    text-transform:uppercase;
+    padding-left:.32em;
+  }
+  .overlay h1 .echo{
+    display:block;font-size:.22em;letter-spacing:.55em;color:var(--aqua);
+    margin-top:16px;text-shadow:0 0 18px rgba(0,217,192,.7);padding-left:.55em;
+  }
+  .overlay p{
+    max-width:380px;font-size:12px;line-height:2;letter-spacing:.08em;
+    color:rgba(224,224,224,.6);margin:26px 0 34px;
+  }
+  .overlay p b{color:var(--aqua);font-weight:400;}
+  .overlay p .k{
+    display:inline-block;padding:1px 6px;border:1px solid rgba(224,224,224,.2);
+    border-radius:3px;color:var(--bone);font-size:11px;margin:0 1px;
+  }
+  #startBtn{
+    font-family:inherit;font-size:11px;letter-spacing:.34em;text-transform:uppercase;
+    padding:16px 34px;background:transparent;color:var(--aqua);
+    border:1px solid rgba(0,217,192,.55);cursor:pointer;border-radius:2px;
+    box-shadow:inset 0 0 22px rgba(0,217,192,.08), 0 0 0 0 rgba(0,217,192,.3);
+    transition:all .25s ease;padding-left:calc(34px + .34em);
+  }
+  #startBtn:hover{background:rgba(0,217,192,.09);box-shadow:inset 0 0 30px rgba(0,217,192,.15), 0 0 24px rgba(0,217,192,.2);}
+  #startBtn:active{transform:scale(.97);}
+
+  #winTitle{color:var(--aqua);text-shadow:0 0 34px rgba(0,217,192,.7);}
+  #loseTitle{color:var(--coral);text-shadow:0 0 34px rgba(255,107,107,.7);}
+  .overlay .stats{
+    display:flex;gap:34px;margin:6px 0 30px;
+  }
+  .overlay .stats div{text-align:center;}
+  .overlay .stats .n{display:block;font-size:24px;color:var(--bone);letter-spacing:.06em;}
+  .overlay .stats .l{display:block;font-size:8px;letter-spacing:.28em;color:rgba(224,224,224,.4);margin-top:6px;}
+
+  #flash{
+    position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;
+    background:radial-gradient(circle at 50% 50%, rgba(224,224,224,.16), transparent 60%);
+  }
+
+  @media (max-width:520px){
+    #compass{width:70px;height:70px;bottom:calc(max(80px,env(safe-area-inset-bottom)) + 58px);}
+    .hud{font-size:10px;}
+    .stat{font-size:13px;}
+    #pingBtn{width:66px;height:66px;}
+  }
+  @media (max-height:480px){
+    #compass{display:none;}
+    .overlay p{margin:14px 0 18px;}
+    #startBtn{padding:12px 26px;}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="maze"></canvas>
+  <div id="flash"></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+
+  <div class="hud" id="hudTL">
+    <div class="label">Sonar Pings</div>
+    <div class="stat" id="pingStat"><span id="pingVal">9</span><span class="unit">/ 9</span></div>
+  </div>
+
+  <div class="hud" id="hudTR">
+    <div class="label">Elapsed</div>
+    <div class="stat" id="timerVal">00:00</div>
+  </div>
+
+  <div class="hud" id="hudBL">
+    <div class="label">Depth</div>
+    <div class="stat" id="depthVal">L1</div>
+  </div>
+
+  <div class="hud" id="hudBR">
+    <div class="label">Move</div>
+    <div class="stat" style="font-size:10px;letter-spacing:.1em;">ARROWS / SWIPE</div>
+  </div>
+
+  <div id="compass">
+    <div id="arrow"></div>
+    <div class="dist" id="exitDist">—</div>
+  </div>
+
+  <button id="pingBtn" aria-label="Emit sonar ping">
+    Ping
+    <span class="sub">space</span>
+  </button>
+
+  <!-- Start overlay -->
+  <div class="overlay" id="startOverlay">
+    <h1>Echo<span class="echo">Maze</span></h1>
+    <p>
+      The walls are there. You just cannot see them.<br>
+      Move with <span class="k">&larr;</span><span class="k">&uarr;</span><span class="k">&darr;</span><span class="k">&rarr;</span> or swipe.
+      Send a <b>ping</b> to reveal the walls for a breath — then watch them sink back into the dark.<br>
+      Reach the exit before the echoes run out.
+    </p>
+    <button id="startBtn">Descend</button>
+  </div>
+
+  <!-- Win overlay -->
+  <div class="overlay hidden" id="winOverlay">
+    <h1 id="winTitle" style="letter-spacing:.2em;">Found</h1>
+    <p style="margin:10px 0 4px;">You stepped into the light.</p>
+    <div class="stats">
+      <div><span class="n" id="winTime">00:00</span><span class="l">Time</span></div>
+      <div><span class="n" id="winPings">0</span><span class="l">Pings Used</span></div>
+      <div><span class="n" id="winDepth">L1</span><span class="l">Depth</span></div>
+    </div>
+    <button id="againBtn">Descend Again</button>
+  </div>
+
+  <!-- Lose overlay -->
+  <div class="overlay hidden" id="loseOverlay">
+    <h1 id="loseTitle" style="letter-spacing:.2em;">Lost</h1>
+    <p style="margin:10px 0 4px;">The dark kept you.</p>
+    <div class="stats">
+      <div><span class="n" id="loseTime">00:00</span><span class="l">Time</span></div>
+      <div><span class="n" id="loseDist">—</span><span class="l">From Exit</span></div>
+      <div><span class="n" id="loseDepth">L1</span><span class="l">Depth</span></div>
+    </div>
+    <button id="retryBtn">Try Again</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const canvas = document.getElementById("maze");
+  const ctx = canvas.getContext("2d");
+  const pingBtn = document.getElementById("pingBtn");
+  const flashEl = document.getElementById("flash");
+
+  const COL = {
+    black: "#07070A",
+    bone:  "#E0E0E0",
+    violet:"#7B61FF",
+    aqua:  "#00D9C0",
+    coral: "#FF6B6B"
+  };
+
+  // ---------- Maze generation (recursive backtracker) ----------
+  // cells have walls [N,E,S,W]
+  function generateMaze(cols, rows){
+    const cells = [];
+    for(let y=0;y<rows;y++){
+      for(let x=0;x<cols;x++){
+        cells.push({x,y,walls:[true,true,true,true],visited:false});
+      }
+    }
+    const idx = (x,y)=> (x<0||y<0||x>=cols||y>=rows) ? -1 : y*cols+x;
+    const stack = [];
+    let current = cells[0];
+    current.visited = true;
+    let visitedCount = 1;
+    const total = cols*rows;
+
+    while(visitedCount < total){
+      const nbrs = [];
+      const N = idx(current.x,current.y-1);
+      const E = idx(current.x+1,current.y);
+      const S = idx(current.x,current.y+1);
+      const W = idx(current.x-1,current.y);
+      if(N>=0 && !cells[N].visited) nbrs.push([N,0,2]);
+      if(E>=0 && !cells[E].visited) nbrs.push([E,1,3]);
+      if(S>=0 && !cells[S].visited) nbrs.push([S,2,0]);
+      if(W>=0 && !cells[W].visited) nbrs.push([W,3,1]);
+      if(nbrs.length){
+        const pick = nbrs[(Math.random()*nbrs.length)|0];
+        const [ni, dir, opp] = pick;
+        current.walls[dir] = false;
+        cells[ni].walls[opp] = false;
+        stack.push(current);
+        current = cells[ni];
+        current.visited = true;
+        visitedCount++;
+      } else if(stack.length){
+        current = stack.pop();
+      } else {
+        break;
+      }
+    }
+    // carve a few extra loops so it is not a perfect dead-end grid
+    const loops = Math.floor(cols*rows*0.06);
+    for(let i=0;i<loops;i++){
+      const c = cells[(Math.random()*cells.length)|0];
+      const dirs=[0,1,2,3];
+      const d = dirs[(Math.random()*4)|0];
+      const dx=[0,1,0,-1][d], dy=[-1,0,1,0][d];
+      const ni = idx(c.x+dx, c.y+dy);
+      if(ni>=0 && c.walls[d]){
+        c.walls[d]=false;
+        cells[ni].walls[(d+2)%4]=false;
+      }
+    }
+    return {cells, cols, rows};
+  }
+
+  // ---------- Game state ----------
+  const state = {
+    running:false,
+    maze:null,
+    level:1,
+    cols:0, rows:0,
+    cell:0,          // pixel size of a cell (CSS px)
+    offX:0, offY:0,  // maze top-left in CSS px
+    player:{x:0,y:0, px:0,py:0}, // cell coords + fractional
+    exit:{x:0,y:0},
+    moveCooldown:0,
+    moveSpeed:6.5,   // cells per second
+    pings:9,
+    maxPings:9,
+    pingRadius:0,    // current expanding front radius (world units)
+    pingMax:0,
+    pingActive:false,
+    rings:[],        // for drawing multiple echoes
+    // wall memory: per-cell wall brightness contributions by age
+    wallGlow:[],     // flat Float32 array, cols*rows*4
+    time:0,
+    startTime:0,
+    won:false
+  };
+
+  let W=0,H=0,DPR=1;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W*DPR);
+    canvas.height = Math.floor(H*DPR);
+    canvas.style.width = W+"px";
+    canvas.style.height = H+"px";
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    if(state.maze) layoutMaze();
+  }
+
+  function layoutMaze(){
+    const m = state.maze;
+    const pad = Math.max(24, Math.min(W,H)*0.06);
+    const availW = W - pad*2;
+    const availH = H - pad*2;
+    const cell = Math.max(8, Math.floor(Math.min(availW/m.cols, availH/m.rows)));
+    state.cell = cell;
+    state.offX = (W - cell*m.cols)/2;
+    state.offY = (H - cell*m.rows)/2;
+  }
+
+  function cellToWorld(cx,cy){
+    return {
+      x: state.offX + (cx+0.5)*state.cell,
+      y: state.offY + (cy+0.5)*state.cell
+    };
+  }
+  function worldRadiusPerCell(){ return state.cell; }
+
+  function setupLevel(level){
+    const dim = Math.min(4 + level, 11);       // grid grows with depth
+    const cols = dim, rows = dim;
+    state.maze = generateMaze(cols,rows);
+    state.cols = cols;
+    state.rows = rows;
+    state.level = level;
+    state.player = {x:0,y:0,px:0,py:0};
+    state.player.x = 0; state.player.y = 0;
+    state.player.px = 0.5; state.player.py = 0.5;
+    state.exit = placeExit(cols,rows);
+
+    state.wallGlow = new Float32Array(cols*rows*4);
+    state.rings = [];
+    state.pingActive = false;
+    state.pingRadius = 0;
+    state.maxPings = Math.max(5, 9 - Math.floor((level-1)/2));
+    state.pings = state.maxPings;
+    state.moveCooldown = 0;
+
+    layoutMaze();
+    updateHUD();
+  }
+
+  function placeExit(cols,rows){
+    // exit farthest from origin via BFS distance over open passages
+    const cells = state.maze.cells;
+    const dist = new Array(cols*rows).fill(-1);
+    const q=[0]; dist[0]=0;
+    let best=0, bestD=0;
+    const idx=(x,y)=>y*cols+x;
+    while(q.length){
+      const i=q.shift();
+      const c=cells[i];
+      if(dist[i]>bestD){bestD=dist[i];best=i;}
+      const dirs=[[0,-1,0],[1,0,1],[0,1,2],[-1,0,3]];
+      for(const [dx,dy,d] of dirs){
+        if(c.walls[d]) continue; // blocked
+        const nx=c.x+dx, ny=c.y+dy;
+        if(nx<0||ny<0||nx>=cols||ny>=rows) continue;
+        const ni=idx(nx,ny);
+        if(dist[ni]===-1){dist[ni]=dist[i]+1;q.push(ni);}
+      }
+    }
+    const cell=cells[best];
+    return {x:cell.x,y:cell.y};
+  }
+
+  // ---------- Input ----------
+  const keys = {};
+  window.addEventListener("keydown",e=>{
+    if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+    if(e.key===" "){
+      if(state.running) emitPing();
+      else startGame();
+      return;
+    }
+    keys[e.key]=true;
+    if(!state.running && e.key==="Enter") startGame();
+  });
+  window.addEventListener("keyup",e=>{ keys[e.key]=false; });
+
+  // swipe
+  let touchStart=null;
+  const stage = document.getElementById("stage");
+  stage.addEventListener("touchstart",e=>{
+    if(e.target===pingBtn) return;
+    touchStart={x:e.touches[0].clientX,y:e.touches[0].clientY,t:performance.now()};
+  },{passive:true});
+  stage.addEventListener("touchend",e=>{
+    if(!touchStart) return;
+    const dx=e.changedTouches[0].clientX-touchStart.x;
+    const dy=e.changedTouches[0].clientY-touchStart.y;
+    const dt=performance.now()-touchStart.t;
+    if(dt<600 && Math.hypot(dx,dy)>24){
+      if(Math.abs(dx)>Math.abs(dy)) stepMove(dx>0?"ArrowRight":"ArrowLeft");
+      else stepMove(dy>0?"ArrowDown":"ArrowUp");
+    }
+    touchStart=null;
+  },{passive:true});
+
+  function stepMove(dir){
+    if(!state.running) return;
+    const p=state.player;
+    const cx=Math.round(p.x), cy=Math.round(p.y);
+    const cell=state.maze.cells[cy*state.cols+cx];
+    let d = {ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3}[dir];
+    if(d===undefined) return;
+    if(cell.walls[d]) {
+      bumpEffect(cx,cy,d);
+      return;
+    }
+    const dx=[0,1,0,-1][d], dy=[-1,0,1,0][d];
+    const nx=cx+dx, ny=cy+dy;
+    p.x=nx; p.y=ny;
+    onMove();
+  }
+
+  function bumpEffect(cx,cy,d){
+    // small ripple at the wall
+    const w = cellToWorld(cx,cy);
+    const dx=[0,1,0,-1][d], dy=[-1,0,1,0][d];
+    const midx = w.x + dx*state.cell*0.5;
+    const midy = w.y + dy*state.cell*0.5;
+    state.rings.push({x:midx,y:midy,r:0,max:state.cell*0.7,strength:.35,t:0,color:COL.coral});
+  }
+
+  // ---------- Sonar ----------
+  function emitPing(){
+    if(!state.running) return;
+    if(state.pings<=0) return;
+    state.pings--;
+    const p = state.player;
+    const w = cellToWorld(p.x, p.y);
+    const maxR = Math.hypot(W,H)*0.75 + state.cell*3;
+    state.rings.push({
+      x:w.x, y:w.y, r:0, max:maxR, strength:1, t:0, color:COL.aqua, main:true, born:performance.now()
+    });
+    state.pingActive = true;
+    state.pingRadius = 0;
+    state.pingMax = maxR;
+    pingBtn.classList.remove("pulse");
+    void pingBtn.offsetWidth;
+    pingBtn.classList.add("pulse");
+    flashEl.animate(
+      [{opacity:0},{opacity:.9,offset:.08},{opacity:0}],
+      {duration:700,easing:"ease-out"}
+    );
+    updateHUD();
+    if(state.pings===0){
+      pingBtn.disabled = true;
+    }
+  }
+
+  // reveal walls as ring passes over them, accumulate glow
+  function paintReveal(worldR, cxw, cyw){
+    const m=state.maze;
+    const cs=state.cell;
+    const glow=state.wallGlow;
+    const pw = { x: cxw, y: cyw };
+    // iterate cells within bounding box of ring
+    const minCx=Math.max(0, Math.floor((pw.x-worldR-state.offX)/cs));
+    const maxCx=Math.min(state.cols-1, Math.ceil((pw.x+worldR-state.offX)/cs));
+    const minCy=Math.max(0, Math.floor((pw.y-worldR-state.offY)/cs));
+    const maxCy=Math.min(state.rows-1, Math.ceil((pw.y+worldR-state.offY)/cs));
+    const band = cs*0.85; // thickness of reveal band
+    for(let cy=minCy;cy<=maxCy;cy++){
+      for(let cx=minCx;cx<=maxCx;cx++){
+        const base=cy*state.cols+cx;
+        const c=m.cells[base];
+        // For each wall of the cell, check its midpoint distance to ping center
+        for(let d=0;d<4;d++){
+          if(!c.walls[d]) continue;
+          const gi=(base)*4+d;
+          const mx = state.offX + cx*cs + cs/2 + [0,cs/2,0,-cs/2][d];
+          const my = state.offY + cy*cs + cs/2 + [-cs/2,0,cs/2,0][d];
+          const dist=Math.hypot(mx-pw.x,my-pw.y);
+          if(dist <= worldR && dist > worldR-band){
+            glow[gi]=1.0;
+          }
+        }
+      }
+    }
+  }
+
+  // decay glow over time
+  function decayGlow(dt){
+    const g=state.wallGlow;
+    const rate = 0.9; // per second fade
+    const k = Math.exp(-rate*dt);
+    for(let i=0;i<g.length;i++){
+      if(g[i]>0.001){ g[i]*=k; } else g[i]=0;
+    }
+  }
+
+  // ---------- HUD ----------
+  const pingVal=document.getElementById("pingVal");
+  const pingStat=document.getElementById("pingStat");
+  const timerVal=document.getElementById("timerVal");
+  const depthVal=document.getElementById("depthVal");
+  const arrowEl=document.getElementById("arrow");
+  const exitDistEl=document.getElementById("exitDist");
+
+  function updateHUD(){
+    pingVal.textContent=state.pings;
+    pingVal.classList.toggle("low", state.pings<=2);
+    depthVal.textContent="L"+state.level;
+    pingBtn.disabled = state.pings<=0;
+    document.querySelector("#pingStat .unit").textContent="/ "+state.maxPings;
+  }
+
+  function fmt(t){
+    t=Math.max(0,t);
+    const m=Math.floor(t/60), s=Math.floor(t%60);
+    return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+  }
+
+  function updateCompass(){
+    const p=state.player;
+    const ex=state.exit;
+    const dx=ex.x-p.x, dy=ex.y-p.y;
+    const ang=Math.atan2(dx,-dy)*180/Math.PI; // 0 = up
+    arrowEl.style.transform=`rotate(${ang}deg)`;
+    const dist=Math.hypot(dx,dy);
+    exitDistEl.textContent=dist<0.5?"here":Math.round(dist*state.cell/40)+"m";
+  }
+
+  // ---------- Movement ----------
+  function tryMove(dx,dy){
+    const p=state.player;
+    const cx=Math.round(p.x), cy=Math.round(p.y);
+    // only move when close to center of current cell
+    const distToCenter=Math.hypot(p.x-cx,p.y-cy);
+    if(distToCenter>0.18) return;
+    const cell=state.maze.cells[cy*state.cols+cx];
+    const d = dx===1?1:dx===-1?3:dy===1?2:0;
+    if(cell.walls[d]){ return; }
+    p.targetX=cx+dx; p.targetY=cy+dy;
+  }
+
+  // Actually use continuous grid-stepping in update
+  function updateMovement(dt){
+    const p=state.player;
+    state.moveCooldown -= dt;
+
+    const dirx = (keys["ArrowRight"]?1:0) - (keys["ArrowLeft"]?1:0);
+    const diry = (keys["ArrowDown"]?1:0) - (keys["ArrowUp"]?1:0);
+
+    const settled = Math.hypot(p.px-(p.x+0.5), p.py-(p.y+0.5)) < 0.42;
+
+    if((dirx||diry) && state.moveCooldown<=0 && settled){
+      let dx=0, dy=0;
+      if(Math.abs(dirx) >= Math.abs(diry)) dx=dirx; else dy=diry;
+      const cell=state.maze.cells[p.y*state.cols+p.x];
+      const d = dx===1?1:dx===-1?3:dy===1?2:0;
+      if(!cell.walls[d]){
+        p.x += dx; p.y += dy;
+        state.moveCooldown = 0.11;
+        onMove();
+      } else {
+        bumpEffect(p.x,p.y,d);
+        state.moveCooldown = 0.22;
+      }
+    }
+
+    // animate visual position toward logical cell center
+    const targetPx = p.x+0.5, targetPy = p.y+0.5;
+    const ease = 1-Math.exp(-16*dt);
+    p.px += (targetPx-p.px)*ease;
+    p.py += (targetPy-p.py)*ease;
+  }
+
+  let lastExitCheck=0;
+  function onMove(){
+    const p=state.player;
+    if(p.x===state.exit.x && p.y===state.exit.y){
+      win();
+    }
+  }
+
+  // ---------- Game flow ----------
+  function startGame(){
+    document.getElementById("startOverlay").classList.add("hidden");
+    document.getElementById("winOverlay").classList.add("hidden");
+    document.getElementById("loseOverlay").classList.add("hidden");
+    setupLevel(1);
+    state.running=true;
+    state.won=false;
+    state.startTime=performance.now();
+    // starter ping so player gets oriented
+    setTimeout(()=>{ if(state.running) emitPing(); },260);
+    updateHUD();
+  }
+
+  function win(){
+    if(!state.running) return;
+    state.running=false;
+    const elapsed=(performance.now()-state.startTime)/1000;
+    document.getElementById("winTime").textContent=fmt(elapsed);
+    document.getElementById("winPings").textContent=(state.maxPings-state.pings);
+    document.getElementById("winDepth").textContent="L"+state.level;
+    document.getElementById("winOverlay").classList.remove("hidden");
+  }
+
+  function lose(){
+    if(!state.running) return;
+    state.running=false;
+    const elapsed=(performance.now()-state.startTime)/1000;
+    document.getElementById("loseTime").textContent=fmt(elapsed);
+    const de=Math.hypot(state.exit.x-state.player.x, state.exit.y-state.player.y);
+    document.getElementById("loseDist").textContent=Math.round(de*state.cell/40)+"m";
+    document.getElementById("loseDepth").textContent="L"+state.level;
+    document.getElementById("loseOverlay").classList.remove("hidden");
+  }
+
+  // win is triggered by reaching exit; but we need a check for running out of pings
+  // Strategy: you lose only if pings run out AND you can't navigate — but per brief
+  // "find the exit before pings run out". Add a grace: running out of pings within
+  // a few seconds of the last ping with no movement triggers loss. Simpler: you lose
+  // when pings hit 0 and a short timer elapses.
+  let pingZeroAt=null;
+  function checkPingLoss(now){
+    if(state.pings<=0){
+      if(pingZeroAt===null) pingZeroAt=now;
+      else if(now-pingZeroAt>3500) lose();
+    } else {
+      pingZeroAt=null;
+    }
+  }
+
+  // ---------- Rendering ----------
+  function bg(){
+    ctx.fillStyle=COL.black;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // draw faint maze geometry that is currently "remembered"
+  function drawWalls(now){
+    const m=state.maze;
+    if(!m) return;
+    const cs=state.cell;
+    const glow=state.wallGlow;
+    ctx.lineCap="round";
+
+    const pw = { x: state.offX + state.player.px*cs, y: state.offY + state.player.py*cs };
+    const torchR = cs*1.7;
+
+    for(let cy=0;cy<state.rows;cy++){
+      for(let cx=0;cx<state.cols;cx++){
+        const base=cy*state.cols+cx;
+        const c=m.cells[base];
+        const x0=state.offX+cx*cs, y0=state.offY+cy*cs;
+        for(let d=0;d<4;d++){
+          if(!c.walls[d]) continue;
+          const g=glow[base*4+d];
+          let ax,ay,bx,by;
+          if(d===0){ax=x0;ay=y0;bx=x0+cs;by=y0;}
+          else if(d===1){ax=x0+cs;ay=y0;bx=x0+cs;by=y0+cs;}
+          else if(d===2){ax=x0;ay=y0+cs;bx=x0+cs;by=y0+cs;}
+          else {ax=x0;ay=y0;bx=x0;by=y0+cs;}
+
+          // torch proximity reveal
+          const mx=(ax+bx)*0.5, my=(ay+by)*0.5;
+          const dd=Math.hypot(mx-pw.x,my-pw.y);
+          const torch=Math.max(0, 1-dd/torchR);
+          const eff=Math.max(g, torch*torch*0.34);
+          if(eff<0.02) continue;
+
+          // organic wobble
+          const wob = Math.sin(now*0.001 + base*0.7 + d)*0.6;
+          ax+=wob; ay+=wob;
+
+          // color shifts from aqua (fresh) to violet (older) as it fades
+          const fresh=Math.min(1,eff);
+          const age=1-fresh;
+          const colA = mix(COL.aqua, COL.violet, age*0.85);
+          const alpha = 0.08 + eff*0.9;
+          ctx.strokeStyle = withAlpha(colA, alpha);
+          ctx.lineWidth = Math.max(1, cs*0.05 + eff*cs*0.04);
+          ctx.shadowColor = withAlpha(colA, alpha*0.9);
+          ctx.shadowBlur = 4 + eff*14;
+          ctx.beginPath();
+          ctx.moveTo(ax,ay);
+          ctx.lineTo(bx,by);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.shadowBlur=0;
+  }
+
+  function mix(c1,c2,t){
+    const a=hex(c1), b=hex(c2);
+    return `rgb(${Math.round(a[0]+(b[0]-a[0])*t)},${Math.round(a[1]+(b[1]-a[1])*t)},${Math.round(a[2]+(b[2]-a[2])*t)})`;
+  }
+  function hex(h){
+    h=h.replace("#","");
+    return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)];
+  }
+  function withAlpha(color,a){
+    let r,g,b;
+    if(color.charAt(0)==="#"){
+      const h=hex(color); r=h[0]; g=h[1]; b=h[2];
+    } else {
+      const m=color.match(/\d+/g); r=m[0]; g=m[1]; b=m[2];
+    }
+    return `rgba(${r},${g},${b},${a.toFixed(3)})`;
+  }
+
+  function drawTorch(now){
+    const p=state.player;
+    const w=cellToWorld(p.x,p.y);
+    // smooth toward fractional
+    const wx=state.offX + (p.px)*state.cell;
+    const wy=state.offY + (p.py)*state.cell;
+    const baseR = state.cell*1.35;
+    const flick = 1 + Math.sin(now*0.012)*0.05 + Math.sin(now*0.031+1.3)*0.03;
+    const R=baseR*flick;
+    const g=ctx.createRadialGradient(wx,wy,0, wx,wy,R);
+    g.addColorStop(0,"rgba(224,224,224,0.20)");
+    g.addColorStop(0.35,"rgba(224,224,224,0.08)");
+    g.addColorStop(0.7,"rgba(123,97,255,0.05)");
+    g.addColorStop(1,"rgba(7,7,10,0)");
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(wx,wy,R,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    // tiny core glow
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    const cg=ctx.createRadialGradient(wx,wy,0,wx,wy,state.cell*0.42);
+    cg.addColorStop(0,"rgba(224,224,224,0.30)");
+    cg.addColorStop(1,"rgba(224,224,224,0)");
+    ctx.fillStyle=cg;
+    ctx.beginPath();ctx.arc(wx,wy,state.cell*0.42,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+
+    return {x:wx,y:wy};
+  }
+
+  function drawRings(dt,now){
+    const rings=state.rings;
+    for(let i=rings.length-1;i>=0;i--){
+      const r=rings[i];
+      r.t+=dt;
+      // expand radius smoothly
+      const speed = r.main? 720 : 260; // px/sec
+      r.r += speed*dt;
+      if(r.r>r.max){ rings.splice(i,1); continue; }
+      if(r.main){
+        state.pingRadius=r.r;
+        state.pingActive = r.r < r.max;
+        paintReveal(r.r, r.x, r.y);
+      }
+      const alpha = (1 - r.r/r.max);
+      ctx.save();
+      ctx.globalCompositeOperation="lighter";
+      const col = r.color;
+      // bright leading edge
+      ctx.strokeStyle = withAlpha(col, (r.main?0.55:0.4)*alpha);
+      ctx.lineWidth = r.main? 2.2 : 1.2;
+      ctx.shadowColor = withAlpha(col, 0.7*alpha);
+      ctx.shadowBlur = r.main? 18 : 8;
+      ctx.beginPath();
+      ctx.arc(r.x,r.y,r.r,0,Math.PI*2);
+      ctx.stroke();
+      // trailing soft
+      ctx.strokeStyle = withAlpha(col, 0.10*alpha);
+      ctx.lineWidth = r.main? 10 : 5;
+      ctx.beginPath();
+      ctx.arc(r.x,r.y,Math.max(0,r.r-6),0,Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.shadowBlur=0;
+  }
+
+  function drawPlayer(now, torchPos){
+    const p=state.player;
+    const wx=state.offX + (p.px)*state.cell;
+    const wy=state.offY + (p.py)*state.cell;
+    const pulse = 1 + Math.sin(now*0.006)*0.15;
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    // violet aura
+    const ag=ctx.createRadialGradient(wx,wy,0,wx,wy,state.cell*0.9*pulse);
+    ag.addColorStop(0,"rgba(123,97,255,0.35)");
+    ag.addColorStop(1,"rgba(123,97,255,0)");
+    ctx.fillStyle=ag;
+    ctx.beginPath();ctx.arc(wx,wy,state.cell*0.9*pulse,0,Math.PI*2);ctx.fill();
+    // white body
+    ctx.fillStyle="rgba(240,240,245,0.95)";
+    ctx.shadowColor="rgba(224,224,224,0.8)";
+    ctx.shadowBlur=12;
+    ctx.beginPath();ctx.arc(wx,wy,Math.max(2.4,state.cell*0.12),0,Math.PI*2);ctx.fill();
+    ctx.restore();
+    ctx.shadowBlur=0;
+    return {x:wx,y:wy};
+  }
+
+  // exit rendered as a faint pulsing prism only visible when near or when ping reaches
+  function drawExit(now){
+    const p=state.player;
+    const ex=state.exit;
+    const w=cellToWorld(ex.x,ex.y);
+    const dx=w.x-(state.offX+p.px*state.cell);
+    const dy=w.y-(state.offY+p.py*state.cell);
+    const d=Math.hypot(dx,dy);
+    const near = Math.max(0, 1 - d/(state.cell*3.2));
+    // Also lit if glow nearby (ping passed over)
+    const cellBase=ex.y*state.cols+ex.x;
+    let lit=0;
+    for(let dd=0;dd<4;dd++) lit=Math.max(lit,state.wallGlow[cellBase*4+dd]);
+    const vis=Math.max(near, lit*0.8);
+    if(vis<0.02) return;
+    const pulse=0.6+0.4*Math.sin(now*0.004);
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    const R=state.cell*0.55;
+    const gr=ctx.createRadialGradient(w.x,w.y,0,w.x,w.y,R);
+    gr.addColorStop(0,`rgba(0,217,192,${0.55*vis*pulse})`);
+    gr.addColorStop(0.5,`rgba(0,217,192,${0.18*vis*pulse})`);
+    gr.addColorStop(1,"rgba(0,217,192,0)");
+    ctx.fillStyle=gr;
+    ctx.beginPath();ctx.arc(w.x,w.y,R,0,Math.PI*2);ctx.fill();
+    // ring
+    ctx.strokeStyle=`rgba(0,217,192,${0.7*vis})`;
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.arc(w.x,w.y,state.cell*0.26*pulse+2,0,Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // subtle grid dots for spatial anchoring (very faint)
+  function drawDots(now){
+    const m=state.maze; if(!m) return;
+    const cs=state.cell;
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    for(let cy=0;cy<state.rows;cy++){
+      for(let cx=0;cx<state.cols;cx++){
+        const x=state.offX+(cx+0.5)*cs;
+        const y=state.offY+(cy+0.5)*cs;
+        const tw=0.5+0.5*Math.sin(now*0.001+cx*1.7+cy*2.3);
+        ctx.fillStyle=`rgba(224,224,224,${0.015+tw*0.02})`;
+        ctx.beginPath();ctx.arc(x,y,1,0,Math.PI*2);ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- Main loop ----------
+  let lastT=0;
+  function loop(t){
+    if(!lastT) lastT=t;
+    let dt=(t-lastT)/1000;
+    lastT=t;
+    if(dt>0.1) dt=0.1;
+
+    if(state.running){
+      state.time += dt;
+      updateMovement(dt);
+      decayGlow(dt);
+      timerVal.textContent=fmt((performance.now()-state.startTime)/1000);
+      updateCompass();
+      checkPingLoss(performance.now());
+      if(state.pings>0) pingBtn.disabled=false;
+    } else {
+      // still decay gently for win/lose ambience
+      if(state.maze) decayGlow(dt*0.4);
+    }
+
+    bg();
+    if(state.maze){
+      drawDots(t);
+      drawWalls(t);
+      drawExit(t);
+      const tp=drawTorch(t);
+      drawRings(dt,t);
+      drawPlayer(t,tp);
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Init ----------
+  window.addEventListener("resize",resize);
+  resize();
+  state.maze=null;
+
+  document.getElementById("startBtn").addEventListener("click",startGame);
+  document.getElementById("againBtn").addEventListener("click",startGame);
+  document.getElementById("retryBtn").addEventListener("click",startGame);
+  pingBtn.addEventListener("click",e=>{ e.preventDefault(); emitPing(); });
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

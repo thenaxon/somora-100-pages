@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Population Peaks — a century of human ranges</title>
+<style>
+  :root{
+    --parch:#F6F1E9;
+    --ink:#2A2A2A;
+    --rose:#D1495B;
+    --teal:#00798C;
+    --gold:#EDAE49;
+    --rule:rgba(42,42,42,.14);
+    --muted:rgba(42,42,42,.58);
+    --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{height:100%}
+  body{
+    margin:0;
+    min-height:100%;
+    background:var(--parch);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:14px;
+    line-height:1.4;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow:hidden;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;z-index:30;pointer-events:none;
+    background:radial-gradient(135% 105% at 50% 20%,rgba(255,255,255,.10) 0%,rgba(255,255,255,0) 46%,rgba(42,42,42,.085) 100%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:31;pointer-events:none;opacity:.22;
+    background-image:
+      radial-gradient(rgba(42,42,42,.055) .55px,transparent .7px),
+      radial-gradient(rgba(42,42,42,.035) .55px,transparent .7px);
+    background-size:5px 5px,7px 7px;
+    background-position:0 0,2px 3px;
+    mix-blend-mode:multiply;
+  }
+
+  .app{
+    position:relative;z-index:2;
+    display:grid;
+    grid-template-columns:258px minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:
+      "head head"
+      "rail chart"
+      "rail timeline";
+    column-gap:30px;
+    height:100vh;
+    height:100dvh;
+    padding:18px clamp(16px,2.4vw,38px) 16px;
+  }
+
+  .masthead{
+    grid-area:head;
+    display:flex;align-items:flex-end;justify-content:space-between;gap:34px;
+    padding-bottom:14px;
+    border-bottom:1px solid var(--rule);
+  }
+  .kicker{
+    margin:0 0 8px;
+    font-size:10.5px;font-weight:500;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--muted);
+  }
+  h1{
+    margin:0;
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(38px,4.4vw,66px);
+    line-height:.92;
+    letter-spacing:-.025em;
+  }
+  h1 em{font-style:italic;color:var(--rose)}
+  .lede{
+    max-width:37ch;margin:0 0 6px;
+    color:var(--muted);
+    font-size:12.5px;line-height:1.55;text-align:right;
+  }
+
+  /* ------------------------------------------------------------------ rail */
+  .rail{
+    grid-area:rail;
+    display:flex;flex-direction:column;min-height:0;
+    padding-top:12px;
+  }
+  .rail-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:3px 0 10px;
+    border-bottom:1px solid var(--rule);
+  }
+  .rail-label{
+    font-size:9.5px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--muted);
+  }
+  .allbtn{
+    font:inherit;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;
+    color:var(--muted);background:none;
+    border:1px solid var(--rule);border-radius:2px;
+    padding:3px 8px;cursor:pointer;
+    transition:color .2s,border-color .2s,background .2s,opacity .2s;
+  }
+  .allbtn:hover:not(:disabled){color:var(--ink);border-color:rgba(42,42,42,.4);background:rgba(42,42,42,.04)}
+  .allbtn:disabled{opacity:.32;cursor:default}
+
+  .country-list{
+    list-style:none;margin:0;padding:0;
+    flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+    scrollbar-width:thin;scrollbar-color:rgba(42,42,42,.22) transparent;
+  }
+  .country-list::-webkit-scrollbar{width:4px}
+  .country-list::-webkit-scrollbar-thumb{background:rgba(42,42,42,.2);border-radius:4px}
+  .country-list li{border-bottom:1px solid rgba(42,42,42,.075)}
+  .crow{
+    position:relative;
+    display:grid;grid-template-columns:30px minmax(0,1fr) auto;
+    align-items:center;column-gap:10px;
+    width:100%;padding:8px 4px 8px 2px;
+    background:none;border:0;
+    color:var(--ink);font:inherit;text-align:left;
+    cursor:pointer;
+    transition:background .2s;
+  }
+  .crow::before{
+    content:"";position:absolute;left:0;top:50%;
+    width:2px;height:0;background:var(--c,var(--gold));
+    transform:translateY(-50%);
+    transition:height .28s cubic-bezier(.2,.8,.2,1);
+  }
+  .crow:hover,.crow.hot{background:rgba(42,42,42,.045)}
+  .crow.hot::before,.crow.iso::before{height:58%}
+  .crow.iso{background:rgba(42,42,42,.065)}
+  .crow:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  .glyph{width:28px;height:16px;display:block}
+  .glyph svg{display:block;width:100%;height:100%}
+  .cname{font-size:12.5px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crow.iso .cname{font-weight:600}
+  .cval{
+    min-width:44px;text-align:right;
+    font-size:11.5px;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .crow.proj .cval::after{
+    content:"p";font-size:8px;vertical-align:super;
+    margin-left:1px;opacity:.7;letter-spacing:0;
+  }
+
+  .rail-foot{
+    margin-top:auto;padding-top:12px;
+    border-top:1px solid var(--rule);
+  }
+  .modewrap{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .seg{display:flex;border:1px solid var(--ink);border-radius:2px;overflow:hidden;flex:none}
+  .seg button{
+    font:inherit;font-size:9.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;
+    padding:5px 9px;border:0;background:transparent;color:var(--ink);
+    cursor:pointer;transition:background .2s,color .2s;
+  }
+  .seg button:hover{background:rgba(42,42,42,.07)}
+  .seg button.on{background:var(--ink);color:var(--parch)}
+  .seg button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  .micro{
+    margin:9px 0 0;
+    font-size:10px;line-height:1.5;color:var(--muted);
+  }
+  .micro b{font-weight:600;color:rgba(42,42,42,.75)}
+
+  /* ------------------------------------------------------------------ chart */
+  .chartwrap{
+    grid-area:chart;
+    position:relative;min-height:0;
+    padding-top:6px;
+  }
+  #chart{display:block;width:100%;height:100%}
+  #chart .grid,#chart .ghosts,#chart .today,#chart .shadows,
+  #chart .mist,#chart .sun,#chart .dots,#chart .peaks{pointer-events:none}
+  #chart .wash,#chart .contour,#chart .contour2,#chart .topline{pointer-events:none}
+  .ridge{transition:opacity .4s ease}
+  .ridge.dim{opacity:.13}
+  .ridge .fill{transition:filter .25s ease}
+  .ridge.hot .fill{filter:brightness(1.04) saturate(1.14)}
+  .ridge.hot .topline{stroke-width:1.9}
+  .ridge .fill{cursor:pointer}
+
+  .peak-text{
+    font-family:var(--sans);
+    font-size:10px;font-weight:500;letter-spacing:.09em;
+    fill:rgba(42,42,42,.76);
+    paint-order:stroke;stroke:var(--parch);stroke-width:3px;stroke-linejoin:round;
+  }
+  .peak-text .pval{letter-spacing:0;fill:rgba(42,42,42,.5);font-weight:600}
+  .peak-in.hot .peak-text{fill:var(--ink);font-weight:600}
+  .peak-in.hot .peak-text .pval{fill:rgba(42,42,42,.74)}
+  .peak-dot{fill:var(--parch);stroke:var(--ink);stroke-width:1}
+  .peak-lead{stroke:rgba(42,42,42,.32);stroke-width:.8}
+  .todaylab{
+    font-family:var(--sans);font-size:8.5px;letter-spacing:.16em;
+    fill:rgba(42,42,42,.42);
+    paint-order:stroke;stroke:var(--parch);stroke-width:2.5px;
+  }
+
+  .tooltip{
+    --c:var(--gold);
+    position:absolute;z-index:12;
+    min-width:176px;max-width:238px;
+    padding:11px 13px 12px;
+    background:rgba(246,241,233,.97);
+    border:1px solid rgba(42,42,42,.34);
+    border-radius:2px;
+    box-shadow:0 12px 34px rgba(42,42,42,.16);
+    opacity:0;transform:translateY(5px);
+    transition:opacity .16s ease,transform .16s ease;
+    pointer-events:none;
+  }
+  .tooltip::before{
+    content:"";position:absolute;left:-1px;top:-1px;width:calc(100% + 2px);height:3px;
+    background:var(--c);
+  }
+  .tooltip.show{opacity:1;transform:none}
+  .tt-name{font-family:var(--serif);font-size:17px;line-height:1.1;margin-bottom:3px}
+  .tt-big{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.05}
+  .tt-unit{font-size:9.5px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-left:4px}
+  .tt-row{
+    display:flex;justify-content:space-between;gap:12px;
+    margin-top:6px;font-size:10px;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .tt-row b{color:var(--ink);font-weight:600}
+  .tt-row em{font-style:normal;font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:rgba(42,42,42,.45)}
+
+  /* ------------------------------------------------------------------ timeline */
+  .timeline{
+    grid-area:timeline;
+    padding:6px 0 8px;
+    border-top:1px solid var(--rule);
+    min-width:0;
+  }
+  .tl-head{
+    display:flex;align-items:center;gap:13px;
+    padding:2px 14px 4px;
+  }
+  .play{
+    flex:none;width:34px;height:34px;border-radius:50%;
+    border:1px solid var(--ink);background:transparent;color:var(--ink);
+    display:grid;place-items:center;cursor:pointer;
+    transition:background .2s,color .2s,border-color .2s,transform .2s;
+  }
+  .play:hover{background:var(--gold);border-color:var(--gold);transform:translateY(-1px)}
+  .play:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  .play svg{width:14px;height:14px;fill:currentColor;display:block}
+  .play .ic-pause{display:none}
+  .play.playing .ic-play{display:none}
+  .play.playing .ic-pause{display:block}
+  .yearbox{display:flex;align-items:baseline;gap:9px;min-width:0}
+  .yearbig{
+    font-family:var(--sans);font-weight:600;
+    font-size:clamp(26px,2.5vw,39px);
+    letter-spacing:-.035em;line-height:1;
+    font-variant-numeric:tabular-nums;
+  }
+  .yearcap{
+    font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+    color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    max-width:150px;transform:translateY(-2px);
+  }
+  .tl-meta{
+    margin-left:auto;
+    display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+    font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);
+    line-height:1.4;
+  }
+  .tl-hint{font-size:9.5px;letter-spacing:.03em;text-transform:none;opacity:.7}
+  .sliderwrap{position:relative;height:48px;margin:0 14px}
+  .track{
+    position:absolute;left:0;right:0;top:16px;height:1px;
+    background:rgba(42,42,42,.22);
+  }
+  .track-fill{
+    position:absolute;left:0;top:0;height:1px;width:100%;
+    background:rgba(42,42,42,.62);
+    transform-origin:left center;transform:scaleX(.5);
+  }
+  .track-cursor{
+    position:absolute;top:-9px;left:50%;width:1px;height:19px;
+    background:rgba(237,174,73,.9);
+    transform:translateX(-.5px);
+    pointer-events:none;
+  }
+  .knob{
+    position:absolute;left:50%;top:9px;
+    width:9px;height:9px;border-radius:50%;
+    background:var(--gold);border:1px solid var(--ink);
+    transform:translate(-50%,-50%);
+    box-shadow:0 1px 4px rgba(42,42,42,.18);
+  }
+  .track-ticks{position:absolute;left:0;right:0;top:0;height:28px}
+  .tick{
+    position:absolute;top:14px;
+    transform:translateX(-50%);
+    font-size:9px;font-variant-numeric:tabular-nums;
+    letter-spacing:.055em;color:var(--muted);white-space:nowrap;
+  }
+  .tick::before{
+    content:"";position:absolute;left:50%;top:-11px;
+    width:1px;height:6px;background:rgba(42,42,42,.28);
+    transform:translateX(-50%);
+  }
+  .tick.edge-start{transform:translateX(0)}
+  .tick.edge-start::before{left:0;transform:none}
+  .tick.edge-end{transform:translateX(-100%)}
+  .tick.edge-end::before{left:100%;transform:none}
+  .tick-min{
+    position:absolute;top:4px;width:1px;height:3px;
+    background:rgba(42,42,42,.17);
+    transform:translateX(-50%);
+  }
+  .sliderwrap input[type=range]{
+    position:absolute;left:0;top:2px;width:100%;height:32px;
+    margin:0;opacity:0;cursor:pointer;z-index:3;
+  }
+  .sliderwrap:focus-within{outline:2px solid var(--gold);outline-offset:7px;border-radius:2px}
+
+  /* ------------------------------------------------------------------ responsive */
+  @media (min-width:901px) and (max-height:660px){
+    body{overflow:auto}
+    .app{height:auto;min-height:100vh}
+    .chartwrap{height:360px}
+  }
+  @media (max-width:900px){
+    body{overflow:auto}
+    .app{
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto auto auto auto;
+      grid-template-areas:
+        "head"
+        "rail"
+        "chart"
+        "timeline";
+      height:auto;min-height:100svh;
+      column-gap:0;
+      padding:14px 14px 10px;
+    }
+    .masthead{flex-direction:column;align-items:flex-start;gap:6px;padding-bottom:10px}
+    .lede{display:none}
+    h1{font-size:clamp(34px,9.6vw,52px)}
+    .kicker{margin-bottom:6px;font-size:9px;letter-spacing:.18em}
+
+    .rail{padding-top:10px}
+    .rail-head{padding:2px 0 7px}
+    .country-list{
+      display:flex;gap:6px;
+      flex:none;
+      overflow-x:auto;overflow-y:hidden;
+      padding:8px 0 10px;
+      scrollbar-width:none;
+    }
+    .country-list::-webkit-scrollbar{display:none}
+    .country-list li{border:0;flex:0 0 auto}
+    .crow{
+      grid-template-columns:23px auto;
+      grid-template-rows:auto auto;
+      column-gap:7px;row-gap:0;
+      padding:6px 9px 6px 7px;
+      border:1px solid rgba(42,42,42,.14);
+      border-radius:2px;
+      background:rgba(255,255,255,.22);
+    }
+    .crow::before{display:none}
+    .glyph{grid-row:1 / span 2;width:23px;height:14px;align-self:center}
+    .cname{font-size:11px}
+    .cval{grid-column:2;min-width:0;text-align:left;font-size:9.5px}
+
+    .rail-foot{
+      display:flex;flex-wrap:wrap;align-items:center;
+      gap:8px 16px;
+      padding-top:9px;
+    }
+    .modewrap{gap:9px}
+    .micro{flex:1 1 200px;margin:0;font-size:9.5px}
+
+    .chartwrap{height:clamp(300px,48vh,560px);padding-top:2px}
+    .timeline{padding:8px 0 4px}
+    .tl-head{padding:0 10px 4px}
+    .yearbig{font-size:26px}
+    .yearcap{max-width:110px;font-size:8.5px}
+    .tl-meta{display:none}
+    .sliderwrap{margin:0 10px;height:46px}
+    .play{width:30px;height:30px}
+    .tick{font-size:8.5px}
+    .todaylab{display:none}
+  }
+  @media (max-width:560px){
+    .micro{display:none}
+    .rail-head{padding-bottom:6px}
+    .yearcap{max-width:88px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{scroll-behavior:auto!important}
+    .ridge,.tooltip,.ridge .fill,.crow,.seg button,.play{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="masthead">
+    <div>
+      <p class="kicker">An atlas of human ranges · 1950 — 2100</p>
+      <h1>Population <em>Peaks</em></h1>
+    </div>
+    <p class="lede">Nine nations drawn as mountain ranges. Scrub the century, watch the summits rise, and see where the world’s people gather — and go.</p>
+  </header>
+
+  <aside class="rail" aria-label="Countries and data mode">
+    <div class="rail-head">
+      <span class="rail-label">The ranges</span>
+      <button id="allBtn" class="allbtn" type="button" disabled>All</button>
+    </div>
+    <ul id="countryList" class="country-list" aria-label="Countries"></ul>
+    <div class="rail-foot">
+      <div class="modewrap">
+        <span class="rail-label">Measure</span>
+        <div class="seg" role="group" aria-label="Value mode">
+          <button type="button" data-mode="absolute" aria-pressed="false">Absolute</button>
+          <button type="button" data-mode="projected" class="on" aria-pressed="true">Projected</button>
+        </div>
+      </div>
+      <p class="micro">Ridge height is scaled by the <b>square root</b> of population, in millions. Hover a ridge to read it; click to isolate. <span id="modeNote">Projected extends the ranges to 2100.</span></p>
+    </div>
+  </aside>
+
+  <section class="chartwrap" id="chartwrap">
+    <svg id="chart" role="img" aria-label="Layered mountain ranges showing the population of nine countries from 1950 to 2100"></svg>
+    <div class="tooltip" id="tooltip" aria-hidden="true"></div>
+  </section>
+
+  <footer class="timeline">
+    <div class="tl-head">
+      <button id="play" class="play" type="button" aria-label="Play through the years" aria-pressed="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <polygon class="ic-play" points="7,4 16,10 7,16"></polygon>
+          <g class="ic-pause"><rect x="6" y="4" width="3" height="12"></rect><rect x="11" y="4" width="3" height="12"></rect></g>
+        </svg>
+      </button>
+      <div class="yearbox">
+        <span id="yearBig" class="yearbig">2025</span>
+        <span id="yearCap" class="yearcap">recorded</span>
+      </div>
+      <div class="tl-meta">
+        <span id="spanMeta">1950 — 2100</span>
+        <span class="tl-hint">drag to travel</span>
+      </div>
+    </div>
+    <div class="sliderwrap">
+      <div class="track" id="track">
+        <div class="track-fill" id="trackFill"></div>
+        <div class="track-cursor" id="trackCursor"><span class="knob"></span></div>
+        <div class="track-ticks" id="trackTicks"></div>
+      </div>
+      <input id="yearSlider" type="range" min="1950" max="2100" step="1" value="2025" aria-label="Year">
+    </div>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ================================================================== *
+   *  DATA — population in millions at anchor years.
+   *  Values are approximate, rounded, UN-style medium-variant figures.
+   * ================================================================== */
+  const DATA = [
+    { name:'China', color:'#D1495B', pts:[
+      [1950,544],[1960,667],[1970,818],[1980,982],[1990,1153],[2000,1263],
+      [2010,1340],[2020,1411],[2025,1416],[2050,1317],[2100,771] ] },
+    { name:'India', color:'#EDAE49', pts:[
+      [1950,357],[1960,445],[1970,555],[1980,697],[1990,870],[2000,1059],
+      [2010,1234],[2020,1396],[2025,1454],[2050,1670],[2100,1533] ] },
+    { name:'United States', color:'#00798C', pts:[
+      [1950,159],[1960,187],[1970,209],[1980,229],[1990,252],[2000,282],
+      [2010,311],[2020,335],[2025,347],[2050,375],[2100,394] ] },
+    { name:'Indonesia', color:'#A9454F', pts:[
+      [1950,70],[1960,88],[1970,115],[1980,148],[1990,182],[2000,214],
+      [2010,244],[2020,271],[2025,285],[2050,317],[2100,254] ] },
+    { name:'Japan', color:'#3E6B72', pts:[
+      [1950,84],[1960,93],[1970,105],[1980,117],[1990,123],[2000,127],
+      [2010,128],[2020,126],[2025,123],[2050,104],[2100,76] ] },
+    { name:'Brazil', color:'#C98A2F', pts:[
+      [1950,54],[1960,72],[1970,95],[1980,121],[1990,149],[2000,174],
+      [2010,196],[2020,213],[2025,218],[2050,231],[2100,185] ] },
+    { name:'Nigeria', color:'#E39AA3', pts:[
+      [1950,38],[1960,45],[1970,56],[1980,73],[1990,95],[2000,122],
+      [2010,158],[2020,206],[2025,233],[2050,359],[2100,477] ] },
+    { name:'Pakistan', color:'#E9C87E', pts:[
+      [1950,37],[1960,45],[1970,59],[1980,80],[1990,108],[2000,138],
+      [2010,179],[2020,220],[2025,251],[2050,380],[2100,487] ] },
+    { name:'Ethiopia', color:'#7FA9A6', pts:[
+      [1950,18],[1960,22],[1970,28],[1980,36],[1990,48],[2000,66],
+      [2010,89],[2020,115],[2025,135],[2050,225],[2100,367] ] }
+  ];
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const PARCH = '#F6F1E9';
+  const INK = '#2A2A2A';
+  const GOLD = '#EDAE49';
+  const Y0 = 1950;
+  const Y_END = 2100;
+  const OBS_END = 2024;
+  const PROJ_START = 2025;
+  const N = DATA.length;
+
+  const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
+  const nf = new Intl.NumberFormat('en-US');
+  const fmt = v => nf.format(Math.round(v));
+
+  function hex(h){ h = h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+  function mix(a,b,t){
+    const A = hex(a), B = hex(b);
+    return '#' + A.map((v,i) => Math.round(v + (B[i]-v)*t).toString(16).padStart(2,'0')).join('');
+  }
+
+  /* smooth, slightly organic interpolation through the anchor points */
+  function interp(pts, y){
+    const n = pts.length;
+    if (y <= pts[0][0]) return pts[0][1];
+    if (y >= pts[n-1][0]) return pts[n-1][1];
+    let i = 0;
+    while (i < n-2 && pts[i+1][0] < y) i++;
+    const x0 = pts[i][0], v0 = pts[i][1];
+    const x1 = pts[i+1][0], v1 = pts[i+1][1];
+    const m0 = i > 0 ? (v1 - pts[i-1][1]) / (x1 - pts[i-1][0]) : (v1 - v0) / (x1 - x0);
+    const m1 = i < n-2 ? (pts[i+2][1] - v0) / (pts[i+2][0] - x0) : (v1 - v0) / (x1 - x0);
+    const h = x1 - x0;
+    const t = (y - x0) / h, t2 = t*t, t3 = t2*t;
+    const h00 = 2*t3 - 3*t2 + 1;
+    const h10 = t3 - 2*t2 + t;
+    const h01 = -2*t3 + 3*t2;
+    const h11 = t3 - t2;
+    return Math.max(0, h00*v0 + h10*h*m0 + h01*v1 + h11*h*m1);
+  }
+
+  const YEARS = [];
+  for (let y = Y0; y <= Y_END; y++) YEARS.push(y);
+  DATA.forEach(c => { c.series = YEARS.map(y => interp(c.pts, y)); });
+  let GLOBAL_MAX = 0;
+  DATA.forEach(c => c.series.forEach(v => { if (v > GLOBAL_MAX) GLOBAL_MAX = v; }));
+
+  function valueAt(c, y){
+    const yy = clamp(y, Y0, Y_END);
+    const f = yy - Y0;
+    const i = Math.min(Math.floor(f), YEARS.length - 2);
+    const t = f - i;
+    return c.series[i]*(1-t) + c.series[i+1]*t;
+  }
+  /* a whisper of terrain texture, deterministic per ridge */
+  function wobble(i, y){
+    const u = y - Y0;
+    return 1
+      + 0.016 * Math.sin(u*0.82 + i*1.9)
+      + 0.009 * Math.sin(u*1.93 + i*0.7 + 1.3);
+  }
+  function heightFactor(i, y, val){
+    return Math.sqrt(Math.max(0, val) / GLOBAL_MAX) * wobble(i, y);
+  }
+
+  /* ================================================================== *
+   *  DOM / SVG scaffolding
+   * ================================================================== */
+  const $ = s => document.querySelector(s);
+  const chartwrap = $('#chartwrap');
+  const svg = $('#chart');
+  const tooltip = $('#tooltip');
+  const yearBig = $('#yearBig');
+  const yearCap = $('#yearCap');
+  const spanMeta = $('#spanMeta');
+  const trackFill = $('#trackFill');
+  const trackCursor = $('#trackCursor');
+  const trackTicks = $('#trackTicks');
+  const slider = $('#yearSlider');
+  const playBtn = $('#play');
+  const allBtn = $('#allBtn');
+  const modeNote = $('#modeNote');
+  const list = $('#countryList');
+
+  function mk(name, attrs){
+    const e = document.createElementNS(NS, name);
+    if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  const state = {
+    mode: 'projected',
+    d0: Y0, d1: Y_END,
+    yearShown: 1950, yearTarget: 2025,
+    hover: null, hoverSrc: null, iso: null,
+    playing: false, intro: true, dragging: false
+  };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (reduced) { state.yearShown = 2025; state.intro = false; }
+
+  let W = 0, H = 0, plotL = 0, plotR = 0, plotW = 0;
+  let topPad = 0, bottomPad = 0, peakH = 0, base = [];
+  let lastYi = null, tipKey = '', resizeRaf = 0, activeUntil = 0;
+  const peakOp = [];
+  const peakTargets = [];
+  const pointer = { x:0, y:0 };
+
+  /* ---------------------------------------------------------------- defs */
+  const defs = mk('defs');
+  svg.appendChild(defs);
+
+  DATA.forEach((c,i) => {
+    const depth = i/(N-1);
+    const haze = 0.40 - depth*0.32;
+    const baseCol = mix(c.color, PARCH, haze);
+    c.baseColor = baseCol;
+    const topCol = mix(baseCol, '#FFFFFF', 0.20);
+    const botCol = mix(baseCol, INK, 0.06);
+    const g = mk('linearGradient', { id:'grad'+i, x1:'0', y1:'0', x2:'0', y2:'1' });
+    g.appendChild(mk('stop', { offset:'0%', 'stop-color':topCol }));
+    g.appendChild(mk('stop', { offset:'58%', 'stop-color':baseCol }));
+    g.appendChild(mk('stop', { offset:'100%', 'stop-color':botCol }));
+    defs.appendChild(g);
+  });
+
+  const bgGrad = mk('linearGradient', { id:'bgGrad', x1:'0', y1:'0', x2:'0', y2:'1' });
+  bgGrad.appendChild(mk('stop', { offset:'0%', 'stop-color':'#F9F5EE' }));
+  bgGrad.appendChild(mk('stop', { offset:'62%', 'stop-color':'#F6F1E9' }));
+  bgGrad.appendChild(mk('stop', { offset:'100%', 'stop-color':'#EEE6D9' }));
+  defs.appendChild(bgGrad);
+
+  const mistGrad = mk('linearGradient', { id:'mistGrad', x1:'0', y1:'0', x2:'1', y2:'0' });
+  mistGrad.appendChild(mk('stop', { offset:'0%', 'stop-color':PARCH, 'stop-opacity':'0' }));
+  mistGrad.appendChild(mk('stop', { offset:'55%', 'stop-color':PARCH, 'stop-opacity':'0.55' }));
+  mistGrad.appendChild(mk('stop', { offset:'100%', 'stop-color':PARCH, 'stop-opacity':'0.97' }));
+  defs.appendChild(mistGrad);
+
+  const sunGlow = mk('radialGradient', { id:'sunGlow' });
+  sunGlow.appendChild(mk('stop', { offset:'0%', 'stop-color':GOLD, 'stop-opacity':'0.50' }));
+  sunGlow.appendChild(mk('stop', { offset:'42%', 'stop-color':GOLD, 'stop-opacity':'0.20' }));
+  sunGlow.appendChild(mk('stop', { offset:'100%', 'stop-color':GOLD, 'stop-opacity':'0' }));
+  defs.appendChild(sunGlow);
+
+  const shFilter = mk('filter', { id:'softShadow', x:'-30%', y:'-30%', width:'170%', height:'170%' });
+  shFilter.appendChild(mk('feGaussianBlur', { stdDeviation:'5' }));
+  defs.appendChild(shFilter);
+
+  const revealClip = mk('clipPath', { id:'revealClip', clipPathUnits:'userSpaceOnUse' });
+  const revealRect = mk('rect', { x:-60, y:-60, width:0, height:2000 });
+  revealClip.appendChild(revealRect);
+  defs.appendChild(revealClip);
+
+  const clipHist = mk('clipPath', { id:'clipHist', clipPathUnits:'userSpaceOnUse' });
+  const histRect = mk('rect', { x:-60, y:-60, width:3000, height:2000 });
+  clipHist.appendChild(histRect);
+  defs.appendChild(clipHist);
+
+  const clipProj = mk('clipPath', { id:'clipProj', clipPathUnits:'userSpaceOnUse' });
+  const projRect = mk('rect', { x:0, y:-60, width:0, height:2000 });
+  clipProj.appendChild(projRect);
+  defs.appendChild(clipProj);
+
+  /* ---------------------------------------------------------------- scene */
+  const bgRect = mk('rect', { x:0, y:0, width:10, height:10, fill:'url(#bgGrad)' });
+  const gGrid = mk('g', { class:'grid' });
+  const gGhost = mk('g', { class:'ghosts' });
+  const gToday = mk('g', { class:'today' });
+  const gShadow = mk('g', { class:'shadows', 'clip-path':'url(#revealClip)' });
+  const gShadowInner = mk('g', { filter:'url(#softShadow)' });
+  gShadow.appendChild(gShadowInner);
+  const gSolid = mk('g', { class:'solid', 'clip-path':'url(#revealClip)' });
+  const gMist = mk('g', { class:'mist' });
+  const gSun = mk('g', { class:'sun' });
+  const gDots = mk('g', { class:'dots' });
+  const gPeaks = mk('g', { class:'peaks' });
+  svg.append(bgRect, gGrid, gGhost, gToday, gShadow, gSolid, gMist, gSun, gDots, gPeaks);
+
+  const mistRect = mk('rect', { x:0, y:0, width:0, height:0, fill:'url(#mistGrad)' });
+  gMist.appendChild(mistRect);
+
+  const sunGlowCircle = mk('circle', { cx:0, cy:0, r:60, fill:'url(#sunGlow)' });
+  const sunDisc = mk('circle', { cx:0, cy:0, r:17, fill:GOLD, stroke:INK, 'stroke-opacity':'0.22', 'stroke-width':'1' });
+  const sunRing = mk('circle', { cx:0, cy:0, r:24, fill:'none', stroke:GOLD, 'stroke-opacity':'0.55', 'stroke-width':'1', 'stroke-dasharray':'1 5' });
+  gSun.append(sunGlowCircle, sunDisc, sunRing);
+
+  const todayLine = mk('line', { x1:0, y1:0, x2:0, y2:0, stroke:INK, 'stroke-opacity':'0.16', 'stroke-width':'1', 'stroke-dasharray':'1 6' });
+  const todayLabel = mk('text', { x:0, y:0, 'text-anchor':'end', class:'todaylab' });
+  todayLabel.textContent = '2025 · PROJECTIONS';
+  gToday.append(todayLine, todayLabel);
+
+  function smoothPath(pts, close, baseline){
+    if (pts.length < 2) return '';
+    let d = 'M' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2);
+    for (let i = 0; i < pts.length-1; i++){
+      const p0 = pts[i-1] || pts[i];
+      const p1 = pts[i];
+      const p2 = pts[i+1];
+      const p3 = pts[i+2] || pts[i+1];
+      const c1x = p1.x + (p2.x-p0.x)/6;
+      const c1y = p1.y + (p2.y-p0.y)/6;
+      const c2x = p2.x - (p3.x-p1.x)/6;
+      const c2y = p2.y - (p3.y-p1.y)/6;
+      d += 'C' + c1x.toFixed(2) + ' ' + c1y.toFixed(2) + ' ' +
+                 c2x.toFixed(2) + ' ' + c2y.toFixed(2) + ' ' +
+                 p2.x.toFixed(2) + ' ' + p2.y.toFixed(2);
+    }
+    if (close){
+      const last = pts[pts.length-1];
+      d += 'L' + last.x.toFixed(2) + ' ' + baseline.toFixed(2) +
+           'L' + pts[0].x.toFixed(2) + ' ' + baseline.toFixed(2) + 'Z';
+    }
+    return d;
+  }
+
+  /* ---------------------------------------------------------------- ridges */
+  DATA.forEach((c,i) => {
+    const g = mk('g', { class:'ridge', 'data-i':i });
+    const fill = mk('path', { class:'fill', fill:'url(#grad'+i+')' });
+    const wash = mk('path', { class:'wash', fill:PARCH, 'fill-opacity':'0.27', 'clip-path':'url(#clipProj)' });
+    const con1 = mk('path', { class:'contour', fill:'none', stroke:INK, 'stroke-opacity':'0.11', 'stroke-width':'0.8' });
+    const con2 = mk('path', { class:'contour2', fill:'none', stroke:INK, 'stroke-opacity':'0.06', 'stroke-width':'0.8' });
+    const lineHist = mk('path', { class:'topline', fill:'none', stroke:INK,
+      'stroke-opacity':(0.52 + 0.24*(i/(N-1))).toFixed(2), 'stroke-width':'1.15', 'clip-path':'url(#clipHist)' });
+    const lineProj = mk('path', { class:'topline projline', fill:'none', stroke:INK,
+      'stroke-opacity':'0.42', 'stroke-width':'1', 'stroke-dasharray':'3 4', 'clip-path':'url(#clipProj)' });
+    g.append(fill, wash, con1, con2, lineHist, lineProj);
+    gSolid.appendChild(g);
+    c.g = g;
+    c.paths = { fill, wash, con1, con2, lineHist, lineProj };
+
+    const shadow = mk('path', { fill:INK, 'fill-opacity':'0.15' });
+    gShadowInner.appendChild(shadow);
+
+    const ghostFill = mk('path', { fill:c.baseColor, 'fill-opacity':'0.09' });
+    const ghostLine = mk('path', {
+      fill:'none', stroke:mix(c.color, INK, 0.3), 'stroke-opacity':'0.42',
+      'stroke-width':'1', 'stroke-dasharray':'1.5 6'
+    });
+    gGhost.append(ghostFill, ghostLine);
+    c.ghost = { ghostFill, ghostLine };
+
+    const fdot = mk('circle', { class:'fdot', r:2.6, fill:c.baseColor, stroke:INK, 'stroke-width':'1' });
+    gDots.appendChild(fdot);
+    c.fdot = fdot;
+
+    const pg = mk('g', { class:'peak', opacity:'0' });
+    const inner = mk('g', { class:'peak-in' });
+    const leader = mk('line', { class:'peak-lead', stroke:INK, 'stroke-opacity':'0.32', 'stroke-width':'0.8' });
+    const pdot = mk('circle', { class:'peak-dot', r:2.3, fill:PARCH, stroke:INK, 'stroke-width':'1' });
+    const text = mk('text', { class:'peak-text' });
+    const t1 = mk('tspan', { class:'pname' });
+    t1.textContent = c.name.toUpperCase();
+    const t2 = mk('tspan', { class:'pval' });
+    t2.setAttribute('dx','5');
+    text.append(t1, t2);
+    inner.append(leader, pdot, text);
+    pg.appendChild(inner);
+    gPeaks.appendChild(pg);
+    c.peakEl = { g:pg, inner, leader, pdot, text, t1, t2 };
+    peakOp.push(0);
+    peakTargets.push(0);
+
+    fill.addEventListener('pointerenter', ev => {
+      const r = chartwrap.getBoundingClientRect();
+      pointer.x = ev.clientX - r.left;
+      pointer.y = ev.clientY - r.top;
+      setHover(i, 'chart');
+    });
+    fill.addEventListener('pointerleave', () => clearHover('chart'));
+    fill.addEventListener('click', ev => { ev.stopPropagation(); toggleIso(i); });
+  });
+
+  /* ---------------------------------------------------------------- rail */
+  function glyph(color){
+    return '<svg viewBox="0 0 30 16" aria-hidden="true"><path d="M1 15 8 5 12 10 18 2 29 15Z" fill="'+color+'"/></svg>';
+  }
+  DATA.forEach((c,i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'crow';
+    b.dataset.i = i;
+    b.style.setProperty('--c', c.color);
+    b.setAttribute('aria-pressed','false');
+    b.innerHTML = '<span class="glyph">'+glyph(c.color)+'</span>' +
+                  '<span class="cname">'+c.name+'</span>' +
+                  '<span class="cval">—</span>';
+    c.row = b;
+    c.valEl = b.querySelector('.cval');
+    b.addEventListener('pointerenter', () => setHover(i, 'rail'));
+    b.addEventListener('pointerleave', () => clearHover('rail'));
+    b.addEventListener('focus', () => setHover(i, 'rail'));
+    b.addEventListener('blur', () => clearHover('rail'));
+    b.addEventListener('click', () => toggleIso(i));
+    li.appendChild(b);
+    list.appendChild(li);
+  });
+
+  /* ================================================================== *
+   *  Interaction state
+   * ================================================================== */
+  let hoverTimer = 0;
+
+  function setHover(i, src){
+    if (hoverTimer){ clearTimeout(hoverTimer); hoverTimer = 0; }
+    if (state.hover === i && state.hoverSrc === src) return;
+    state.hover = i;
+    state.hoverSrc = src;
+    applyStates();
+    syncTip();
+  }
+  function clearHover(src){
+    if (state.hoverSrc !== src) return;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      state.hover = null;
+      state.hoverSrc = null;
+      applyStates();
+      syncTip();
+    }, 45);
+  }
+  function toggleIso(i){
+    state.iso = (state.iso === i) ? null : i;
+    applyStates();
+    wake(700);
+  }
+  function applyStates(){
+    DATA.forEach((c,i) => {
+      const dim = state.iso != null ? i !== state.iso : (state.hover != null && i !== state.hover);
+      const hot = state.hover === i || state.iso === i;
+      c.g.classList.toggle('dim', dim);
+      c.g.classList.toggle('hot', hot);
+      c.row.classList.toggle('hot', state.hover === i);
+      c.row.classList.toggle('iso', state.iso === i);
+      c.row.setAttribute('aria-pressed', state.iso === i ? 'true' : 'false');
+      c.peakEl.inner.classList.toggle('hot', hot);
+      c.fdot.classList.toggle('hot', hot);
+    });
+    allBtn.disabled = (state.iso === null);
+    updateCaption();
+    wake(650);
+  }
+
+  /* ================================================================== *
+   *  Tooltip
+   * ================================================================== */
+  function fillTip(){
+    if (state.hover == null) return;
+    const c = DATA[state.hover];
+    if (!c.peak) return;
+    const y = state.yearShown;
+    const v = valueAt(c, y);
+    const start = valueAt(c, Y0);
+    const diff = v - start;
+    const pk = c.peak;
+    const proj = y > OBS_END + 0.5;
+    tooltip.style.setProperty('--c', c.color);
+    tooltip.innerHTML =
+      '<div class="tt-name">'+c.name+'</div>' +
+      '<div class="tt-big">'+fmt(v)+'<span class="tt-unit">million</span></div>' +
+      '<div class="tt-row"><span>in '+Math.round(y)+(proj ? ' <em>proj.</em>' : '')+'</span>' +
+        '<span>'+(diff >= 0 ? '+' : '')+fmt(diff)+' since 1950</span></div>' +
+      '<div class="tt-row"><span>summit</span><span><b>'+fmt(pk.val)+'</b> · '+pk.year+
+        (pk.year > OBS_END ? ' <em>proj.</em>' : '')+'</span></div>';
+    tipKey = state.hover + '|' + Math.round(y) + '|' + state.mode;
+  }
+  function placeTip(){
+    const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
+    const cw = chartwrap.clientWidth, ch = chartwrap.clientHeight;
+    let x = pointer.x + 16, y = pointer.y + 16;
+    if (x + tw > cw - 6) x = pointer.x - tw - 16;
+    if (y + th > ch - 6) y = pointer.y - th - 16;
+    x = clamp(x, 6, Math.max(6, cw - tw - 6));
+    y = clamp(y, 6, Math.max(6, ch - th - 6));
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+  function syncTip(){
+    const show = state.hover != null && state.hoverSrc === 'chart' && !coarse;
+    tooltip.classList.toggle('show', show);
+    tooltip.setAttribute('aria-hidden', show ? 'false' : 'true');
+    if (!show){ tipKey = ''; return; }
+    fillTip();
+    placeTip();
+  }
+  svg.addEventListener('pointermove', ev => {
+    const r = chartwrap.getBoundingClientRect();
+    pointer.x = ev.clientX - r.left;
+    pointer.y = ev.clientY - r.top;
+    if (tooltip.classList.contains('show')) placeTip();
+  });
+
+  /* ================================================================== *
+   *  Modes, play, slider
+   * ================================================================== */
+  function setMode(m){
+    if (state.mode === m) return;
+    state.mode = m;
+    state.d1 = (m === 'absolute') ? OBS_END : Y_END;
+    state.yearTarget = clamp(state.yearTarget, state.d0, state.d1);
+    state.yearShown = clamp(state.yearShown, state.d0, state.d1);
+    state.intro = false;
+
+    document.querySelectorAll('.seg button').forEach(b => {
+      const on = b.dataset.mode === m;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    modeNote.textContent = (m === 'absolute')
+      ? 'Absolute draws recorded populations only, 1950–2024.'
+      : 'Projected extends the ranges to 2100.';
+    spanMeta.textContent = (m === 'absolute') ? '1950 — 2024' : '1950 — 2100';
+    gGhost.style.display = (m === 'absolute') ? 'none' : '';
+    gToday.style.display = (m === 'absolute') ? 'none' : '';
+
+    slider.min = state.d0;
+    slider.max = state.d1;
+    slider.value = Math.round(state.yearTarget);
+
+    layout();
+    updateYearUI(state.yearShown);
+    wake(500);
+  }
+
+  function setPlaying(v){
+    state.playing = v;
+    playBtn.classList.toggle('playing', v);
+    playBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    playBtn.setAttribute('aria-label', v ? 'Pause the timeline' : 'Play through the years');
+    updateCaption();
+    wake(400);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (state.playing){ setPlaying(false); return; }
+    state.intro = false;
+    if (state.yearTarget >= state.d1 - 0.5){
+      state.yearTarget = state.d0;
+      state.yearShown = state.d0;
+    }
+    setPlaying(true);
+  });
+
+  slider.addEventListener('input', () => {
+    state.intro = false;
+    if (state.playing) setPlaying(false);
+    state.yearTarget = clamp(parseFloat(slider.value) || state.d0, state.d0, state.d1);
+    wake(250);
+  });
+  slider.addEventListener('pointerdown', () => {
+    state.dragging = true;
+    state.intro = false;
+    if (state.playing) setPlaying(false);
+  });
+  window.addEventListener('pointerup', () => { state.dragging = false; });
+
+  document.querySelectorAll('.seg button').forEach(b => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+  });
+  allBtn.addEventListener('click', () => {
+    state.iso = null;
+    applyStates();
+    wake(500);
+  });
+
+  /* ================================================================== *
+   *  Text / UI updates
+   * ================================================================== */
+  function updateCaption(){
+    if (state.iso != null){
+      yearCap.textContent = DATA[state.iso].name;
+    } else if (state.playing){
+      yearCap.textContent = 'travelling';
+    } else if (state.mode === 'projected' && state.yearShown > OBS_END + 0.5){
+      yearCap.textContent = 'projected';
+    } else {
+      yearCap.textContent = 'recorded';
+    }
+  }
+  function updateYearUI(y){
+    const yi = Math.round(y);
+    yearBig.textContent = yi;
+    const projected = (yi > OBS_END);
+    DATA.forEach(c => {
+      c.valEl.textContent = fmt(valueAt(c, y));
+      c.row.classList.toggle('proj', projected);
+    });
+    updateCaption();
+  }
+
+  /* ================================================================== *
+   *  Layout
+   * ================================================================== */
+  function xOf(y){
+    return plotL + (y - state.d0) / (state.d1 - state.d0) * plotW;
+  }
+
+  function majorYears(){
+    const span = state.d1 - state.d0;
+    const target = Math.max(2, Math.floor(W / 92));
+    const raw = span / target;
+    const steps = [5, 10, 20, 25, 50, 100];
+    let step = 100;
+    for (let i = 0; i < steps.length; i++){ if (steps[i] >= raw){ step = steps[i]; break; } }
+    const ys = [];
+    for (let y = state.d0; y <= state.d1; y += step) ys.push(y);
+    const last = ys[ys.length-1];
+    if (last !== state.d1){
+      if (state.d1 - last < step*0.55) ys.pop();
+      ys.push(state.d1);
+    }
+    return ys;
+  }
+
+  function buildGrid(){
+    while (gGrid.firstChild) gGrid.removeChild(gGrid.firstChild);
+    majorYears().forEach(y => {
+      const x = xOf(y);
+      gGrid.appendChild(mk('line', {
+        x1:x, y1:topPad-14, x2:x, y2:H-bottomPad+2,
+        stroke:INK, 'stroke-opacity':'0.055', 'stroke-width':'1', 'stroke-dasharray':'2 7'
+      }));
+    });
+    gGrid.appendChild(mk('line', {
+      x1:plotL, y1:H-bottomPad+2, x2:plotR, y2:H-bottomPad+2,
+      stroke:INK, 'stroke-opacity':'0.13', 'stroke-width':'1'
+    }));
+  }
+
+  function buildTicks(){
+    while (trackTicks.firstChild) trackTicks.removeChild(trackTicks.firstChild);
+    const span = state.d1 - state.d0;
+
+    for (let y = Math.ceil(state.d0/10)*10; y < state.d1; y += 10){
+      const p = (y - state.d0) / span;
+      if (p <= 0.001 || p >= 0.999) continue;
+      const i = document.createElement('i');
+      i.className = 'tick-min';
+      i.style.left = (p*100) + '%';
+      trackTicks.appendChild(i);
+    }
+    majorYears().forEach(y => {
+      const p = (y - state.d0) / span;
+      const s = document.createElement('span');
+      s.className = 'tick';
+      s.textContent = y;
+      s.style.left = (p*100) + '%';
+      if (p < 0.015) s.classList.add('edge-start');
+      else if (p > 0.985) s.classList.add('edge-end');
+      trackTicks.appendChild(s);
+    });
+  }
+
+  function computePeaks(){
+    DATA.forEach((c,i) => {
+      let best = -1, by = state.d0;
+      for (let y = Math.ceil(state.d0); y <= state.d1; y++){
+        const f = heightFactor(i, y, valueAt(c, y));
+        if (f > best){ best = f; by = y; }
+      }
+      c.peak = { year:by, factor:best, val:valueAt(c, by) };
+    });
+  }
+
+  function contour(pts, b, off){
+    const p = pts.map(pt => ({ x:pt.x, y:Math.min(b-1.5, pt.y + off) }));
+    return smoothPath(p, false);
+  }
+
+  function buildPaths(){
+    DATA.forEach((c,i) => {
+      const pts = [];
+      for (let y = state.d0; y <= state.d1; y += 1){
+        const v = valueAt(c, y);
+        const f = heightFactor(i, y, v);
+        pts.push({ x:xOf(y), y:Math.min(base[i]-1, base[i] - f*peakH) });
+      }
+      const fillD = smoothPath(pts, true, base[i]);
+      const lineD = smoothPath(pts, false);
+      c.paths.fill.setAttribute('d', fillD);
+      c.paths.wash.setAttribute('d', fillD);
+      c.paths.lineHist.setAttribute('d', lineD);
+      c.paths.lineProj.setAttribute('d', lineD);
+      c.paths.shadow.setAttribute('d', fillD);
+      c.ghost.ghostFill.setAttribute('d', fillD);
+      c.ghost.ghostLine.setAttribute('d', lineD);
+
+      const off1 = Math.max(14, peakH*0.16);
+      const off2 = Math.max(28, peakH*0.34);
+      c.paths.con1.setAttribute('d', contour(pts, base[i], off1));
+      c.paths.con2.setAttribute('d', contour(pts, base[i], off2));
+      c.paths.con2.style.display = (c.peak.factor*peakH < off2+6) ? 'none' : '';
+    });
+  }
+
+  function positionPeaks(){
+    DATA.forEach((c,i) => {
+      const pk = c.peak;
+      const px = xOf(pk.year);
+      const py = base[i] - pk.factor*peakH;
+      const anchor = px > plotR-70 ? 'end' : (px < plotL+70 ? 'start' : 'middle');
+      const tx = anchor === 'end' ? px-7 : (anchor === 'start' ? px+7 : px);
+      const ty = Math.max(topPad-2, py-12);
+      const el = c.peakEl;
+      el.text.setAttribute('text-anchor', anchor);
+      el.text.setAttribute('x', tx);
+      el.text.setAttribute('y', ty);
+      el.pdot.setAttribute('cx', px);
+      el.pdot.setAttribute('cy', py);
+      el.leader.setAttribute('x1', px);
+      el.leader.setAttribute('y1', py-3);
+      el.leader.setAttribute('x2', tx);
+      el.leader.setAttribute('y2', ty+3);
+      el.t2.textContent = fmt(pk.val);
+    });
+  }
+
+  function layout(){
+    const r = svg.getBoundingClientRect();
+    W = Math.max(240, Math.round(r.width));
+    H = Math.max(180, Math.round(r.height));
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    bgRect.setAttribute('width', W);
+    bgRect.setAttribute('height', H);
+
+    const narrow = W < 560;
+    plotL = narrow ? 10 : 14;
+    plotR = W - plotL;
+    plotW = plotR - plotL;
+
+    topPad = clamp(H*0.16, 44, 96);
+    bottomPad = clamp(H*0.055, 16, 30);
+    const usable = H - topPad - bottomPad;
+    peakH = usable * 0.30;
+    const spacing = (usable - peakH) / (N - 0.5);
+    base = [];
+    for (let i = 0; i < N; i++){
+      base.push(topPad + peakH + spacing*0.5 + i*spacing);
+    }
+
+    const sr = clamp(topPad*0.19, 8, 18);
+    sunDisc.setAttribute('r', sr);
+    sunRing.setAttribute('r', sr*1.42);
+    sunGlowCircle.setAttribute('r', sr*3.8);
+
+    const todayX = (PROJ_START >= state.d0 && PROJ_START <= state.d1) ? xOf(PROJ_START) : null;
+    revealRect.setAttribute('height', H+120);
+    histRect.setAttribute('height', H+120);
+    projRect.setAttribute('height', H+120);
+    if (todayX != null){
+      histRect.setAttribute('x', -60);
+      histRect.setAttribute('width', todayX + 60);
+      projRect.setAttribute('x', todayX);
+      projRect.setAttribute('width', Math.max(0, plotR - todayX + 60));
+    } else {
+      histRect.setAttribute('x', -60);
+      histRect.setAttribute('width', W + 120);
+      projRect.setAttribute('x', plotR);
+      projRect.setAttribute('width', 0);
+    }
+
+    gToday.style.display = (todayX != null) ? '' : 'none';
+    if (todayX != null){
+      todayLine.setAttribute('x1', todayX);
+      todayLine.setAttribute('x2', todayX);
+      todayLine.setAttribute('y1', topPad-18);
+      todayLine.setAttribute('y2', H-bottomPad+2);
+      todayLabel.setAttribute('x', todayX-6);
+      todayLabel.setAttribute('y', H-7);
+    }
+
+    buildGrid();
+    computePeaks();
+    buildPaths();
+    positionPeaks();
+    buildTicks();
+
+    slider.min = state.d0;
+    slider.max = state.d1;
+    if (!state.dragging) slider.value = Math.round(state.yearTarget);
+    spanMeta.textContent = state.d0 + ' — ' + state.d1;
+
+    drawFrame(0.016);
+    wake(400);
+  }
+
+  /* ================================================================== *
+   *  Drawing
+   * ================================================================== */
+  function drawFrame(dt){
+    const y = clamp(state.yearShown, state.d0, state.d1);
+    const xc = xOf(y);
+    const prog = clamp((y - state.d0) / (state.d1 - state.d0), 0, 1);
+    const elev = Math.sin(Math.PI * prog);
+
+    revealRect.setAttribute('width', Math.max(0, xc + 60));
+
+    /* sun */
+    const sunTop = topPad*0.70;
+    const sunDrop = topPad*0.24;
+    const sy = sunTop + (1-elev)*sunDrop;
+    gSun.setAttribute('transform', 'translate(' + xc.toFixed(2) + ' ' + sy.toFixed(2) + ')');
+
+    /* the landscape's soft shadow follows the sun */
+    const mid = (plotL + plotR) / 2;
+    const sdx = (mid - xc) * 0.075;
+    const sdy = 6 + (1-elev)*7;
+    gShadowInner.setAttribute('transform', 'translate(' + sdx.toFixed(2) + ' ' + sdy.toFixed(2) + ')');
+
+    /* mist at the frontier */
+    const mw = clamp(plotW*0.10, 42, 96);
+    mistRect.setAttribute('x', xc - mw);
+    mistRect.setAttribute('y', -20);
+    mistRect.setAttribute('width', mw + 3);
+    mistRect.setAttribute('height', H + 40);
+
+    const iso = state.iso, hov = state.hover;
+
+    DATA.forEach((c,i) => {
+      const v = valueAt(c, y);
+      const f = heightFactor(i, y, v);
+      const top = base[i] - f*peakH;
+
+      /* frontier survey dot */
+      c.fdot.setAttribute('cx', xc.toFixed(2));
+      c.fdot.setAttribute('cy', top.toFixed(2));
+      let dop = 1;
+      if (iso != null) dop = (iso === i) ? 1 : 0.12;
+      else if (hov != null) dop = (hov === i) ? 1 : 0.5;
+      c.fdot.setAttribute('opacity', dop.toFixed(2));
+      c.fdot.setAttribute('r', (state.hover === i || state.iso === i) ? 3.4 : 2.5);
+
+      /* summit labels ease in as the frontier passes each peak */
+      const pk = c.peak;
+      let vis = clamp((y - pk.year + 0.7)/0.7, 0, 1);
+      if (state.mode === 'absolute' && pk.year > state.d1 - 0.5) vis = 0;
+      if (W < 560 && !(state.hover === i || state.iso === i)) vis = 0;
+      let dimf = 1;
+      if (iso != null) dimf = (iso === i) ? 1 : 0.10;
+      else if (hov != null) dimf = (hov === i) ? 1 : 0.42;
+      const target = vis * dimf;
+      peakTargets[i] = target;
+      peakOp[i] += (target - peakOp[i]) * (1 - Math.exp(-(dt || 0.016)*10));
+      if (peakOp[i] < 0.004) peakOp[i] = 0;
+
+      c.peakEl.g.setAttribute('opacity', peakOp[i].toFixed(3));
+      c.peakEl.g.setAttribute('transform', 'translate(0 ' + ((1-vis)*6).toFixed(2) + ')');
+    });
+
+    /* timeline */
+    trackFill.style.transform = 'scaleX(' + prog.toFixed(4) + ')';
+    trackCursor.style.left = (prog*100).toFixed(2) + '%';
+    if (!state.dragging){
+      const tv = Math.round(state.yearTarget);
+      if (+slider.value !== tv) slider.value = tv;
+    }
+
+    /* live tooltip content while scrubbing */
+    if (tooltip.classList.contains('show') && state.hover != null){
+      const key = state.hover + '|' + Math.round(y) + '|' + state.mode;
+      if (key !== tipKey){
+        fillTip();
+        placeTip();
+      }
+    }
+  }
+
+  /* ================================================================== *
+   *  Loop
+   * ================================================================== */
+  function wake(ms){
+    activeUntil = Math.max(activeUntil, performance.now() + (ms || 500));
+  }
+
+  let lastT = 0, lastDrawnYear = -1;
+
+  function frame(now){
+    if (!lastT) lastT = now;
+    let dt = (now - lastT) / 1000;
+    lastT = now;
+    dt = clamp(dt || 0.016, 0.001, 0.05);
+
+    if (state.playing){
+      state.yearTarget = Math.min(state.d1, state.yearTarget + dt*14);
+      wake(180);
+      if (state.yearTarget >= state.d1 - 0.0001){
+        state.yearTarget = state.d1;
+        setPlaying(false);
+      }
+    }
+
+    const rate = state.intro ? 2.4 : (reduced ? 1000 : 12);
+    const diff = state.yearTarget - state.yearShown;
+    if (Math.abs(diff) > 0.005){
+      state.yearShown += diff * (1 - Math.exp(-dt*rate));
+    } else {
+      state.yearShown = state.yearTarget;
+      if (state.intro) state.intro = false;
+    }
+    state.yearShown = clamp(state.yearShown, state.d0, state.d1);
+
+    const yi = Math.round(state.yearShown);
+    if (yi !== lastYi){
+      lastYi = yi;
+      updateYearUI(state.yearShown);
+    }
+
+    let settling = false;
+    for (let i = 0; i < peakOp.length; i++){
+      if (Math.abs(peakOp[i] - peakTargets[i]) > 0.003){ settling = true; break; }
+    }
+
+    if (now < activeUntil || settling || Math.abs(state.yearShown - lastDrawnYear) > 0.0008){
+      drawFrame(dt);
+      lastDrawnYear = state.yearShown;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ================================================================== *
+   *  Boot
+   * ================================================================== */
+  requestAnimationFrame(() => {
+    layout();
+    updateYearUI(state.yearShown);
+    wake(2600);
+    requestAnimationFrame(frame);
+  });
+
+  if ('ResizeObserver' in window){
+    let ro = new ResizeObserver(() => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        layout();
+      });
+    });
+    ro.observe(chartwrap);
+  } else {
+    window.addEventListener('resize', () => layout());
+  }
+})();
+</script>
+</body>
+</html>

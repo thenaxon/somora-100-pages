@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>An Atlas of Small Words</title>
+<style>
+:root{
+  --parch:#F0EAD8;
+  --parch2:#E7DFC8;
+  --ink:#2E2A24;
+  --blue1:#7FA8C9;
+  --blue2:#3E6C8E;
+  --rust:#B0623A;
+  --serif:Georgia,'Iowan Old Style','Times New Roman',serif;
+  --sans:-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif;
+  --mono:ui-monospace,'Cascadia Mono','Courier New',Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:radial-gradient(1100px 520px at 50% -120px,#EFE8D2,var(--parch2));
+  color:var(--ink);
+  font-family:var(--sans);
+  -webkit-text-size-adjust:100%;
+}
+.masthead{
+  max-width:1240px;margin:0 auto;padding:30px 20px 8px;
+  display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap;
+}
+.compass{flex:0 0 auto;opacity:.9}
+.folio{font-family:var(--mono);font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--rust);margin:0 0 4px}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(27px,5vw,44px);letter-spacing:.5px;margin:0;line-height:1.05}
+.subtitle{font-family:var(--serif);font-style:italic;font-size:clamp(13px,1.8vw,16px);opacity:.75;margin:6px 0 0}
+.stats{font-family:var(--mono);font-size:11px;opacity:.65;margin:8px 0 0}
+
+.atlas{
+  max-width:1240px;margin:16px auto 26px;padding:0 20px;
+  display:grid;grid-template-columns:5fr 7fr;gap:20px;
+  position:relative;
+}
+.plate{
+  position:relative;background:var(--parch);
+  border:1.5px solid var(--ink);
+  box-shadow:4px 5px 0 rgba(46,42,36,.12);
+  padding:18px 18px 14px;
+  min-width:0;
+}
+.plate::after{content:"";position:absolute;inset:5px;border:1px solid rgba(46,42,36,.3);pointer-events:none}
+.plate-no{font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--rust)}
+.plate h2{font-family:var(--serif);font-size:20px;font-weight:600;margin:3px 0 2px}
+.plate-sub{font-size:12px;opacity:.7;margin:0 0 10px;line-height:1.45}
+
+#range{width:100%;height:auto;display:block}
+text{user-select:none;-webkit-user-select:none}
+.mono{font-family:var(--mono)}
+.ax{font-size:8.5px;fill:var(--ink);opacity:.7}
+.lab{font-size:9.5px;fill:var(--ink)}
+.alt{font-size:8px;fill:var(--rust);opacity:0;transition:opacity .3s}
+.alt.show{opacity:1}
+.tri{cursor:pointer;transition:fill .3s,opacity .35s}
+.ridge{transition:opacity .35s;pointer-events:none}
+
+.sky-tools{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
+#search{
+  flex:1;min-width:130px;background:transparent;border:none;
+  border-bottom:1px solid var(--ink);font-family:var(--serif);
+  font-size:14px;padding:4px 2px;color:var(--ink);outline:none;
+}
+#search::placeholder{font-style:italic;opacity:.55}
+#search:focus{border-bottom-color:var(--rust)}
+.btn{
+  font-family:var(--mono);font-size:12px;background:transparent;
+  border:1px solid var(--ink);color:var(--ink);padding:3px 9px;cursor:pointer;
+}
+.btn:hover{background:var(--ink);color:var(--parch)}
+
+.sky-wrap{
+  position:relative;aspect-ratio:640/430;
+  border:1px solid rgba(46,42,36,.25);background:#EFE9D6;overflow:hidden;
+}
+#skyGrid,#skyZoom{position:absolute;inset:0;width:100%;height:100%}
+#skyZoom{touch-action:none;cursor:grab}
+#skyZoom:active{cursor:grabbing}
+
+.wp{cursor:pointer;transition:opacity .35s,transform .2s;transform-box:fill-box;transform-origin:center}
+.wp:hover{transform:scale(1.8)}
+.wp .dot{transition:fill .3s}
+.wp.dim{opacity:.06}
+.wp.selc .dot{fill:var(--rust)}
+.wp.pulse{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.9)}}
+.wlab{font-size:8px;fill:var(--ink);opacity:.85;pointer-events:none}
+.contour{fill:none;stroke:var(--blue1);opacity:.16}
+
+.hint{font-family:var(--mono);font-size:10px;opacity:.6;margin:8px 0 0;line-height:1.5}
+#rangeStatus{font-family:var(--mono);font-size:10.5px;opacity:.8;margin:8px 0 0;min-height:15px;line-height:1.5}
+#rangeStatus b{color:var(--rust)}
+
+#tooltip{
+  position:fixed;z-index:60;pointer-events:none;
+  background:var(--parch);border:1px solid var(--ink);
+  box-shadow:3px 3px 0 rgba(46,42,36,.15);
+  padding:6px 10px;max-width:230px;
+}
+#tooltip[hidden]{display:none}
+.tw{font-family:var(--serif);font-size:15px}
+.ts{font-family:var(--mono);font-size:10px;opacity:.75;margin-top:2px;line-height:1.5}
+
+#inspector{
+  position:absolute;top:10px;right:10px;z-index:6;
+  background:var(--parch);border:1px solid var(--ink);
+  box-shadow:3px 3px 0 rgba(46,42,36,.2);
+  padding:10px 12px;max-width:220px;
+}
+#inspector[hidden]{display:none}
+#inspector .tw{font-size:18px}
+#inspector .ts{font-size:10.5px}
+#inspClose{margin-top:8px}
+
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+
+footer{
+  max-width:1240px;margin:0 auto 36px;padding:0 20px;text-align:center;
+  font-family:var(--mono);font-size:10px;opacity:.55;line-height:1.6;
+}
+
+@media (max-width:880px){
+  .atlas{grid-template-columns:1fr;gap:16px}
+  .masthead{align-items:flex-start;padding-top:22px}
+  .plate{padding:14px 12px 10px}
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <svg class="compass" width="56" height="62" viewBox="0 0 60 66" aria-hidden="true">
+    <circle cx="30" cy="34" r="24" fill="none" stroke="#2E2A24" stroke-width="1.4"/>
+    <circle cx="30" cy="34" r="18.5" fill="none" stroke="#2E2A24" stroke-width=".6" opacity=".5"/>
+    <path d="M30,12 L33.5,34 L30,56 L26.5,34 Z" fill="#B0623A"/>
+    <path d="M8,34 L30,30.5 L52,34 L30,37.5 Z" fill="#2E2A24" opacity=".85"/>
+    <circle cx="30" cy="34" r="2.4" fill="#F0EAD8" stroke="#2E2A24" stroke-width="1"/>
+    <text x="30" y="9" text-anchor="middle" font-family="Georgia,serif" font-size="9" fill="#2E2A24">N</text>
+  </svg>
+  <div>
+    <p class="folio">Folio 025 · Sheet I of I</p>
+    <h1>An Atlas of Small Words</h1>
+    <p class="subtitle">letter frequency &amp; word length, surveyed from one three-hundred-word corpus</p>
+    <p class="stats" id="stats"></p>
+  </div>
+</header>
+
+<main class="atlas" id="atlas">
+  <svg id="overlay" aria-hidden="true"></svg>
+
+  <section class="plate" id="plateRange">
+    <span class="plate-no">Plate I</span>
+    <h2>The Letter Range</h2>
+    <p class="plate-sub">Elevation of the twenty-six letters across the corpus, surveyed letter by letter. Peaks are labelled in occurrences.</p>
+    <svg id="range" viewBox="0 0 640 340" role="img" aria-label="Letter frequency mountain range"></svg>
+    <p id="rangeStatus"></p>
+  </section>
+
+  <section class="plate" id="plateSky">
+    <span class="plate-no">Plate II</span>
+    <h2>The Word Constellation</h2>
+    <p class="plate-sub">Each mark is one distinct word. East–west: length in letters. North–south: occurrences in the corpus.</p>
+    <div class="sky-tools">
+      <input id="search" type="text" placeholder="search the corpus — try “the” or “sea”" autocomplete="off" spellcheck="false">
+      <button class="btn" id="zin" title="zoom in">+</button>
+      <button class="btn" id="zout" title="zoom out">−</button>
+      <button class="btn" id="zreset" title="reset view">reset</button>
+    </div>
+    <div class="sky-wrap" id="skyWrap">
+      <svg id="skyGrid" viewBox="0 0 640 430" aria-hidden="true"></svg>
+      <svg id="skyZoom" viewBox="0 0 640 430" aria-label="Scatter plot of corpus words"></svg>
+      <div id="inspector" hidden>
+        <div class="tw" id="inspWord"></div>
+        <div class="ts" id="inspStats"></div>
+        <button class="btn" id="inspClose">close</button>
+      </div>
+    </div>
+    <p class="hint" id="skyHint">drag to pan · wheel to zoom · hover a word to trace its letters · click to pin details</p>
+  </section>
+</main>
+
+<footer>
+  plate 025 of 100 · an atlas of small words · drawn in ink, parchment &amp; three blues · every figure computed on the page, no network consulted
+</footer>
+
+<div id="tooltip" hidden>
+  <div class="tw" id="ttWord"></div>
+  <div class="ts" id="ttStats"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var svgNS='http://www.w3.org/2000/svg';
+  function $(s){return document.querySelector(s);}
+  function el(name,attrs,parent){
+    var e=document.createElementNS(svgNS,name);
+    for(var k in attrs)e.setAttribute(k,attrs[k]);
+    if(parent)parent.appendChild(e);
+    return e;
+  }
+
+  var CORPUS = "The map is not the territory, but the territory needs the map. We draw the coast and the coast draws us back to the sea. Every atlas is a book of small words, and every small word is a place where the mind can land. A mountain on the map is a mountain in the mind; the line that marks the coast marks the edge of what we know. We name the sea, and the sea takes the name and gives us waves. To read a map is to walk a country in the mind, to count the rivers and the roads, and to trust the lines. The atlas holds the world flat so we can hold the world at all. Words are the roads of the mind; the small words carry the most traffic. We chart the land, we chart the sea, and we chart the words that carry us from the one to the other. A map that names nothing names us; the coast, the mountain, the river, and the road are only words until we walk them. The sea does not need the map, but we do, and so we draw the lines and trust the lines and live by the lines. Every word on the map is a door; every door opens on the land and on the sea, and we walk through with the atlas in hand, counting the small words that hold the world. The wind writes nothing on the map, and yet the wind moves every ship that ever drew a line on the sea. We count the small words and the small words count us back; the atlas is a mirror with lines on it. So we read, and we walk, and we draw, and the map grows by one small word at a time.";
+
+  var tokens=CORPUS.toLowerCase().match(/[a-z]+/g)||[];
+  var freqMap={};
+  tokens.forEach(function(t){freqMap[t]=(freqMap[t]||0)+1;});
+  var words=Object.keys(freqMap).map(function(w){return {w:w,n:freqMap[w],len:w.length};})
+    .sort(function(a,b){return b.n-a.n||a.w.localeCompare(b.w);});
+  var letters='abcdefghijklmnopqrstuvwxyz'.split('');
+  var letterCount={};var totalLetters=0;
+  tokens.forEach(function(t){
+    for(var i=0;i<t.length;i++){var ch=t[i];letterCount[ch]=(letterCount[ch]||0)+1;totalLetters++;}
+  });
+  var maxCount=0,maxFreq=0,maxLen=1;
+  letters.forEach(function(l){if((letterCount[l]||0)>maxCount)maxCount=letterCount[l]||0;});
+  words.forEach(function(w){if(w.n>maxFreq)maxFreq=w.n;if(w.len>maxLen)maxLen=w.len;});
+
+  function hash(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}return x>>>0;}
+
+  $('#stats').textContent=tokens.length+' tokens \u00B7 '+words.length+' distinct words \u00B7 '+totalLetters+' letters surveyed \u00B7 all figures computed on this page';
+
+  var coarse=window.matchMedia&&window.matchMedia('(pointer: coarse)').matches;
+  if(coarse){
+    $('#skyHint').textContent='drag to pan \u00B7 pinch or +/\u2212 to zoom \u00B7 tap a word to inspect it \u00B7 tap empty map to clear';
+  }
+
+  /* ---------- tooltip ---------- */
+  var tooltip=$('#tooltip'),ttWord=$('#ttWord'),ttStats=$('#ttStats');
+  function tooltipShow(x,y,word,len,n,ls){
+    ttWord.textContent=word;
+    ttStats.textContent=len+' letters \u00B7 \u00D7'+n+' occurrences \u00B7 letters: '+ls;
+    tooltip.hidden=false;
+    var tw=tooltip.offsetWidth,th=tooltip.offsetHeight;
+    var left=x+14,top=y-th/2;
+    if(left+tw>window.innerWidth-8)left=x-tw-14;
+    if(top<6)top=6;if(top+th>window.innerHeight-6)top=window.innerHeight-th-6;
+    tooltip.style.left=left+'px';tooltip.style.top=top+'px';
+  }
+  function tooltipHide(){tooltip.hidden=true;}
+
+  /* ---------- PLATE I : the letter range ---------- */
+  var rangeSvg=$('#range');
+  var RB=288,RT=62,RL=42,RR=630,RH=RB-RT;
+  var step=(RR-RL)/26;
+  function bx(i){return RL+i*step;}
+  var apexPos={},triEls={},labEls={},altEls={};
+  var art=el('g',{},rangeSvg);
+
+  [maxCount,Math.round(maxCount/2)].forEach(function(v){
+    var y=RB-(v/maxCount)*RH;
+    el('line',{x1:RL-6,y1:y,x2:RR,y2:y,stroke:'#3E6C8E','stroke-width':.7,'stroke-dasharray':'2 5',opacity:.5},art);
+    var t=el('text',{x:RL-9,y:y+3,'text-anchor':'end','class':'mono ax'},art);t.textContent=v;
+  });
+  var unit=el('text',{x:RL-9,y:RT-6,'text-anchor':'end','class':'mono ax'},art);unit.textContent='occ.';
+  el('line',{x1:RL-6,y1:RB,x2:RR,y2:RB,stroke:'#2E2A24','stroke-width':1},art);
+
+  var sortedL=letters.slice().sort(function(a,b){return (letterCount[b]||0)-(letterCount[a]||0);});
+  var topSet={};sortedL.slice(0,10).forEach(function(l){topSet[l]=1;});
+
+  letters.forEach(function(L,i){
+    var c=letterCount[L]||0;
+    var h=Math.max(6,(c/maxCount)*RH);
+    var x0=bx(i),x1=bx(i+1),cx=(x0+x1)/2,cy=RB-h;
+    apexPos[L]={cx:cx,cy:cy};
+    triEls[L]=el('path',{d:'M'+x0+','+RB+' L'+cx+','+cy+' L'+x1+','+RB+' Z',
+      fill:'rgba(127,168,201,.5)',stroke:'rgba(62,108,142,.8)','stroke-width':.7,'class':'tri','data-letter':L},art);
+  });
+  el('polyline',{points:letters.map(function(L){return apexPos[L].cx+','+apexPos[L].cy;}).join(' '),
+    fill:'none',stroke:'#3E6C8E','stroke-width':1.5,'stroke-linejoin':'round','class':'ridge'},art);
+  letters.forEach(function(L,i){
+    var cx=apexPos[L].cx,cy=apexPos[L].cy;
+    labEls[L]=el('text',{x:cx,y:RB+15,'text-anchor':'middle','class':'mono lab'},art);
+    labEls[L].textContent=L.toUpperCase();
+    altEls[L]=el('text',{x:cx,y:cy-6,'text-anchor':'middle','class':'mono alt'+(topSet[L]?' show':'')},art);
+    altEls[L].textContent=letterCount[L]||0;
+    el('line',{x1:cx,y1:RB,x2:cx,y2:RB+4,stroke:'#2E2A24','stroke-width':.8},art);
+    var hit=el('rect',{x:bx(i),y:RT-12,width:step,height:RB-RT+12,fill:'transparent','class':'hit','data-letter':L},art);
+    hit.addEventListener('pointerenter',function(ev){rangeHover(L,ev);});
+    hit.addEventListener('pointerleave',function(){rangeUnhover(L);});
+    hit.addEventListener('click',function(){toggleSelect(L);});
+  });
+
+  var sel=null,hl=null,ringsG=null;
+
+  function triFill(L){
+    if(sel===L)return 'rgba(176,98,58,.8)';
+    if(hl===L)return 'rgba(127,168,201,.85)';
+    return 'rgba(127,168,201,.5)';
+  }
+  function styleTri(L){
+    triEls[L].setAttribute('fill',triFill(L));
+    triEls[L].setAttribute('opacity',sel&&sel!==L?.18:1);
+    labEls[L].setAttribute('opacity',sel&&sel!==L?.18:1);
+    altEls[L].classList.toggle('show',!!(topSet[L]||sel===L||hl===L));
+  }
+  function rangeHover(L,ev){
+    hl=L;styleTri(L);
+    if(!coarse){
+      var c=letterCount[L]||0;
+      var pct=(c/totalLetters*100).toFixed(1);
+      tooltipShow(ev.clientX,ev.clientY,L.toUpperCase()+' \u2014 the '+L+' range',1,c,'rises '+pct+' of all letters \u00B7 click to isolate');
+    }
+  }
+  function rangeUnhover(L){
+    if(hl===L)hl=null;
+    styleTri(L);tooltipHide();
+  }
+  function addRings(L){
+    removeRings();
+    ringsG=el('g',{},rangeSvg);
+    var ap=apexPos[L];
+    for(var k=0;k<3;k++){
+      var e=el('ellipse',{cx:ap.cx,cy:ap.cy+3,rx:4,ry:2,fill:'none',stroke:'#B0623A','stroke-width':1.4},ringsG);
+      el('animate',{attributeName:'rx',values:'4;30',dur:'2.4s',begin:(-k*0.8)+'s',repeatCount:'indefinite'},e);
+      el('animate',{attributeName:'ry',values:'2;12',dur:'2.4s',begin:(-k*0.8)+'s',repeatCount:'indefinite'},e);
+      el('animate',{attributeName:'opacity',values:'.9;0',dur:'2.4s',begin:(-k*0.8)+'s',repeatCount:'indefinite'},e);
+    }
+    el('circle',{cx:ap.cx,cy:ap.cy,r:2.5,fill:'#B0623A'},ringsG);
+  }
+  function removeRings(){if(ringsG){ringsG.remove();ringsG=null;}}
+  function toggleSelect(L){
+    sel=(sel===L)?null:L;
+    if(sel)addRings(sel);else removeRings();
+    letters.forEach(styleTri);
+    refresh();updateStatus();
+  }
+  function updateStatus(){
+    var st=$('#rangeStatus');
+    if(sel){
+      var c=letterCount[sel]||0;
+      var nw=words.filter(function(w){return w.w.indexOf(sel)>=0;}).length;
+      st.innerHTML='letter <b>'+sel.toUpperCase()+'</b> \u00B7 \u00D7'+c+' occurrences \u00B7 '+nw+' distinct words carry it \u2014 click again to release';
+    }else{
+      st.textContent='click a peak to isolate the words that carry that letter \u00B7 esc releases';
+    }
+  }
+
+  /* ---------- PLATE II : the word constellation ---------- */
+  var gridSvg=$('#skyGrid'),zoomSvg=$('#skyZoom');
+  var SG={l:46,r:626,t:16,b:390};
+  function xpix(L){return SG.l+(maxLen>1?(L-1)/(maxLen-1):0)*(SG.r-SG.l);}
+  function ypix(n){return SG.t+(1-Math.sqrt(n/maxFreq))*(SG.b-SG.t);}
+
+  var gg=el('g',{},gridSvg);
+  el('rect',{x:SG.l,y:SG.t,width:SG.r-SG.l,height:SG.b-SG.t,fill:'none',stroke:'rgba(46,42,36,.35)','stroke-width':.8},gg);
+  [1,2,3,5,8,12,20,30,50,80,120].forEach(function(v){
+    if(v>maxFreq)return;
+    var y=ypix(v);
+    el('line',{x1:SG.l,y1:y,x2:SG.r,y2:y,stroke:'#7FA8C9','stroke-width':.6,'stroke-dasharray':'2 5',opacity:.45},gg);
+    var t=el('text',{x:SG.l-6,y:y+3,'text-anchor':'end','class':'mono ax'},gg);t.textContent='\u00D7'+v;
+  });
+  for(var L=1;L<=maxLen;L++){
+    var x=xpix(L);
+    el('line',{x1:x,y1:SG.b,x2:x,y2:SG.b+4,stroke:'#2E2A24','stroke-width':.8},gg);
+    var t2=el('text',{x:x,y:SG.b+16,'text-anchor':'middle','class':'mono ax'},gg);t2.textContent=L;
+  }
+  var cap=el('text',{x:(SG.l+SG.r)/2,y:SG.b+30,'text-anchor':'middle','class':'mono ax'},gg);cap.textContent='word length in letters \u2192';
+  var cap2=el('text',{x:13,y:(SG.t+SG.b)/2,'text-anchor':'middle','class':'mono ax',transform:'rotate(-90 13 '+((SG.t+SG.b)/2)+')'},gg);cap2.textContent='occurrences \u2191';
+
+  el('path',{d:'M'+SG.l+',96 C180,120 340,72 500,100 S600,84 '+(SG.r)+',92','class':'contour','stroke-width':.8},gg);
+  el('path',{d:'M'+SG.l+',300 C160,278 300,326 440,296 S580,312 '+(SG.r)+',300','class':'contour','stroke-width':.8},gg);
+  el('path',{d:'M'+SG.l+',352 C200,336 360,368 '+(SG.r)+',348','class':'contour','stroke-width':.8},gg);
+
+  var ptsG=el('g',{},zoomSvg);
+  var bg=el('rect',{x:0,y:0,width:640,height:430,fill:'transparent',style:'pointer-events:all'},zoomSvg);
+  zoomSvg.insertBefore(bg,zoomSvg.firstChild);
+
+  var wordEls={},hoverWord=null,inspectWord=null,lineWord=null,lineMode=null;
+  var q='',dragDist=0;
+
+  words.forEach(function(wd){
+    var hsh=hash(wd.w);
+    var ang=(hsh%360)*Math.PI/180,rad=2+((hsh>>3)%6);
+    var px=xpix(wd.len)+Math.cos(ang)*rad;
+    var py=ypix(wd.n)+Math.sin(ang)*rad*0.7;
+    var g=el('g',{'class':'wp'},ptsG);
+    el('circle',{cx:px,cy:py,r:9,fill:'transparent'},g);
+    el('circle',{cx:px,cy:py,r:Math.min(6,2.1+Math.sqrt(wd.n)*0.55),fill:'#3E6C8E',opacity:.8,'class':'dot'},g);
+    if(wd.n>=8){
+      var t3=el('text',{x:px+7,y:py+2.5,'class':'mono wlab'},g);t3.textContent=wd.w;
+    }
+    g._word=wd;
+    wordEls[wd.w]=g;
+    g.addEventListener('pointerdown',function(ev){ev.stopPropagation();});
+    g.addEventListener('pointerenter',function(ev){
+      if(ev.pointerType==='touch')return;
+      hoverWord=wd;
+      g.classList.add('hl');
+      setLines(wd,'hover');
+      var uniq=uniqueLetters(wd.w);
+      tooltipShow(ev.clientX,ev.clientY,wd.w,wd.len,wd.n,uniq.join(' '));
+    });
+    g.addEventListener('pointerleave',function(){
+      if(hoverWord===wd){hoverWord=null;g.classList.remove('hl');tooltipHide();
+        if(lineMode==='hover')clearLines();}
+    });
+    g.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      if(dragDist>6){dragDist=0;return;}
+      dragDist=0;
+      showInspector(wd);
+      setLines(wd,'inspect');
+    });
+  });
+
+  function uniqueLetters(w){
+    var s='',seen={};
+    for(var i=0;i<w.length;i++){if(!seen[w[i]]){seen[w[i]]=1;s+=w[i];}}
+    return s.split('');
+  }
+
+  /* ---------- overlay connection lines ---------- */
+  var overlay=$('#overlay'),atlas=$('#atlas');
+  function clientOf(svg,x,y){
+    var pt=svg.createSVGPoint();pt.x=x;pt.y=y;
+    var m=svg.getScreenCTM();
+    return m?pt.matrixTransform(m):{x:x,y:y};
+  }
+  function setLines(wd,mode){
+    lineWord=wd;lineMode=mode;drawLines();
+  }
+  function clearLines(){lineWord=null;lineMode=null;overlay.innerHTML='';}
+  function drawLines(){
+    if(!lineWord)return;
+    overlay.innerHTML='';
+    var aRect=atlas.getBoundingClientRect();
+    var dot=wordEls[lineWord.w].querySelector('.dot');
+    var r=dot.getBoundingClientRect();
+    var wx=r.left+r.width/2-aRect.left,wy=r.top+r.height/2-aRect.top;
+    var seen={};
+    for(var i=0;i<lineWord.w.length;i++){
+      var ch=lineWord.w[i];
+      if(seen[ch])continue;seen[ch]=1;
+      var ap=apexPos[ch];if(!ap)continue;
+      var p=clientOf(rangeSvg,ap.cx,ap.cy);
+      var x=p.x-aRect.left,y=p.y-aRect.top;
+      el('line',{x1:wx,y1:wy,x2:x,y2:y,stroke:'#2E2A24','stroke-width':1,'stroke-dasharray':'3 4',opacity:.4},overlay);
+      el('circle',{cx:x,cy:y,r:2.6,fill:'#B0623A',opacity:.9},overlay);
+    }
+    el('circle',{cx:wx,cy:wy,r:5,fill:'none',stroke:'#B0623A','stroke-width':1.2},overlay);
+  }
+
+  /* ---------- zoom & pan ---------- */
+  var vb={x:0,y:0,w:640,h:430};
+  function clampVB(){
+    vb.w=Math.max(80,Math.min(640,vb.w));
+    vb.h=vb.w*430/640;
+    vb.x=Math.max(-24,Math.min(664-vb.w,vb.x));
+    vb.y=Math.max(-24,Math.min(454-vb.h,vb.y));
+  }
+  function applyVB(){
+    zoomSvg.setAttribute('viewBox',vb.x+' '+vb.y+' '+vb.w+' '+vb.h);
+    if(lineWord)drawLines();
+  }
+  function clientToSvgXY(cx,cy){
+    var pt=zoomSvg.createSVGPoint();pt.x=cx;pt.y=cy;
+    var m=zoomSvg.getScreenCTM();
+    return m?pt.matrixTransform(m.inverse()):{x:vb.x+vb.w/2,y:vb.y+vb.h/2};
+  }
+  function zoomAt(cx,cy,f){
+    var p=clientToSvgXY(cx,cy);
+    var nw=Math.max(80,Math.min(640,vb.w*f));
+    var r=nw/vb.w;
+    vb.x=p.x-(p.x-vb.x)*r;
+    vb.y=p.y-(p.y-vb.y)*r;
+    vb.w=nw;vb.h*=r;
+    clampVB();applyVB();
+  }
+  zoomSvg.addEventListener('wheel',function(e){
+    e.preventDefault();
+    zoomAt(e.clientX,e.clientY,e.deltaY>0?1.18:1/1.18);
+  },{passive:false});
+
+  var pointers={},panLast=null,pinch0=null,zrect=null;
+  zoomSvg.addEventListener('pointerdown',function(e){
+    zoomSvg.setPointerCapture(e.pointerId);
+    pointers[e.pointerId]={x:e.clientX,y:e.clientY};
+    zrect=zoomSvg.getBoundingClientRect();
+    var n=Object.keys(pointers).length;
+    if(n===1){panLast={x:e.clientX,y:e.clientY};dragDist=0;}
+    else if(n===2){
+      var pts=Object.keys(pointers).map(function(k){return pointers[k];});
+      pinch0={
+        d:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),
+        mid:{x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2},
+        vb:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},
+        rect:zrect
+      };
+      panLast=null;
+    }
+  });
+  zoomSvg.addEventListener('pointermove',function(e){
+    if(!pointers[e.pointerId])return;
+    pointers[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(pointers);
+    if(ids.length===2&&pinch0){
+      var pts=ids.map(function(k){return pointers[k];});
+      var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      var mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+      if(d>0&&pinch0.d>0){
+        var nw=Math.max(80,Math.min(640,pinch0.vb.w*pinch0.d/d));
+        var r=nw/pinch0.vb.w;
+        var px=pinch0.vb.x+(mid.x-pinch0.rect.left)/pinch0.rect.width*pinch0.vb.w;
+        var py=pinch0.vb.y+(mid.y-pinch0.rect.top)/pinch0.rect.height*pinch0.vb.h;
+        vb.x=px-(px-pinch0.vb.x)*r;
+        vb.y=py-(py-pinch0.vb.y)*r;
+        vb.w=nw;vb.h=pinch0.vb.h*r;
+        clampVB();applyVB();
+      }
+    }else if(ids.length===1&&panLast&&zrect){
+      var dx=(e.clientX-panLast.x)*vb.w/zrect.width;
+      var dy=(e.clientY-panLast.y)*vb.h/zrect.height;
+      vb.x-=dx;vb.y-=dy;
+      dragDist+=Math.hypot(e.clientX-panLast.x,e.clientY-panLast.y);
+      panLast={x:e.clientX,y:e.clientY};
+      clampVB();applyVB();
+    }
+  });
+  function endPointer(e){
+    delete pointers[e.pointerId];
+    var ids=Object.keys(pointers);
+    if(ids.length<2)pinch0=null;
+    if(ids.length===1){var p=pointers[ids[0]];panLast={x:p.x,y:p.y};dragDist=0;}
+    else if(ids.length===0)panLast=null;
+  }
+  zoomSvg.addEventListener('pointerup',endPointer);
+  zoomSvg.addEventListener('pointercancel',endPointer);
+
+  bg.addEventListener('click',function(){
+    if(dragDist>6){dragDist=0;return;}
+    dragDist=0;
+    if(sel){sel=null;removeRings();letters.forEach(styleTri);refresh();updateStatus();}
+    hideInspector();clearLines();
+  });
+
+  $('#zin').addEventListener('click',function(){
+    var r=zoomSvg.getBoundingClientRect();
+    zoomAt(r.left+r.width/2,r.top+r.height/2,1/1.35);
+  });
+  $('#zout').addEventListener('click',function(){
+    var r=zoomSvg.getBoundingClientRect();
+    zoomAt(r.left+r.width/2,r.top+r.height/2,1.35);
+  });
+  $('#zreset').addEventListener('click',function(){
+    vb={x:0,y:0,w:640,h:430};clampVB();applyVB();
+  });
+
+  /* ---------- inspector ---------- */
+  var inspector=$('#inspector'),inspWord=$('#inspWord'),inspStats=$('#inspStats');
+  function showInspector(wd){
+    inspectWord=wd;
+    inspWord.textContent=wd.w;
+    inspStats.textContent=wd.len+' letters \u00B7 \u00D7'+wd.n+' in corpus\nletters: '+uniqueLetters(wd.w).join(' ');
+    inspStats.style.whiteSpace='pre-line';
+    inspector.hidden=false;
+  }
+  function hideInspector(){inspector.hidden=true;inspectWord=null;}
+  $('#inspClose').addEventListener('click',function(){hideInspector();clearLines();});
+
+  /* ---------- search ---------- */
+  $('#search').addEventListener('input',function(e){
+    q=e.target.value.trim().toLowerCase();
+    refresh();
+  });
+
+  /* ---------- refresh (dims, selection, search) ---------- */
+  function refresh(){
+    words.forEach(function(wd){
+      var g=wordEls[wd.w];
+      var has=sel?wd.w.indexOf(sel)>=0:true;
+      var matchQ=!q||wd.w.indexOf(q)>=0;
+      var dim=(sel&&!has)||(q&&!matchQ);
+      g.classList.toggle('dim',dim);
+      g.classList.toggle('selc',!!(sel&&has));
+      g.classList.toggle('pulse',!!(q&&matchQ));
+    });
+    var ridge=rangeSvg.querySelector('.ridge');
+    if(ridge)ridge.setAttribute('opacity',sel?.25:1);
+  }
+
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){
+      if(sel){sel=null;removeRings();letters.forEach(styleTri);refresh();updateStatus();}
+      hideInspector();clearLines();tooltipHide();
+    }
+  });
+
+  window.addEventListener('resize',function(){if(lineWord)drawLines();});
+  window.addEventListener('scroll',function(){if(lineWord)drawLines();},{passive:true});
+
+  letters.forEach(styleTri);
+  updateStatus();
+  refresh();
+  applyVB();
+})();
+</script>
+</body>
+</html>

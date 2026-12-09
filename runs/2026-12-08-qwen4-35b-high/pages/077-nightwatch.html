@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="data:,">
+<title>Nightwatch</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0a0e1a;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:manipulation}
+.caption{position:fixed;top:16px;left:18px;z-index:5;pointer-events:none;user-select:none}
+.cap-title{font-size:12px;font-weight:600;letter-spacing:0.38em;text-transform:uppercase;color:rgba(232,236,247,0.62);text-shadow:0 1px 8px rgba(0,0,0,0.6)}
+.cap-sub{margin-top:5px;font-size:11px;letter-spacing:0.08em;color:rgba(232,236,247,0.34);text-shadow:0 1px 6px rgba(0,0,0,0.6)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:11px 16px calc(11px + env(safe-area-inset-bottom));background:rgba(6,9,16,0.78);border-top:1px solid rgba(242,163,92,0.16);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);user-select:none}
+.ctl{display:flex;align-items:center;gap:9px;flex:1 1 170px;min-width:150px}
+.ctl span{font-size:10.5px;letter-spacing:0.18em;text-transform:uppercase;color:rgba(232,236,247,0.5);min-width:52px}
+input[type=range]{flex:1;appearance:none;-webkit-appearance:none;height:3px;border-radius:2px;background:rgba(232,236,247,0.16);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:15px;height:15px;border-radius:50%;background:#f2a35c;border:none;box-shadow:0 0 10px rgba(242,163,92,0.7);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:#f2a35c;border:none;box-shadow:0 0 10px rgba(242,163,92,0.7);cursor:pointer}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:rgba(232,236,247,0.16)}
+input[type=range]:focus-visible{outline:1px solid rgba(242,163,92,0.6);outline-offset:4px}
+#sound{font-family:inherit;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:rgba(232,236,247,0.65);background:transparent;border:1px solid rgba(242,163,92,0.35);border-radius:999px;padding:7px 14px;min-width:96px;cursor:pointer;flex:0 0 auto;transition:color .25s,border-color .25s,background .25s,box-shadow .25s}
+#sound:hover{color:rgba(232,236,247,0.9);border-color:rgba(242,163,92,0.6)}
+#sound.on{color:#ffd166;border-color:rgba(255,209,102,0.7);background:rgba(242,163,92,0.12);box-shadow:0 0 14px rgba(242,163,92,0.25)}
+@media (max-width:560px){.ctl{flex:1 1 46%;min-width:130px}.cap-sub{display:none}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="caption">
+<div class="cap-title">Nightwatch</div>
+<div class="cap-sub">the fire keeps its own hours &middot; click it to stir</div>
+</div>
+<div class="bar" aria-label="scene controls">
+<label class="ctl"><span>embers</span><input id="embers" type="range" min="0" max="200" value="110"></label>
+<label class="ctl"><span>wind</span><input id="wind" type="range" min="-100" max="100" value="18"></label>
+<label class="ctl"><span>moon</span><input id="moon" type="range" min="0" max="100" value="38"></label>
+<button id="sound" type="button" aria-pressed="false">sound off</button>
+</div>
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, k) => a + (b - a) * k;
+const rand = (a, b) => a + Math.random() * (b - a);
+const gauss = () => (Math.random() + Math.random() + Math.random()) / 1.5 - 1;
+function hx(c){const n=parseInt(c.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255];}
+function mix(a,b,k){return[(a[0]+(b[0]-a[0])*k)|0,(a[1]+(b[1]-a[1])*k)|0,(a[2]+(b[2]-a[2])*k)|0];}
+function rgba(c,a){return'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+
+const COL = {
+ night: hx('#0a0e1a'), ember: hx('#f2a35c'), core: hx('#ffd166'),
+ tip: hx('#e05a3a'), tree: hx('#060a12'), star: hx('#e8ecf7'),
+ deep: hx('#43100a'), moonlit: hx('#93aede'), warm: hx('#ffa658')
+};
+
+const cv = document.getElementById('scene');
+const ctx = cv.getContext('2d');
+const elEmbers = document.getElementById('embers');
+const elWind = document.getElementById('wind');
+const elMoon = document.getElementById('moon');
+const elSound = document.getElementById('sound');
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let W = 0, H = 0, U = 1, groundY = 0, fireX = 0;
+const state = { emberTarget: +elEmbers.value, wind: +elWind.value / 100, moon: +elMoon.value / 100, flare: 0.6 };
+let flareAudio = 0;
+
+function sprite(c){
+ const s = document.createElement('canvas');
+ s.width = s.height = 64;
+ const g = s.getContext('2d');
+ const gr = g.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0, rgba(c,1));
+ gr.addColorStop(0.22, rgba(c,0.6));
+ gr.addColorStop(0.55, rgba(c,0.16));
+ gr.addColorStop(1, rgba(c,0));
+ g.fillStyle = gr;
+ g.fillRect(0,0,64,64);
+ return s;
+}
+function flameCol(k){ return k < 0.5 ? mix(COL.core, COL.ember, k*2) : mix(COL.ember, COL.tip, (k-0.5)*2); }
+function emberCol(k){
+ if(k < 0.4) return mix(COL.core, COL.ember, k/0.4);
+ if(k < 0.75) return mix(COL.ember, COL.tip, (k-0.4)/0.35);
+ return mix(COL.tip, COL.deep, (k-0.75)/0.25);
+}
+const FLAME_SPR = [];
+for(let i=0;i<24;i++) FLAME_SPR.push(sprite(flameCol(i/23)));
+const EMBER_SPR = [];
+for(let i=0;i<18;i++) EMBER_SPR.push(sprite(emberCol(i/17)));
+
+function rr(g,x,y,w,h,r){
+ r = Math.min(r, w/2, h/2);
+ g.beginPath();
+ g.moveTo(x+r,y);
+ g.arcTo(x+w,y,x+w,y+h,r);
+ g.arcTo(x+w,y+h,x,y+h,r);
+ g.arcTo(x,y+h,x,y,r);
+ g.arcTo(x,y,x+w,y,r);
+ g.closePath();
+}
+
+let stars = [];
+function buildStars(){
+ stars = [];
+ const n = clamp(Math.round(W*H/8000), 80, 300);
+ for(let i=0;i<n;i++) stars.push({x:Math.random(), y:Math.random()*0.62, r:rand(0.4,1.5), ph:rand(0,TAU), sp:rand(0.3,1.7), b:rand(0.3,1)});
+}
+
+let trees = [];
+function buildTrees(){
+ trees = [];
+ let x = -30;
+ while(x < W+30){
+  const h = H*rand(0.09,0.26);
+  trees.push({x:x, h:h, w:h*rand(0.36,0.62)});
+  x += rand(16,46)*Math.max(0.7,U);
+ }
+}
+
+function treePath(g,tr){
+ const hw = tr.w*0.5;
+ const apex = groundY - tr.h;
+ g.beginPath();
+ for(let i=0;i<3;i++){
+  const top = apex + tr.h*0.2*i;
+  const bot = top + tr.h*0.46;
+  const tw = hw*(0.34+0.66*(i+1)/3);
+  g.moveTo(tr.x, top - tr.h*0.06);
+  g.lineTo(tr.x-tw, bot);
+  g.lineTo(tr.x+tw, bot);
+  g.closePath();
+ }
+ g.rect(tr.x-tr.w*0.045, groundY-tr.h*0.16, tr.w*0.09, tr.h*0.16+2);
+}
+
+let stones = [];
+function buildStones(){
+ stones = [];
+ for(let i=0;i<9;i++){
+  const a = (i/9)*TAU + rand(-0.15,0.15);
+  const rad = rand(50,66)*U;
+  stones.push({x:fireX+Math.cos(a)*rad, y:groundY+Math.sin(a)*rad*0.3+4*U, s:rand(4.5,9.5)*U});
+ }
+ stones.sort((p,q)=>p.y-q.y);
+}
+
+const LOGS = [
+ {dx:-1, dy:0, len:150, ang:0.02, r:6},
+ {dx:-11, dy:-6, len:116, ang:-0.30, r:8.5},
+ {dx:12, dy:-4, len:124, ang:0.27, r:9}
+];
+
+const flames = [], embers = [], rings = [];
+let flAcc = 0, emAcc = 0;
+
+function spawnFlame(){
+ const life = rand(0.5,0.95);
+ flames.push({x:fireX+gauss()*14*U, y:groundY-rand(4,14)*U, vx:rand(-12,12), vy:-rand(0.10,0.185)*H/life, age:0, life:life, size:rand(8,19)*U*(1+state.flare*0.2), seed:rand(0,100)});
+}
+function spawnEmber(boost){
+ const life = boost ? rand(1.6,3.6) : rand(2.8,6.5);
+ embers.push({
+  x:fireX+gauss()*(boost?26:16)*U,
+  y:groundY-rand(4,24)*U,
+  vx:gauss()*(boost?40:10),
+  vy:boost ? -rand(0.10,0.20)*H : -rand(0.025,0.085)*H,
+  age:0, life:life, size:rand(1,2.7)*U, seed:rand(0,100), ph:rand(0,TAU)
+ });
+}
+
+let AC = null, master, noiseBuf, windGain, windMod, crackleBus, bedGain, soundOn = false;
+function initAudio(){
+ const Ctor = window.AudioContext || window.webkitAudioContext;
+ if(!Ctor) return false;
+ AC = new Ctor();
+ master = AC.createGain();
+ master.gain.value = 0;
+ master.connect(AC.destination);
+ const len = AC.sampleRate*2;
+ noiseBuf = AC.createBuffer(1,len,AC.sampleRate);
+ const d = noiseBuf.getChannelData(0);
+ for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+ const bed = AC.createBufferSource();
+ bed.buffer = noiseBuf; bed.loop = true;
+ const blp = AC.createBiquadFilter();
+ blp.type = 'lowpass'; blp.frequency.value = 240;
+ bedGain = AC.createGain(); bedGain.gain.value = 0.04;
+ bed.connect(blp); blp.connect(bedGain); bedGain.connect(master); bed.start();
+ const wn = AC.createBufferSource();
+ wn.buffer = noiseBuf; wn.loop = true; wn.playbackRate.value = 0.72;
+ const wf = AC.createBiquadFilter();
+ wf.type = 'lowpass'; wf.frequency.value = 330; wf.Q.value = 0.5;
+ windGain = AC.createGain(); windGain.gain.value = 0;
+ windMod = AC.createGain(); windMod.gain.value = 0;
+ const l1 = AC.createOscillator(); l1.frequency.value = 0.07;
+ const l1g = AC.createGain(); l1g.gain.value = 110;
+ l1.connect(l1g); l1g.connect(wf.frequency); l1.start();
+ const l2 = AC.createOscillator(); l2.frequency.value = 0.13;
+ l2.connect(windMod); windMod.connect(windGain.gain); l2.start();
+ wn.connect(wf); wf.connect(windGain); windGain.connect(master); wn.start();
+ crackleBus = AC.createGain(); crackleBus.gain.value = 0.9; crackleBus.connect(master);
+ return true;
+}
+function pop(at, amp, dur, freq){
+ if(!AC) return;
+ const src = AC.createBufferSource();
+ src.buffer = noiseBuf;
+ src.playbackRate.value = rand(0.6,1.7);
+ const bp = AC.createBiquadFilter();
+ bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
+ const g = AC.createGain();
+ g.gain.setValueAtTime(0.0001, at);
+ g.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp), at+0.005);
+ g.gain.exponentialRampToValueAtTime(0.0001, at+dur);
+ src.connect(bp); bp.connect(g); g.connect(crackleBus);
+ src.start(at, rand(0,1.4), dur+0.1);
+}
+function startPoppers(){
+ const tick = () => {
+  if(AC && soundOn && AC.state === 'running'){
+   const now = AC.currentTime + 0.02;
+   const n = 1 + ((Math.random()*3)|0);
+   for(let i=0;i<n;i++){
+    pop(now+Math.random()*0.3, (0.03+Math.random()*0.2)*(0.7+flareAudio*1.8), 0.02+Math.random()*0.09, 700+Math.random()*2600);
+   }
+   if(Math.random() < 0.05) pop(now+Math.random()*0.25, 0.25+Math.random()*0.2, 0.12+Math.random()*0.16, 200+Math.random()*320);
+  }
+  setTimeout(tick, 110);
+ };
+ tick();
+}
+function applyWindAudio(){
+ if(!AC) return;
+ const w = Math.abs(state.wind);
+ windGain.gain.setTargetAtTime(w*0.13, AC.currentTime, 0.3);
+ windMod.gain.setTargetAtTime(w*0.05, AC.currentTime, 0.3);
+}
+function toggleSound(){
+ if(!AC){ if(!initAudio()) return; startPoppers(); applyWindAudio(); }
+ soundOn = !soundOn;
+ elSound.setAttribute('aria-pressed', String(soundOn));
+ elSound.classList.toggle('on', soundOn);
+ elSound.textContent = soundOn ? 'sound on' : 'sound off';
+ if(soundOn){
+  const pr = AC.resume();
+  const go = () => master.gain.setTargetAtTime(0.85, AC.currentTime, 0.2);
+  if(pr && pr.then) pr.then(go); else go();
+ } else {
+  master.gain.setTargetAtTime(0, AC.currentTime, 0.12);
+  setTimeout(() => { if(!soundOn && AC) AC.suspend(); }, 450);
+ }
+}
+
+elSound.addEventListener('click', toggleSound);
+elEmbers.addEventListener('input', () => { state.emberTarget = +elEmbers.value; });
+elWind.addEventListener('input', () => { state.wind = +elWind.value / 100; applyWindAudio(); });
+elMoon.addEventListener('input', () => { state.moon = +elMoon.value / 100; });
+
+cv.addEventListener('pointerdown', e => {
+ const dx = (e.clientX - fireX) / (W*0.45);
+ const dy = (e.clientY - (groundY - 36*U)) / (H*0.55);
+ if(dx*dx + dy*dy <= 1){
+  state.flare = Math.min(state.flare + 0.9, 1.8);
+  flareAudio = 1;
+  const n = Math.round(16 + 34*Math.min(state.flare, 1.4));
+  for(let i=0;i<n;i++) spawnEmber(true);
+  rings.push({r:10*U, a:0.5});
+  if(AC && soundOn) pop(AC.currentTime + 0.01, 0.3, 0.28, 170);
+ }
+});
+
+function resize(){
+ const dpr = Math.min(window.devicePixelRatio || 1, 2);
+ W = window.innerWidth;
+ H = window.innerHeight;
+ cv.width = Math.round(W*dpr);
+ cv.height = Math.round(H*dpr);
+ cv.style.width = W + 'px';
+ cv.style.height = H + 'px';
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ U = clamp(Math.min(W,H)/700, 0.55, 1.5);
+ groundY = Math.round(H*0.74);
+ fireX = Math.round(W*0.5);
+ buildStars();
+ buildTrees();
+ buildStones();
+}
+window.addEventListener('resize', resize);
+resize();
+
+for(let i=0;i<60;i++){
+ spawnEmber(false);
+ embers[embers.length-1].age = rand(0, embers[embers.length-1].life*0.6);
+}
+for(let i=0;i<30;i++){
+ spawnFlame();
+ flames[i].age = rand(0, flames[i].life*0.5);
+}
+
+let last = performance.now();
+let meteor = null, nextMeteor = rand(3,8);
+let moonX = 0, moonY = 0, moonR = 0, moonAlt = 0;
+
+function frame(now){
+ requestAnimationFrame(frame);
+ let dt = (now - last) / 1000;
+ last = now;
+ if(dt > 0.05) dt = 0.05;
+ if(dt < 0) dt = 0;
+ const t = now / 1000;
+ state.flare = Math.max(0, state.flare - dt*0.8);
+ flareAudio = Math.max(0, flareAudio - dt*0.7);
+ const raw = Math.sin(t*0.9)*0.5 + Math.sin(t*1.61+1.7)*0.3 + Math.sin(t*0.37+4.2)*0.2;
+ const breath = 0.55 + 0.45*raw;
+
+ moonAlt = Math.sin(Math.PI*state.moon);
+ moonR = clamp(Math.min(W,H)*0.03, 12, 30);
+ moonX = lerp(0.06, 0.94, state.moon)*W;
+ moonY = (groundY - 14*U) - moonAlt*(groundY - H*0.16);
+
+ const sky = ctx.createLinearGradient(0,0,0,groundY);
+ sky.addColorStop(0,'#070a13');
+ sky.addColorStop(0.65,'#0a0e1a');
+ sky.addColorStop(1,'#111a2b');
+ ctx.fillStyle = sky;
+ ctx.fillRect(0,0,W,groundY+1);
+
+ for(let i=0;i<stars.length;i++){
+  const s = stars[i];
+  let a = s.b*(0.5+0.5*Math.sin(t*s.sp+s.ph));
+  const sx = s.x*W, sy = s.y*H;
+  const dm = Math.hypot(sx-moonX, sy-moonY);
+  if(dm < moonR*7) a *= 0.2 + 0.8*clamp((dm-moonR*1.6)/(moonR*5.4), 0, 1);
+  if(a <= 0.01) continue;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = rgba(COL.star, 1);
+  ctx.beginPath();
+  ctx.arc(sx, sy, s.r, 0, TAU);
+  ctx.fill();
+  if(s.b > 0.86){
+   ctx.globalAlpha = a*0.4;
+   ctx.fillRect(sx-s.r*3, sy-0.5, s.r*6, 1);
+   ctx.fillRect(sx-0.5, sy-s.r*3, 1, s.r*6);
+  }
+ }
+ ctx.globalAlpha = 1;
+
+ if(!RM){
+  if(!meteor && t > nextMeteor){
+   meteor = {x:rand(0.12,0.88)*W, y:rand(0.05,0.3)*H, vx:rand(260,460)*(Math.random()<0.5?-1:1), vy:rand(90,180), age:0, life:rand(0.7,1.15)};
+  }
+  if(meteor){
+   meteor.age += dt;
+   meteor.x += meteor.vx*dt;
+   meteor.y += meteor.vy*dt;
+   const k = meteor.age/meteor.life;
+   if(k >= 1){ meteor = null; nextMeteor = t + rand(7,18); }
+   else {
+    const a = Math.sin(Math.PI*k);
+    const tx = meteor.x - meteor.vx*0.13, ty = meteor.y - meteor.vy*0.13;
+    const mg = ctx.createLinearGradient(meteor.x, meteor.y, tx, ty);
+    mg.addColorStop(0, rgba(COL.star, 0.9*a));
+    mg.addColorStop(1, rgba(COL.star, 0));
+    ctx.strokeStyle = mg;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(meteor.x, meteor.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+   }
+  }
+ }
+
+ ctx.save();
+ let gg = ctx.createRadialGradient(moonX, moonY, moonR*0.4, moonX, moonY, moonR*7);
+ gg.addColorStop(0, rgba([214,226,246], 0.05+0.15*moonAlt));
+ gg.addColorStop(1, 'rgba(214,226,246,0)');
+ ctx.fillStyle = gg;
+ ctx.fillRect(moonX-moonR*7, moonY-moonR*7, moonR*14, moonR*14);
+ const dc = mix(hx('#ffd9a6'), hx('#fdf6e0'), moonAlt);
+ const dg = ctx.createRadialGradient(moonX-moonR*0.3, moonY-moonR*0.3, moonR*0.2, moonX, moonY, moonR);
+ dg.addColorStop(0, rgba(dc, 1));
+ dg.addColorStop(1, rgba(mix(dc, [140,100,70], 0.35), 1));
+ ctx.beginPath();
+ ctx.arc(moonX, moonY, moonR, 0, TAU);
+ ctx.fillStyle = dg;
+ ctx.fill();
+ ctx.clip();
+ ctx.fillStyle = 'rgba(96,84,66,0.16)';
+ ctx.beginPath(); ctx.arc(moonX+moonR*0.32, moonY-moonR*0.18, moonR*0.2, 0, TAU); ctx.fill();
+ ctx.beginPath(); ctx.arc(moonX-moonR*0.28, moonY+moonR*0.22, moonR*0.14, 0, TAU); ctx.fill();
+ ctx.beginPath(); ctx.arc(moonX+moonR*0.1, moonY+moonR*0.4, moonR*0.1, 0, TAU); ctx.fill();
+ ctx.restore();
+
+ ctx.beginPath();
+ ctx.moveTo(0, groundY);
+ for(let x=0;x<=W;x+=16){
+  ctx.lineTo(x, groundY - H*0.045*(0.8+0.45*Math.sin(x*0.0032+0.9)+0.3*Math.sin(x*0.009+2.3))/1.3);
+ }
+ ctx.lineTo(W, groundY);
+ ctx.closePath();
+ ctx.fillStyle = '#0b1220';
+ ctx.fill();
+
+ const treeBase = rgba(mix(COL.tree, hx('#131f33'), 0.15+0.3*moonAlt), 1);
+ ctx.fillStyle = treeBase;
+ for(let i=0;i<trees.length;i++){ treePath(ctx, trees[i]); ctx.fill(); }
+ ctx.save();
+ ctx.globalCompositeOperation = 'lighter';
+ for(let i=0;i<trees.length;i++){
+  const tr = trees[i];
+  const hw = tr.w*0.5;
+  const b = clamp(1 - Math.abs(tr.x-moonX)/(W*0.8), 0, 1);
+  const a = (0.03+0.3*b)*(0.3+0.7*moonAlt);
+  if(a < 0.015) continue;
+  let gx0, gx1;
+  if(moonX < tr.x){ gx0 = tr.x-hw; gx1 = tr.x+hw; } else { gx0 = tr.x+hw; gx1 = tr.x-hw; }
+  const tg = ctx.createLinearGradient(gx0, 0, gx1, 0);
+  tg.addColorStop(0, rgba(COL.moonlit, a));
+  tg.addColorStop(0.65, rgba(COL.moonlit, a*0.18));
+  tg.addColorStop(1, rgba(COL.moonlit, 0));
+  treePath(ctx, tr);
+  ctx.fillStyle = tg;
+  ctx.fill();
+ }
+ ctx.restore();
+
+ const glowR = Math.max(200, (0.26+0.05*breath+0.16*state.flare)*W);
+ const ga = 0.09+0.07*breath+0.12*state.flare;
+ ctx.save();
+ ctx.globalCompositeOperation = 'lighter';
+ let ag = ctx.createRadialGradient(fireX, groundY-20*U, 0, fireX, groundY-20*U, glowR);
+ ag.addColorStop(0, rgba(COL.tip, ga));
+ ag.addColorStop(0.5, rgba(COL.tip, ga*0.35));
+ ag.addColorStop(1, rgba(COL.tip, 0));
+ ctx.fillStyle = ag;
+ ctx.fillRect(fireX-glowR, groundY-20*U-glowR, glowR*2, glowR*2);
+ ag = ctx.createRadialGradient(fireX, groundY-12*U, 0, fireX, groundY-12*U, glowR*0.38);
+ ag.addColorStop(0, rgba(COL.core, ga*0.7));
+ ag.addColorStop(1, rgba(COL.core, 0));
+ ctx.fillStyle = ag;
+ ctx.fillRect(fireX-glowR*0.4, groundY-12*U-glowR*0.4, glowR*0.8, glowR*0.8);
+ ctx.restore();
+
+ const grd = ctx.createLinearGradient(0, groundY, 0, H);
+ grd.addColorStop(0,'#0b0f19');
+ grd.addColorStop(1,'#04060b');
+ ctx.fillStyle = grd;
+ ctx.fillRect(0, groundY, W, H-groundY);
+
+ ctx.save();
+ ctx.globalCompositeOperation = 'lighter';
+ ctx.translate(fireX, groundY+10*U);
+ ctx.scale(1, 0.3);
+ const pr = glowR*0.85;
+ const pg = ctx.createRadialGradient(0,0,0,0,0,pr);
+ const pa = 0.12+0.10*breath+0.16*state.flare;
+ pg.addColorStop(0, rgba(mix(COL.tip, COL.ember, 0.4), pa));
+ pg.addColorStop(1, 'rgba(0,0,0,0)');
+ ctx.fillStyle = pg;
+ ctx.beginPath();
+ ctx.arc(0,0,pr,0,TAU);
+ ctx.fill();
+ ctx.restore();
+
+ const wa = 0.2+0.3*breath+0.3*state.flare;
+ for(let i=0;i<stones.length;i++){
+  const st = stones[i];
+  ctx.save();
+  ctx.translate(st.x, st.y);
+  ctx.beginPath();
+  ctx.ellipse(0,0,st.s,st.s*0.62,0,0,TAU);
+  ctx.fillStyle = '#0e1420';
+  ctx.fill();
+  ctx.clip();
+  const sg = ctx.createLinearGradient(0,-st.s,0,st.s);
+  sg.addColorStop(0, rgba(COL.ember, wa*0.55));
+  sg.addColorStop(0.6, rgba(COL.ember, 0));
+  ctx.fillStyle = sg;
+  ctx.fillRect(-st.s,-st.s*0.62,st.s*2,st.s*1.24);
+  ctx.restore();
+ }
+
+ for(let i=0;i<LOGS.length;i++){
+  const L = LOGS[i];
+  ctx.save();
+  ctx.translate(fireX+L.dx*U, groundY-6*U+L.dy*U);
+  ctx.rotate(L.ang);
+  const len = L.len*U, r = L.r*U;
+  const bg = ctx.createLinearGradient(0,-r,0,r);
+  bg.addColorStop(0,'#2a1a10');
+  bg.addColorStop(0.55,'#170e08');
+  bg.addColorStop(1,'#0d0805');
+  rr(ctx,-len/2,-r,len,r*2,r);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  const lg2 = ctx.createLinearGradient(0,-r,0,r*0.2);
+  lg2.addColorStop(0, rgba(COL.warm, 0.16+0.22*breath+0.22*state.flare));
+  lg2.addColorStop(1, 'rgba(255,166,88,0)');
+  rr(ctx,-len/2,-r,len,r*2,r);
+  ctx.fillStyle = lg2;
+  ctx.fill();
+  ctx.fillStyle = '#241610';
+  ctx.beginPath(); ctx.ellipse(-len/2,0,r*0.5,r,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(len/2,0,r*0.5,r,0,0,TAU); ctx.fill();
+  ctx.fillStyle = '#120a06';
+  ctx.beginPath(); ctx.ellipse(-len/2,0,r*0.26,r*0.55,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(len/2,0,r*0.26,r*0.55,0,0,TAU); ctx.fill();
+  ctx.restore();
+ }
+
+ ctx.save();
+ ctx.globalCompositeOperation = 'lighter';
+ const coals = [[-20,-12],[4,-16],[18,-9],[-6,-6],[10,-13]];
+ for(let i=0;i<coals.length;i++){
+  const pulse = 0.5+0.5*Math.sin(t*1.9+i*2.13);
+  const a = (0.25+0.5*pulse)*(0.5+0.5*breath+0.4*state.flare);
+  const cx2 = fireX+coals[i][0]*U, cy2 = groundY-10*U+coals[i][1]*U;
+  const s2 = 7*U;
+  ctx.globalAlpha = Math.min(1, a*0.5);
+  ctx.drawImage(FLAME_SPR[6], cx2-s2, cy2-s2, s2*2, s2*2);
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.fillStyle = rgba(COL.core, 1);
+  ctx.beginPath();
+  ctx.arc(cx2, cy2, 1.3*U, 0, TAU);
+  ctx.fill();
+ }
+ ctx.restore();
+
+ const rate = (110+150*breath+340*state.flare)*(RM ? 0.45 : 1);
+ flAcc += rate*dt;
+ while(flAcc >= 1){ flAcc -= 1; if(flames.length < 420) spawnFlame(); }
+ emAcc += dt*(state.emberTarget*0.55+6);
+ while(emAcc >= 1){ emAcc -= 1; if(embers.length < 300) spawnEmber(false); }
+
+ ctx.save();
+ ctx.globalCompositeOperation = 'lighter';
+ for(let i=flames.length-1;i>=0;i--){
+  const p = flames[i];
+  p.age += dt;
+  const tn = p.age/p.life;
+  if(tn >= 1){ flames.splice(i,1); continue; }
+  p.vx += state.wind*150*dt + (fireX-p.x)*dt*1.5*(1-tn);
+  p.vx *= Math.max(0, 1-1.6*dt);
+  p.x += p.vx*dt + Math.sin(p.seed*3.1+t*9+p.y*0.013)*24*dt*(0.4+tn);
+  p.y += p.vy*dt*(1+tn*0.3);
+  const s = p.size*(0.45+1.25*Math.sin(Math.PI*(0.12+0.88*tn)));
+  let a = (1-tn);
+  a = a*a*(0.5+0.5*breath+0.35*state.flare);
+  ctx.globalAlpha = Math.min(1, a*0.85);
+  const idx = Math.min(23, (tn*24)|0);
+  ctx.drawImage(FLAME_SPR[idx], p.x-s, p.y-s, s*2, s*2);
+ }
+ for(let i=embers.length-1;i>=0;i--){
+  const p = embers[i];
+  p.age += dt;
+  const lf = p.age/p.life;
+  if(lf >= 1 || p.y < -20){ embers.splice(i,1); continue; }
+  const ax = Math.sin(t*1.3+p.seed*7.3)*16 + Math.sin(t*3.7+p.seed*3.1)*9;
+  p.vx += (ax + state.wind*50 - p.vx*0.5)*dt;
+  p.vy -= 16*U*dt;
+  if(p.vy < -90*U) p.vy = -90*U;
+  p.x += p.vx*dt;
+  p.y += p.vy*dt;
+  let a = Math.min(1, p.age*3);
+  if(lf > 0.7) a *= 1-(lf-0.7)/0.3;
+  a *= 0.7+0.3*Math.sin(t*9+p.ph);
+  if(a <= 0) continue;
+  const idx = Math.min(17, (lf*18)|0);
+  const s = p.size*(1-lf*0.5)*2.2;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(EMBER_SPR[idx], p.x-s, p.y-s, s*2, s*2);
+ }
+ for(let i=rings.length-1;i>=0;i--){
+  const rg = rings[i];
+  rg.r += 380*U*dt;
+  rg.a -= dt*0.85;
+  if(rg.a <= 0){ rings.splice(i,1); continue; }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = rgba(COL.ember, rg.a);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(fireX, groundY-30*U, rg.r, 0, TAU);
+  ctx.stroke();
+ }
+ ctx.restore();
+ ctx.globalAlpha = 1;
+
+ const vg = ctx.createRadialGradient(W/2, H*0.44, Math.min(W,H)*0.32, W/2, H*0.5, Math.max(W,H)*0.72);
+ vg.addColorStop(0, 'rgba(2,4,9,0)');
+ vg.addColorStop(1, 'rgba(2,4,9,0.55)');
+ ctx.fillStyle = vg;
+ ctx.fillRect(0,0,W,H);
+
+ if(AC && soundOn && bedGain){
+  bedGain.gain.setTargetAtTime(0.03+0.028*breath+0.05*state.flare, AC.currentTime, 0.12);
+ }
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marquee</title>
+<style>
+:root{
+  --paper:#f6f3ec;
+  --ink:#111111;
+  --red:#e03e2d;
+  --dock:60px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:Futura,'Century Gothic','Avenir Next','Trebuchet MS',sans-serif;
+  overflow:hidden;
+  overscroll-behavior:none;
+  transition:background-color .45s ease,color .45s ease;
+  -webkit-font-smoothing:antialiased;
+}
+body.dark{--paper:#111111;--ink:#f6f3ec}
+::selection{background:var(--red);color:var(--paper)}
+
+#wall{
+  position:fixed;
+  top:0;left:0;right:0;bottom:var(--dock);
+  display:flex;
+  flex-direction:column;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.row{
+  flex:1 1 0;
+  min-height:0;
+  display:flex;
+  align-items:center;
+  overflow:hidden;
+  cursor:pointer;
+}
+.row .track{
+  flex:none;
+  white-space:nowrap;
+  line-height:1.1;
+  will-change:transform;
+  transition:opacity .25s ease;
+}
+.row:hover .track{opacity:.72}
+.unit{font-size:var(--size)}
+.sep{color:var(--red);font-style:normal}
+
+.f-display .unit{
+  font-family:Impact,'Arial Black',sans-serif;
+  font-weight:900;
+  text-transform:uppercase;
+  letter-spacing:.015em;
+}
+.f-light .unit{
+  font-family:Futura,'Century Gothic','Avenir Next','Trebuchet MS',sans-serif;
+  font-weight:400;
+  letter-spacing:.05em;
+}
+.f-italic .unit{
+  font-family:Georgia,'Times New Roman',serif;
+  font-style:italic;
+  letter-spacing:0;
+}
+.spaced .unit{text-transform:uppercase;letter-spacing:.38em;font-weight:300}
+.red .unit{color:var(--red)}
+.outline .unit{color:transparent;-webkit-text-stroke:1.6px var(--ink)}
+.outline .sep{-webkit-text-stroke:0}
+@supports not (-webkit-text-stroke: 1px black){
+  .outline .unit{color:var(--ink)}
+}
+.invert{background:var(--ink);transition:background-color .45s ease}
+.invert .unit{color:var(--paper)}
+
+#dock{
+  position:fixed;
+  left:0;right:0;bottom:0;
+  height:var(--dock);
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:0 16px;
+  background:var(--paper);
+  border-top:2px solid var(--ink);
+  transition:background-color .45s ease,border-color .45s ease;
+  z-index:10;
+}
+#dock label{
+  flex:none;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.28em;
+  text-transform:uppercase;
+}
+#phrase{
+  flex:1 1 auto;
+  min-width:0;
+  background:transparent;
+  border:none;
+  outline:none;
+  color:var(--ink);
+  font:900 16px/1.2 Impact,'Arial Black',sans-serif;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  padding:8px 0;
+  border-bottom:2px dashed transparent;
+  transition:border-color .2s ease;
+}
+#phrase:focus{border-bottom-color:var(--red)}
+#phrase::placeholder{color:var(--ink);opacity:.35}
+.hint{
+  flex:none;
+  font-size:10px;
+  letter-spacing:.18em;
+  opacity:.5;
+  white-space:nowrap;
+}
+#theme{
+  flex:none;
+  width:40px;height:40px;
+  border-radius:50%;
+  border:2px solid var(--ink);
+  background:transparent;
+  color:var(--ink);
+  font-size:18px;
+  line-height:1;
+  cursor:pointer;
+  display:grid;
+  place-items:center;
+  transition:transform .25s ease,background-color .25s ease,color .25s ease;
+}
+#theme:hover{background:var(--ink);color:var(--paper);transform:rotate(180deg)}
+
+@media (max-width:560px){.hint{display:none}}
+@media (max-height:430px){.row:nth-child(n+9){display:none}}
+</style>
+</head>
+<body>
+<main id="wall" aria-hidden="true"></main>
+<div id="dock">
+  <label for="phrase">Type</label>
+  <input id="phrase" type="text" value="NOW BOARDING" placeholder="TYPE ANYTHING" autocomplete="off" spellcheck="false" autocapitalize="off">
+  <span class="hint">CLICK A ROW TO FLIP IT</span>
+  <button id="theme" type="button" aria-pressed="false" title="Invert theme">&#9684;</button>
+</div>
+<script>
+(function(){
+  var wall=document.getElementById('wall');
+  var input=document.getElementById('phrase');
+  var themeBtn=document.getElementById('theme');
+  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var ROWS=[
+    {f:'display',size:'clamp(44px, 9vw, 116px)',dir:-1,sp:78},
+    {f:'light',size:'clamp(15px, 2.6vw, 30px)',dir:1,sp:126},
+    {f:'display',size:'clamp(30px, 6.2vw, 80px)',dir:-1,sp:104},
+    {f:'light',size:'clamp(13px, 2.1vw, 22px)',dir:1,sp:150,cls:'spaced'},
+    {f:'italic',size:'clamp(19px, 3.4vw, 40px)',dir:-1,sp:56,cls:'red'},
+    {f:'display',size:'clamp(38px, 7.8vw, 100px)',dir:1,sp:66,cls:'outline'},
+    {f:'display',size:'clamp(28px, 5.6vw, 72px)',dir:-1,sp:88,cls:'invert'},
+    {f:'light',size:'clamp(16px, 2.8vw, 32px)',dir:1,sp:134},
+    {f:'display',size:'clamp(46px, 9.5vw, 124px)',dir:-1,sp:60,cls:'red'},
+    {f:'light',size:'clamp(13px, 2vw, 20px)',dir:1,sp:160,cls:'spaced'}
+  ];
+
+  var rows=[];
+  var boost=0,rawBoost=0,lastMove=0,lastT=performance.now();
+
+  ROWS.forEach(function(cfg){
+    var sec=document.createElement('section');
+    sec.className='row f-'+cfg.f+(cfg.cls?' '+cfg.cls:'');
+    sec.style.setProperty('--size',cfg.size);
+    sec.title='click to flip';
+    var track=document.createElement('div');
+    track.className='track';
+    sec.appendChild(track);
+    wall.appendChild(sec);
+    rows.push({el:sec,track:track,u:100,x:-50,vel:0,dir:cfg.dir,base:cfg.sp,mass:0.75+Math.random()*0.6});
+  });
+
+  function fill(r,phrase){
+    var track=r.track;
+    track.textContent='';
+    var unit=document.createElement('span');
+    unit.className='unit';
+    unit.textContent=phrase;
+    var sep=document.createElement('span');
+    sep.className='sep';
+    sep.textContent=' \u2726 ';
+    unit.appendChild(sep);
+    track.appendChild(unit);
+    var u=Math.max(unit.getBoundingClientRect().width,40);
+    var n=Math.ceil((window.innerWidth+u)/u)+1;
+    var frag=document.createDocumentFragment();
+    for(var k=1;k<n;k++)frag.appendChild(unit.cloneNode(true));
+    track.appendChild(frag);
+    return u;
+  }
+
+  function setPhrase(p){
+    var phrase=p.trim()||'MARQUEE';
+    for(var i=0;i<rows.length;i++){
+      var r=rows[i];
+      var u=fill(r,phrase);
+      var frac=u>0?((r.x%u)+u)%u:0;
+      r.u=u;
+      r.x=frac-u;
+    }
+  }
+
+  var rzT=0;
+  window.addEventListener('resize',function(){
+    clearTimeout(rzT);
+    rzT=setTimeout(function(){setPhrase(input.value);},120);
+  });
+
+  var px=0,py=0,pt=0;
+  window.addEventListener('pointermove',function(e){
+    var now=performance.now();
+    if(pt){
+      var dx=e.clientX-px,dy=e.clientY-py;
+      var dt=Math.max(now-pt,8);
+      var v=Math.sqrt(dx*dx+dy*dy)/dt;
+      rawBoost=Math.min(1,rawBoost*0.5+v/2.2);
+    }
+    px=e.clientX;py=e.clientY;pt=now;lastMove=now;
+  },{passive:true});
+
+  function frame(t){
+    var dt=Math.min((t-lastT)/1000,0.05);
+    lastT=t;
+    if(t-lastMove>140)rawBoost*=Math.exp(-dt*6);
+    var rise=rawBoost>boost;
+    boost+=(rawBoost-boost)*Math.min(1,(rise?0.14:0.028)*dt*60);
+    var motion=reduced?0.12:1;
+    for(var i=0;i<rows.length;i++){
+      var r=rows[i];
+      var target=r.dir*r.base*motion*(1+boost*2.1*r.mass);
+      var k=(r.vel*target<0?0.11:0.045)*dt*60;
+      r.vel+=(target-r.vel)*Math.min(1,k);
+      r.x+=r.vel*dt;
+      var u=r.u;
+      if(u>0){
+        while(r.x<=-u)r.x+=u;
+        while(r.x>=0)r.x-=u;
+      }
+      r.track.style.transform='translate3d('+r.x+'px,0,0)';
+    }
+    requestAnimationFrame(frame);
+  }
+
+  setPhrase(input.value);
+  input.addEventListener('input',function(){setPhrase(input.value);});
+  wall.addEventListener('click',function(e){
+    var sec=e.target.closest('.row');
+    if(!sec)return;
+    for(var i=0;i<rows.length;i++){
+      if(rows[i].el===sec){rows[i].dir*=-1;break;}
+    }
+  });
+  themeBtn.addEventListener('click',function(){
+    var dark=document.body.classList.toggle('dark');
+    themeBtn.setAttribute('aria-pressed',String(dark));
+  });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

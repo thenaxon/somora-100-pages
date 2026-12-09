@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Magnet Marbles</title>
+<style>
+  :root{
+    --charcoal:#101014;
+    --aqua:#00F5D4;
+    --pink:#F15BB5;
+    --yellow:#FEE440;
+    --violet:#9B5DE5;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 0%, #1c1c24 0%, var(--charcoal) 55%, #08080b 100%);
+    color:#e9e9f0;
+    font-family:var(--sans);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    min-height:100dvh;
+    overflow:hidden;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+
+  /* faint table grain */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background-image:
+      repeating-linear-gradient(115deg, rgba(255,255,255,.014) 0 1px, transparent 1px 7px),
+      radial-gradient(circle at 50% 120%, rgba(155,93,229,.10), transparent 60%);
+    mix-blend-mode:screen;
+    z-index:0;
+  }
+
+  .stage{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:clamp(10px,2.4vh,22px);
+    z-index:1;
+    width:100%;
+    padding:12px;
+  }
+
+  .title-row{
+    display:flex;
+    align-items:baseline;
+    gap:.6em;
+    letter-spacing:.34em;
+    text-transform:uppercase;
+    font-size:clamp(10px,1.6vw,13px);
+    font-weight:600;
+    opacity:.72;
+    padding-top:env(safe-area-inset-top);
+  }
+  .title-row .dot{
+    width:6px;height:6px;border-radius:50%;
+    background:var(--aqua);
+    box-shadow:0 0 10px var(--aqua);
+    transform:translateY(-1px);
+    animation:pulse 2.6s ease-in-out infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:.35;transform:translateY(-1px) scale(.8)}50%{opacity:1;transform:translateY(-1px) scale(1.15)}}
+
+  .dish-wrap{
+    position:relative;
+    width:min(86vmin, 620px, 72vh);
+    aspect-ratio:1/1;
+    display:grid;
+    place-items:center;
+    isolation:isolate;
+  }
+  .dish-wrap::after{
+    /* soft floor shadow */
+    content:"";
+    position:absolute;
+    inset:auto 8% -4% 8%;
+    height:10%;
+    border-radius:50%;
+    background:radial-gradient(ellipse, rgba(0,0,0,.7), transparent 70%);
+    filter:blur(10px);
+    z-index:-1;
+  }
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+    cursor:grab;
+    touch-action:none;
+    filter:drop-shadow(0 18px 40px rgba(0,0,0,.6));
+  }
+  canvas:active{cursor:grabbing;}
+
+  /* toolbar */
+  .toolbar{
+    display:flex;
+    align-items:center;
+    gap:clamp(6px,1.6vw,14px);
+    padding:8px 10px;
+    border-radius:999px;
+    background:linear-gradient(180deg, rgba(36,36,46,.92), rgba(20,20,27,.92));
+    border:1px solid rgba(255,255,255,.07);
+    box-shadow:
+      0 10px 30px rgba(0,0,0,.5),
+      inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(8px);
+  }
+
+  .pole{
+    --c:var(--aqua);
+    appearance:none;
+    border:none;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 14px 8px 10px;
+    border-radius:999px;
+    background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    color:#ececf5;
+    font-family:var(--mono);
+    font-size:clamp(10px,1.5vw,12px);
+    letter-spacing:.08em;
+    transition:background .2s, box-shadow .3s;
+    border:1px solid rgba(255,255,255,.07);
+  }
+  .pole:hover{background:linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.03));}
+  .pole .track{
+    position:relative;
+    width:34px;height:18px;border-radius:999px;
+    background:rgba(0,0,0,.5);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.7);
+    overflow:hidden;
+    flex:none;
+  }
+  .pole .knob{
+    position:absolute;top:2px;left:2px;
+    width:14px;height:14px;border-radius:50%;
+    background:var(--aqua);
+    box-shadow:0 0 8px var(--aqua), 0 1px 3px rgba(0,0,0,.6);
+    transition:left .28s cubic-bezier(.5,1.8,.5,1), background .28s, box-shadow .28s;
+  }
+  .pole.neg .knob{left:18px;background:var(--pink);box-shadow:0 0 8px var(--pink), 0 1px 3px rgba(0,0,0,.6);}
+  .pole .lbl{min-width:64px;text-align:left;}
+  .pole .sign{font-weight:700;color:var(--aqua);transition:color .28s;}
+  .pole.neg .sign{color:var(--pink);}
+
+  .counter{
+    display:flex;align-items:center;gap:2px;
+    border-radius:999px;
+    background:rgba(0,0,0,.32);
+    padding:3px;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
+  }
+  .counter button{
+    appearance:none;border:none;cursor:pointer;
+    width:30px;height:30px;border-radius:50%;
+    background:transparent;color:#cfcfdc;
+    font-size:19px;line-height:1;font-family:var(--mono);
+    display:grid;place-items:center;
+    transition:background .15s, color .15s, transform .1s;
+  }
+  .counter button:hover{background:rgba(255,255,255,.1);color:#fff;}
+  .counter button:active{transform:scale(.88);}
+  .counter button:disabled{opacity:.28;cursor:default;}
+  .counter .readout{
+    font-family:var(--mono);
+    font-size:clamp(11px,1.6vw,13px);
+    min-width:2.6ch;text-align:center;
+    color:var(--yellow);
+    padding:0 4px;
+    text-shadow:0 0 12px rgba(254,228,64,.45);
+    font-variant-numeric:tabular-nums;
+  }
+
+  .hint{
+    font-family:var(--mono);
+    font-size:clamp(9px,1.3vw,11px);
+    letter-spacing:.06em;
+    color:rgba(233,233,240,.42);
+    text-align:center;
+    max-width:44ch;
+    line-height:1.6;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .hint b{color:rgba(233,233,240,.66);font-weight:500;}
+
+  @media (max-height:560px){
+    .dish-wrap{width:min(86vmin, 60vh);}
+    .hint{display:none;}
+    .stage{gap:8px;padding:6px;}
+  }
+  @media (max-width:420px){
+    .toolbar{gap:5px;padding:7px 8px;}
+    .pole{padding:7px 11px 7px 8px;gap:6px;}
+    .pole .track{width:30px;height:16px;}
+    .pole .knob{width:12px;height:12px;}
+    .pole.neg .knob{left:16px;}
+    .pole .lbl{min-width:52px;font-size:10px;}
+    .counter button{width:26px;height:26px;font-size:17px;}
+    .hint{font-size:9px;}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="title-row"><span class="dot"></span>Magnet&nbsp;Marbles</div>
+
+  <div class="dish-wrap">
+    <canvas id="c" aria-label="A dish of magnetic marbles"></canvas>
+  </div>
+
+  <div class="toolbar">
+    <button class="pole" id="poleBtn" aria-label="Toggle global polarity" title="Invert all magnets">
+      <span class="track"><span class="knob"></span></span>
+      <span class="lbl"><span class="sign">+</span> POLE</span>
+    </button>
+    <div class="counter" aria-label="Marble count">
+      <button id="minus" aria-label="Remove marble">−</button>
+      <span class="readout" id="count">10</span>
+      <button id="plus" aria-label="Add marble">+</button>
+    </div>
+  </div>
+
+  <div class="hint"><b>Drag</b> to fling · <b>tap</b> a marble to flip it · <b>pole</b> inverts all</div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const poleBtn = document.getElementById('poleBtn');
+  const plusBtn = document.getElementById('plus');
+  const minusBtn = document.getElementById('minus');
+  const countEl = document.getElementById('count');
+
+  const COLORS = [
+    {hex:'#00F5D4', glow:'rgba(0,245,212,'},
+    {hex:'#F15BB5', glow:'rgba(241,91,181,'},
+    {hex:'#FEE440', glow:'rgba(254,228,64,'},
+    {hex:'#9B5DE5', glow:'rgba(155,93,229,'},
+  ];
+
+  let DPR = 1;
+  let W = 0, H = 0, R = 0, cx = 0, cy = 0;
+
+  // Marble model
+  const marbles = [];
+  let nextId = 1;
+  let globalSign = 1; // +1 or -1
+  let maxMarbles = 22;
+  const MIN_COUNT = 1;
+
+  // Physics params
+  const RESTITUTION = 0.72;
+  const FRICTION = 0.965;        // per frame velocity damping (air)
+  const WALL_FRICTION = 0.9;
+  const MAGNET_STRENGTH = 74;    // attraction strength scale
+  const REPEL_STRENGTH = 128;
+  const MIN_R = 9, MAX_R = 20;
+
+  // Field-line flashes
+  const flashes = [];  // {a,b,t,life,color}
+  const sparks = [];
+  const ripples = [];
+
+  // Pointer
+  let dragging = null;
+  let pointerDown = false;
+  let downPos = {x:0,y:0,time:0};
+  let movedDist = 0;
+  let lastPointer = {x:0,y:0};
+  let holdMarble = null;
+
+  function rand(a,b){return a + Math.random()*(b-a);}
+
+  function resize(){
+    const wrap = canvas.parentElement;
+    const rect = wrap.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = size; H = size;
+    canvas.width = Math.floor(W*DPR);
+    canvas.height = Math.floor(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    cx = W/2; cy = H/2;
+    R = W/2 - Math.max(10, W*0.035);
+    // pull marbles inside new radius
+    for(const m of marbles){
+      const dx = m.x-cx, dy = m.y-cy;
+      const d = Math.hypot(dx,dy);
+      const lim = R - m.r;
+      if(d > lim && d>0){
+        m.x = cx + dx/d*lim;
+        m.y = cy + dy/d*lim;
+      }
+    }
+  }
+
+  function sizeForCount(){
+    // bigger dishes on desktop, graceful shrink on small screens
+    const base = Math.max(MIN_R, Math.min(MAX_R, R*0.075));
+    return base;
+  }
+
+  function spawnMarble(x,y){
+    const colorIdx = (nextId-1) % COLORS.length;
+    const r = rand(sizeForCount()*0.8, sizeForCount()*1.15);
+    const m = {
+      id: nextId++,
+      x: x, y: y,
+      vx: rand(-1,1), vy: rand(-1,1),
+      r: r,
+      color: colorIdx,
+      sign: globalSign,       // relative polarity; actual = sign*globalSign? 
+      wobble: 0,
+      wobblePhase: rand(0,Math.PI*2),
+      wobbleFreq: rand(9,15),
+      spin: rand(-0.3,0.3),
+      angle: rand(0,Math.PI*2),
+      aliveT: 1, // for intro pop
+      clusterId: -1,
+      _fx: 0, _fy: 0,
+    };
+    // each marble has its own magnetic polarity so tap-to-flip works,
+    // while "globalSign" flips all at once.
+    m.pole = Math.random() < 0.5 ? 1 : -1;
+    marbles.push(m);
+    // pop ripple
+    ripples.push({x,y,r:r*0.4,t:0,life:0.6,color:COLORS[colorIdx].hex});
+    return m;
+  }
+
+  function setCount(n){
+    n = Math.max(MIN_COUNT, Math.min(maxMarbles, n));
+    if(n === marbles.length){
+      updateCount();
+      return;
+    }
+    while(marbles.length < n){
+      // spawn near a random inside spot, avoid exact center pile
+      const ang = Math.random()*Math.PI*2;
+      const rad = R*rand(0.15,0.6);
+      spawnMarble(cx + Math.cos(ang)*rad, cy + Math.sin(ang)*rad);
+    }
+    while(marbles.length > n){
+      // remove with a puff
+      const m = marbles.pop();
+      ripples.push({x:m.x,y:m.y,r:m.r,t:0,life:0.5,color:COLORS[m.color].hex});
+      for(let i=0;i<6;i++){
+        const a = Math.random()*Math.PI*2, sp = rand(1,3.5);
+        sparks.push({x:m.x,y:m.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t:0,life:rand(.3,.6),color:COLORS[m.color].hex});
+      }
+    }
+    updateCount();
+  }
+
+  function updateCount(){
+    countEl.textContent = marbles.length;
+    plusBtn.disabled = marbles.length >= maxMarbles;
+    minusBtn.disabled = marbles.length <= MIN_COUNT;
+  }
+
+  // Physics step
+  function physics(dt){
+    // dt normalized to ~60fps units
+    const n = marbles.length;
+
+    for(let i=0;i<n;i++){
+      const m = marbles[i];
+      m._fx = 0; m._fy = 0;
+    }
+
+    // pairwise magnetism + collision
+    for(let i=0;i<n;i++){
+      const a = marbles[i];
+      for(let j=i+1;j<n;j++){
+        const b = marbles[j];
+        let dx = b.x-a.x, dy = b.y-a.y;
+        let d2 = dx*dx+dy*dy;
+        if(d2 < 0.0001){ dx = rand(-1,1); dy = rand(-1,1); d2 = dx*dx+dy*dy+0.001; }
+        const d = Math.sqrt(d2);
+        const nx = dx/d, ny = dy/d;
+
+        // magnetic force: near field strong, falls off.
+        // globalSign swaps which pole combinations attract.
+        const same = (a.pole === b.pole);
+        const attracts = same ? (globalSign > 0) : (globalSign < 0);
+        const range = (a.r+b.r)*7 + 60;
+        if(d < range){
+          const fall = 1/(1 + (d/ (38)) ** 1.6);
+          if(attracts){
+            const f = MAGNET_STRENGTH * fall / Math.max(d, 10);
+            a._fx += nx * f * dt;
+            a._fy += ny * f * dt;
+            b._fx -= nx * f * dt;
+            b._fy -= ny * f * dt;
+          } else {
+            const f = REPEL_STRENGTH * fall / Math.max(d, 8);
+            a._fx -= nx * f * dt;
+            a._fy -= ny * f * dt;
+            b._fx += nx * f * dt;
+            b._fy += ny * f * dt;
+          }
+        }
+
+        // collision
+        const minD = a.r + b.r;
+        if(d < minD){
+          const overlap = minD - d;
+          const ma = a.r*a.r, mb = b.r*b.r, tot = ma+mb;
+          if(a === dragging){
+            b.x += nx * overlap; b.y += ny * overlap;
+          } else if(b === dragging){
+            a.x -= nx * overlap; a.y -= ny * overlap;
+          } else {
+            // separate proportionally to mass (area)
+            a.x -= nx * overlap * (mb/tot);
+            a.y -= ny * overlap * (mb/tot);
+            b.x += nx * overlap * (ma/tot);
+            b.y += ny * overlap * (ma/tot);
+          }
+
+          // relative velocity along normal
+          const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+          const vn = rvx*nx + rvy*ny;
+          if(vn < 0){
+            const imp = -(1+RESTITUTION)*vn / (1/ma + 1/mb);
+            a.vx -= imp/ma * nx; a.vy -= imp/ma * ny;
+            b.vx += imp/mb * nx; b.vy += imp/mb * ny;
+
+            // snap flash when attracted marbles collide hard
+            const samePole = (a.pole === b.pole);
+            const attracted = samePole ? (globalSign > 0) : (globalSign < 0);
+            const energy = Math.min(1, Math.abs(vn)/9);
+            if(attracted && energy > 0.28){
+              flashes.push({
+                a:a, b:b, t:0, life:rand(0.22,0.4),
+                color: Math.random()<0.5? a.color : b.color
+              });
+              a.wobble = Math.min(1.6, a.wobble + energy*1.3);
+              b.wobble = Math.min(1.6, b.wobble + energy*1.3);
+            } else if(!attracted && energy>0.35){
+              // spark burst on repulsion
+              const col = COLORS[a.color].hex;
+              for(let k=0;k<4;k++){
+                const ang = Math.atan2(ny,nx) + rand(-0.7,0.7);
+                const sp = rand(1,3);
+                sparks.push({x:(a.x+b.x)/2, y:(a.y+b.y)/2, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, t:0, life:rand(.2,.45), color:col});
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // integrate
+    for(let i=0;i<n;i++){
+      const m = marbles[i];
+      if(dragging === m) continue;
+
+      // magnetic acceleration (scaled by size a touch)
+      const accScale = 1 / (m.r*0.085 + 0.6);
+      m.vx += m._fx * accScale;
+      m.vy += m._fy * accScale;
+
+      // gentle pull toward centre (dish rim bowls)
+      const dxc = cx - m.x, dyc = cy - m.y;
+      const dc = Math.hypot(dxc,dyc);
+      if(dc > R*0.55){
+        const pull = (dc - R*0.55)/R * 0.06;
+        m.vx += (dxc/dc) * pull;
+        m.vy += (dyc/dc) * pull;
+      }
+
+      // damping
+      m.vx *= FRICTION;
+      m.vy *= FRICTION;
+
+      // clamp max speed
+      const sp = Math.hypot(m.vx,m.vy);
+      const maxSp = 34;
+      if(sp > maxSp){ m.vx = m.vx/sp*maxSp; m.vy = m.vy/sp*maxSp; }
+
+      m.x += m.vx;
+      m.y += m.vy;
+
+      // wobble decay + spin
+      m.wobble *= 0.94;
+      m.angle += m.spin + m.vx*0.006;
+
+      // wall collision (circular)
+      const dx = m.x-cx, dy = m.y-cy;
+      const d = Math.hypot(dx,dy);
+      const lim = R - m.r;
+      if(d > lim){
+        const nx = dx/d, ny = dy/d;
+        m.x = cx + nx*lim;
+        m.y = cy + ny*lim;
+        const vn = m.vx*nx + m.vy*ny;
+        if(vn > 0){
+          m.vx -= (1+0.5)*vn*nx;
+          m.vy -= (1+0.5)*vn*ny;
+        }
+        m.vx *= WALL_FRICTION;
+        m.vy *= WALL_FRICTION;
+      }
+    }
+  }
+
+  // ---------- Rendering ----------
+  function drawDish(){
+    // outer rim ring
+    ctx.save();
+    // rim shadow
+    ctx.beginPath();
+    ctx.arc(cx, cy, R+ W*0.02, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+
+    // bowl base gradient
+    const bg = ctx.createRadialGradient(cx - R*0.25, cy - R*0.3, R*0.1, cx, cy, R);
+    bg.addColorStop(0, '#1b1b24');
+    bg.addColorStop(0.6, '#131318');
+    bg.addColorStop(1, '#0b0b0f');
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI*2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+
+    // rim highlight
+    ctx.lineWidth = Math.max(1.5, W*0.006);
+    const rimGrad = ctx.createLinearGradient(cx-R, cy-R, cx+R, cy+R);
+    rimGrad.addColorStop(0, 'rgba(0,245,212,0.30)');
+    rimGrad.addColorStop(0.4, 'rgba(255,255,255,0.10)');
+    rimGrad.addColorStop(0.7, 'rgba(155,93,229,0.28)');
+    rimGrad.addColorStop(1, 'rgba(241,91,181,0.22)');
+    ctx.strokeStyle = rimGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI*2);
+    ctx.stroke();
+
+    // inner concentric subtle rings
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
+    ctx.lineWidth = 1;
+    for(let k=1;k<=3;k++){
+      ctx.beginPath();
+      ctx.arc(cx, cy, R*(0.28*k), 0, Math.PI*2);
+      ctx.stroke();
+    }
+
+    // specular arc top-left
+    ctx.beginPath();
+    ctx.arc(cx, cy, R*0.86, Math.PI*1.08, Math.PI*1.55);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = W*0.02;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFieldLines(){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for(let i=flashes.length-1;i>=0;i--){
+      const f = flashes[i];
+      const k = f.t/f.life;
+      if(k>1){ flashes.splice(i,1); continue; }
+      const a = f.a, b = f.b;
+      const alpha = Math.sin(k*Math.PI) * 0.9;
+      const col = COLORS[f.color];
+      const dx = b.x-a.x, dy = b.y-a.y;
+      const len = Math.hypot(dx,dy) || 1;
+      const nx = -dy/len, ny = dx/len;
+
+      // jagged electric line
+      const segs = 7;
+      const amp = (1-k) * 7 + 2;
+      ctx.beginPath();
+      for(let s=0;s<=segs;s++){
+        const tt = s/segs;
+        const px = a.x + dx*tt;
+        const py = a.y + dy*tt;
+        const off = Math.sin(tt*Math.PI) * (Math.sin(tt*22 + f.t*40) * amp);
+        const jx = px + nx*off + Math.sin(f.t*60 + s)*1.2;
+        const jy = py + ny*off + Math.cos(f.t*53 + s)*1.2;
+        if(s===0) ctx.moveTo(jx,jy); else ctx.lineTo(jx,jy);
+      }
+      ctx.strokeStyle = col.glow + (alpha*0.9) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // brighter core
+      ctx.strokeStyle = 'rgba(255,255,255,' + (alpha*0.65) + ')';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      // node blooms
+      for(const p of [ {x:a.x,y:a.y}, {x:b.x,y:b.y} ]){
+        const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y, a.r*1.8);
+        g.addColorStop(0, col.glow + (alpha*0.5) + ')');
+        g.addColorStop(1, col.glow + '0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x,p.y, a.r*1.8, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMarble(m, time){
+    const col = COLORS[m.color];
+    const wob = m.wobble;
+    const pulse = 1 + Math.sin(time*m.wobbleFreq + m.wobblePhase) * 0.02 * (1+wob*3);
+    const rr = m.r * pulse * (0.6 + 0.4*Math.min(1,m.aliveT));
+
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    // outer glow aura
+    const auraA = 0.16 + wob*0.34;
+    const auraR = rr * (2.0 + wob*1.1);
+    const ag = ctx.createRadialGradient(0,0,rr*0.6,0,0,auraR);
+    ag.addColorStop(0, col.glow + (auraA*0.9) + ')');
+    ag.addColorStop(1, col.glow + '0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.arc(0,0,auraR,0,Math.PI*2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // marble body sphere gradient
+    const g = ctx.createRadialGradient(-rr*0.35, -rr*0.4, rr*0.1, 0, 0, rr*1.12);
+    g.addColorStop(0, lighten(col.hex, 0.55));
+    g.addColorStop(0.35, col.hex);
+    g.addColorStop(0.75, darken(col.hex, 0.35));
+    g.addColorStop(1, darken(col.hex, 0.7));
+    ctx.beginPath();
+    ctx.arc(0,0,rr,0,Math.PI*2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // glossy top specular
+    const sp = ctx.createRadialGradient(-rr*0.38, -rr*0.45, 0, -rr*0.38, -rr*0.45, rr*0.7);
+    sp.addColorStop(0, 'rgba(255,255,255,0.85)');
+    sp.addColorStop(0.25, 'rgba(255,255,255,0.28)');
+    sp.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath();
+    ctx.arc(-rr*0.34, -rr*0.4, rr*0.62, 0, Math.PI*2);
+    ctx.fillStyle = sp;
+    ctx.fill();
+
+    // bottom bounce light
+    const bl = ctx.createRadialGradient(rr*0.3, rr*0.45, 0, rr*0.3, rr*0.45, rr*0.7);
+    bl.addColorStop(0, col.glow + '0.35)');
+    bl.addColorStop(1, col.glow + '0)');
+    ctx.beginPath();
+    ctx.arc(0,0,rr,0,Math.PI*2);
+    ctx.fillStyle = bl;
+    ctx.fill();
+
+    // rim shade
+    ctx.beginPath();
+    ctx.arc(0,0,rr*0.98,0,Math.PI*2);
+    ctx.strokeStyle = darken(col.hex,0.55);
+    ctx.lineWidth = Math.max(0.8, rr*0.08);
+    ctx.stroke();
+
+    // polarity mark
+    ctx.save();
+    ctx.rotate(m.angle*0.3);
+    ctx.font = `700 ${Math.max(9, rr*0.85)}px ${'ui-monospace, monospace'}`;
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    const isPlus = (m.pole*globalSign) > 0;
+    ctx.fillStyle = isPlus ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.66)';
+    ctx.globalAlpha = 0.75;
+    ctx.fillText(isPlus ? '+' : '−', rr*0.08, rr*0.12);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawParticles(time){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // sparks
+    for(let i=sparks.length-1;i>=0;i--){
+      const s = sparks[i];
+      if(s.t>s.life){ sparks.splice(i,1); continue; }
+      const k = s.t/s.life;
+      s.x += s.vx; s.y += s.vy;
+      s.vx *= 0.95; s.vy *= 0.95;
+      s.t += 1/60;
+      const a = (1-k);
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(s.x,s.y, Math.max(0.6, 2.2*(1-k)), 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(time){
+    ctx.clearRect(0,0,W,H);
+    drawDish();
+
+    // ripples behind marbles
+    ctx.save();
+    for(let i=ripples.length-1;i>=0;i--){
+      const rp = ripples[i];
+      rp.t += 1/60;
+      if(rp.t>rp.life){ ripples.splice(i,1); continue; }
+      const k = rp.t/rp.life;
+      ctx.beginPath();
+      ctx.arc(rp.x,rp.y, rp.r + k*44, 0, Math.PI*2);
+      ctx.strokeStyle = rp.color;
+      ctx.globalAlpha = (1-k)*0.45;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    drawFieldLines();
+
+    // marbles (draw dragged last / on top)
+    let dragM = null;
+    for(const m of marbles){
+      if(m === dragging){ dragM = m; continue; }
+      drawMarble(m, time/1000);
+    }
+
+    // connecting tension lines for close opposite pairs (subtle)
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    ctx.lineWidth = 1;
+    for(let i=0;i<marbles.length;i++){
+      for(let j=i+1;j<marbles.length;j++){
+        const a=marbles[i], b=marbles[j];
+        const same = (a.pole===b.pole);
+        const attracted = same ? (globalSign>0) : (globalSign<0);
+        if(!attracted) continue;
+        const d = Math.hypot(b.x-a.x, b.y-a.y);
+        const md = a.r+b.r;
+        if(d < md*1.9 && d > md){
+          const k = 1 - (d-md)/(md*0.9);
+          const col = COLORS[a.color];
+          ctx.globalAlpha = k*0.22;
+          ctx.strokeStyle = col.hex;
+          ctx.beginPath();
+          ctx.moveTo(a.x,a.y);
+          ctx.lineTo(b.x,b.y);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    if(dragM){
+      // drag tether
+      if(pointerDown){
+        ctx.save();
+        ctx.setLineDash([4,5]);
+        ctx.strokeStyle = 'rgba(254,228,64,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(lastPointer.x,lastPointer.y);
+        ctx.lineTo(dragM.x,dragM.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawMarble(dragM, time/1000);
+    }
+
+    drawParticles(time/1000);
+  }
+
+  // color helpers
+  function hexToRgb(h){
+    h = h.replace('#','');
+    return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+  }
+  function lighten(hex, amt){
+    const [r,g,b] = hexToRgb(hex);
+    return `rgb(${Math.round(r+(255-r)*amt)},${Math.round(g+(255-g)*amt)},${Math.round(b+(255-b)*amt)})`;
+  }
+  function darken(hex, amt){
+    const [r,g,b] = hexToRgb(hex);
+    return `rgb(${Math.round(r*(1-amt))},${Math.round(g*(1-amt))},${Math.round(b*(1-amt))})`;
+  }
+
+  // ---------- Loop ----------
+  let last = performance.now();
+  let acc = 0;
+  function loop(now){
+    const dtms = Math.min(50, now - last);
+    last = now;
+    acc += dtms;
+    const stepMs = 1000/60;
+    let steps = 0;
+    while(acc >= stepMs && steps < 3){
+      physics(1);
+      // advance flash times here (in physics-ish units)
+      for(let i=flashes.length-1;i>=0;i--){
+        const f = flashes[i];
+        f.t += 1/60;
+        if(f.t > f.life){ flashes.splice(i,1); }
+      }
+      acc -= stepMs;
+      steps++;
+    }
+    if(steps===0){
+      // still advance flash time slightly for smoothness
+    }
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Interaction ----------
+  function getPos(e){
+    const rect = canvas.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return {
+      x: (t.clientX - rect.left) * (W/rect.width),
+      y: (t.clientY - rect.top) * (H/rect.height)
+    };
+  }
+
+  function pickMarble(p){
+    let best = null, bestD = Infinity;
+    for(const m of marbles){
+      const d = Math.hypot(m.x-p.x, m.y-p.y);
+      if(d < m.r + Math.max(14, W*0.03) && d < bestD){
+        bestD = d; best = m;
+      }
+    }
+    return best;
+  }
+
+  function pointerOrb(pos){
+    // flip nearest marble or create field burst
+    const m = pickMarble(pos);
+    if(m){
+      m.pole *= -1;
+      m.wobble = Math.min(1.6, m.wobble + 1.0);
+      // small burst
+      for(let i=0;i<10;i++){
+        const a = Math.random()*Math.PI*2, sp = rand(0.6,3);
+        sparks.push({x:m.x, y:m.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, t:0, life:rand(.25,.55), color:COLORS[m.color].hex});
+      }
+      ripples.push({x:m.x,y:m.y,r:m.r*0.7,t:0,life:0.45,color: m.pole*globalSign>0 ? '#00F5D4':'#F15BB5'});
+    }
+  }
+
+  function onDown(e){
+    e.preventDefault();
+    const p = getPos(e);
+    pointerDown = true;
+    lastPointer = p;
+    downPos = {...p, time: performance.now()};
+    movedDist = 0;
+    if(canvas.setPointerCapture && e.pointerId !== undefined){
+      try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    }
+    const m = pickMarble(p);
+    if(m){
+      dragging = m;
+      // slight grab offset handled by direct follow
+      m.vx = 0; m.vy = 0;
+    }
+  }
+
+  function onMove(e){
+    if(!pointerDown) return;
+    e.preventDefault();
+    const p = getPos(e);
+    movedDist += Math.hypot(p.x-lastPointer.x, p.y-lastPointer.y);
+    lastPointer = p;
+    if(dragging){
+      // springy follow
+      const target = p;
+      const k = 0.55;
+      const prevX = dragging.x, prevY = dragging.y;
+      dragging.x += (target.x - dragging.x) * k;
+      dragging.y += (target.y - dragging.y) * k;
+      const vx = (dragging.x - prevX);
+      const vy = (dragging.y - prevY);
+      dragging.vx = vx;
+      dragging.vy = vy;
+
+      // keep inside dish
+      const dx = dragging.x-cx, dy = dragging.y-cy;
+      const d = Math.hypot(dx,dy);
+      const lim = R - dragging.r;
+      if(d>lim){
+        dragging.x = cx + dx/d*lim;
+        dragging.y = cy + dy/d*lim;
+      }
+    }
+  }
+
+  function onUp(e){
+    if(!pointerDown) return;
+    pointerDown = false;
+    const nowT = performance.now();
+    const dt = nowT - downPos.time;
+    if(dragging){
+      // fling!
+      const throwVx = dragging.vx * 1.6;
+      const throwVy = dragging.vy * 1.6;
+      const s = Math.hypot(throwVx, throwVy);
+      const cap = 30;
+      dragging.vx = s>cap ? throwVx/s*cap : throwVx;
+      dragging.vy = s>cap ? throwVy/s*cap : throwVy;
+
+      // if barely moved => tap to flip
+      if(movedDist < 6 && dt < 500){
+        pointerOrb({x:dragging.x, y:dragging.y});
+      }
+      dragging = null;
+    } else if(movedDist < 6 && dt < 400){
+      // tap on empty dish -> attract pulse? do a small ripple
+      const p = lastPointer;
+      ripples.push({x:p.x,y:p.y,r:4,t:0,life:0.6,color:'#9B5DE5'});
+    }
+  }
+
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  // Also support non-pointer touch fallback
+  canvas.addEventListener('touchstart', (e)=>{
+    if(window.PointerEvent) return;
+    e.preventDefault(); onDown(e);
+  }, {passive:false});
+  canvas.addEventListener('touchmove', (e)=>{
+    if(window.PointerEvent) return;
+    e.preventDefault(); onMove(e);
+  }, {passive:false});
+  canvas.addEventListener('touchend', (e)=>{
+    if(window.PointerEvent) return;
+    e.preventDefault(); onUp(e);
+  }, {passive:false});
+
+  // global pole toggle: flips all relative to current? invert all magnets
+  poleBtn.addEventListener('click', ()=>{
+    globalSign *= -1;
+    poleBtn.classList.toggle('neg', globalSign < 0);
+    poleBtn.querySelector('.sign').textContent = globalSign>0 ? '+' : '−';
+    // ripple through dish
+    ripples.push({x:cx,y:cy,r:R*0.2,t:0,life:0.9,color: globalSign>0?'#00F5D4':'#F15BB5'});
+    for(const m of marbles){
+      m.wobble = Math.min(1.6, m.wobble + 0.9);
+      // tiny kick so clusters reorganize
+      const dx = m.x-cx, dy = m.y-cy, d = Math.hypot(dx,dy)||1;
+      m.vx += dx/d * 1.2;
+      m.vy += dy/d * 1.2;
+    }
+    // burst sparks from centre
+    for(let i=0;i<26;i++){
+      const a = Math.random()*Math.PI*2, sp = rand(1,5);
+      sparks.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t:0,life:rand(.3,.8),color: globalSign>0?'#00F5D4':'#F15BB5'});
+    }
+  });
+
+  plusBtn.addEventListener('click', ()=> setCount(marbles.length+1));
+  minusBtn.addEventListener('click', ()=> setCount(marbles.length-1));
+
+  window.addEventListener('keydown', (e)=>{
+    if(e.key === '+' || e.key === '=') setCount(marbles.length+1);
+    else if(e.key === '-' || e.key === '_') setCount(marbles.length-1);
+    else if(e.key === 'p' || e.key === 'P') poleBtn.click();
+  });
+
+  // resize
+  let rzTimer = null;
+  window.addEventListener('resize', ()=>{
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(()=>{ resize(); }, 80);
+  });
+
+  // init
+  function init(){
+    resize();
+    // spawn initial cluster
+    const start = window.innerWidth < 420 ? 8 : 10;
+    for(let i=0;i<start;i++){
+      const ang = (i/start)*Math.PI*2 + rand(-0.3,0.3);
+      const rad = R*rand(0.1,0.45);
+      const x = cx + Math.cos(ang)*rad;
+      const y = cy + Math.sin(ang)*rad;
+      spawnMarble(x,y);
+    }
+    // give alternating poles for visual clusters
+    marbles.forEach((m,i)=>{ m.pole = (i%2===0)?1:-1; });
+    updateCount();
+    requestAnimationFrame(loop);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

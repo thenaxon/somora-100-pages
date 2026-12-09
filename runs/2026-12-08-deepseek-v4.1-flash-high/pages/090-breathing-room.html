@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Breathing Room</title>
+<style>
+  :root{
+    --linen:#F5F1E8;
+    --pine:#2F3E46;
+    --sage:#84A98C;
+    --pale:#CAD2C5;
+    --moss:#52796F;
+    --ink:#29373c;
+    --warm:#f8ecda;
+    --cool:#e9eadd;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--linen);
+    color:var(--pine);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    touch-action:manipulation;
+  }
+  #stage{
+    position:fixed;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    isolation:isolate;
+  }
+
+  /* ---- breathing background wash ---- */
+  #wash{
+    position:absolute;
+    inset:-20%;
+    z-index:-3;
+    background:
+      radial-gradient(circle at 50% 46%, var(--warm) 0%, rgba(248,236,218,0) 58%),
+      radial-gradient(circle at 50% 60%, var(--linen) 0%, var(--linen) 100%);
+    opacity:0;
+    transition:opacity 1.6s ease;
+    will-change:opacity, transform;
+  }
+  #grain{
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    opacity:.24;
+    mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/></svg>");
+  }
+
+  /* ---- orb ---- */
+  #orbWrap{
+    position:relative;
+    width:min(78vw, 56vh, 460px);
+    aspect-ratio:1/1;
+    display:grid;
+    place-items:center;
+    flex:0 0 auto;
+    margin-top:-2vh;
+  }
+  #ripples{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    overflow:visible;
+    pointer-events:none;
+  }
+  .ripple{
+    fill:none;
+    stroke:var(--sage);
+    stroke-width:1.1;
+    transform-origin:center;
+  }
+  #orb{
+    position:relative;
+    width:100%;
+    height:100%;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 38% 32%,
+        rgba(255,255,255,.92) 0%,
+        rgba(220,231,214,.85) 16%,
+        var(--sage) 52%,
+        var(--moss) 82%,
+        #40625a 100%);
+    box-shadow:
+      inset -18px -22px 60px rgba(47,62,70,.28),
+      inset 12px 16px 46px rgba(255,255,255,.35),
+      0 30px 80px -30px rgba(47,62,70,.45),
+      0 8px 30px -10px rgba(82,121,111,.35);
+    transform:scale(.62);
+    will-change:transform;
+    transition:transform .35s ease;
+  }
+  #orb::after{
+    content:"";
+    position:absolute;
+    inset:7%;
+    border-radius:50%;
+    background:radial-gradient(circle at 40% 36%, rgba(255,255,255,.35), rgba(255,255,255,0) 55%);
+    opacity:.7;
+    mix-blend-mode:screen;
+  }
+  #orbGlow{
+    position:absolute;
+    inset:-14%;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(132,169,140,.35), rgba(132,169,140,0) 68%);
+    filter:blur(6px);
+    z-index:-1;
+    transform:scale(.9);
+    opacity:.6;
+    will-change:transform,opacity;
+  }
+
+  /* ---- centre cue text ---- */
+  #cue{
+    position:absolute;
+    inset:0;
+    display:grid;
+    place-items:center;
+    pointer-events:none;
+    text-align:center;
+    z-index:2;
+  }
+  #cueInner{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:.35em;
+    padding:1rem;
+    transform:translateY(2%);
+  }
+  #cueWord{
+    font-size:clamp(1.05rem, 4.2vw, 1.55rem);
+    font-weight:500;
+    letter-spacing:.16em;
+    text-transform:lowercase;
+    color:#f8f5ee;
+    text-shadow:0 1px 18px rgba(47,62,70,.45);
+    opacity:0;
+    transition:opacity .8s ease, letter-spacing .8s ease;
+  }
+  #cueCount{
+    font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    font-size:clamp(.72rem,2.6vw,.92rem);
+    font-variant-numeric:tabular-nums;
+    letter-spacing:.09em;
+    color:rgba(248,245,238,.78);
+    text-shadow:0 1px 10px rgba(47,62,70,.4);
+    opacity:0;
+    transition:opacity .5s ease;
+    min-height:1.2em;
+  }
+
+  /* ---- brand / small title ---- */
+  #brand{
+    position:absolute;
+    top:max(18px, env(safe-area-inset-top));
+    left:0;right:0;
+    text-align:center;
+    z-index:3;
+    pointer-events:none;
+  }
+  #brand span{
+    font-size:clamp(.68rem,2.4vw,.8rem);
+    letter-spacing:.42em;
+    text-transform:uppercase;
+    color:var(--moss);
+    opacity:.72;
+  }
+
+  /* ---- controls ---- */
+  #controls{
+    position:relative;
+    width:min(92vw, 520px);
+    margin-top:clamp(18px, 4vh, 48px);
+    z-index:3;
+    display:flex;
+    flex-direction:column;
+    gap:clamp(14px, 2.6vh, 22px);
+    padding-bottom:max(20px, env(safe-area-inset-bottom));
+  }
+
+  #patterns{
+    display:flex;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .pat{
+    appearance:none;
+    border:1px solid rgba(82,121,111,.32);
+    background:rgba(245,241,232,.55);
+    color:var(--moss);
+    border-radius:999px;
+    padding:.5rem .95rem;
+    font-family:inherit;
+    font-size:clamp(.68rem,2.6vw,.78rem);
+    letter-spacing:.06em;
+    cursor:pointer;
+    transition:background .35s ease, color .35s ease, border-color .35s ease, transform .2s ease;
+    -webkit-tap-highlight-color:transparent;
+    white-space:nowrap;
+  }
+  .pat:hover{border-color:rgba(82,121,111,.6);}
+  .pat:active{transform:scale(.96);}
+  .pat[aria-pressed="true"]{
+    background:var(--moss);
+    border-color:var(--moss);
+    color:var(--linen);
+  }
+  .pat:focus-visible{outline:2px solid var(--sage);outline-offset:3px;}
+
+  #lower{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:clamp(12px,4vw,28px);
+  }
+
+  #startBtn{
+    appearance:none;
+    border:none;
+    flex:0 0 auto;
+    width:clamp(58px,16vw,68px);
+    height:clamp(58px,16vw,68px);
+    border-radius:50%;
+    background:var(--pine);
+    color:var(--linen);
+    cursor:pointer;
+    display:grid;
+    place-items:center;
+    box-shadow:0 14px 30px -12px rgba(47,62,70,.6);
+    transition:transform .2s ease, background .3s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #startBtn:hover{background:#26333a;}
+  #startBtn:active{transform:scale(.94);}
+  #startBtn:focus-visible{outline:2px solid var(--sage);outline-offset:4px;}
+  #startBtn svg{width:44%;height:44%;display:block;}
+  #startBtn .icoPause{display:none;}
+  body.running #startBtn .icoPlay{display:none;}
+  body.running #startBtn .icoPause{display:block;}
+
+  #meta{
+    flex:1 1 auto;
+    display:flex;
+    flex-direction:column;
+    gap:.45rem;
+    min-width:0;
+  }
+  #timerRow{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:.6rem;
+    font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    color:var(--pine);
+  }
+  #elapsed{
+    font-size:clamp(.92rem,4vw,1.15rem);
+    letter-spacing:.04em;
+    font-variant-numeric:tabular-nums;
+  }
+  #patternLabel{
+    font-size:clamp(.6rem,2.4vw,.72rem);
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--moss);
+    opacity:.8;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #sessionRange{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    height:3px;
+    border-radius:99px;
+    background:linear-gradient(to right, var(--moss) 0%, var(--moss) var(--fill,33%), rgba(82,121,111,.22) var(--fill,33%), rgba(82,121,111,.22) 100%);
+    cursor:pointer;
+    outline:none;
+  }
+  #sessionRange::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:16px;height:16px;border-radius:50%;
+    background:var(--pine);
+    border:2px solid var(--linen);
+    box-shadow:0 2px 6px rgba(47,62,70,.35);
+    cursor:pointer;
+    margin-top:-1px;
+  }
+  #sessionRange::-moz-range-thumb{
+    width:14px;height:14px;border-radius:50%;
+    background:var(--pine);border:2px solid var(--linen);cursor:pointer;
+  }
+  #sessionRange:focus-visible{outline:2px solid var(--sage);outline-offset:6px;}
+  #duration{
+    font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    font-size:clamp(.62rem,2.4vw,.72rem);
+    letter-spacing:.08em;
+    color:var(--moss);
+    white-space:nowrap;
+    min-width:4.4em;
+    text-align:right;
+  }
+
+  #hint{
+    text-align:center;
+    font-size:clamp(.62rem,2.3vw,.72rem);
+    letter-spacing:.08em;
+    color:var(--moss);
+    opacity:.62;
+    margin-top:-2px;
+    transition:opacity .6s ease;
+  }
+
+  /* completed state */
+  body.done #orb{
+    box-shadow:
+      inset -18px -22px 60px rgba(47,62,70,.2),
+      inset 12px 16px 46px rgba(255,255,255,.4),
+      0 30px 90px -28px rgba(132,169,140,.6);
+  }
+
+  @media (max-height: 640px){
+    #brand{display:none;}
+    #orbWrap{width:min(64vw, 48vh, 360px);}
+    #controls{margin-top:12px;gap:12px;}
+    #hint{display:none;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    #orb,#orbGlow,#cueWord,#cueCount{transition:none !important;}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wash"></div>
+  <div id="grain"></div>
+
+  <div id="brand"><span>Breathing&nbsp;Room</span></div>
+
+  <div id="orbWrap">
+    <svg id="ripples" viewBox="0 0 100 100" aria-hidden="true"></svg>
+    <div id="orbGlow"></div>
+    <div id="orb"></div>
+    <div id="cue">
+      <div id="cueInner">
+        <div id="cueWord">ready</div>
+        <div id="cueCount"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div id="patterns" role="group" aria-label="Breathing pattern"></div>
+    <div id="lower">
+      <button id="startBtn" aria-label="Start breathing" aria-pressed="false">
+        <svg class="icoPlay" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
+        <svg class="icoPause" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></svg>
+      </button>
+      <div id="meta">
+        <div id="timerRow">
+          <span id="elapsed">00:00</span>
+          <span id="patternLabel">4 · 7 · 8</span>
+          <span id="duration">05:00</span>
+        </div>
+        <input id="sessionRange" type="range" min="1" max="20" step="1" value="5" aria-label="Session length in minutes">
+        <div id="hint">follow the orb · choose a rhythm</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PATTERNS = [
+    { id:"478",  name:"4 · 7 · 8",  short:"relax", inhale:4, hold:7, exhale:8 },
+    { id:"box",  name:"4 · 4 · 4",  short:"box",   inhale:4, hold:4, exhale:4 },
+    { id:"calm", name:"4 · 6 · 8",  short:"calm",  inhale:4, hold:6, exhale:8 },
+    { id:"deep", name:"5 · 5 · 9",  short:"deep",  inhale:5, hold:5, exhale:9 }
+  ];
+
+  var $ = function(id){ return document.getElementById(id); };
+  var orb = $("orb"), glow = $("orbGlow"), wash = $("wash"), ripples = $("ripples");
+  var cueWord = $("cueWord"), cueCount = $("cueCount");
+  var startBtn = $("startBtn"), patternsEl = $("patterns");
+  var elapsedEl = $("elapsed"), durationEl = $("duration"), patLabel = $("patternLabel");
+  var range = $("sessionRange"), hint = $("hint");
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var state = {
+    pattern: PATTERNS[0],
+    phase: "idle",        // idle | inhale | hold | exhale | done
+    running: false,
+    sessionMs: 5*60*1000,
+    elapsedMs: 0,
+    phaseElapsed: 0,
+    lastT: null,
+    raf: 0,
+    mutedPulse: false
+  };
+
+  var MIN_SCALE = 0.62;
+  var MAX_SCALE = 1.0;
+
+  /* ---------- build pattern buttons ---------- */
+  PATTERNS.forEach(function(p, i){
+    var b = document.createElement("button");
+    b.className = "pat";
+    b.type = "button";
+    b.textContent = p.name;
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.dataset.idx = i;
+    b.addEventListener("click", function(){
+      state.pattern = p;
+      Array.prototype.forEach.call(patternsEl.children, function(c){
+        c.setAttribute("aria-pressed", c === b ? "true" : "false");
+      });
+      patLabel.textContent = p.name;
+      if (!state.running){ resetIdle(); }
+      else { resetCycle(); }
+    });
+    patternsEl.appendChild(b);
+  });
+  patLabel.textContent = state.pattern.name;
+
+  /* ---------- easing ---------- */
+  function easeInOut(t){
+    return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2;
+  }
+  function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  /* ---------- orb visuals ---------- */
+  function setOrb(scale, warmth, pulse){
+    orb.style.transform = "scale(" + scale.toFixed(4) + ")";
+    var s = (MAX_SCALE) ? scale : scale;
+    var gs = 0.9 + (scale - MIN_SCALE) * 0.55;
+    glow.style.transform = "scale(" + gs.toFixed(3) + ")";
+    glow.style.opacity = (0.42 + warmth * 0.4).toFixed(3);
+    wash.style.opacity = (warmth * 0.9).toFixed(3);
+    if (!reduced){
+      var rot = (warmth * 2 - 1) * 3;
+      orb.style.filter = "hue-rotate(" + rot.toFixed(2) + "deg) saturate(" + (1 + warmth*0.08).toFixed(3) + ")";
+    }
+  }
+
+  /* ---------- ripple on exhale ---------- */
+  function emitRipple(strength){
+    var NS = "http://www.w3.org/2000/svg";
+    var c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx","50");
+    c.setAttribute("cy","50");
+    c.setAttribute("r","30");
+    c.setAttribute("class","ripple");
+    c.style.opacity = "0.45";
+    ripples.appendChild(c);
+
+    var start = performance.now();
+    var dur = 2200;
+    var baseR = 28 + (1 - (30/50)) * 0;
+
+    function step(now){
+      var t = clamp01((now - start)/dur);
+      var e = easeOutCubic(t);
+      var r = 28 + e * 30;
+      c.setAttribute("r", r.toFixed(2));
+      c.style.opacity = (0.45 * (1 - t) * strength).toFixed(3);
+      if (t < 1){
+        requestAnimationFrame(step);
+      } else {
+        if (c.parentNode) c.parentNode.removeChild(c);
+      }
+    }
+    requestAnimationFrame(step);
+  }
+  function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+
+  /* ---------- phase control ---------- */
+  function setCue(word, count){
+    if (cueWord.textContent !== word){
+      cueWord.style.opacity = "0";
+      setTimeout(function(){
+        cueWord.textContent = word;
+        cueWord.style.opacity = "1";
+        cueWord.style.letterSpacing = word === "exhale" ? ".30em" : ".16em";
+      }, reduced ? 0 : 260);
+    }
+    if (count != null){
+      cueCount.textContent = count;
+      cueCount.style.opacity = "0.9";
+    } else {
+      cueCount.style.opacity = "0";
+    }
+  }
+
+  function resetIdle(){
+    state.phase = "idle";
+    state.phaseElapsed = 0;
+    setOrb(0.72, 0.5, 0);
+    setCue("ready", "");
+    hint.style.opacity = ".62";
+  }
+
+  function startSession(){
+    state.running = true;
+    state.phase = "inhale";
+    state.phaseElapsed = 0;
+    state.elapsedMs = 0;
+    state.lastT = null;
+    document.body.classList.add("running");
+    document.body.classList.remove("done");
+    startBtn.setAttribute("aria-pressed","true");
+    startBtn.setAttribute("aria-label","Pause breathing");
+    hint.style.opacity = "0";
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  function pauseSession(){
+    state.running = false;
+    state.lastT = null;
+    cancelAnimationFrame(state.raf);
+    document.body.classList.remove("running");
+    startBtn.setAttribute("aria-pressed","false");
+    startBtn.setAttribute("aria-label","Resume breathing");
+    cueCount.style.opacity = "0";
+    setCue("paused", "");
+    hint.textContent = "tap to resume";
+    hint.style.opacity = ".62";
+  }
+
+  function resetCycle(){
+    state.phase = "inhale";
+    state.phaseElapsed = 0;
+    state.lastT = null;
+  }
+
+  function finishSession(){
+    state.running = false;
+    state.phase = "done";
+    state.lastT = null;
+    cancelAnimationFrame(state.raf);
+    document.body.classList.remove("running");
+    document.body.classList.add("done");
+    startBtn.setAttribute("aria-pressed","false");
+    startBtn.setAttribute("aria-label","Start again");
+    setOrb(0.8, 0.6, 0);
+    setCue("breathe well", "");
+    hint.textContent = "session complete · tap to begin again";
+    hint.style.opacity = ".7";
+    elapsedEl.textContent = fmt(state.sessionMs/1000);
+  }
+
+  /* ---------- main loop ---------- */
+  function tick(now){
+    if (!state.running){ return; }
+    if (state.lastT == null) state.lastT = now;
+    var dt = Math.min(80, now - state.lastT);
+    state.lastT = now;
+
+    state.elapsedMs += dt;
+    if (state.elapsedMs >= state.sessionMs){
+      finishSession();
+      return;
+    }
+
+    var p = state.pattern;
+    var target;
+    if (state.phase === "inhale"){
+      target = p.inhale;
+    } else if (state.phase === "hold"){
+      target = p.hold;
+    } else if (state.phase === "exhale"){
+      target = p.exhale;
+    } else { target = 4; }
+
+    state.phaseElapsed += dt;
+    var sec = state.phaseElapsed / 1000;
+
+    if (sec >= target){
+      // advance phase
+      if (state.phase === "inhale"){
+        state.phase = "hold"; state.phaseElapsed = 0;
+      } else if (state.phase === "hold"){
+        state.phase = "exhale"; state.phaseElapsed = 0;
+      } else {
+        state.phase = "inhale"; state.phaseElapsed = 0;
+        if (p.exhale > 0) emitRipple(0.9);
+      }
+    }
+
+    // compute visuals for current phase
+    var cur = state.pattern;
+    var ce = state.phaseElapsed / 1000;
+    var scale, warmth;
+
+    if (state.phase === "inhale"){
+      var ti = easeInOut(clamp01(ce / cur.inhale));
+      scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * ti;
+      warmth = ti;
+      setCue("inhale", Math.max(1, Math.ceil(cur.inhale - ce)));
+    } else if (state.phase === "hold"){
+      scale = MAX_SCALE - 0.004 * Math.sin(ce * 1.2);
+      warmth = 0.92 + 0.06 * Math.sin(ce * 0.8);
+      setCue("hold", Math.max(1, Math.ceil(cur.hold - ce)));
+    } else if (state.phase === "exhale"){
+      var te = easeInOut(clamp01(ce / cur.exhale));
+      scale = MAX_SCALE - (MAX_SCALE - MIN_SCALE) * te;
+      warmth = 1 - te;
+      setCue("exhale", Math.max(1, Math.ceil(cur.exhale - ce)));
+      // gentle outward ripple trail across exhale
+      if (!reduced && Math.random() < 0.03) emitRipple(0.18);
+    }
+
+    setOrb(scale, warmth, 0);
+    elapsedEl.textContent = fmt((state.sessionMs - state.elapsedMs)/1000);
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  function fmt(sec){
+    sec = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(sec/60), s = sec % 60;
+    return (m<10?"0":"") + m + ":" + (s<10?"0":"") + s;
+  }
+
+  /* ---------- controls ---------- */
+  startBtn.addEventListener("click", function(){
+    if (state.running){
+      pauseSession();
+    } else {
+      if (state.phase === "done"){
+        state.elapsedMs = 0;
+        startSession();
+      } else if (state.phase === "idle"){
+        state.elapsedMs = 0;
+        startSession();
+      } else {
+        // resume from pause
+        state.running = true;
+        state.lastT = null;
+        document.body.classList.add("running");
+        startBtn.setAttribute("aria-pressed","true");
+        startBtn.setAttribute("aria-label","Pause breathing");
+        hint.style.opacity = "0";
+        state.raf = requestAnimationFrame(tick);
+      }
+    }
+  });
+
+  function updateRangeFill(){
+    var min = +range.min, max = +range.max, v = +range.value;
+    var pct = ((v - min) / (max - min)) * 100;
+    range.style.setProperty("--fill", pct + "%");
+  }
+  range.addEventListener("input", function(){
+    state.sessionMs = (+range.value) * 60 * 1000;
+    durationEl.textContent = fmt(state.sessionMs/1000);
+    updateRangeFill();
+    if (state.running){
+      state.elapsedMs = Math.min(state.elapsedMs, state.sessionMs - 500);
+    } else if (state.phase === "done"){
+      state.phase = "idle";
+      resetIdle();
+    } else if (state.phase === "idle"){
+      elapsedEl.textContent = fmt(state.sessionMs/1000);
+    }
+  });
+
+  // welcome
+  updateRangeFill();
+  elapsedEl.textContent = fmt(state.sessionMs/1000);
+  resetIdle();
+
+  // gentle idle breathing animation before start
+  (function idleLoop(now){
+    if (!state.running && state.phase === "idle"){
+      var t = now / 1000;
+      var s = 0.72 + 0.035 * Math.sin(t * 0.55);
+      var w = 0.5 + 0.18 * Math.sin(t * 0.55 - 0.6);
+      setOrb(s, w, 0);
+    }
+    requestAnimationFrame(idleLoop);
+  })(performance.now());
+
+})();
+</script>
+</body>
+</html>

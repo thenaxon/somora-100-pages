@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grow Timer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: linear-gradient(180deg, #DCEAF2 0%, #E0EBE6 46%, #EFE9D8 74%, #F4EDDF 100%);
+    color: #4A3628;
+    font-family: 'Trebuchet MS', 'Segoe UI', Verdana, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    max-width: 640px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: clamp(18px, 4vh, 40px) 18px 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 1.8vh, 18px);
+    text-align: center;
+    animation: fadeUp .8s ease both;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(560px 320px at 78% 4%, rgba(255,243,208,.85), rgba(255,243,208,0) 65%);
+  }
+  .pane {
+    position: absolute;
+    top: clamp(10px, 3vh, 30px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(540px, 88%);
+    height: min(46%, 340px);
+    border: 2px solid rgba(255,255,255,.55);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    background: linear-gradient(rgba(255,255,255,.18), rgba(255,255,255,0) 60%);
+    pointer-events: none;
+  }
+  .pane::before, .pane::after { content: ''; position: absolute; background: rgba(255,255,255,.45); }
+  .pane::before { left: 50%; top: 0; bottom: 0; width: 2px; }
+  .pane::after { left: 0; right: 0; top: 52%; height: 2px; }
+  .motes { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .motes i {
+    position: absolute;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: rgba(255,251,238,.8);
+    filter: blur(.8px);
+    opacity: 0;
+    animation: floaty 16s ease-in-out infinite;
+  }
+  .motes i:nth-child(1) { left: 14%; top: 34%; animation-delay: 0s; }
+  .motes i:nth-child(2) { left: 26%; top: 52%; animation-delay: -4s; animation-duration: 19s; }
+  .motes i:nth-child(3) { left: 70%; top: 30%; animation-delay: -8s; animation-duration: 14s; }
+  .motes i:nth-child(4) { left: 82%; top: 48%; animation-delay: -2s; animation-duration: 21s; }
+  .motes i:nth-child(5) { left: 56%; top: 22%; animation-delay: -11s; animation-duration: 17s; }
+  .motes i:nth-child(6) { left: 38%; top: 16%; animation-delay: -6s; animation-duration: 23s; }
+  @keyframes floaty {
+    0%   { transform: translate(0, 24px); opacity: 0; }
+    30%  { opacity: .45; }
+    100% { transform: translate(16px, -58px); opacity: 0; }
+  }
+  header, .timerbox, .terrarium, .controls, .streak { position: relative; z-index: 1; }
+  h1 {
+    margin: 0;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .42em;
+    text-transform: uppercase;
+    color: #7E8F9B;
+  }
+  .species {
+    margin: 3px 0 0;
+    font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+    font-style: italic;
+    font-size: clamp(1rem, 3.4vw, 1.2rem);
+    color: #5C4A38;
+  }
+  .species span { color: #9A8B70; font-size: .85em; }
+  .timerbox { cursor: pointer; user-select: none; outline: none; }
+  .mode-label {
+    margin: 0 0 2px;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .32em;
+    text-transform: uppercase;
+    color: #8B9AA6;
+  }
+  .digits {
+    margin: 0;
+    font-size: clamp(3.4rem, 16vw, 6.4rem);
+    font-weight: 700;
+    line-height: 1.02;
+    color: #4A3628;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 0 rgba(255,255,255,.55);
+    transition: opacity .3s;
+  }
+  .paused .digits { opacity: .5; }
+  .hint { margin: 4px 0 0; font-size: .8rem; color: #9A8B70; min-height: 1.2em; }
+  .terrarium { position: relative; width: min(430px, 94%); cursor: pointer; }
+  .terrarium svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    position: relative;
+    z-index: 2;
+    margin-bottom: -12px;
+  }
+  .sill {
+    position: relative;
+    z-index: 1;
+    height: clamp(40px, 9vw, 58px);
+    border-radius: 6px;
+    background: linear-gradient(180deg, #FBF5E6, #F4EDDF 34%, #E7DDC3);
+    box-shadow: 0 16px 34px rgba(74,54,40,.2), inset 0 2px 0 rgba(255,255,255,.85), inset 0 -4px 0 rgba(74,54,40,.07);
+  }
+  .sill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: repeating-linear-gradient(90deg, transparent 0 42px, rgba(74,54,40,.05) 42px 44px);
+  }
+  .sill::after {
+    content: '';
+    position: absolute;
+    left: 4%; right: 4%; bottom: -9px;
+    height: 9px;
+    background: linear-gradient(#E3D8BC, #D6C9A9);
+    border-radius: 0 0 8px 8px;
+    box-shadow: 0 10px 18px rgba(74,54,40,.16);
+  }
+  #swayG { transform-box: view-box; transform-origin: 160px 205px; }
+  #swayG.sway-once { animation: sway 2.8s ease-in-out 1; }
+  #swayG.resting { animation: breathe 6s ease-in-out infinite; }
+  @keyframes sway {
+    0%   { transform: rotate(0); }
+    30%  { transform: rotate(2.4deg); }
+    65%  { transform: rotate(-1.7deg); }
+    100% { transform: rotate(0); }
+  }
+  @keyframes breathe {
+    0%, 100% { transform: rotate(0); }
+    50%      { transform: rotate(-1deg); }
+  }
+  .beam {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 170vmax; height: 170vmax;
+    transform: translate(-50%,-50%);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    mix-blend-mode: screen;
+    background: conic-gradient(from 0deg,
+      transparent 0deg, transparent 148deg,
+      rgba(255,240,198,0) 158deg, rgba(255,240,198,.42) 172deg, rgba(255,236,180,.12) 182deg, transparent 192deg,
+      transparent 206deg, rgba(255,240,198,.26) 220deg, transparent 232deg,
+      transparent 360deg);
+  }
+  .beam.on { animation: beamSweep 6.4s ease-in-out both; }
+  @keyframes beamSweep {
+    0%   { transform: translate(-50%,-50%) rotate(-15deg); opacity: 0; }
+    14%  { opacity: .95; }
+    78%  { opacity: .95; }
+    100% { transform: translate(-50%,-50%) rotate(12deg); opacity: 0; }
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: min(440px, 94%);
+  }
+  .btn {
+    font-family: inherit;
+    font-size: .95rem;
+    font-weight: 700;
+    padding: .72em 1.5em;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    letter-spacing: .03em;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn:focus-visible { outline: 3px solid #E28FA3; outline-offset: 2px; }
+  .btn.start {
+    background: #B36A4A;
+    color: #FFF6EC;
+    box-shadow: 0 6px 16px rgba(179,106,74,.35), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .btn.start:hover { background: #C1764F; }
+  .btn.brk { background: rgba(94,140,74,.12); border-color: #5E8C4A; color: #466B36; }
+  .btn.brk:hover { background: rgba(94,140,74,.22); }
+  .btn.rst { background: transparent; border-color: #D8CCB2; color: #8A7659; }
+  .btn.rst:hover { background: rgba(216,204,178,.25); }
+  .streak {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 20px;
+    flex-wrap: wrap;
+  }
+  .streak .glyph { display: inline-flex; }
+  .streak .note { font-size: .75rem; color: #9A8B70; font-style: italic; }
+  @media (max-width: 520px) {
+    .controls { display: grid; grid-template-columns: 1fr; width: min(340px, 100%); }
+    .btn { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stage, #swayG, .motes i { animation: none !important; }
+    .beam.on { animation: beamFade 2s ease both; }
+    @keyframes beamFade { 0% { opacity: 0; } 30% { opacity: .6; } 100% { opacity: 0; } }
+  }
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <div class="pane" aria-hidden="true"></div>
+  <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <header>
+    <h1>Grow Timer</h1>
+    <p class="species">Ficus concentratus <span>&mdash; the focus fig</span></p>
+  </header>
+  <section class="timerbox" id="timerbox" tabindex="0" role="button" aria-label="Pause or resume the timer">
+    <p class="mode-label" id="modeLabel" aria-live="polite">ready to grow</p>
+    <p class="digits" id="digits">25:00</p>
+    <p class="hint" id="hint">press start &mdash; the plant grows while you work</p>
+  </section>
+  <div class="terrarium" id="terrarium" title="click to pause or resume">
+    <svg id="plantSvg" viewBox="0 0 320 300" role="img" aria-label="A potted fig seedling that grows each time you finish a focus session">
+      <defs>
+        <linearGradient id="potGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#C97E5D"/>
+          <stop offset=".55" stop-color="#B36A4A"/>
+          <stop offset="1" stop-color="#96543A"/>
+        </linearGradient>
+        <linearGradient id="leafGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#74A75F"/>
+          <stop offset="1" stop-color="#547F42"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="160" cy="283" rx="56" ry="7" fill="rgba(74,54,40,.28)" style="filter:blur(4px)"/>
+      <g id="swayG"><g id="plantBody"></g></g>
+      <g id="potG">
+        <ellipse cx="160" cy="206" rx="33" ry="7" fill="#4A3628"/>
+        <ellipse cx="150" cy="203.5" rx="4" ry="2.2" fill="#7A6A55"/>
+        <ellipse cx="171" cy="204.5" rx="3" ry="1.8" fill="#8A7357"/>
+        <path d="M123 221 L197 221 C 197 250 190 262 182 272 C 168 278 152 278 138 272 C 130 262 123 250 123 221 Z" fill="url(#potGrad)"/>
+        <path d="M131 228 C 131 250 135 262 141 270" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="5" stroke-linecap="round"/>
+        <rect x="117" y="205" width="86" height="16" rx="7" fill="url(#potGrad)"/>
+        <rect x="117" y="205" width="86" height="7" rx="3.5" fill="rgba(255,255,255,.14)"/>
+        <g transform="rotate(7 198 185)">
+          <line x1="192" y1="206" x2="198" y2="191" stroke="#8A7357" stroke-width="2"/>
+          <rect x="166" y="177" width="64" height="15" rx="3" fill="#F8F1DE" stroke="#D8C9A6" stroke-width="1"/>
+          <text x="198" y="187.5" text-anchor="middle" font-size="8" font-style="italic" fill="#6B5138" font-family="Georgia, 'Times New Roman', serif">F. concentratus</text>
+        </g>
+      </g>
+    </svg>
+    <div class="sill" aria-hidden="true"></div>
+  </div>
+  <div class="controls">
+    <button type="button" id="btnStart" class="btn start">Start 25m</button>
+    <button type="button" id="btnBreak" class="btn brk">Break 5m</button>
+    <button type="button" id="btnReset" class="btn rst">Reset</button>
+  </div>
+  <div class="streak" id="streak"></div>
+  <div class="beam" id="beam" aria-hidden="true"></div>
+</main>
+<script>
+(() => {
+  'use strict';
+  const FOCUS_MS = 25 * 60 * 1000;
+  const BREAK_MS = 5 * 60 * 1000;
+  const SOIL_Y = 203, BASE_H = 40, LEAF_H = 13, MAX_STAGE = 9;
+
+  const $ = id => document.getElementById(id);
+  const digitsEl = $('digits'), labelEl = $('modeLabel'), hintEl = $('hint');
+  const plantBody = $('plantBody'), swayG = $('swayG'), beamEl = $('beam');
+  const terrarium = $('terrarium'), timerbox = $('timerbox');
+  const btnStart = $('btnStart'), btnBreak = $('btnBreak'), btnReset = $('btnReset');
+  const streakEl = $('streak');
+
+  let mode = 'idle';
+  let running = false;
+  let endAt = 0;
+  let left = FOCUS_MS;
+  let total = FOCUS_MS;
+  let displayMs = FOCUS_MS;
+  let raf = 0;
+  let stage = 0;
+  let sessions = 0;
+
+  const LEAF_D = 'M0 0 C 7 -7 18 -11 29 -7 C 26 3 11 7 0 0 Z';
+  const VEIN_D = 'M3 -1.5 C 10 -4.5 19 -6.5 26 -6';
+  const jitter = i => ((i * 137) % 9) - 4;
+  const isFlower = i => i > 0 && (i + 1) % 3 === 0;
+  const smooth = (a, b, t) => {
+    const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+
+  function stemGeom(h) {
+    const tipX = 160 + h * 0.1, tipY = SOIL_Y - h;
+    return { x0: 160, y0: SOIL_Y, c1x: 156, c1y: SOIL_Y - h * 0.34, c2x: tipX - 3, c2y: SOIL_Y - h * 0.7, x3: tipX, y3: tipY };
+  }
+  function cub(g, t) {
+    const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return { x: a * g.x0 + b * g.c1x + c * g.c2x + d * g.x3, y: a * g.y0 + b * g.c1y + c * g.c2y + d * g.y3 };
+  }
+  function pointAtY(g, ty) {
+    if (ty >= g.y0) return { x: g.x0, y: g.y0 };
+    if (ty <= g.y3) return { x: g.x3, y: g.y3 };
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 22; i++) {
+      const m = (lo + hi) / 2;
+      if (cub(g, m).y > ty) lo = m; else hi = m;
+    }
+    return cub(g, (lo + hi) / 2);
+  }
+  function leafMarkup(x, y, ang, sx, sy) {
+    return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + ang.toFixed(1) + ') scale(' + sx.toFixed(3) + ' ' + sy.toFixed(3) + ')">' +
+      '<path d="' + LEAF_D + '" fill="url(#leafGrad)"/>' +
+      '<path d="' + VEIN_D + '" fill="none" stroke="#E4EFCB" stroke-width="1" opacity=".55"/></g>';
+  }
+  function flowerMarkup(x, y, sc) {
+    let p = '';
+    for (let k = 0; k < 5; k++) {
+      p += '<ellipse cx="6.3" cy="0" rx="6" ry="3.4" transform="rotate(' + (k * 72 + 14) + ')" fill="#E28FA3" stroke="#D3778D" stroke-width=".5"/>';
+    }
+    return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') scale(' + (sc * 0.95).toFixed(3) + ')">' + p + '<circle r="2.5" fill="#E9B44C"/></g>';
+  }
+  function renderPlant() {
+    const s = Math.min(stage, MAX_STAGE);
+    const p = mode === 'focus' ? Math.min(1, Math.max(0, 1 - left / total)) : 0;
+    const grow = Math.min(s + p, MAX_STAGE);
+    const h = BASE_H + grow * LEAF_H;
+    const g = stemGeom(h);
+    let html = '<path d="M' + g.x0 + ' ' + g.y0 + ' C ' + g.c1x.toFixed(1) + ' ' + g.c1y.toFixed(1) + ', ' + g.c2x.toFixed(1) + ' ' + g.c2y.toFixed(1) + ', ' + g.x3.toFixed(1) + ' ' + g.y3.toFixed(1) + '" fill="none" stroke="#5E8C4A" stroke-width="4.5" stroke-linecap="round"/>';
+    const fr = grow - Math.floor(grow);
+    const ts = 0.24 + 0.4 * fr;
+    html += leafMarkup(g.x3, g.y3, -58, ts, ts);
+    html += leafMarkup(g.x3, g.y3, 58, -ts, ts);
+    const slotEl = (i, sc) => {
+      const pt = pointAtY(g, SOIL_Y - (BASE_H + i * LEAF_H + 8));
+      const size = 1 - i * 0.035;
+      const j = jitter(i);
+      if (isFlower(i)) return flowerMarkup(pt.x, pt.y, sc);
+      return leafMarkup(pt.x, pt.y, (i % 2 ? 8 : -8) + j * 0.8, sc * size * (i % 2 ? -1 : 1), sc * size);
+    };
+    for (let i = 0; i < s; i++) html += slotEl(i, 1);
+    if (mode === 'focus' && s < MAX_STAGE) {
+      const sc = smooth(0.55, 0.97, p);
+      if (sc > 0.015) html += slotEl(s, sc);
+    }
+    plantBody.innerHTML = html;
+  }
+
+  const LEAF_GLYPH = '<svg class="glyph" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 18 C 4 9 10 4 20 4 C 20 13 13 18 4 18 Z" fill="#5E8C4A"/><path d="M6.5 15.5 C 10 11 14 8 17.5 6" stroke="#F4EDDF" stroke-width="1.3" fill="none" opacity=".7" stroke-linecap="round"/></svg>';
+  const FLOWER_GLYPH = '<svg class="glyph" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><g fill="#E28FA3"><circle cx="12" cy="6.5" r="3.4"/><circle cx="17.2" cy="10.3" r="3.4"/><circle cx="15.2" cy="16.4" r="3.4"/><circle cx="8.8" cy="16.4" r="3.4"/><circle cx="6.8" cy="10.3" r="3.4"/></g><circle cx="12" cy="12" r="2.6" fill="#E9B44C"/></svg>';
+  function renderStreak() {
+    if (!sessions) {
+      streakEl.innerHTML = '<span class="note">every finished session grows a new leaf</span>';
+      return;
+    }
+    let html = '';
+    const n = Math.min(sessions, 12);
+    for (let i = 0; i < n; i++) html += (i + 1) % 3 === 0 ? FLOWER_GLYPH : LEAF_GLYPH;
+    if (sessions > 12) html += '<span class="note">+' + (sessions - 12) + '</span>';
+    else html += '<span class="note">' + sessions + ' session' + (sessions > 1 ? 's' : '') + '</span>';
+    streakEl.innerHTML = html;
+  }
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateDisplay() {
+    digitsEl.textContent = fmt(displayMs);
+    document.title = (mode === 'focus' && running) ? fmt(displayMs) + ' \u00B7 Grow Timer' : 'Grow Timer';
+  }
+  function setLabel(t) { labelEl.textContent = t; }
+  function setHint(t) { hintEl.textContent = t; }
+  function syncUi() {
+    document.body.classList.toggle('paused', !running && mode !== 'idle');
+    swayG.classList.toggle('resting', mode === 'break');
+    btnStart.textContent = (mode === 'focus' && running) ? 'Pause'
+      : (mode === 'focus' && left < total && left > 0) ? 'Resume' : 'Start 25m';
+  }
+  function replayClass(el, cls) {
+    el.classList.remove(cls);
+    void el.getBoundingClientRect();
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  }
+
+  function begin() {
+    cancelAnimationFrame(raf);
+    endAt = performance.now() + left;
+    displayMs = left;
+    running = true;
+    setLabel(mode === 'focus' ? 'focusing' : 'resting');
+    setHint(mode === 'focus'
+      ? 'the fig grows while you work \u2014 click it to pause'
+      : 'rest well \u2014 the fig enjoys the light');
+    syncUi();
+    updateDisplay();
+    renderPlant();
+    raf = requestAnimationFrame(tick);
+  }
+  function tick() {
+    if (!running) return;
+    left = endAt - performance.now();
+    if (left <= 0) { complete(); return; }
+    displayMs = left;
+    updateDisplay();
+    renderPlant();
+    raf = requestAnimationFrame(tick);
+  }
+  function pauseTimer() {
+    if (!running) return;
+    left = Math.max(0, endAt - performance.now());
+    displayMs = left;
+    running = false;
+    cancelAnimationFrame(raf);
+    setLabel('paused');
+    setHint('click the plant or timer to resume');
+    syncUi();
+    updateDisplay();
+    renderPlant();
+  }
+  function togglePause() {
+    if (mode === 'idle') return;
+    if (running) pauseTimer(); else begin();
+  }
+  function startFocus() {
+    if (mode === 'focus' && running) { pauseTimer(); return; }
+    if (mode === 'focus' && left > 0 && left < total) { begin(); return; }
+    mode = 'focus';
+    total = FOCUS_MS;
+    left = FOCUS_MS;
+    begin();
+  }
+  function startBreak() {
+    mode = 'break';
+    total = BREAK_MS;
+    left = BREAK_MS;
+    begin();
+  }
+  function resetTimer() {
+    running = false;
+    cancelAnimationFrame(raf);
+    mode = 'idle';
+    total = FOCUS_MS;
+    left = FOCUS_MS;
+    displayMs = FOCUS_MS;
+    setLabel('ready to grow');
+    setHint('press start \u2014 the plant grows while you work');
+    syncUi();
+    updateDisplay();
+    renderPlant();
+  }
+  function complete() {
+    if (!running) return;
+    running = false;
+    cancelAnimationFrame(raf);
+    left = 0;
+    displayMs = 0;
+    if (mode === 'focus') {
+      stage = Math.min(stage + 1, MAX_STAGE);
+      sessions++;
+      renderStreak();
+      mode = 'idle';
+      renderPlant();
+      replayClass(beamEl, 'on');
+      replayClass(swayG, 'sway-once');
+      chime('focus');
+      setLabel('session complete');
+      setHint('well grown \u2014 a new leaf for the fig');
+    } else {
+      mode = 'idle';
+      renderPlant();
+      chime('break');
+      setLabel('break over');
+      setHint('ready for another round of light');
+    }
+    total = FOCUS_MS;
+    left = FOCUS_MS;
+    syncUi();
+    updateDisplay();
+  }
+
+  let audioCtx = null;
+  function chime(kind) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t0 = audioCtx.currentTime + 0.02;
+      const notes = kind === 'focus' ? [523.25, 659.25, 783.99] : [587.33, 440];
+      notes.forEach((f, i) => {
+        const o = audioCtx.createOscillator();
+        const gn = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const t = t0 + i * 0.22;
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.exponentialRampToValueAtTime(0.1, t + 0.04);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+        o.connect(gn);
+        gn.connect(audioCtx.destination);
+        o.start(t);
+        o.stop(t + 1.2);
+      });
+    } catch (e) { /* audio is a bonus */ }
+  }
+
+  btnStart.addEventListener('click', startFocus);
+  btnBreak.addEventListener('click', startBreak);
+  btnReset.addEventListener('click', resetTimer);
+  timerbox.addEventListener('click', togglePause);
+  terrarium.addEventListener('click', togglePause);
+  addEventListener('keydown', e => {
+    if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      togglePause();
+    }
+  });
+  setInterval(() => {
+    if (running && document.hidden) {
+      left = endAt - performance.now();
+      if (left <= 0) complete();
+      else { displayMs = left; updateDisplay(); renderPlant(); }
+    }
+  }, 1000);
+
+  renderStreak();
+  resetTimer();
+})();
+</script>
+</body>
+</html>

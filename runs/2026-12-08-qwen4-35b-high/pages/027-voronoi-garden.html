@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voronoi Garden</title>
+<style>
+  :root{
+    --panel-bg: rgba(20,52,59,.72);
+    --panel-line: rgba(233,241,236,.22);
+    --ink: #e9f1ec;
+    --ink-dim: rgba(233,241,236,.62);
+    --accent: #e0a33c;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    overflow:hidden;
+    background:#14343b;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select:none; user-select:none;
+    touch-action:none;
+  }
+  #field{
+    position:fixed; inset:0;
+    width:100%; height:100%;
+    display:block;
+    cursor:crosshair;
+  }
+  #panel{
+    position:fixed; top:14px; left:14px;
+    width:min(240px, calc(100vw - 28px));
+    padding:14px 16px 12px;
+    color:var(--ink);
+    background:var(--panel-bg);
+    border:1px solid var(--panel-line);
+    border-radius:12px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow:0 8px 28px rgba(0,0,0,.28);
+    z-index:2;
+  }
+  #panel h1{
+    margin:0 0 2px;
+    font-size:15px;
+    font-weight:650;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+  }
+  #panel .sub{
+    margin:0 0 10px;
+    font-size:11.5px;
+    color:var(--ink-dim);
+    letter-spacing:.04em;
+  }
+  .count{
+    display:flex; align-items:baseline; gap:8px;
+    margin-bottom:12px;
+  }
+  .count b{
+    font-size:26px;
+    font-weight:700;
+    color:var(--accent);
+    font-variant-numeric:tabular-nums;
+    line-height:1;
+  }
+  .count span{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.12em;
+    color:var(--ink-dim);
+  }
+  .row{ display:flex; gap:8px; margin-bottom:10px; }
+  button{
+    flex:1;
+    appearance:none;
+    font:inherit;
+    font-size:12.5px;
+    font-weight:600;
+    letter-spacing:.06em;
+    padding:8px 10px;
+    color:var(--ink);
+    background:rgba(233,241,236,.08);
+    border:1px solid var(--panel-line);
+    border-radius:8px;
+    cursor:pointer;
+    transition:background .18s ease, border-color .18s ease, transform .1s ease;
+  }
+  button:hover{ background:rgba(233,241,236,.16); border-color:rgba(233,241,236,.4); }
+  button:active{ transform:translateY(1px); }
+  button.accent{ color:#14343b; background:var(--accent); border-color:transparent; }
+  button.accent:hover{ filter:brightness(1.08); }
+  .hint{
+    margin:0;
+    font-size:11px;
+    line-height:1.6;
+    color:var(--ink-dim);
+  }
+  .hint i{ font-style:normal; color:var(--ink); font-weight:600; }
+  @media (max-width:400px){
+    #panel{ padding:12px 13px 10px; }
+    #panel h1{ font-size:13.5px; }
+    .count b{ font-size:22px; }
+    .hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+<aside id="panel">
+  <h1>Voronoi Garden</h1>
+  <p class="sub">a hydrological diagram</p>
+  <div class="count"><b id="count">0</b><span>sites</span></div>
+  <div class="row">
+    <button id="rain" class="accent">Rain</button>
+    <button id="flip">Night</button>
+    <button id="clear" title="Clear the field">Clear</button>
+  </div>
+  <p class="hint"><i>click</i> plant a site &nbsp;·&nbsp; <i>drag</i> move it<br><i>double-click</i> uproot nearest &nbsp;·&nbsp; <i>rain</i> seeds twelve</p>
+</aside>
+<script>
+(function(){
+  "use strict";
+  var canvas = document.getElementById("field");
+  var ctx = canvas.getContext("2d");
+  var countEl = document.getElementById("count");
+  var MAX_SITES = 160;
+  var W = 0, H = 0, DPR = 1;
+
+  var PALETTES = [
+    { // day
+      name:"Day",
+      bgTop:"#14343b", bgBottom:"#0e2a30",
+      deep:"#14343b", mid:"#2f6f6a", shallow:"#8fb8ad", foam:"#e9f1ec",
+      marker:"#e0a33c",
+      panelBg:"rgba(20,52,59,.72)", line:"rgba(233,241,236,.22)",
+      ink:"#e9f1ec", inkDim:"rgba(233,241,236,.62)",
+      seamAlpha:.5, glow:"rgba(233,241,236,.9)"
+    },
+    { // night
+      name:"Night",
+      bgTop:"#070d18", bgBottom:"#04080f",
+      deep:"#081120", mid:"#16404a", shallow:"#41736c", foam:"#cfe3da",
+      marker:"#e0a33c",
+      panelBg:"rgba(7,13,24,.76)", line:"rgba(207,227,218,.18)",
+      ink:"#cfe3da", inkDim:"rgba(207,227,218,.55)",
+      seamAlpha:.62, glow:"rgba(160,220,205,.95)"
+    }
+  ];
+  var palIndex = 0;
+
+  function hexRgb(h){
+    return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+  }
+  function mix(a,b,t){
+    var A = hexRgb(a), B = hexRgb(b);
+    return "rgb(" + Math.round(A[0]+(B[0]-A[0])*t) + "," +
+                    Math.round(A[1]+(B[1]-A[1])*t) + "," +
+                    Math.round(A[2]+(B[2]-A[2])*t) + ")";
+  }
+  function rgba(h,a){
+    var c = hexRgb(h);
+    return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+  }
+  function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  var sites = [];   // {bx,by,x,y,ph,sp,amp,born}
+  var cells = [];   // polygons in draw-space
+  var pairs = [];   // adjacency {a,b,len}
+  var t0 = performance.now();
+  var now = 0;
+
+  function pal(){ return PALETTES[palIndex]; }
+
+  function resize(){
+    var ow = W, oh = H;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    if (ow > 0 && oh > 0 && sites.length){
+      var sx = W/ow, sy = H/oh;
+      for (var i=0;i<sites.length;i++){
+        sites[i].bx *= sx; sites[i].by *= sy;
+        sites[i].x *= sx; sites[i].y *= sy;
+      }
+    }
+  }
+
+  function addSite(x,y){
+    if (sites.length >= MAX_SITES) return null;
+    var s = {
+      bx:x, by:y, x:x, y:y,
+      ph: Math.random()*Math.PI*2,
+      sp: .25 + Math.random()*.35,
+      amp: 2 + Math.random()*3.5,
+      born: now
+    };
+    sites.push(s);
+    return s;
+  }
+
+  function rain(n){
+    var m = Math.min(18, Math.min(W,H)*.04);
+    for (var i=0;i<n;i++){
+      addSite(m + Math.random()*(W-2*m), m + Math.random()*(H-2*m));
+    }
+  }
+
+  function removeNearest(x,y){
+    if (!sites.length) return;
+    var best = -1, bd = Infinity;
+    for (var i=0;i<sites.length;i++){
+      var dx = sites[i].x-x, dy = sites[i].y-y;
+      var d = dx*dx+dy*dy;
+      if (d < bd){ bd = d; best = i; }
+    }
+    if (best >= 0) sites.splice(best,1);
+  }
+
+  function siteAt(x,y,r){
+    var best = -1, bd = r*r;
+    for (var i=0;i<sites.length;i++){
+      var dx = sites[i].x-x, dy = sites[i].y-y;
+      var d = dx*dx+dy*dy;
+      if (d < bd){ bd = d; best = i; }
+    }
+    return best;
+  }
+
+  // --- Voronoi via half-plane clipping -------------------------------
+  function clipHalf(poly, a, b){
+    var nx = b.x-a.x, ny = b.y-a.y;
+    var mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
+    var out = [], n = poly.length;
+    for (var k=0;k<n;k++){
+      var p = poly[k], q = poly[(k+1)%n];
+      var sp = (p[0]-mx)*nx + (p[1]-my)*ny;
+      var sq = (q[0]-mx)*nx + (q[1]-my)*ny;
+      if (sp <= 0) out.push(p);
+      if ((sp < 0 && sq > 0) || (sp > 0 && sq < 0)){
+        var t = sp/(sp-sq);
+        out.push([p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t]);
+      }
+    }
+    return out;
+  }
+
+  function polygonArea(poly){
+    var a = 0;
+    for (var i=0;i<poly.length;i++){
+      var p = poly[i], q = poly[(i+1)%poly.length];
+      a += p[0]*q[1] - q[0]*p[1];
+    }
+    return Math.abs(a)/2;
+  }
+
+  function computeField(){
+    cells.length = 0;
+    pairs.length = 0;
+    var n = sites.length;
+    if (!n) return;
+    var seen = {};
+    for (var i=0;i<n;i++){
+      var poly = [[-2,2],[W+2,2],[W+2,H+2],[-2,H+2]];
+      for (var j=0;j<n;j++){
+        if (j === i) continue;
+        poly = clipHalf(poly, sites[i], sites[j]);
+        if (poly.length < 3) break;
+      }
+      cells.push(poly);
+      // adjacency: edges that lie on a bisector
+      if (poly.length < 3) continue;
+      for (var e=0;e<poly.length;e++){
+        var p = poly[e], q = poly[(e+1)%poly.length];
+        var emx = (p[0]+q[0])/2, emy = (p[1]+q[1])/2;
+        if (emx <= 0 || emx >= W || emy <= 0 || emy >= H) continue;
+        var bestJ = -1, bd = 1;
+        for (var k=0;k<n;k++){
+          if (k === i) continue;
+          var nx = sites[k].x - sites[i].x, ny = sites[k].y - sites[i].y;
+          var len = Math.sqrt(nx*nx+ny*ny) || 1;
+          var mx = (sites[i].x+sites[k].x)/2, my = (sites[i].y+sites[k].y)/2;
+          var d = Math.abs((emx-mx)*nx + (emy-my)*ny) / len;
+          if (d < bd){ bd = d; bestJ = k; }
+        }
+        if (bestJ >= 0 && bd < .75){
+          var key = i < bestJ ? i+"_"+bestJ : bestJ+"_"+i;
+          if (!seen[key]){
+            seen[key] = 1;
+            var dx = sites[i].x-sites[bestJ].x, dy = sites[i].y-sites[bestJ].y;
+            pairs.push({a:i, b:bestJ, len:Math.sqrt(dx*dx+dy*dy)});
+          }
+        }
+      }
+    }
+  }
+
+  // --- drawing ---------------------------------------------------------
+  function draw(){
+    var P = pal();
+    var bg = ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0, P.bgTop);
+    bg.addColorStop(1, P.bgBottom);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,W,H);
+
+    var n = sites.length;
+    if (!n) return;
+    var avgArea = (W*H)/n;
+
+    // cells: depth-of-water radial shading
+    for (var i=0;i<n;i++){
+      var poly = cells[i];
+      if (poly.length < 3) continue;
+      var s = sites[i];
+      var area = polygonArea(poly);
+      var d = clamp01(1 - area/(1.7*avgArea));      // small cell -> deep water
+      var r = Math.sqrt(area/Math.PI)*1.6 + 8;
+      var g = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,r);
+      g.addColorStop(0, mix(P.mid, P.deep, .18 + .8*d));
+      g.addColorStop(.62, mix(P.mid, P.deep, .35*d));
+      g.addColorStop(1, mix(P.shallow, P.foam, .22*(1-d)));
+      ctx.beginPath();
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (var v=1;v<poly.length;v++) ctx.lineTo(poly[v][0], poly[v][1]);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    // root lines: dashed seams between neighbouring sites
+    ctx.save();
+    ctx.strokeStyle = rgba(P.foam, .8);
+    ctx.lineWidth = .8;
+    ctx.setLineDash([2,6]);
+    var reach = Math.min(W,H)*.6;
+    for (var pi=0; pi<pairs.length; pi++){
+      var pr = pairs[pi];
+      var a = sites[pr.a], b = sites[pr.b];
+      var al = .42 * clamp01(1 - pr.len/reach) + .06;   // tighter cells, stronger roots
+      ctx.strokeStyle = rgba(P.foam, al);
+      ctx.lineDashOffset = -now*.004 + pi*3;
+      var mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
+      var dx = b.x-a.x, dy = b.y-a.y;
+      var L = Math.sqrt(dx*dx+dy*dy) || 1;
+      var sag = Math.min(14, L*.06);
+      ctx.beginPath();
+      ctx.moveTo(a.x,a.y);
+      ctx.quadraticCurveTo(mx - dy/L*sag, my + dx/L*sag, b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // glowing cell seams
+    ctx.save();
+    ctx.shadowColor = P.glow;
+    ctx.shadowBlur = 7;
+    ctx.strokeStyle = rgba(P.foam, P.seamAlpha);
+    ctx.lineWidth = 1.1;
+    ctx.lineJoin = "round";
+    for (var c=0;c<n;c++){
+      var cp = cells[c];
+      if (cp.length < 3) continue;
+      ctx.beginPath();
+      ctx.moveTo(cp[0][0], cp[0][1]);
+      for (var w=1;w<cp.length;w++) ctx.lineTo(cp[w][0], cp[w][1]);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // site markers
+    for (var m=0;m<n;m++){
+      var st = sites[m];
+      var age = clamp01((now - st.born)/600);
+      var ease = 1 - Math.pow(1-age, 3);
+      ctx.save();
+      ctx.shadowColor = rgba(P.marker,.9);
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, 3.2 + 2.6*ease, 0, Math.PI*2);
+      ctx.fillStyle = P.marker;
+      ctx.fill();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, 6.5 + 2*ease, 0, Math.PI*2);
+      ctx.strokeStyle = rgba(P.marker, .45*(1-age*.6));
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  function frame(ts){
+    now = ts - t0;
+    var t = now*.001;
+    for (var i=0;i<sites.length;i++){
+      var s = sites[i];
+      s.x = s.bx + Math.sin(t*s.sp + s.ph)*s.amp;
+      s.y = s.by + Math.cos(t*s.sp*.83 + s.ph*1.7)*s.amp*.8;
+    }
+    computeField();
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // --- interaction -------------------------------------------------------
+  var dragIdx = -1, dragMoved = false;
+  var lastTap = null, tapTimer = null;
+
+  function localXY(ev){
+    var r = canvas.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  }
+
+  canvas.addEventListener("pointerdown", function(ev){
+    var xy = localXY(ev);
+    dragMoved = false;
+    var idx = siteAt(xy[0], xy[1], 22);
+    if (idx >= 0){
+      dragIdx = idx;
+      canvas.setPointerCapture(ev.pointerId);
+      canvas.style.cursor = "grabbing";
+    }
+  });
+
+  canvas.addEventListener("pointermove", function(ev){
+    if (dragIdx < 0) return;
+    var xy = localXY(ev);
+    var s = sites[dragIdx];
+    var nx = Math.max(2, Math.min(W-2, xy[0]));
+    var ny = Math.max(2, Math.min(H-2, xy[1]));
+    if (Math.abs(nx-s.bx) > 2 || Math.abs(ny-s.by) > 2) dragMoved = true;
+    s.bx = nx; s.by = ny;
+    s.x = nx; s.y = ny;
+  });
+
+  canvas.addEventListener("pointerup", function(ev){
+    var xy = localXY(ev);
+    if (dragIdx >= 0){
+      var wasDrag = dragMoved;
+      dragIdx = -1;
+      canvas.style.cursor = "crosshair";
+      return;
+    }
+    var tapT = performance.now();
+    if (lastTap && tapT - lastTap.t < 320 &&
+        Math.hypot(xy[0]-lastTap.x, xy[1]-lastTap.y) < 24){
+      // double click: uproot nearest
+      if (tapTimer){ clearTimeout(tapTimer); tapTimer = null; }
+      removeNearest(xy[0], xy[1]);
+      lastTap = null;
+      return;
+    }
+    lastTap = {t:tapT, x:xy[0], y:xy[1]};
+    if (tapTimer) clearTimeout(tapTimer);
+    tapTimer = setTimeout(function(){
+      tapTimer = null;
+      addSite(xy[0], xy[1]);
+    }, 300);
+  });
+
+  canvas.addEventListener("pointercancel", function(){ dragIdx = -1; });
+
+  document.getElementById("rain").addEventListener("click", function(){
+    rain(12);
+  });
+  document.getElementById("clear").addEventListener("click", function(){
+    sites.length = 0;
+  });
+  document.getElementById("flip").addEventListener("click", function(){
+    palIndex = (palIndex+1) % PALETTES.length;
+    applyPalette();
+  });
+
+  function applyPalette(){
+    var P = pal();
+    var root = document.documentElement.style;
+    root.setProperty("--panel-bg", P.panelBg);
+    root.setProperty("--panel-line", P.line);
+    root.setProperty("--ink", P.ink);
+    root.setProperty("--ink-dim", P.inkDim);
+    root.setProperty("--accent", P.marker);
+    document.body.style.background = P.bgTop;
+    document.getElementById("flip").textContent = PALETTES[(palIndex+1)%PALETTES.length].name;
+  }
+
+  // readout
+  var lastCount = -1;
+  setInterval(function(){
+    if (sites.length !== lastCount){
+      lastCount = sites.length;
+      countEl.textContent = lastCount;
+    }
+  }, 120);
+
+  window.addEventListener("resize", resize);
+  resize();
+  applyPalette();
+  rain(14);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

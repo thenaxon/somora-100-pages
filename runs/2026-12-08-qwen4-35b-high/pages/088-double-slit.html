@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Double Slit · 088</title>
+<style>
+  :root{
+    --lab:#0a0d12; --beam:#35e0c8; --part:#e8c15a;
+    --screen:#141a22; --fringe:#7fb2ff;
+    --line:#1d2938; --ink:#c7d6e2; --dim:#5c6f80;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--lab);color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+  body{min-height:100vh;display:flex;justify-content:center;padding:18px 14px 34px}
+  .lab{width:100%;max-width:1180px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 2px 12px}
+  h1{font-size:13px;letter-spacing:.42em;color:var(--beam);font-weight:600;white-space:nowrap}
+  .sub{font-size:11px;color:var(--dim);letter-spacing:.08em;text-align:right}
+  .idx{color:var(--part);margin-left:8px}
+  .stage{position:relative;height:clamp(250px,44vh,470px);border:1px solid var(--line);
+    border-radius:10px;overflow:hidden;
+    background:radial-gradient(130% 100% at 50% -10%, #0e1522 0%, var(--lab) 60%)}
+  canvas{display:block;width:100%;height:100%;cursor:crosshair}
+  .bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px;
+    padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#0c111a}
+  button{font:inherit;font-size:12px;font-weight:700;letter-spacing:.2em;color:#06231f;
+    background:var(--beam);border:0;border-radius:6px;padding:9px 20px;cursor:pointer;
+    touch-action:manipulation;transition:filter .15s,transform .05s}
+  button:hover{filter:brightness(1.15)}
+  button:active{transform:translateY(1px)}
+  #reset{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:400}
+  #reset:hover{border-color:var(--dim);filter:none}
+  .ctl{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--dim);letter-spacing:.12em}
+  .ctl output{color:var(--ink);min-width:52px;text-align:right;font-size:11px}
+  input[type=range]{accent-color:var(--beam);width:120px;height:18px}
+  .switch{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--dim);
+    letter-spacing:.12em;cursor:pointer;user-select:none;position:relative}
+  .switch input{position:absolute;opacity:0;pointer-events:none}
+  .track{width:38px;height:20px;border-radius:20px;background:#16202e;border:1px solid var(--line);
+    position:relative;transition:background .25s,border-color .25s;flex:none}
+  .knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:var(--dim);transition:transform .25s,background .25s}
+  .switch input:checked + .track{background:rgba(53,224,200,.14);border-color:var(--beam)}
+  .switch input:checked + .track .knob{transform:translateX(18px);background:var(--beam)}
+  .switch input:focus-visible ~ .track{outline:1px solid var(--beam);outline-offset:2px}
+  .stats{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:11px;padding:0 4px;
+    font-size:11px;color:var(--dim);letter-spacing:.14em}
+  .stats b{color:var(--part);font-weight:600;margin-left:7px}
+  #sMode{color:var(--beam)}
+  .note{margin-top:9px;font-size:11px;color:var(--dim);letter-spacing:.04em;padding:0 4px;line-height:1.6}
+  .note em{color:#8fa8bc;font-style:normal}
+  @media (max-width:600px){
+    h1{letter-spacing:.28em}
+    input[type=range]{width:88px}
+    .bar{gap:10px 14px}
+    .sub{letter-spacing:.02em}
+  }
+</style>
+</head>
+<body>
+<main class="lab">
+  <header>
+    <h1>DOUBLE&nbsp;SLIT</h1>
+    <p class="sub">single particles · two paths · one pattern<span class="idx">088</span></p>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Double slit experiment simulation"></canvas>
+  </div>
+
+  <div class="bar">
+    <button id="fire" type="button">FIRE</button>
+    <label class="ctl">RATE
+      <input type="range" id="rate" min="2" max="120" step="1" value="16" aria-label="fire rate, particles per second">
+      <output id="rateV">16/s</output>
+    </label>
+    <label class="ctl">BATCH
+      <input type="range" id="batch" min="1" max="1000" step="1" value="120" aria-label="particles per batch">
+      <output id="batchV">120</output>
+    </label>
+    <label class="switch" title="switch on the which-path detector">
+      <input type="checkbox" id="det">
+      <span class="track"><span class="knob"></span></span>
+      <span>DETECTOR&nbsp;<span id="detState" style="color:var(--dim)">OFF</span></span>
+    </label>
+    <button id="reset" type="button">RESET</button>
+  </div>
+
+  <div class="stats">
+    <span>FIRED<b id="sFired">0</b></span>
+    <span>LANDED<b id="sLanded">0</b></span>
+    <span>QUEUED<b id="sQueue">0</b></span>
+    <span>MODE<b id="sMode">UNOBSERVED</b></span>
+  </div>
+
+  <p class="note"><em>hover the screen</em> to read local density — the interference pattern writes itself one dot at a time. toggle the detector mid-run and watch the fringes collapse into two bands.</p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const stage = document.getElementById('stage');
+  const acc = document.createElement('canvas');
+  const actx = acc.getContext('2d');
+  const $ = id => document.getElementById(id);
+  const fireBtn = $('fire'), resetBtn = $('reset');
+  const rateIn = $('rate'), batchIn = $('batch'), detIn = $('det');
+  const rateOut = $('rateV'), batchOut = $('batchV'), detState = $('detState');
+  const sFired = $('sFired'), sLanded = $('sLanded'), sQueue = $('sQueue'), sMode = $('sMode');
+
+  const MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  const BINS = 256;
+  const hist = new Float64Array(BINS);
+
+  let W = 0, H = 0, dpr = 1, G = null;
+  let cdfWave = null, cdfWhich = null;
+  let particles = [];
+  let queue = 0, emitAcc = 0, fired = 0, landed = 0;
+  let fading = false, fadeLevel = 0;
+  let mouse = null;
+  let tPrev = performance.now();
+
+  /* ---------- sprites ---------- */
+  function makeSprite(mid){
+    const s = document.createElement('canvas');
+    s.width = s.height = 32;
+    const c = s.getContext('2d');
+    const g = c.createRadialGradient(16,16,0,16,16,16);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.22, mid);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(0,0,32,32);
+    return s;
+  }
+  const dotSprite = makeSprite('rgba(127,178,255,0.55)');
+  const flySprite = makeSprite('rgba(232,193,90,0.65)');
+
+  /* ---------- geometry & distributions ---------- */
+  function geom(){
+    const xs = W * 0.085, yc = H * 0.5, xb = W * 0.46, xr = W * 0.925;
+    const s = H * 0.115;
+    const gh = Math.max(8, H * 0.045);
+    const sw = Math.min(64, Math.max(26, W * 0.055));
+    const half = H * 0.46;
+    const proj = s * (xr - xs) / (xb - xs);
+    return { xs, yc, xb, xr, s, gh, sw, half, proj, uBand: Math.min(0.92, proj / half) };
+  }
+
+  function buildCdf(which){
+    const M = 1024;
+    const cdf = new Float64Array(M + 1);
+    let sum = 0;
+    for (let i = 0; i <= M; i++){
+      const u = -1 + 2 * i / M;
+      let I;
+      if (which){
+        const c = G.uBand, w = 0.15;
+        const d1 = (u - c) / w, d2 = (u + c) / w;
+        I = Math.exp(-d1*d1) + Math.exp(-d2*d2) + 0.0025;
+      } else {
+        const env = Math.exp(-u * u * 2.1);
+        const fr = Math.cos(Math.PI * 6.5 * u);
+        I = env * fr * fr + 0.003;
+      }
+      sum += I;
+      cdf[i] = sum;
+    }
+    for (let i = 0; i <= M; i++) cdf[i] /= sum;
+    return cdf;
+  }
+
+  function sampleCdf(cdf){
+    const r = Math.random() * cdf[cdf.length - 1];
+    let lo = 0, hi = cdf.length - 1;
+    while (lo < hi){
+      const m = (lo + hi) >> 1;
+      if (cdf[m] < r) lo = m + 1; else hi = m;
+    }
+    return -1 + 2 * lo / (cdf.length - 1);
+  }
+
+  /* ---------- particles ---------- */
+  function spawn(){
+    const which = detIn.checked;
+    const slit = Math.random() < 0.5 ? 1 : -1;
+    const u = sampleCdf(which ? cdfWhich : cdfWave);
+    const ty = G.yc + u * G.half;
+    const tx = G.xr + (Math.random() - 0.5) * G.sw * 0.55;
+    const sx = G.xs + 15, sy = G.yc;
+    const px = G.xb, py = G.yc + slit * G.s;
+    const speed = Math.max(520, Math.min(W, 1000) * 1.15);
+    const d1 = Math.hypot(px - sx, py - sy);
+    const d2 = Math.hypot(tx - px, ty - py);
+    particles.push({
+      sx, sy, px, py, tx, ty,
+      dur1: d1 / speed, dur2: d2 / speed,
+      t: 0, x: sx, y: sy, lx: sx, ly: sy, which, slit
+    });
+  }
+
+  function land(p){
+    const sz = 4.5 + Math.random() * 3;
+    actx.drawImage(dotSprite, p.tx - sz/2, p.ty - sz/2, sz, sz);
+    const b = Math.max(0, Math.min(BINS - 1,
+      Math.floor((p.ty - (G.yc - G.half)) / (2 * G.half) * BINS)));
+    hist[b]++;
+    landed++;
+  }
+
+  function pos(p){
+    if (p.t <= p.dur1){
+      const k = p.t / p.dur1;
+      return { x: p.sx + (p.px - p.sx) * k, y: p.sy + (p.py - p.sy) * k };
+    }
+    const k = Math.min(1, (p.t - p.dur1) / p.dur2);
+    return { x: p.px + (p.tx - p.px) * k, y: p.py + (p.ty - p.py) * k };
+  }
+
+  /* ---------- fade (fringe collapse) ---------- */
+  function applyFade(){
+    if (!fading) return;
+    const a = 0.055;
+    actx.save();
+    actx.setTransform(1, 0, 0, 1, 0, 0);
+    actx.globalCompositeOperation = 'destination-out';
+    actx.fillStyle = 'rgba(0,0,0,' + a + ')';
+    actx.fillRect(0, 0, acc.width, acc.height);
+    actx.restore();
+    for (let i = 0; i < BINS; i++) hist[i] *= 1 - a;
+    fadeLevel *= 1 - a;
+    if (fadeLevel < 0.03) fading = false;
+  }
+
+  /* ---------- drawing ---------- */
+  function rr(c, x, y, w, h, r){
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function draw(now){
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const g = G, det = detIn.checked;
+
+    /* screen strip */
+    rr(ctx, g.xr - g.sw/2, g.yc - g.half, g.sw, g.half * 2, 6);
+    ctx.fillStyle = '#141a22';
+    ctx.fill();
+    ctx.strokeStyle = '#22303f';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    /* ruler ticks */
+    ctx.strokeStyle = 'rgba(92,111,128,0.35)';
+    for (let i = 1; i < 8; i++){
+      const y = g.yc - g.half + (g.half * 2) * i / 8;
+      ctx.beginPath();
+      ctx.moveTo(g.xr - g.sw/2 + 2, y);
+      ctx.lineTo(g.xr - g.sw/2 + (i === 4 ? 9 : 5), y);
+      ctx.stroke();
+    }
+
+    /* accumulated pattern */
+    ctx.drawImage(acc, 0, 0, W, H);
+
+    /* guide beams */
+    ctx.save();
+    ctx.strokeStyle = 'rgba(53,224,200,0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(g.xs + 15, g.yc); ctx.lineTo(g.xb, g.yc - g.s);
+    ctx.moveTo(g.xs + 15, g.yc); ctx.lineTo(g.xb, g.yc + g.s);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(53,224,200,0.22)';
+    ctx.setLineDash([3, 7]);
+    ctx.lineDashOffset = -now * 26;
+    ctx.beginPath();
+    ctx.moveTo(g.xs + 15, g.yc); ctx.lineTo(g.xb - 3, g.yc);
+    ctx.stroke();
+    ctx.restore();
+
+    /* barrier */
+    const bw = Math.max(6, W * 0.008);
+    ctx.fillStyle = '#1b2634';
+    ctx.strokeStyle = '#2a3a4d';
+    const segs = [
+      [0, g.yc - g.s - g.gh/2],
+      [g.yc - g.s + g.gh/2, g.yc + g.s - g.gh/2],
+      [g.yc + g.s + g.gh/2, H]
+    ];
+    for (const [y0, y1] of segs){
+      if (y1 <= y0) continue;
+      ctx.fillRect(g.xb - bw/2, y0, bw, y1 - y0);
+      ctx.strokeRect(g.xb - bw/2 + .5, y0 + .5, bw - 1, y1 - y0 - 1);
+    }
+
+    /* detector markers */
+    if (det){
+      const pulse = 0.55 + 0.45 * Math.sin(now * 4.2);
+      for (const sgn of [-1, 1]){
+        const y = g.yc + sgn * g.s;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(53,224,200,' + (0.35 + 0.3 * pulse) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(g.xb, y, g.gh * 0.95, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(53,224,200,' + (0.5 + 0.4 * pulse) + ')';
+        ctx.beginPath();
+        ctx.arc(g.xb + bw/2 + 7, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    /* source */
+    rr(ctx, g.xs - 17, g.yc - 11, 27, 22, 4);
+    ctx.fillStyle = '#131c28';
+    ctx.fill();
+    ctx.strokeStyle = '#2a3a4d';
+    ctx.stroke();
+    ctx.fillStyle = '#35e0c8';
+    ctx.fillRect(g.xs + 8, g.yc - 3, 8, 6);
+    if (queue > 0){
+      const pu = 0.5 + 0.5 * Math.sin(now * 7);
+      ctx.strokeStyle = 'rgba(232,193,90,' + (0.25 + 0.4 * pu) + ')';
+      ctx.beginPath();
+      ctx.arc(g.xs + 14, g.yc, 9 + 4 * pu, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    /* labels */
+    if (W > 620){
+      ctx.font = '9px ' + MONO;
+      ctx.fillStyle = 'rgba(92,111,128,0.8)';
+      ctx.textAlign = 'center';
+      ctx.fillText('SOURCE', g.xs, g.yc + 30);
+      ctx.fillText('BARRIER', g.xb, H - 10);
+      ctx.fillText('SCREEN', g.xr, g.yc - g.half - 10);
+      ctx.textAlign = 'left';
+    }
+
+    /* particles in flight */
+    for (const p of particles){
+      const q = pos(p);
+      p.x = q.x; p.y = q.y;
+      ctx.strokeStyle = p.which ? 'rgba(53,224,200,0.35)' : 'rgba(232,193,90,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.lx, p.ly);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.drawImage(flySprite, p.x - 5, p.y - 5, 10, 10);
+      p.lx = p.x; p.ly = p.y;
+    }
+
+    /* idle hint */
+    if (fired === 0 && queue === 0 && particles.length === 0){
+      ctx.font = '11px ' + MONO;
+      ctx.fillStyle = 'rgba(92,111,128,' + (0.55 + 0.3 * Math.sin(now * 2)) + ')';
+      ctx.textAlign = 'center';
+      ctx.fillText('PRESS FIRE TO EMIT PARTICLES', (g.xb + g.xr) / 2, g.yc - 4);
+      ctx.textAlign = 'left';
+    }
+
+    /* hover readout */
+    if (mouse && Math.abs(mouse.x - g.xr) < g.sw/2 + 20 &&
+        Math.abs(mouse.y - g.yc) < g.half + 12){
+      const my = Math.max(g.yc - g.half, Math.min(g.yc + g.half, mouse.y));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(127,178,255,0.55)';
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(g.xr - g.sw/2 - 14, my);
+      ctx.lineTo(g.xr + g.sw/2 + 6, my);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const b = Math.max(0, Math.min(BINS - 1,
+        Math.floor((my - (g.yc - g.half)) / (2 * g.half) * BINS)));
+      let tot = 0;
+      for (let i = 0; i < BINS; i++) tot += hist[i];
+      const avg = tot / BINS;
+      const n = hist[b];
+      const rho = avg > 0 ? n / avg : 0;
+      const uu = (my - g.yc) / g.half;
+      const lines = [
+        'y ' + (uu >= 0 ? '+' : '') + uu.toFixed(3),
+        'n ' + Math.round(n),
+        'rho ' + rho.toFixed(1) + 'x avg'
+      ];
+      ctx.font = '10px ' + MONO;
+      let wMax = 0;
+      for (const L of lines) wMax = Math.max(wMax, ctx.measureText(L).width);
+      const bxp = g.xr - g.sw/2 - 20 - wMax - 12;
+      const byp = Math.min(H - 52, Math.max(6, my - 24));
+      rr(ctx, bxp, byp, wMax + 20, 46, 5);
+      ctx.fillStyle = 'rgba(10,13,18,0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(53,224,200,0.4)';
+      ctx.stroke();
+      ctx.fillStyle = '#7fb2ff';
+      lines.forEach((L, i) => ctx.fillText(L, bxp + 10, byp + 15 + i * 13));
+      ctx.restore();
+    }
+  }
+
+  /* ---------- main loop ---------- */
+  function frame(nowMs){
+    requestAnimationFrame(frame);
+    if (!G) return;
+    const now = nowMs / 1000;
+    const dt = Math.min(0.05, (nowMs - tPrev) / 1000);
+    tPrev = nowMs;
+
+    if (queue > 0){
+      emitAcc += parseInt(rateIn.value, 10) * dt;
+      while (emitAcc >= 1 && queue > 0){
+        spawn();
+        queue--; fired++;
+        emitAcc -= 1;
+      }
+      if (queue === 0) emitAcc = 0;
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--){
+      const p = particles[i];
+      p.t += dt;
+      if (p.t >= p.dur1 + p.dur2){
+        land(p);
+        particles.splice(i, 1);
+      }
+    }
+
+    applyFade();
+    draw(now);
+
+    sFired.textContent = fired;
+    sLanded.textContent = landed;
+    sQueue.textContent = queue + particles.length;
+    sMode.textContent = detIn.checked ? 'OBSERVED' : 'UNOBSERVED';
+  }
+
+  /* ---------- resize ---------- */
+  function resize(){
+    const r = stage.getBoundingClientRect();
+    const nw = Math.max(1, Math.round(r.width));
+    const nh = Math.max(1, Math.round(r.height));
+    if (nw === W && nh === H && acc.width > 0) return;
+    let old = null;
+    if (acc.width > 0 && acc.height > 0){
+      old = document.createElement('canvas');
+      old.width = acc.width; old.height = acc.height;
+      old.getContext('2d').drawImage(acc, 0, 0);
+    }
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = nw; H = nh;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    acc.width = cv.width; acc.height = cv.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    actx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (old) actx.drawImage(old, 0, 0, W, H);
+    G = geom();
+    cdfWave = buildCdf(false);
+    cdfWhich = buildCdf(true);
+  }
+
+  /* ---------- controls ---------- */
+  fireBtn.addEventListener('click', () => {
+    queue += parseInt(batchIn.value, 10);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    queue = 0; emitAcc = 0; particles.length = 0;
+    fired = 0; landed = 0; fading = false; fadeLevel = 0;
+    hist.fill(0);
+    actx.save();
+    actx.setTransform(1, 0, 0, 1, 0, 0);
+    actx.clearRect(0, 0, acc.width, acc.height);
+    actx.restore();
+  });
+
+  rateIn.addEventListener('input', () => { rateOut.textContent = rateIn.value + '/s'; });
+  batchIn.addEventListener('input', () => { batchOut.textContent = batchIn.value; });
+
+  detIn.addEventListener('change', () => {
+    detState.textContent = detIn.checked ? 'ON' : 'OFF';
+    detState.style.color = detIn.checked ? 'var(--beam)' : 'var(--dim)';
+    fading = true;
+    fadeLevel = 1;
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && (e.target === document.body || e.target === cv)){
+      e.preventDefault();
+      fireBtn.click();
+    }
+  });
+
+  cv.addEventListener('pointermove', e => {
+    const r = cv.getBoundingClientRect();
+    mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+  });
+  cv.addEventListener('pointerleave', () => { mouse = null; });
+
+  /* ---------- boot ---------- */
+  rateOut.textContent = rateIn.value + '/s';
+  batchOut.textContent = batchIn.value;
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

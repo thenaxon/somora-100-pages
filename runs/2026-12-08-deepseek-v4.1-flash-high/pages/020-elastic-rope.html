@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5F5F5">
+<meta name="description" content="Elastic Rope — a Verlet cord on a pegboard you can pin, stretch, pluck and cut.">
+<title>Elastic Rope — 020</title>
+<style>
+  :root{
+    color-scheme:light;
+    --paper:#F5F5F5;
+    --ink:#111111;
+    --red:#FF4D4D;
+    --blue:#4D79FF;
+    --yellow:#FFD24D;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background-color:var(--paper);
+    background-image:radial-gradient(circle at center, rgba(17,17,17,.17) 1.55px, rgba(17,17,17,0) 1.85px);
+    background-size:30px 30px;
+    background-position:0 0;
+    color:var(--ink);
+    font-family:var(--mono);
+    overflow:hidden;
+    overscroll-behavior:none;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  body::after{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:2;
+    background:radial-gradient(130% 100% at 50% 42%, rgba(245,245,245,0) 55%, rgba(17,17,17,.055) 100%);
+  }
+  #board{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    z-index:1;
+    touch-action:none;
+  }
+  body[data-mode="peg"] #board{cursor:crosshair;}
+  body[data-mode="drag"] #board{cursor:grab;}
+  body[data-mode="cut"] #board{cursor:crosshair;}
+
+  .hud{
+    position:fixed;
+    z-index:3;
+    top:clamp(14px, 2.6vw, 26px);
+    left:clamp(14px, 2.6vw, 26px);
+    right:clamp(14px, 2.6vw, 26px);
+    top:max(clamp(14px, 2.6vw, 26px), env(safe-area-inset-top, 0px));
+    left:max(clamp(14px, 2.6vw, 26px), env(safe-area-inset-left, 0px));
+    right:max(clamp(14px, 2.6vw, 26px), env(safe-area-inset-right, 0px));
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:12px 22px;
+    flex-wrap:wrap;
+    pointer-events:none;
+  }
+  .ident{max-width:76vw;}
+  .kicker{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    margin-bottom:8px;
+    font-size:8.5px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(17,17,17,.6);
+    white-space:nowrap;
+  }
+  .kicker .chip{
+    display:inline-block;
+    width:8px;
+    height:8px;
+    background:var(--yellow);
+    border:1px solid var(--ink);
+    flex-shrink:0;
+  }
+  h1{
+    margin:0;
+    font-size:clamp(24px, 4.7vw, 46px);
+    line-height:.92;
+    letter-spacing:-.035em;
+    font-weight:700;
+    text-transform:uppercase;
+    white-space:nowrap;
+  }
+  h1 .dot{color:var(--red);}
+  .readouts{
+    display:flex;
+    align-items:flex-end;
+    gap:6px;
+    flex-wrap:wrap;
+  }
+  .readout{
+    border:1.5px solid var(--ink);
+    background:rgba(245,245,245,.9);
+    padding:5px 7px 6px;
+    min-width:62px;
+    box-shadow:2px 2px 0 rgba(17,17,17,.12);
+  }
+  .readout .lbl{
+    display:block;
+    margin-bottom:2px;
+    font-size:7px;
+    letter-spacing:.16em;
+    color:rgba(17,17,17,.55);
+    text-transform:uppercase;
+  }
+  .readout b{font-size:13px;font-weight:700;letter-spacing:.02em;}
+  .readout.strain{min-width:106px;}
+  .meter{
+    height:4px;
+    margin-top:5px;
+    background:rgba(17,17,17,.13);
+    overflow:hidden;
+  }
+  .meter i{
+    display:block;
+    width:0%;
+    height:100%;
+    background:var(--blue);
+    transition:width .09s linear, background-color .2s ease;
+  }
+
+  .edge{
+    position:fixed;
+    z-index:3;
+    right:clamp(10px, 1.4vw, 18px);
+    right:max(clamp(10px, 1.4vw, 18px), env(safe-area-inset-right, 0px));
+    top:50%;
+    transform:translateY(-50%);
+    writing-mode:vertical-rl;
+    font-size:8px;
+    letter-spacing:.28em;
+    text-transform:uppercase;
+    color:rgba(17,17,17,.34);
+    pointer-events:none;
+    display:none;
+  }
+
+  .tools{
+    position:fixed;
+    z-index:5;
+    left:50%;
+    bottom:14px;
+    bottom:max(14px, env(safe-area-inset-bottom, 0px));
+    transform:translateX(-50%);
+    width:min(94vw, 650px);
+    padding:8px;
+    background:var(--paper);
+    border:2px solid var(--ink);
+    box-shadow:5px 5px 0 var(--ink);
+  }
+  .tools-meta{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:0 2px 7px;
+    margin-bottom:7px;
+    border-bottom:1px dashed rgba(17,17,17,.28);
+    font-size:8px;
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:rgba(17,17,17,.62);
+  }
+  .meta-left{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-shrink:0;
+    color:var(--ink);
+    font-weight:700;
+  }
+  #modeDot{
+    width:7px;
+    height:7px;
+    background:var(--blue);
+    box-shadow:0 0 0 1px var(--ink);
+    flex-shrink:0;
+  }
+  body[data-mode="peg"] #modeDot{background:var(--yellow);}
+  body[data-mode="cut"] #modeDot{background:var(--red);}
+  #hint{
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    text-align:right;
+    font-size:7.5px;
+    letter-spacing:.1em;
+  }
+  .tool-grid{
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
+    gap:6px;
+  }
+  button.tool{
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:5px;
+    height:46px;
+    padding:0 4px;
+    overflow:hidden;
+    border:1.5px solid var(--ink);
+    background:rgba(245,245,245,.6);
+    color:var(--ink);
+    font-family:var(--mono);
+    font-size:10px;
+    font-weight:700;
+    letter-spacing:.11em;
+    text-transform:uppercase;
+    cursor:pointer;
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+    transition:background-color .12s ease, color .12s ease, transform .06s ease;
+  }
+  button.tool svg{
+    width:15px;
+    height:15px;
+    flex-shrink:0;
+    fill:none;
+    stroke:currentColor;
+    stroke-width:1.6;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+  }
+  button.tool:hover{background:rgba(17,17,17,.06);}
+  button.tool:active{transform:translateY(1px);}
+  button.tool.active{background:var(--ink);color:var(--paper);}
+  button.tool[data-mode="peg"].active svg{color:var(--yellow);}
+  button.tool[data-mode="drag"].active svg{color:var(--blue);}
+  button.tool[data-mode="cut"].active svg{color:var(--red);}
+  button.tool.reset svg{color:var(--red);}
+  button.tool.reset:hover{background:var(--red);color:var(--ink);}
+  button.tool.reset:hover svg{color:var(--ink);}
+  button.tool:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+
+  @media (min-width:980px){
+    .edge{display:block;}
+  }
+  @media (max-width:720px){
+    .hud{flex-direction:column;align-items:flex-start;gap:10px;}
+    .ident{max-width:100%;}
+    .kicker{font-size:7.5px;margin-bottom:6px;}
+  }
+  @media (max-width:400px){
+    .tools{padding:6px;box-shadow:4px 4px 0 var(--ink);}
+    .tools-meta{font-size:7px;padding-bottom:6px;margin-bottom:6px;}
+    #hint{font-size:6.8px;letter-spacing:.08em;}
+    button.tool{height:42px;gap:4px;font-size:9px;letter-spacing:.08em;}
+    button.tool svg{width:13px;height:13px;}
+    .readout{min-width:56px;padding:4px 6px 5px;}
+    .readout.strain{min-width:94px;}
+  }
+</style>
+</head>
+<body data-mode="drag">
+<canvas id="board" aria-hidden="true"></canvas>
+
+<header class="hud">
+  <div class="ident">
+    <div class="kicker"><span class="chip" aria-hidden="true"></span>WORKSHOP / PIECE 020</div>
+    <h1>ELASTIC ROPE<span class="dot">.</span></h1>
+  </div>
+  <div class="readouts" aria-hidden="true">
+    <div class="readout"><span class="lbl">NODES</span><b id="rNodes">000</b></div>
+    <div class="readout"><span class="lbl">PEGS</span><b id="rPegs">00</b></div>
+    <div class="readout strain">
+      <span class="lbl">STRAIN</span>
+      <b id="rStrain">0%</b>
+      <div class="meter"><i id="rMeter"></i></div>
+    </div>
+  </div>
+</header>
+
+<div class="edge" aria-hidden="true">MK.II / DO NOT OVER-TENSION / BENCH 020</div>
+
+<div class="tools" role="toolbar" aria-label="Rope tools">
+  <div class="tools-meta">
+    <span class="meta-left"><i id="modeDot" aria-hidden="true"></i><span id="modeLabel">DRAG</span>&nbsp;MODE</span>
+    <span id="hint">DRAG CORD TO STRETCH / SHIFT + DRAG CUTS</span>
+  </div>
+  <div class="tool-grid">
+    <button class="tool" data-mode="peg" type="button" aria-pressed="false" title="Peg tool (P)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.4" r="3.2"/><path d="M8 8.6v5.4"/></svg>
+      <span>Peg</span>
+    </button>
+    <button class="tool active" data-mode="drag" type="button" aria-pressed="true" title="Drag tool (D)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5"/><circle cx="3" cy="13" r="1.8"/><circle cx="13" cy="3" r="1.8"/></svg>
+      <span>Drag</span>
+    </button>
+    <button class="tool" data-mode="cut" type="button" aria-pressed="false" title="Cut tool (C)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.2" cy="12" r="2.1"/><circle cx="11.8" cy="12" r="2.1"/><path d="M5.7 10.4 12 2.4"/><path d="M10.3 10.4 4 2.4"/></svg>
+      <span>Cut</span>
+    </button>
+    <button class="tool reset" id="resetBtn" type="button" title="Reset rig (R)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.75"/><path d="M13.2 2.6v3.1H10.1"/></svg>
+      <span>Reset</span>
+    </button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas = document.getElementById("board");
+  var ctx = canvas.getContext("2d");
+  var toolsEl = document.querySelector(".tools");
+  var hintEl = document.getElementById("hint");
+  var modeLabel = document.getElementById("modeLabel");
+  var nodesEl = document.getElementById("rNodes");
+  var pegsEl = document.getElementById("rPegs");
+  var strainEl = document.getElementById("rStrain");
+  var meterEl = document.getElementById("rMeter");
+  var toolButtons = Array.prototype.slice.call(document.querySelectorAll("button.tool[data-mode]"));
+  var resetButton = document.getElementById("resetBtn");
+
+  var INK = "#111111";
+  var RED = "#FF4D4D";
+  var BLUE = "#4D79FF";
+  var YELLOW = "#FFD24D";
+  var FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+  var STEP = 1 / 120;
+  var GRAV = 1650;
+  var DAMP = 0.9993;
+  var ITER = 7;
+  var ROPE_R = 3.4;
+  var PEG_R = 10;
+  var GRID = 30;
+  var TAU = Math.PI * 2;
+
+  var HINTS = {
+    peg: "CLICK BOARD TO PEG / CLICK PEG TO REMOVE",
+    drag: "DRAG CORD TO STRETCH / SHIFT + DRAG CUTS",
+    cut: "DRAG ACROSS THE CORD TO CUT"
+  };
+
+  var W = 0;
+  var H = 0;
+  var DPR = 1;
+  var floorY = 200;
+  var pegs = [];
+  var strands = [];
+  var ghosts = [];
+  var pulses = [];
+  var cutStroke = null;
+  var grab = null;
+  var hover = null;
+  var hoverPeg = -1;
+  var mode = "drag";
+  var activePointer = null;
+  var pointerHistory = [];
+  var pointerPos = null;
+  var pointerIsMouse = true;
+  var tensionPeak = 0;
+  var lastUI = 0;
+  var lastTime = 0;
+  var accumulator = 0;
+  var resizeTimer = 0;
+
+  function setupCanvas() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    measureFloor();
+  }
+
+  function measureFloor() {
+    var rect = toolsEl.getBoundingClientRect();
+    floorY = Math.max(H * 0.42, Math.min(H - 80, rect.top - 24));
+  }
+
+  function buildScene() {
+    pegs = [];
+    strands = [];
+    ghosts = [];
+    pulses = [];
+    cutStroke = null;
+    grab = null;
+    hover = null;
+    hoverPeg = -1;
+    activePointer = null;
+    pointerHistory = [];
+    tensionPeak = 0;
+
+    var cx = W * 0.5;
+    var y0 = Math.max(120, Math.min(H * 0.34, floorY - 150));
+    var room = Math.max(50, floorY - y0 - 16);
+    var span = Math.min(W * 0.64, 760, Math.max(150, room * 1.6));
+    var ax = Math.round((cx - span / 2 - 15) / GRID) * GRID + 15;
+    var bx = Math.round((cx + span / 2 - 15) / GRID) * GRID + 15;
+    y0 = Math.round((y0 - 15) / GRID) * GRID + 15;
+    span = bx - ax;
+    room = Math.max(50, floorY - y0 - 16);
+
+    var anchorL = { x: ax, y: y0, r: PEG_R, anchor: true };
+    var anchorR = { x: bx, y: y0, r: PEG_R, anchor: true };
+    pegs.push(anchorL, anchorR);
+
+    var total = span * 1.2;
+    var count = Math.max(26, Math.min(110, Math.round(total / 12) + 1));
+    var rest = total / (count - 1);
+    var sag = Math.min(span * 0.27, room * 0.6);
+    var points = [];
+
+    for (var i = 0; i < count; i++) {
+      var t = i / (count - 1);
+      var x = ax + (bx - ax) * t;
+      var y = y0 + Math.sin(Math.PI * t) * sag;
+      var pinned = i === 0 || i === count - 1;
+      points.push({
+        x: x,
+        y: y,
+        px: x,
+        py: y,
+        pinned: pinned,
+        peg: pinned ? (i === 0 ? anchorL : anchorR) : null
+      });
+    }
+
+    strands.push({ points: points, rest: rest });
+    updateHUD(true);
+  }
+
+  function setMode(next) {
+    mode = next;
+    document.body.dataset.mode = mode;
+    toolButtons.forEach(function (btn) {
+      var on = btn.dataset.mode === mode;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    modeLabel.textContent = mode.toUpperCase();
+    hintEl.textContent = HINTS[mode];
+    endPointer(activePointer);
+    hover = null;
+    hoverPeg = -1;
+  }
+
+  function snapGrid(p) {
+    var x = Math.round((p.x - 15) / GRID) * GRID + 15;
+    var y = Math.round((p.y - 15) / GRID) * GRID + 15;
+    x = Math.max(22, Math.min(W - 22, x));
+    y = Math.max(96, Math.min(floorY - 14, y));
+    return { x: x, y: y };
+  }
+
+  function pos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function nearestPoint(p, maxDist) {
+    var best = null;
+    var bestD = maxDist * maxDist;
+    for (var si = 0; si < strands.length; si++) {
+      var s = strands[si];
+      for (var i = 0; i < s.points.length; i++) {
+        var q = s.points[i];
+        if (q.pinned) continue;
+        var dx = q.x - p.x;
+        var dy = q.y - p.y;
+        var d2 = dx * dx + dy * dy;
+        if (d2 < bestD) {
+          bestD = d2;
+          best = { strand: s, index: i, point: q, dist: Math.sqrt(d2) };
+        }
+      }
+    }
+    return best;
+  }
+
+  function nearestPeg(p, maxDist) {
+    var best = -1;
+    var bestD = maxDist * maxDist;
+    for (var i = 0; i < pegs.length; i++) {
+      var q = pegs[i];
+      var dx = q.x - p.x;
+      var dy = q.y - p.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function updateHover(p) {
+    if (mode === "drag") {
+      hover = nearestPoint(p, 28);
+      hoverPeg = -1;
+    } else if (mode === "peg") {
+      hoverPeg = nearestPeg(p, 22);
+      hover = hoverPeg < 0 ? nearestPoint(p, 18) : null;
+    } else {
+      hover = null;
+      hoverPeg = -1;
+    }
+  }
+
+  function endPointer(id) {
+    if (id !== null && id !== undefined) {
+      try {
+        if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      } catch (err) {}
+    }
+    activePointer = null;
+    cutStroke = null;
+    grab = null;
+    canvas.style.cursor = "";
+  }
+
+  function onDown(e) {
+    if (activePointer !== null) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+
+    var p = pos(e);
+    pointerPos = p;
+    pointerIsMouse = e.pointerType === "mouse";
+    activePointer = e.pointerId;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (err) {}
+    pointerHistory = [{ x: p.x, y: p.y, t: performance.now() }];
+
+    if (e.shiftKey || mode === "cut") {
+      cutStroke = { pts: [p] };
+      grab = null;
+      hover = null;
+      hoverPeg = -1;
+      canvas.style.cursor = "crosshair";
+      return;
+    }
+
+    if (mode === "peg") {
+      pegAction(p);
+      endPointer(e.pointerId);
+      return;
+    }
+
+    if (mode === "drag") {
+      var hit = nearestPoint(p, 34);
+      if (hit) {
+        grab = {
+          point: hit.point,
+          ox: hit.point.x - p.x,
+          oy: hit.point.y - p.y,
+          x: hit.point.x,
+          y: hit.point.y
+        };
+        canvas.style.cursor = "grabbing";
+        hover = hit;
+        hoverPeg = -1;
+      } else {
+        endPointer(e.pointerId);
+      }
+      return;
+    }
+
+    endPointer(e.pointerId);
+  }
+
+  function onMove(e) {
+    var p = pos(e);
+    pointerPos = p;
+    pointerIsMouse = e.pointerType === "mouse";
+    var now = performance.now();
+    pointerHistory.push({ x: p.x, y: p.y, t: now });
+    if (pointerHistory.length > 24) pointerHistory.shift();
+
+    if (activePointer === null) {
+      updateHover(p);
+      return;
+    }
+
+    if (e.pointerId !== activePointer) {
+      updateHover(p);
+      return;
+    }
+
+    if (!cutStroke && grab && e.shiftKey && mode === "drag") {
+      cutStroke = { pts: [p] };
+      grab = null;
+      canvas.style.cursor = "crosshair";
+    }
+
+    if (cutStroke) {
+      var last = cutStroke.pts[cutStroke.pts.length - 1];
+      var dx = p.x - last.x;
+      var dy = p.y - last.y;
+      if (dx * dx + dy * dy > 4) {
+        cutStroke.pts.push(p);
+        if (cutStroke.pts.length > 70) cutStroke.pts.shift();
+        performCut(last, p);
+      }
+    } else if (grab) {
+      grab.x = p.x + grab.ox;
+      grab.y = p.y + grab.oy;
+    }
+  }
+
+  function onUp(e) {
+    if (e.pointerId !== activePointer) return;
+    if (grab && grab.point && !grab.point.pinned) {
+      var v = pointerVelocity();
+      var pt = grab.point;
+      var vx = Math.max(-2000, Math.min(2000, v.x * 0.8));
+      var vy = Math.max(-2000, Math.min(2000, v.y * 0.8));
+      pt.px = pt.x - vx * STEP;
+      pt.py = pt.y - vy * STEP;
+    }
+    endPointer(e.pointerId);
+  }
+
+  function onCancel(e) {
+    if (e.pointerId !== activePointer) return;
+    endPointer(e.pointerId);
+  }
+
+  function pointerVelocity() {
+    var now = performance.now();
+    var recent = pointerHistory.filter(function (s) { return now - s.t < 110; });
+    if (recent.length < 2) return { x: 0, y: 0 };
+    var a = recent[0];
+    var b = recent[recent.length - 1];
+    var dt = (b.t - a.t) / 1000;
+    if (dt < 0.001) return { x: 0, y: 0 };
+    return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
+  }
+
+  function pegAction(p) {
+    var hitPeg = nearestPeg(p, 22);
+    if (hitPeg >= 0) {
+      removePeg(hitPeg);
+      updateHover(p);
+      return;
+    }
+    var hit = nearestPoint(p, 18);
+    if (hit) {
+      var pt = hit.point;
+      if (pt.pinned) return;
+      var peg = { x: pt.x, y: pt.y, r: PEG_R, anchor: true };
+      pegs.push(peg);
+      pt.pinned = true;
+      pt.peg = peg;
+      pt.px = pt.x;
+      pt.py = pt.y;
+    } else {
+      var snapped = snapGrid(p);
+      pegs.push({ x: snapped.x, y: snapped.y, r: PEG_R, anchor: false });
+    }
+    updateHover(p);
+    updateHUD(true);
+  }
+
+  function removePeg(index) {
+    var peg = pegs[index];
+    if (!peg) return;
+    pegs.splice(index, 1);
+    for (var si = 0; si < strands.length; si++) {
+      var pts = strands[si].points;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i].peg === peg) {
+          pts[i].pinned = false;
+          pts[i].peg = null;
+          pts[i].px = pts[i].x;
+          pts[i].py = pts[i].y;
+        }
+      }
+    }
+    hoverPeg = -1;
+    updateHUD(true);
+  }
+
+  function cross(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  }
+
+  function segmentsHit(a, b, c, d) {
+    if (
+      Math.max(a.x, b.x) < Math.min(c.x, d.x) ||
+      Math.min(a.x, b.x) > Math.max(c.x, d.x) ||
+      Math.max(a.y, b.y) < Math.min(c.y, d.y) ||
+      Math.min(a.y, b.y) > Math.max(c.y, d.y)
+    ) return false;
+    var o1 = cross(a.x, a.y, b.x, b.y, c.x, c.y);
+    var o2 = cross(a.x, a.y, b.x, b.y, d.x, d.y);
+    var o3 = cross(c.x, c.y, d.x, d.y, a.x, a.y);
+    var o4 = cross(c.x, c.y, d.x, d.y, b.x, b.y);
+    return o1 * o2 <= 0 && o3 * o4 <= 0;
+  }
+
+  function performCut(a, b) {
+    var hits = [];
+    for (var si = strands.length - 1; si >= 0; si--) {
+      var s = strands[si];
+      for (var i = 0; i < s.points.length - 1; i++) {
+        if (segmentsHit(a, b, s.points[i], s.points[i + 1])) {
+          hits.push({ strand: s, index: i });
+          break;
+        }
+      }
+    }
+    for (var h = 0; h < hits.length; h++) {
+      var current = strands.indexOf(hits[h].strand);
+      if (current !== -1) cutAt(current, hits[h].index);
+    }
+  }
+
+  function cutAt(index, seg) {
+    var s = strands[index];
+    if (!s) return;
+    var pts = s.points;
+    if (seg < 0 || seg >= pts.length - 1) return;
+
+    ghosts.push({
+      points: pts.map(function (p) { return { x: p.x, y: p.y }; }),
+      born: performance.now()
+    });
+
+    var c1 = pts[seg];
+    var c2 = pts[seg + 1];
+    pulses.push({
+      x: (c1.x + c2.x) / 2,
+      y: (c1.y + c2.y) / 2,
+      born: performance.now()
+    });
+
+    var left = pts.slice(0, seg + 1);
+    var right = pts.slice(seg + 1);
+
+    if (left.length > 1) recoilEnd(left[left.length - 1], left[left.length - 2]);
+    if (right.length > 1) recoilEnd(right[0], right[1]);
+
+    var pieces = [];
+    if (left.length > 1) pieces.push({ points: left, rest: s.rest });
+    if (right.length > 1) pieces.push({ points: right, rest: s.rest });
+
+    strands.splice(index, 1, ...pieces);
+
+    if (grab && !strands.some(function (st) { return st.points.indexOf(grab.point) !== -1; })) {
+      grab = null;
+    }
+    updateHUD(true);
+  }
+
+  function recoilEnd(free, inner) {
+    if (!free || !inner || free.pinned) return;
+    var dx = inner.x - free.x;
+    var dy = inner.y - free.y;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    dx /= d;
+    dy /= d;
+    var speed = 360 + Math.random() * 150;
+    var side = (Math.random() * 2 - 1) * 90;
+    var vx = dx * speed - dy * side;
+    var vy = dy * speed + dx * side;
+    free.px = free.x - vx * STEP;
+    free.py = free.y - vy * STEP;
+  }
+
+  function solve(s) {
+    var pts = s.points;
+    var rest = s.rest;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i];
+      var b = pts[i + 1];
+      var dx = b.x - a.x;
+      var dy = b.y - a.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1e-6) d = 1e-6;
+      var aw = a.pinned ? 0 : 1;
+      var bw = b.pinned ? 0 : 1;
+      var wsum = aw + bw;
+      if (!wsum) continue;
+      var diff = (d - rest) / d;
+      if (aw) {
+        var fa = diff * (aw / wsum);
+        a.x += dx * fa;
+        a.y += dy * fa;
+      }
+      if (bw) {
+        var fb = diff * (bw / wsum);
+        b.x -= dx * fb;
+        b.y -= dy * fb;
+      }
+    }
+  }
+
+  function collidePegs() {
+    for (var si = 0; si < strands.length; si++) {
+      var pts = strands[si].points;
+      for (var i = 0; i < pts.length; i++) {
+        var p = pts[i];
+        if (p.pinned) continue;
+        for (var pi = 0; pi < pegs.length; pi++) {
+          var peg = pegs[pi];
+          if (peg.anchor) continue;
+          var rr = peg.r + ROPE_R;
+          var dx = p.x - peg.x;
+          var dy = p.y - peg.y;
+          var d2 = dx * dx + dy * dy;
+          if (d2 < rr * rr) {
+            var d = Math.sqrt(d2) || 0.0001;
+            var nx = dx / d;
+            var ny = dy / d;
+            var vx = p.x - p.px;
+            var vy = p.y - p.py;
+            p.x = peg.x + nx * rr;
+            p.y = peg.y + ny * rr;
+            var vn = vx * nx + vy * ny;
+            if (vn < 0) {
+              vx -= vn * nx;
+              vy -= vn * ny;
+            }
+            vx *= 0.94;
+            vy *= 0.94;
+            p.px = p.x - vx;
+            p.py = p.y - vy;
+          }
+        }
+      }
+    }
+  }
+
+  function bounds(p) {
+    if (p.pinned) return;
+    var vx = p.x - p.px;
+    var vy = p.y - p.py;
+    var m = 7;
+    if (p.x < m) {
+      p.x = m;
+      vx *= -0.25;
+    } else if (p.x > W - m) {
+      p.x = W - m;
+      vx *= -0.25;
+    }
+    if (p.y < 7) {
+      p.y = 7;
+      vy *= -0.25;
+    } else if (p.y > floorY) {
+      p.y = floorY;
+      vy *= -0.12;
+      vx *= 0.9;
+    }
+    if (!isFinite(p.x) || !isFinite(p.y)) {
+      p.x = W * 0.5;
+      p.y = 60;
+      vx = 0;
+      vy = 0;
+    }
+    p.px = p.x - vx;
+    p.py = p.y - vy;
+  }
+
+  function physics() {
+    for (var si = 0; si < strands.length; si++) {
+      var pts = strands[si].points;
+      for (var i = 0; i < pts.length; i++) {
+        var p = pts[i];
+        if (p.pinned) {
+          p.px = p.x;
+          p.py = p.y;
+          continue;
+        }
+        var vx = (p.x - p.px) * DAMP;
+        var vy = (p.y - p.py) * DAMP;
+        p.px = p.x;
+        p.py = p.y;
+        p.x += vx;
+        p.y += vy + GRAV * STEP * STEP;
+      }
+    }
+
+    if (grab && grab.point && !grab.point.pinned) {
+      var gp = grab.point;
+      gp.x += (grab.x - gp.x) * 0.5;
+      gp.y += (grab.y - gp.y) * 0.5;
+      gp.px = gp.x;
+      gp.py = gp.y;
+    }
+
+    tensionPeak *= 0.986;
+    for (var ti = 0; ti < strands.length; ti++) {
+      var st = strands[ti];
+      var rest = st.rest || 1;
+      for (var j = 0; j < st.points.length - 1; j++) {
+        var a = st.points[j];
+        var b = st.points[j + 1];
+        var ddx = b.x - a.x;
+        var ddy = b.y - a.y;
+        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
+        var ext = dist / rest - 1;
+        if (ext > tensionPeak) tensionPeak = ext;
+      }
+    }
+
+    for (var it = 0; it < ITER; it++) {
+      for (var k = 0; k < strands.length; k++) solve(strands[k]);
+      if (it >= ITER - 2) collidePegs();
+    }
+
+    for (var si2 = 0; si2 < strands.length; si2++) {
+      var pts2 = strands[si2].points;
+      for (var i2 = 0; i2 < pts2.length; i2++) bounds(pts2[i2]);
+    }
+  }
+
+  function updateHUD(force) {
+    var now = performance.now();
+    if (!force && now - lastUI < 100) return;
+    lastUI = now;
+    var count = 0;
+    for (var i = 0; i < strands.length; i++) count += strands[i].points.length;
+    nodesEl.textContent = String(count).padStart(3, "0");
+    pegsEl.textContent = String(pegs.length).padStart(2, "0");
+    var pct = Math.min(99, Math.max(0, Math.round(tensionPeak * 100)));
+    strainEl.textContent = pct + "%";
+    meterEl.style.width = Math.max(0, Math.min(100, (tensionPeak / 0.45) * 100)) + "%";
+    meterEl.style.background = tensionPeak > 0.22 ? RED : BLUE;
+  }
+
+  function travelPath(pts) {
+    ctx.beginPath();
+    if (!pts || pts.length < 2) return;
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) {
+      ctx.lineTo(pts[1].x, pts[1].y);
+      return;
+    }
+    for (var i = 1; i < pts.length - 1; i++) {
+      var mx = (pts[i].x + pts[i + 1].x) * 0.5;
+      var my = (pts[i].y + pts[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    var last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+  }
+
+  function drawEdgeScale() {
+    if (W < 900) return;
+    var x = Math.max(16, W * 0.018);
+    var top = Math.max(190, H * 0.26);
+    ctx.save();
+    ctx.strokeStyle = "rgba(17,17,17,.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var y = top, i = 0; y < floorY; y += 10, i++) {
+      var major = i % 5 === 0;
+      ctx.moveTo(x, y + 0.5);
+      ctx.lineTo(x + (major ? 8 : 4), y + 0.5);
+    }
+    ctx.moveTo(x + 0.5, top);
+    ctx.lineTo(x + 0.5, floorY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFloor() {
+    var y = floorY;
+    ctx.save();
+    ctx.strokeStyle = "rgba(17,17,17,.14)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(W, y + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    for (var x = 20; x < W; x += 40) {
+      ctx.moveTo(x, y - 3);
+      ctx.lineTo(x, y + 3);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "rgba(17,17,17,.3)";
+    ctx.font = "9px " + FONT;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("BENCH DATUM / 020", W - 16, y - 8);
+    ctx.restore();
+  }
+
+  function drawGhosts(now) {
+    for (var i = ghosts.length - 1; i >= 0; i--) {
+      var g = ghosts[i];
+      var age = now - g.born;
+      var life = 900;
+      if (age > life) {
+        ghosts.splice(i, 1);
+        continue;
+      }
+      var k = age / life;
+      var alpha = (1 - k) * 0.55;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.setLineDash([2, 7]);
+      ctx.lineDashOffset = -age * 0.06;
+      ctx.strokeStyle = "rgba(77,121,255," + alpha + ")";
+      ctx.lineWidth = 6 - 2 * k;
+      travelPath(g.points);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawStrand(s) {
+    var pts = s.points;
+    if (!pts || pts.length < 2) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.save();
+    ctx.translate(1.4, 2.2);
+    travelPath(pts);
+    ctx.strokeStyle = "rgba(17,17,17,.1)";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.restore();
+
+    travelPath(pts);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5.6;
+    ctx.stroke();
+
+    ctx.setLineDash([1.5, 6.5]);
+    travelPath(pts);
+    ctx.strokeStyle = "rgba(255,210,77,.95)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCutStroke() {
+    if (!cutStroke || cutStroke.pts.length < 1) return;
+    var pts = cutStroke.pts;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (pts.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.strokeStyle = "rgba(255,77,77,.18)";
+      ctx.lineWidth = 11;
+      ctx.stroke();
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    var tip = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(tip.x, tip.y, 6, 0, TAU);
+    ctx.strokeStyle = "rgba(255,77,77,.7)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tip.x - 10, tip.y);
+    ctx.lineTo(tip.x + 10, tip.y);
+    ctx.moveTo(tip.x, tip.y - 10);
+    ctx.lineTo(tip.x, tip.y + 10);
+    ctx.strokeStyle = "rgba(255,77,77,.55)";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPeg(peg) {
+    var x = peg.x;
+    var y = peg.y;
+    var r = peg.r;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + 1.5, y + 2.2, r, 0, TAU);
+    ctx.fillStyle = "rgba(17,17,17,.12)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fillStyle = YELLOW;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.62, 0, TAU);
+    ctx.strokeStyle = "rgba(17,17,17,.28)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.2, 0, TAU);
+    ctx.fillStyle = INK;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.58, y);
+    ctx.lineTo(x + r * 0.58, y);
+    ctx.strokeStyle = "rgba(17,17,17,.55)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x - r * 0.14, y - r * 0.18, r * 0.45, Math.PI * 1.06, Math.PI * 1.58);
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPulses(now) {
+    for (var i = pulses.length - 1; i >= 0; i--) {
+      var p = pulses[i];
+      var age = now - p.born;
+      var life = 420;
+      if (age > life) {
+        pulses.splice(i, 1);
+        continue;
+      }
+      var k = age / life;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6 + 26 * k, 0, TAU);
+      ctx.strokeStyle = "rgba(255,77,77," + 0.8 * (1 - k) + ")";
+      ctx.lineWidth = 2 * (1 - k) + 0.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawGrabHint(pt, now) {
+    var pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
+    ctx.save();
+    ctx.strokeStyle = "rgba(77,121,255," + (0.55 + 0.3 * pulse) + ")";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 11, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pt.x - 15, pt.y);
+    ctx.lineTo(pt.x - 12, pt.y);
+    ctx.moveTo(pt.x + 12, pt.y);
+    ctx.lineTo(pt.x + 15, pt.y);
+    ctx.moveTo(pt.x, pt.y - 15);
+    ctx.lineTo(pt.x, pt.y - 12);
+    ctx.moveTo(pt.x, pt.y + 12);
+    ctx.lineTo(pt.x, pt.y + 15);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGrabActive(pt) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 4, 0, TAU);
+    ctx.fillStyle = BLUE;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 9.5, 0, TAU);
+    ctx.strokeStyle = BLUE;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPegHint(peg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(peg.x, peg.y, peg.r + 5, 0, TAU);
+    ctx.setLineDash([2, 4]);
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGhostPeg(x, y, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, PEG_R, 0, TAU);
+    ctx.fillStyle = YELLOW;
+    ctx.fill();
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw(now) {
+    ctx.clearRect(0, 0, W, H);
+    drawEdgeScale();
+    drawFloor();
+    drawGhosts(now);
+
+    for (var i = 0; i < strands.length; i++) drawStrand(strands[i]);
+
+    for (var j = 0; j < pegs.length; j++) drawPeg(pegs[j]);
+
+    drawCutStroke();
+    drawPulses(now);
+
+    if (mode === "drag" && hover) drawGrabHint(hover.point, now);
+    if (mode === "peg" && pointerIsMouse && pointerPos && activePointer === null) {
+      if (hoverPeg >= 0 && pegs[hoverPeg]) {
+        drawPegHint(pegs[hoverPeg]);
+      } else if (hover && hover.point) {
+        drawGhostPeg(hover.point.x, hover.point.y, 0.7);
+      } else {
+        var snap = snapGrid(pointerPos);
+        drawGhostPeg(snap.x, snap.y, 0.45);
+      }
+    }
+    if (grab && grab.point) drawGrabActive(grab.point);
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (!lastTime) lastTime = now;
+    var dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.06) dt = 0.06;
+    accumulator += dt;
+    var steps = 0;
+    while (accumulator >= STEP && steps < 6) {
+      physics();
+      accumulator -= STEP;
+      steps++;
+    }
+    if (steps === 6) accumulator = 0;
+    draw(now);
+    updateHUD(false);
+  }
+
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
+  canvas.addEventListener("pointerleave", function () {
+    pointerPos = null;
+    hover = null;
+    hoverPeg = -1;
+  });
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  toolButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () { setMode(btn.dataset.mode); });
+  });
+
+  resetButton.addEventListener("click", function () {
+    endPointer(activePointer);
+    buildScene();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k === "p") setMode("peg");
+    else if (k === "d") setMode("drag");
+    else if (k === "c") setMode("cut");
+    else if (k === "r") {
+      endPointer(activePointer);
+      buildScene();
+    } else if (e.key === "Escape") {
+      endPointer(activePointer);
+    }
+  });
+
+  window.addEventListener("blur", function () {
+    endPointer(activePointer);
+  });
+
+  window.addEventListener("resize", function () {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(function () {
+      endPointer(activePointer);
+      var oldW = W;
+      var oldH = H;
+      setupCanvas();
+      if (oldW <= 0 || oldH <= 0) return;
+      var sx = W / oldW;
+      var sy = H / oldH;
+      hover = null;
+      hoverPeg = -1;
+      for (var i = 0; i < pegs.length; i++) {
+        var peg = pegs[i];
+        peg.x = Math.max(24, Math.min(W - 24, peg.x * sx));
+        peg.y = Math.max(90, Math.min(Math.max(120, floorY - 24), peg.y * sy));
+      }
+      for (var si = 0; si < strands.length; si++) {
+        var s = strands[si];
+        s.rest *= (sx + sy) / 2;
+        for (var j = 0; j < s.points.length; j++) {
+          var p = s.points[j];
+          p.x *= sx;
+          p.y *= sy;
+          p.px *= sx;
+          p.py *= sy;
+          if (p.pinned && p.peg) {
+            p.x = p.peg.x;
+            p.y = p.peg.y;
+            p.px = p.x;
+            p.py = p.y;
+          }
+          bounds(p);
+        }
+      }
+      for (var gi = 0; gi < ghosts.length; gi++) {
+        for (var gj = 0; gj < ghosts[gi].points.length; gj++) {
+          ghosts[gi].points[gj].x *= sx;
+          ghosts[gi].points[gj].y *= sy;
+        }
+      }
+      for (var pi = 0; pi < pulses.length; pi++) {
+        pulses[pi].x *= sx;
+        pulses[pi].y *= sy;
+      }
+      updateHUD(true);
+    }, 160);
+  });
+
+  setupCanvas();
+  setMode("drag");
+  buildScene();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

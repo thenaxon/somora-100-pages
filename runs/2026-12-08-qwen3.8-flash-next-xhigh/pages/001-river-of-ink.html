@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>River of Ink</title>
+<style>
+  :root{
+    --paper:#f4efe6;
+    --ink:#1a1a1a;
+    --cinnabar:#c93a2b;
+    --grey:#7a7268;
+    --bar-h:44px;
+    --foot-h:38px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:ui-serif,Georgia,Cambria,"Times New Roman",serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #stage{
+    position:fixed;
+    inset:0;
+    background:
+      radial-gradient(120% 90% at 50% 40%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 55%),
+      radial-gradient(140% 120% at 50% 120%, rgba(122,114,104,0.16) 0%, rgba(122,114,104,0) 60%),
+      var(--paper);
+  }
+  canvas.layer{
+    position:absolute;
+    inset:0;
+    display:block;
+    width:100%;
+    height:100%;
+    touch-action:none;
+  }
+  #wet{ mix-blend-mode:multiply; }
+
+  /* ---------- top bar ---------- */
+  header{
+    position:fixed;
+    top:0;left:0;right:0;
+    height:var(--bar-h);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    padding:0 clamp(12px,3vw,26px);
+    z-index:10;
+    background:linear-gradient(to bottom, rgba(244,239,230,0.94) 0%, rgba(244,239,230,0.72) 60%, rgba(244,239,230,0) 100%);
+    backdrop-filter:blur(2px);
+    -webkit-backdrop-filter:blur(2px);
+  }
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:.5em;
+    white-space:nowrap;
+  }
+  .brand .mark{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--cinnabar);
+    align-self:center;
+    box-shadow:0 0 0 3px rgba(201,58,43,0.14);
+  }
+  .brand h1{
+    font-size:clamp(17px,2.4vw,23px);
+    font-weight:600;
+    letter-spacing:.14em;
+    margin:0;
+    font-style:italic;
+  }
+  .brand .seal{
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:9px;
+    letter-spacing:.28em;
+    text-transform:uppercase;
+    color:var(--grey);
+    padding-left:2px;
+  }
+  nav{
+    display:flex;
+    align-items:center;
+    gap:clamp(10px,2.4vw,22px);
+    flex-wrap:wrap;
+    justify-content:flex-end;
+  }
+  .ctl{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    min-width:78px;
+  }
+  .ctl label{
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:8.5px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--grey);
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+  }
+  .ctl label .v{ color:var(--ink); opacity:.55; letter-spacing:.05em; }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:12px;background:transparent;cursor:pointer;margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;background:rgba(122,114,104,.4);border-radius:2px;
+  }
+  input[type=range]::-moz-range-track{
+    height:2px;background:rgba(122,114,104,.4);border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:11px;height:11px;border-radius:50%;
+    background:var(--ink);margin-top:-4.5px;
+    border:2px solid var(--paper);
+    box-shadow:0 0 0 1px rgba(26,26,26,.35);
+    transition:background .2s;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:11px;height:11px;border-radius:50%;
+    background:var(--ink);border:2px solid var(--paper);
+    box-shadow:0 0 0 1px rgba(26,26,26,.35);
+  }
+  input[type=range]:hover::-webkit-slider-thumb{ background:var(--cinnabar); }
+  input[type=range]:hover::-moz-range-thumb{ background:var(--cinnabar); }
+  button.sheet{
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:9px;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--paper);
+    background:var(--ink);
+    border:none;
+    padding:8px 13px;
+    border-radius:2px;
+    cursor:pointer;
+    align-self:flex-end;
+    transition:background .18s, transform .12s;
+    box-shadow:1px 1px 0 rgba(122,114,104,.4);
+  }
+  button.sheet:hover{ background:var(--cinnabar); }
+  button.sheet:active{ transform:translateY(1px); }
+
+  /* ---------- footer ---------- */
+  footer{
+    position:fixed;
+    bottom:0;left:0;right:0;
+    height:var(--foot-h);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    z-index:10;
+    padding:0 16px;
+    background:linear-gradient(to top, rgba(244,239,230,0.9) 0%, rgba(244,239,230,0) 100%);
+    pointer-events:none;
+  }
+  footer .frag{
+    font-style:italic;
+    font-size:clamp(11px,1.6vw,14px);
+    letter-spacing:.06em;
+    color:var(--grey);
+    text-align:center;
+    opacity:.9;
+    transition:opacity .8s ease;
+  }
+  footer .frag b{ color:var(--cinnabar); font-weight:600; font-style:italic; }
+  footer .dot{
+    width:5px;height:5px;border-radius:50%;
+    background:var(--grey);opacity:.5;flex:none;
+  }
+
+  /* ---------- hint ---------- */
+  #hint{
+    position:fixed;
+    left:50%;bottom:calc(var(--foot-h) + 14px);
+    transform:translateX(-50%);
+    z-index:9;
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:9px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--grey);
+    background:rgba(244,239,230,.8);
+    border:1px solid rgba(122,114,104,.3);
+    border-radius:999px;
+    padding:6px 14px;
+    pointer-events:none;
+    transition:opacity 1.2s ease;
+    text-align:center;
+  }
+  #hint.gone{opacity:0;}
+
+  @media (max-width:560px){
+    .brand h1{letter-spacing:.1em;}
+    .brand .seal{display:none;}
+    .ctl{min-width:60px;}
+    nav{gap:10px;}
+    input[type=range]::-webkit-slider-runnable-track{height:2px;}
+  }
+  @media (max-width:380px){
+    .ctl label{font-size:7.5px;}
+    #hint{font-size:8px;padding:5px 10px;max-width:92vw;}
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="ink" class="layer"></canvas>
+    <canvas id="wet" class="layer"></canvas>
+  </div>
+
+  <header>
+    <div class="brand">
+      <span class="mark"></span>
+      <h1>River of Ink</h1>
+      <span class="seal">sumi&nbsp;·&nbsp;flow</span>
+    </div>
+    <nav>
+      <div class="ctl">
+        <label for="density">Density <span class="v" id="densityV"></span></label>
+        <input type="range" id="density" min="0" max="1" step="0.001" value="0.52">
+      </div>
+      <div class="ctl">
+        <label for="flow">Flow <span class="v" id="flowV"></span></label>
+        <input type="range" id="flow" min="0" max="1" step="0.001" value="0.5">
+      </div>
+      <div class="ctl">
+        <label for="dry">Dry <span class="v" id="dryV"></span></label>
+        <input type="range" id="dry" min="0" max="1" step="0.001" value="0.55">
+      </div>
+      <button class="sheet" id="newSheet">New sheet</button>
+    </nav>
+  </header>
+
+  <footer>
+    <span class="frag" id="frag"></span>
+  </footer>
+
+  <div id="hint">drag · new brush&nbsp;&nbsp;·&nbsp;&nbsp;tap · cinnabar bloom&nbsp;&nbsp;·&nbsp;&nbsp;space · wash clean</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- palette ----------
+  var PAPER    = "#f4efe6";
+  var INK_RGB  = [26,26,26];
+  var GREY_RGB = [122,114,104];
+  var CINN_RGB = [201,58,43];
+
+  var stage   = document.getElementById("stage");
+  var inkCv   = document.getElementById("ink");
+  var wetCv   = document.getElementById("wet");
+  var inkCtx  = inkCv.getContext("2d");
+  var wetCtx  = wetCv.getContext("2d");
+  var tempCv  = document.createElement("canvas");
+  var tempCtx = tempCv.getContext("2d");
+
+  var fragEl  = document.getElementById("frag");
+  var hintEl  = document.getElementById("hint");
+
+  // ---------- state ----------
+  var W=0, H=0, DPR=1;
+  var particles = [];
+  var emitters  = [];
+  var noise = null;
+  var time = 0;
+  var last = 0;
+
+  var params = { density:0.52, flow:0.5, dry:0.55 };
+
+  // derived from sliders
+  var speedMul   = 1;
+  var dryInterval= 6;     // frames between bleed ticks
+  var dryBlur    = 0.55;  // px (device)
+  var dryFade    = 0.94;  // alpha retained per bleed tick
+  var commitA    = 0.02;  // per-frame multiply commit of wet->ink
+  var targetCount= 900;
+
+  // pointer
+  var ptr = { down:false, x:0, y:0, lastX:0, lastY:0, moved:false, downT:0 };
+
+  var fragments = [
+    "the brush hesitates, and the <b>river</b> decides",
+    "wet ink remembers every <b>pause</b>",
+    "a mountain is only water that <b>gave up</b>",
+    "what dries darkly once <b>cannot</b> be undone",
+    "the empty paper is already a <b>landscape</b>",
+    "one <b>drop</b>, and the current turns",
+    "the hand leaves; the ink keeps <b>walking</b>",
+    "grey is only black, <b>resting</b>",
+    "no two sheets keep the same <b>silence</b>"
+  ];
+
+  // ---------- value noise ----------
+  function makeNoise(seed){
+    var perm = new Uint8Array(512);
+    var p = new Uint8Array(256);
+    var i, s = seed>>>0;
+    function rnd(){ s = (s*1664525 + 1013904223)>>>0; return s/4294967296; }
+    for(i=0;i<256;i++) p[i]=i;
+    for(i=255;i>0;i--){ var j=(rnd()*(i+1))|0; var t=p[i]; p[i]=p[j]; p[j]=t; }
+    for(i=0;i<512;i++) perm[i]=p[i&255];
+    function val(xi,yi){ return perm[(xi + perm[(yi&255)])&255]/255; }
+    function fade(t){ return t*t*(3-2*t); }
+    function lerp(a,b,t){ return a+(b-a)*t; }
+    return function(x,y){
+      var x0=Math.floor(x), y0=Math.floor(y);
+      var fx=x-x0, fy=y-y0;
+      var u=fade(fx), v=fade(fy);
+      var a=val(x0,y0), b=val(x0+1,y0), c=val(x0,y0+1), d=val(x0+1,y0+1);
+      return lerp(lerp(a,b,u), lerp(c,d,u), v);
+    };
+  }
+
+  function flowAngle(x,y,t){
+    var s = 0.0017;
+    var n = noise(x*s + t*0.000055, y*s - t*0.000048)*0.72;
+    n += noise(x*s*2.35 - t*0.000085, y*s*2.35 + t*0.000070)*0.28;
+    return n*Math.PI*4;
+  }
+
+  // ---------- particles ----------
+  function rgba(rgb,a){ return "rgba("+rgb[0]+","+rgb[1]+","+rgb[2]+","+a+")"; }
+
+  function pickEmitters(){ return emitters.length ? emitters : [{x:W*0.5,y:H*0.5,r:0}]; }
+
+  function spawn(p){
+    var e = emitters.length ? emitters[(Math.random()*emitters.length)|0] : {x:W*0.5,y:H*0.5,r:60};
+    var ang = Math.random()*Math.PI*2;
+    var rr  = Math.pow(Math.random(),0.6)*(e.r+22);
+    p.x = e.x + Math.cos(ang)*rr;
+    p.y = e.y + Math.sin(ang)*rr;
+    p.px = p.x; p.py = p.y;
+    p.life = 0;
+    p.maxLife = 160 + Math.random()*520;
+    var r = Math.random();
+    p.rgb = r<0.82 ? INK_RGB : (r<0.96 ? GREY_RGB : CINN_RGB);
+    p.alpha = 0.035 + Math.random()*0.09;
+    p.width = 0.35 + Math.random()*1.5;
+    p.drift = Math.random()*0.5;
+    // keep in view on first spawn
+    if(p.x< -5||p.x>W+5||p.y< -5||p.y>H+5){ p.x=W*Math.random(); p.y=H*Math.random(); p.px=p.x; p.py=p.y; }
+  }
+
+  function buildParticles(n){
+    while(particles.length<n){ var p={}; spawn(p); particles.push(p); }
+    if(particles.length>n) particles.length=n;
+  }
+
+  function stepParticles(dt){
+    var spd = (0.55 + speedMul*2.1);
+    var k = dt/16.6667;
+    wetCtx.setTransform(DPR,0,0,DPR,0,0);
+    wetCtx.lineCap="round";
+    wetCtx.lineJoin="round";
+    var i, p, a, dx, dy, vx, vy, m;
+    for(i=0;i<particles.length;i++){
+      p=particles[i];
+      a = flowAngle(p.x,p.y,time) + (p.drift-0.25)*0.6;
+      vx = Math.cos(a); vy = Math.sin(a);
+      p.px=p.x; p.py=p.y;
+      p.x += vx*spd*k;
+      p.y += vy*spd*k;
+      p.life += k;
+      // draw segment on wet
+      m = p.maxLife;
+      var fadeLife = 1;
+      if(p.life < 12) fadeLife = p.life/12;
+      else if(p.life > m-40) fadeLife = Math.max(0,(m-p.life)/40);
+      wetCtx.strokeStyle = rgba(p.rgb, p.alpha*fadeLife);
+      wetCtx.lineWidth = p.width;
+      wetCtx.beginPath();
+      wetCtx.moveTo(p.px,p.py);
+      wetCtx.lineTo(p.x,p.y);
+      wetCtx.stroke();
+      // respawn
+      if(p.life>=m || p.x<-8||p.x>W+8||p.y<-8||p.y>H+8){ spawn(p); }
+    }
+  }
+
+  // ---------- bleeding / drying ----------
+  var dryTick=0;
+  function dryStep(){
+    dryTick++;
+    if(dryTick < dryInterval) return;
+    dryTick=0;
+    // blur the wet field (wider) then fade it (paler)
+    tempCtx.setTransform(1,0,0,1,0,0);
+    tempCtx.clearRect(0,0,tempCv.width,tempCv.height);
+    try{ tempCtx.filter = "blur("+dryBlur+"px)"; }catch(e){}
+    tempCtx.drawImage(wetCv,0,0);
+    tempCtx.filter="none";
+    wetCtx.setTransform(1,0,0,1,0,0);
+    wetCtx.clearRect(0,0,wetCv.width,wetCv.height);
+    wetCtx.globalAlpha = dryFade;
+    wetCtx.drawImage(tempCv,0,0);
+    wetCtx.globalAlpha = 1;
+  }
+
+  function commitInk(){
+    // permanent multiply accumulation of the wet field
+    inkCtx.setTransform(1,0,0,1,0,0);
+    inkCtx.globalCompositeOperation="multiply";
+    inkCtx.globalAlpha = commitA;
+    inkCtx.drawImage(wetCv,0,0);
+    inkCtx.globalAlpha = 1;
+    inkCtx.globalCompositeOperation="source-over";
+  }
+
+  // ---------- cinnabar bloom ----------
+  function bloom(x,y){
+    inkCtx.setTransform(DPR,0,0,DPR,0,0);
+    inkCtx.globalCompositeOperation="multiply";
+    var r = 34 + Math.random()*70;
+    var g = inkCtx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,   rgba(CINN_RGB,0.55));
+    g.addColorStop(0.35,rgba(CINN_RGB,0.26));
+    g.addColorStop(0.7, rgba(CINN_RGB,0.08));
+    g.addColorStop(1,   rgba(CINN_RGB,0));
+    inkCtx.fillStyle=g;
+    inkCtx.beginPath(); inkCtx.arc(x,y,r,0,6.2832); inkCtx.fill();
+    // faint petal flicks along the current
+    var base = flowAngle(x,y,time);
+    var n=5+((Math.random()*4)|0);
+    for(var i=0;i<n;i++){
+      var a = base + (i/n)*6.2832 + (Math.random()-0.5)*0.5;
+      var len = r*(0.7+Math.random()*0.8);
+      inkCtx.strokeStyle=rgba(CINN_RGB,0.10+Math.random()*0.12);
+      inkCtx.lineWidth=0.6+Math.random()*1.4;
+      inkCtx.lineCap="round";
+      inkCtx.beginPath();
+      inkCtx.moveTo(x,y);
+      var mx=x+Math.cos(a)*len*0.5 - Math.sin(a)*len*0.25;
+      var my=y+Math.sin(a)*len*0.5 + Math.cos(a)*len*0.25;
+      inkCtx.quadraticCurveTo(mx,my,x+Math.cos(a)*len,y+Math.sin(a)*len);
+      inkCtx.stroke();
+    }
+    // soft ink core so the bloom sits in a shadow
+    var g2 = inkCtx.createRadialGradient(x,y,0,x,y,r*0.5);
+    g2.addColorStop(0, rgba(INK_RGB,0.10));
+    g2.addColorStop(1, rgba(INK_RGB,0));
+    inkCtx.fillStyle=g2;
+    inkCtx.beginPath(); inkCtx.arc(x,y,r*0.5,0,6.2832); inkCtx.fill();
+    inkCtx.globalCompositeOperation="source-over";
+  }
+
+  // ---------- wash clean ----------
+  var washing=false, washT=0;
+  function wash(){
+    if(washing) return;
+    washing=true; washT=0;
+  }
+  function washStep(){
+    // fade both layers toward paper, then reset
+    [inkCtx,wetCtx].forEach(function(c){
+      c.setTransform(1,0,0,1,0,0);
+      c.globalCompositeOperation="destination-out";
+      c.globalAlpha=0.09;
+      c.fillRect(0,0,inkCv.width,inkCv.height);
+      c.globalAlpha=1;
+      c.globalCompositeOperation="source-over";
+    });
+    washT++;
+    if(washT>34){
+      inkCtx.clearRect(0,0,inkCv.width,inkCv.height);
+      wetCtx.clearRect(0,0,wetCv.width,wetCv.height);
+      washing=false;
+    }
+  }
+
+  // ---------- sizing ----------
+  function resize(){
+    var oldW=W, oldH=H;
+    var snapshot=null;
+    if(oldW>0 && oldH>0){
+      snapshot=document.createElement("canvas");
+      snapshot.width=inkCv.width; snapshot.height=inkCv.height;
+      snapshot.getContext("2d").drawImage(inkCv,0,0);
+    }
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    var r = stage.getBoundingClientRect();
+    W = Math.max(1, Math.round(r.width));
+    H = Math.max(1, Math.round(r.height));
+    [inkCv,wetCv,tempCv].forEach(function(c){ c.width=Math.round(W*DPR); c.height=Math.round(H*DPR); });
+    // restore old ink where it fits
+    if(snapshot){
+      inkCtx.setTransform(1,0,0,1,0,0);
+      inkCtx.drawImage(snapshot,0,0);
+    }
+    computeParams();
+    buildParticles(targetCount);
+  }
+
+  function computeParams(){
+    speedMul    = params.flow;
+    // density -> count, clamped by area & device
+    var area = W*H;
+    var byArea = Math.floor(area/430);
+    var lo=140, hi=3200;
+    var c = Math.round(lo + (hi-lo)*params.density);
+    targetCount = Math.max(80, Math.min(c, byArea, (W<520?1500:3400)));
+    // dry rate: higher slider -> faster, stronger bleed
+    dryInterval = Math.max(2, Math.round(11 - params.dry*8));   // 3..11 frames
+    dryBlur     = 0.35 + params.dry*1.15;                        // px device
+    dryFade     = 0.90 + (1-params.dry)*0.08;                    // lower dry -> retain more (longer bleed)
+    commitA     = 0.014 + (1-params.dry)*0.016;                  // slow dry -> more core sets per frame
+    // label read-outs
+    setLabel("densityV", Math.round(params.density*100));
+    setLabel("flowV",    Math.round(params.flow*100));
+    setLabel("dryV",     Math.round(params.dry*100));
+  }
+  function setLabel(id,v){ var e=document.getElementById(id); if(e) e.textContent=v; }
+
+  // ---------- brush sources ----------
+  function addEmitter(x,y){
+    // throttle: don't stack too close
+    for(var i=0;i<emitters.length;i++){
+      var e=emitters[i];
+      if(Math.abs(e.x-x)<10 && Math.abs(e.y-y)<10){ e.r=Math.min(60,e.r+6); return; }
+    }
+    emitters.push({x:x,y:y,r:6});
+    if(emitters.length>26) emitters.shift();
+  }
+
+  // ---------- events ----------
+  function local(e){
+    var r=stage.getBoundingClientRect();
+    return { x:e.clientX-r.left, y:e.clientY-r.top };
+  }
+  stage.addEventListener("pointerdown",function(e){
+    e.preventDefault();
+    var p=local(e);
+    ptr.down=true; ptr.moved=false; ptr.downT=time;
+    ptr.x=ptr.lastX=p.x; ptr.y=ptr.lastY=p.y;
+    addEmitter(p.x,p.y);
+    hideHint();
+  },{passive:false});
+  window.addEventListener("pointermove",function(e){
+    if(!ptr.down) return;
+    var p=local(e);
+    var dx=p.x-ptr.lastX, dy=p.y-ptr.lastY;
+    if(dx*dx+dy*dy>36){
+      ptr.moved=true;
+      addEmitter(p.x,p.y);
+      // seed a burst of particles along the drag
+      for(var i=0;i<3;i++){
+        var src = particles.length? particles[(Math.random()*particles.length)|0]:null;
+        if(src){
+          var q={}; spawn(q);
+          q.x=p.x+(Math.random()-0.5)*10; q.y=p.y+(Math.random()-0.5)*10;
+          q.px=q.x; q.py=q.y;
+          particles.push(q);
+        }
+      }
+      if(particles.length>targetCount+400) particles.length=targetCount+400;
+      ptr.lastX=p.x; ptr.lastY=p.y;
+    }
+  },{passive:true});
+  window.addEventListener("pointerup",function(e){
+    if(!ptr.down) return;
+    ptr.down=false;
+    if(!ptr.moved){
+      var p=local(e);
+      bloom(p.x,p.y);
+      hideHint();
+    }
+  });
+  window.addEventListener("pointercancel",function(){ ptr.down=false; });
+
+  window.addEventListener("keydown",function(e){
+    if(e.code==="Space"){ e.preventDefault(); wash(); hideHint(); }
+    else if(e.key==="n"||e.key==="N"){ newSheet(); }
+  });
+
+  document.getElementById("newSheet").addEventListener("click",newSheet);
+  function newSheet(){
+    washing=false;
+    inkCtx.setTransform(1,0,0,1,0,0); inkCtx.clearRect(0,0,inkCv.width,inkCv.height);
+    wetCtx.setTransform(1,0,0,1,0,0); wetCtx.clearRect(0,0,wetCv.width,wetCv.height);
+    noise = makeNoise((Math.random()*1e9)>>>0);
+    time = Math.random()*60000;
+    emitters=[{x:W*(0.35+Math.random()*0.3), y:H*(0.35+Math.random()*0.3), r:40}];
+    particles.length=0;
+    buildParticles(targetCount);
+    prewarm(90);
+    setFragment();
+  }
+
+  ["density","flow","dry"].forEach(function(id){
+    var el=document.getElementById(id);
+    el.addEventListener("input",function(){
+      params[id]=parseFloat(el.value);
+      computeParams();
+      buildParticles(targetCount);
+    });
+  });
+
+  var hinted=false;
+  function hideHint(){ if(hinted) return; hinted=true; hintEl.classList.add("gone"); }
+  window.setTimeout(hideHint, 9000);
+
+  // ---------- fragment ----------
+  var fragIdx=-1;
+  function setFragment(){
+    var i; do{ i=(Math.random()*fragments.length)|0; }while(i===fragIdx);
+    fragIdx=i;
+    fragEl.style.opacity=0;
+    window.setTimeout(function(){ fragEl.innerHTML=fragments[i]; fragEl.style.opacity=.9; },350);
+  }
+
+  // ---------- prewarm: grow a first river ----------
+  function prewarm(steps){
+    for(var i=0;i<steps;i++){
+      time += 16.6;
+      stepParticles(16.6);
+      commitInk();
+      dryStep();
+    }
+  }
+
+  // ---------- loop ----------
+  function frame(ts){
+    if(!last) last=ts;
+    var dt=Math.min(48, ts-last); last=ts;
+    time += dt;
+    if(washing){
+      washStep();
+    }else{
+      // keep population near target
+      if(particles.length<targetCount){ var add=Math.min(40,targetCount-particles.length); for(var j=0;j<add;j++){var q={};spawn(q);particles.push(q);} }
+      else if(particles.length>targetCount+250){ particles.length=targetCount+250; }
+      stepParticles(dt);
+      commitInk();
+      dryStep();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- init ----------
+  window.addEventListener("resize", resize, {passive:true});
+  if(window.ResizeObserver){ new ResizeObserver(function(){ resize(); }).observe(stage); }
+  resize();
+  noise = makeNoise((Math.random()*1e9)>>>0);
+  time = Math.random()*60000;
+  emitters=[{x:W*0.5, y:H*0.5, r:46}];
+  buildParticles(targetCount);
+  prewarm(120);
+  setFragment();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

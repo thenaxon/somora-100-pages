@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jet Stream — Upper-Air Particle Analysis</title>
+<style>
+  :root{
+    --navy:#06182e;
+    --isobar:#1b3a5c;
+    --land:#12263a;
+    --c1:#4cc9f0;
+    --c2:#fca311;
+    --c3:#ff5400;
+    --ink:#cfe6f7;
+    --dim:#6f8ba6;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--navy);
+    color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  #stage{position:fixed;inset:0}
+  #stage > *{position:absolute;inset:0;width:100%;height:100%}
+  #geo{pointer-events:none}
+  #trail{pointer-events:none}
+  #overlay{cursor:crosshair}
+
+  /* broadcast atmosphere: vignette + faint scanlines */
+  #veil-fx{
+    position:fixed;inset:0;pointer-events:none;z-index:4;
+    background:
+      repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),
+      radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(2,8,18,.55) 88%,rgba(1,5,12,.85) 100%);
+    mix-blend-mode:multiply;
+  }
+
+  header{
+    position:fixed;top:0;left:0;z-index:5;
+    padding:clamp(10px,2.4vmin,22px) clamp(12px,3vmin,28px);
+    pointer-events:none;
+  }
+  .stamp{
+    display:inline-block;font-family:var(--mono);
+    font-size:10px;letter-spacing:.22em;color:var(--c2);
+    border:1px solid rgba(252,163,17,.55);padding:3px 8px 2px;margin-bottom:8px;
+    background:rgba(252,163,17,.06);
+  }
+  header h1{
+    font-family:var(--mono);font-weight:700;
+    font-size:clamp(17px,3.4vmin,30px);letter-spacing:.28em;
+    color:#eaf6ff;text-shadow:0 0 18px rgba(76,201,240,.35);
+  }
+  header .sub{
+    margin-top:5px;font-family:var(--mono);font-size:clamp(9px,1.5vmin,11px);
+    letter-spacing:.18em;color:var(--dim);
+  }
+  header .sub b{color:var(--c1);font-weight:400}
+
+  #readout{
+    position:fixed;top:clamp(10px,2.4vmin,22px);right:clamp(12px,3vmin,28px);
+    z-index:5;text-align:right;pointer-events:none;
+    font-family:var(--mono);font-size:clamp(10px,1.7vmin,13px);
+    letter-spacing:.14em;color:var(--ink);line-height:1.7;
+  }
+  #readout .k{color:var(--dim)}
+  #readout .balloon-line{color:var(--c2)}
+  #readout .balloon-line.none{color:var(--dim)}
+
+  /* corner ticks */
+  .tick{position:fixed;width:18px;height:18px;z-index:5;pointer-events:none;
+        border-color:rgba(27,58,92,.9);border-style:solid;border-width:0}
+  .tick.tl{top:8px;left:8px;border-left-width:1px;border-top-width:1px}
+  .tick.tr{top:8px;right:8px;border-right-width:1px;border-top-width:1px}
+  .tick.bl{bottom:8px;left:8px;border-left-width:1px;border-bottom-width:1px}
+  .tick.br{bottom:8px;right:8px;border-right-width:1px;border-bottom-width:1px}
+
+  /* control veil */
+  #controls{
+    position:fixed;left:50%;bottom:clamp(12px,2.6vmin,26px);transform:translateX(-50%);
+    z-index:6;width:min(1060px,calc(100% - 16px));
+    display:flex;flex-wrap:wrap;align-items:stretch;justify-content:center;
+    gap:clamp(8px,1.6vmin,16px);
+    padding:clamp(10px,1.8vmin,16px) clamp(12px,2.2vmin,20px);
+    background:rgba(8,24,42,.62);
+    border:1px solid rgba(27,58,92,.9);
+    border-top:1px solid rgba(76,201,240,.25);
+    border-radius:10px;
+    backdrop-filter:blur(9px) saturate(1.15);
+    -webkit-backdrop-filter:blur(9px) saturate(1.15);
+    box-shadow:0 18px 50px rgba(0,0,0,.5), inset 0 0 40px rgba(27,58,92,.18);
+  }
+  .ctl{display:flex;flex-direction:column;gap:5px;min-width:0;justify-content:center}
+  .ctl > label{
+    font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--dim);
+    white-space:nowrap;
+  }
+  .ctl > label b{color:var(--c1);font-weight:400}
+  select,input[type=range],button{font-family:var(--sans)}
+  select{
+    appearance:none;-webkit-appearance:none;
+    background:rgba(6,24,46,.9) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0h8L4 5z' fill='%234cc9f0'/></svg>") no-repeat right 8px center;
+    border:1px solid var(--isobar);color:var(--ink);
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+    padding:6px 24px 6px 8px;border-radius:4px;cursor:pointer;min-width:148px;
+  }
+  select:focus-visible,button:focus-visible,input:focus-visible{outline:1px solid var(--c1);outline-offset:2px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;background:transparent;
+    width:clamp(110px,18vw,220px);height:22px;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--isobar),rgba(76,201,240,.6));
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:var(--c1);border:2px solid #071c33;margin-top:-5px;
+    box-shadow:0 0 10px rgba(76,201,240,.8);
+  }
+  input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--isobar)}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:var(--c1);border:2px solid #071c33;box-shadow:0 0 10px rgba(76,201,240,.8)}
+
+  .timebox{display:flex;align-items:center;gap:8px}
+  #play{
+    width:34px;height:34px;flex:none;border-radius:50%;
+    border:1px solid rgba(76,201,240,.5);background:rgba(76,201,240,.08);
+    color:var(--c1);font-size:12px;line-height:1;cursor:pointer;
+    display:grid;place-items:center;transition:background .15s;
+  }
+  #play:hover{background:rgba(76,201,240,.2)}
+  #utcLabel{font-family:var(--mono);font-size:12px;letter-spacing:.12em;color:#eaf6ff;white-space:nowrap}
+  #utcLabel span{color:var(--dim)}
+
+  button.action{
+    align-self:center;border:1px solid rgba(252,163,17,.6);
+    background:rgba(252,163,17,.1);color:var(--c2);
+    font-size:11px;font-weight:600;letter-spacing:.14em;
+    padding:9px 14px;border-radius:5px;cursor:pointer;white-space:nowrap;
+    transition:background .15s,box-shadow .15s;
+  }
+  button.action:hover{background:rgba(252,163,17,.22);box-shadow:0 0 16px rgba(252,163,17,.3)}
+  button.action.on{border-color:rgba(255,84,0,.7);color:#ffb27a}
+
+  .legend{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:150px;flex:1 1 150px;max-width:260px}
+  .legend .bar{
+    height:8px;border-radius:4px;border:1px solid rgba(27,58,92,.9);
+    background:linear-gradient(90deg,#1b3a5c 0%,#4cc9f0 22%,#fca311 62%,#ff5400 100%);
+  }
+  .legend .row{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--dim)}
+  .hint{
+    width:100%;text-align:center;font-family:var(--mono);
+    font-size:9px;letter-spacing:.16em;color:rgba(111,139,166,.85);
+  }
+  .hint b{color:var(--c2);font-weight:400}
+  @media (max-width:640px){
+    #controls{gap:10px 14px;padding:10px 12px}
+    input[type=range]{width:110px}
+    select{min-width:130px}
+    header .sub{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="geo" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ocean" cx="50%" cy="40%" r="80%">
+        <stop offset="0%" stop-color="#08203a"/>
+        <stop offset="100%" stop-color="#04101f"/>
+      </radialGradient>
+      <filter id="soft"><feGaussianBlur stdDeviation="1.2"/></filter>
+    </defs>
+    <rect width="1600" height="900" fill="url(#ocean)"/>
+    <g stroke="#1b3a5c" stroke-width="1" opacity=".5" fill="none">
+      <line x1="0" y1="150" x2="1600" y2="150"/><line x1="0" y1="300" x2="1600" y2="300"/>
+      <line x1="0" y1="450" x2="1600" y2="450"/><line x1="0" y1="600" x2="1600" y2="600"/>
+      <line x1="0" y1="750" x2="1600" y2="750"/>
+      <line x1="200" y1="0" x2="200" y2="900"/><line x1="400" y1="0" x2="400" y2="900"/>
+      <line x1="600" y1="0" x2="600" y2="900"/><line x1="800" y1="0" x2="800" y2="900"/>
+      <line x1="1000" y1="0" x2="1000" y2="900"/><line x1="1200" y1="0" x2="1200" y2="900"/>
+      <line x1="1400" y1="0" x2="1400" y2="900"/>
+    </g>
+    <!-- stylised continents -->
+    <g filter="url(#soft)">
+      <path fill="#12263a" stroke="#1b3a5c" stroke-width="1.5"
+        d="M60,320 C120,200 300,140 430,190 C540,230 560,340 500,430 C450,505 480,590 400,660
+           C310,735 160,700 100,600 C45,510 15,430 60,320 Z"/>
+      <path fill="#12263a" stroke="#1b3a5c" stroke-width="1.5"
+        d="M900,120 C1050,70 1260,90 1400,170 C1520,240 1540,360 1440,430 C1330,505 1180,470 1060,430
+           C960,395 880,330 860,250 C850,195 855,140 900,120 Z"/>
+      <path fill="#12263a" stroke="#1b3a5c" stroke-width="1.5"
+        d="M1180,560 C1290,520 1430,560 1480,650 C1525,735 1450,820 1330,830 C1215,840 1120,780 1110,690
+           C1103,625 1120,585 1180,560 Z"/>
+      <path fill="#12263a" stroke="#1b3a5c" stroke-width="1.5" opacity=".9"
+        d="M590,640 C660,610 760,630 790,690 C820,750 760,810 680,815 C600,820 545,770 550,710 C553,675 560,655 590,640 Z"/>
+      <ellipse fill="#12263a" stroke="#1b3a5c" stroke-width="1" opacity=".85" cx="980" cy="640" rx="70" ry="34"/>
+      <ellipse fill="#12263a" stroke="#1b3a5c" stroke-width="1" opacity=".8" cx="1075" cy="700" rx="42" ry="22"/>
+    </g>
+    <!-- isobars -->
+    <g fill="none" stroke="#1b3a5c" stroke-width="1.4" opacity=".85">
+      <path d="M-20,210 C260,150 560,260 820,200 C1080,145 1350,255 1620,190"/>
+      <path d="M-20,268 C270,215 570,318 830,258 C1090,205 1360,312 1620,248" opacity=".7"/>
+      <path d="M-20,505 C280,450 560,560 840,495 C1110,435 1370,545 1620,485"/>
+      <path d="M-20,560 C290,510 570,612 850,552 C1120,495 1380,598 1620,540" opacity=".7"/>
+      <path d="M-20,770 C300,720 580,820 860,762 C1140,705 1380,806 1620,752" opacity=".55"/>
+    </g>
+    <!-- low-pressure spiral marker -->
+    <g stroke="#1b3a5c" fill="none" stroke-width="1.4" opacity=".9">
+      <circle cx="705" cy="330" r="26"/><circle cx="705" cy="330" r="13" opacity=".6"/>
+      <path d="M705,304 C726,312 731,336 715,349 M705,356 C684,348 679,324 695,311"/>
+    </g>
+    <text x="705" y="290" fill="#6f8ba6" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="15" text-anchor="middle" letter-spacing="2">L 982</text>
+  </svg>
+  <canvas id="trail"></canvas>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div id="veil-fx"></div>
+<span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+
+<header>
+  <span class="stamp">UPPER AIR · LIVE</span>
+  <h1>JET&nbsp;STREAM</h1>
+  <p class="sub">PARTICLE ADVECTION ANALYSIS · <b>NX-500 GLOBAL</b> · 0.5° REANALYSIS</p>
+</header>
+
+<div id="readout">
+  <div><span class="k">LEVEL</span>&nbsp; <span id="roLevel">FL350</span></div>
+  <div><span class="k">VALID</span>&nbsp; <span id="roUtc">00:00Z</span></div>
+  <div class="balloon-line none" id="roBalloon">BALLOON —</div>
+</div>
+
+<section id="controls" aria-label="Controls">
+  <div class="ctl">
+    <label>ALTITUDE <b id="altName">FL350</b></label>
+    <select id="alt" aria-label="Altitude level">
+      <option value="0">FL250 · 250 hPa</option>
+      <option value="1">FL300 · 300 hPa</option>
+      <option value="2" selected>FL350 · 350 hPa</option>
+      <option value="3">FL390 · 390 hPa</option>
+      <option value="4">FL450 · 450 hPa</option>
+    </select>
+  </div>
+  <div class="ctl">
+    <label>TIME <b>UTC</b></label>
+    <div class="timebox">
+      <button id="play" aria-label="Play time">&#9654;</button>
+      <input type="range" id="time" min="0" max="1439" step="1" value="540" aria-label="Time scrubber">
+      <span id="utcLabel">09:00<span>Z</span></span>
+    </div>
+  </div>
+  <div class="ctl">
+    <label>PARTICLES <b id="cntName">3000</b></label>
+    <input type="range" id="count" min="400" max="8000" step="200" value="3000" aria-label="Particle count">
+  </div>
+  <button class="action" id="drop">DROP BALLOON</button>
+  <div class="legend">
+    <label style="font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--dim)">WIND SPEED</label>
+    <div class="bar"></div>
+    <div class="row"><span>0</span><span>90</span><span>180</span><span>260 km/h</span></div>
+  </div>
+  <div class="hint">SCRUB TIME TO MORPH THE FLOW · CHANGE LEVEL TO RE-SHAPE THE JETS · <b>CLICK THE DASHED TRACK</b> TO RE-PLOT THE BALLOON</div>
+</section>
+
+<script>
+(function(){
+"use strict";
+var TAU = Math.PI*2;
+var trail = document.getElementById('trail'), tc = trail.getContext('2d');
+var over  = document.getElementById('overlay'), oc = over.getContext('2d');
+var W=0,H=0,DPR=1;
+
+function fit(cv,ctx){
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(2, window.devicePixelRatio||1);
+  fit(trail,tc); fit(over,oc);
+}
+window.addEventListener('resize', function(){ resize(); for(var i=0;i<MAX;i++){ if(px[i]>W)px[i]=W-2; if(py[i]>H)py[i]=H-2; } });
+resize();
+
+/* ---------- value noise + curl ---------- */
+function hash3(x,y,z){
+  var h = (x*374761393 + y*668265263 + z*1274126177)|0;
+  h = Math.imul(h ^ (h>>>13), 1274126177); h = h ^ (h>>>16);
+  return (h>>>0)/4294967295;
+}
+function fade(t){ return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function noise3(x,y,z){
+  var xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z);
+  var xf=x-xi, yf=y-yi, zf=z-zi;
+  var u=fade(xf), v=fade(yf), w=fade(zf);
+  var c000=hash3(xi,yi,zi),     c100=hash3(xi+1,yi,zi);
+  var c010=hash3(xi,yi+1,zi),   c110=hash3(xi+1,yi+1,zi);
+  var c001=hash3(xi,yi,zi+1),   c101=hash3(xi+1,yi,zi+1);
+  var c011=hash3(xi,yi+1,zi+1), c111=hash3(xi+1,yi+1,zi+1);
+  return lerp(
+    lerp(lerp(c000,c100,u), lerp(c010,c110,u), v),
+    lerp(lerp(c001,c101,u), lerp(c011,c111,u), v), w);
+}
+
+/* ---------- jet core field ---------- */
+var LEVELS = ['FL250','FL300','FL350','FL390','FL450'];
+var altTarget = 2/4, altCur = 2/4;
+var utc = 540;           /* minutes 0..1439 */
+var animT = 0;           /* seconds, always running */
+var cores = [
+  {baseY:0,str:0,sig:0,amp:0,freq:0,phase:0,dydx:0,k:0},
+  {baseY:0,str:0,sig:0,amp:0,freq:0,phase:0,dydx:0,k:0},
+  {baseY:0,str:0,sig:0,amp:0,freq:0,phase:0,dydx:0,k:0}
+];
+function buildCores(){
+  var a = altCur, i, c;
+  for(i=0;i<3;i++){
+    c = cores[i];
+    c.baseY = H*(0.24 + 0.19*i + 0.09*Math.sin(a*4.1 + i*1.9));
+    c.amp   = H*(0.045 + 0.055*Math.abs(Math.sin(a*3.1 + i*1.3)));
+    c.freq  = 1.4 + 0.9*Math.sin(a*2.2 + i*2.4) + 0.4*i;
+    c.phase = i*2.1 + animT*0.06*(1+0.35*i) + utc*0.0022*(1+0.2*i) + a*1.7;
+    c.sig   = H*(0.045 + 0.028*i + 0.02*Math.sin(a*5.3+i));
+    c.str   = (95 - 24*i) * (0.72 + 0.5*Math.sin(a*6.3 + i*2.1)) * (0.82 + 0.3*Math.sin(utc*0.0016 + i*1.4));
+    if(c.str < 18) c.str = 18;
+    c.k     = 1/(c.sig*c.sig*2);
+  }
+}
+var velOut = [0,0], NS = 0.0038;
+function vel(x,y){
+  buildCoresOnce();
+  var vx=11, vy=0, i, c, yc, dy, g, ph, slope;
+  for(i=0;i<3;i++){
+    c = cores[i];
+    ph   = x/W*c.freq*TAU + c.phase;
+    yc   = c.baseY + c.amp*Math.sin(ph);
+    dy   = y - yc;
+    g    = Math.exp(-dy*dy*c.k);
+    vx  += c.str*g;
+    slope = c.amp*c.freq*TAU/W*Math.cos(ph);
+    vy  += c.str*g*slope*0.7;
+  }
+  var e=5, z = animT*0.05 + aSeed;
+  var nx = (noise3((x+e)*NS, y*NS, z) - noise3((x-e)*NS, y*NS, z));
+  var ny = (noise3(x*NS, (y+e)*NS, z) - noise3(x*NS, (y-e)*NS, z));
+  vx += ny*140;  /* curl of potential: (dP/dy, -dP/dx) */
+  vy -= nx*140;
+  var m = Math.sqrt(vx*vx+vy*vy);
+  if(m>235){ vx*=235/m; vy*=235/m; }
+  velOut[0]=vx; velOut[1]=vy;
+}
+var aSeed=0, coresDirty=true;
+function buildCoresOnce(){ if(coresDirty){ buildCores(); coresDirty=false; } }
+
+/* ---------- speed ramp ---------- */
+function hex2rgb(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; }
+var S1=hex2rgb('#4cc9f0'), S2=hex2rgb('#fca311'), S3=hex2rgb('#ff5400');
+var NB=32, palette=[];
+(function(){
+  for(var k=0;k<NB;k++){
+    var t=k/(NB-1), a,b,f;
+    if(t<0.5){ a=S1;b=S2;f=t/0.5; } else { a=S2;b=S3;f=(t-0.5)/0.5; }
+    var r=Math.round(a[0]+(b[0]-a[0])*f), g=Math.round(a[1]+(b[1]-a[1])*f), bl=Math.round(a[2]+(b[2]-a[2])*f);
+    palette.push('rgba('+r+','+g+','+bl+',0.85)');
+  }
+})();
+
+/* ---------- particles ---------- */
+var MAX=8000, nActive=3000;
+var px=new Float32Array(MAX), py=new Float32Array(MAX),
+    qx=new Float32Array(MAX), qy=new Float32Array(MAX),
+    life=new Float32Array(MAX);
+function spawn(i,fresh){
+  px[i]=Math.random()*W; py[i]=Math.random()*H;
+  qx[i]=px[i]; qy[i]=py[i];
+  life[i]=0.5+Math.random()*4.5;
+  if(fresh){ var j=Math.random()*3; px[i]+=j; }
+}
+for(var i0=0;i0<MAX;i0++) spawn(i0,false);
+var bucketPaths=[];
+
+function stepParticles(dt){
+  var i,vx,vy,m,t,b;
+  for(b=0;b<NB;b++) bucketPaths[b]=null;
+  for(i=0;i<nActive;i++){
+    vel(px[i],py[i]); vx=velOut[0]; vy=velOut[1];
+    qx[i]=px[i]; qy[i]=py[i];
+    px[i]+=vx*dt; py[i]+=vy*dt;
+    life[i]-=dt;
+    if(life[i]<=0 || px[i]<-4 || px[i]>W+4 || py[i]<-4 || py[i]>H+4){ spawn(i,true); continue; }
+    m=Math.sqrt(vx*vx+vy*vy);
+    t=m/190; if(t>1)t=1;
+    b=(t*(NB-1))|0;
+    if(!bucketPaths[b]) bucketPaths[b]=new Path2D();
+    var p=bucketPaths[b];
+    p.moveTo(qx[i],qy[i]); p.lineTo(px[i],py[i]);
+  }
+}
+function drawTrails(){
+  tc.globalCompositeOperation='destination-out';
+  tc.fillStyle='rgba(0,0,0,0.06)';
+  tc.fillRect(0,0,W,H);
+  tc.globalCompositeOperation='lighter';
+  tc.lineWidth=1.25; tc.lineCap='round';
+  for(var b=0;b<NB;b++){
+    if(bucketPaths[b]){ tc.strokeStyle=palette[b]; tc.stroke(bucketPaths[b]); }
+  }
+}
+
+/* ---------- balloon ---------- */
+var balloon=null;
+var KM_PER_PX = 4000/1600;
+var balPath=[];
+function dropBalloon(x,y){
+  balloon={x:x!==undefined?x:W*0.08, y:y!==undefined?y:H*(0.3+Math.random()*0.4),
+           vx:0,vy:0,age:0};
+  balPath=[];
+  document.getElementById('drop').classList.add('on');
+}
+function stepBalloon(dt){
+  if(!balloon) return;
+  vel(balloon.x,balloon.y);
+  balloon.vx=velOut[0]*0.88; balloon.vy=velOut[1]*0.88;
+  balloon.x+=balloon.vx*dt; balloon.y+=balloon.vy*dt;
+  balloon.age+=dt;
+  var last=balPath[balPath.length-1];
+  if(!last || (balloon.x-last[0])*(balloon.x-last[0])+(balloon.y-last[1])*(balloon.y-last[1])>9){
+    balPath.push([balloon.x,balloon.y]);
+    if(balPath.length>900) balPath.shift();
+  }
+  if(balloon.x>W+30 || balloon.x<-30 || balloon.y<-30 || balloon.y>H+30){
+    balloon.x=-20; balloon.y=H*(0.25+Math.random()*0.5);
+    balPath=[];
+  }
+}
+function drawBalloon(now){
+  oc.clearRect(0,0,W,H);
+  if(!balloon) return;
+  var i;
+  if(balPath.length>1){
+    oc.save();
+    oc.strokeStyle='rgba(252,163,17,0.8)';
+    oc.lineWidth=1.4; oc.setLineDash([6,6]);
+    oc.beginPath(); oc.moveTo(balPath[0][0],balPath[0][1]);
+    for(i=1;i<balPath.length;i++) oc.lineTo(balPath[i][0],balPath[i][1]);
+    oc.stroke();
+    oc.restore();
+  }
+  var bx=balloon.x, by=balloon.y;
+  var pulse=3+2*Math.sin(now*0.005);
+  oc.strokeStyle='rgba(252,163,17,0.5)'; oc.lineWidth=1;
+  oc.beginPath(); oc.arc(bx,by,7+pulse,0,TAU); oc.stroke();
+  oc.fillStyle='#fca311';
+  oc.beginPath(); oc.arc(bx,by,5,0,TAU); oc.fill();
+  oc.fillStyle='#06182e';
+  oc.beginPath(); oc.arc(bx,by,2,0,TAU); oc.fill();
+  /* tether + tag */
+  oc.strokeStyle='rgba(252,163,17,0.7)';
+  oc.beginPath(); oc.moveTo(bx,by+5); oc.lineTo(bx+14,by+19); oc.stroke();
+  oc.font='10px ui-monospace,Menlo,Consolas,monospace';
+  oc.fillStyle='#0a1f36';
+  oc.fillRect(bx+15,by+14,74,14);
+  oc.strokeStyle='rgba(252,163,17,0.55)'; oc.strokeRect(bx+15,by+14,74,14);
+  oc.fillStyle='#ffd98a';
+  var kmh=Math.round(Math.sqrt(balloon.vx*balloon.vx+balloon.vy*balloon.vy)*KM_PER_PX*3.6);
+  oc.fillText('Sonde·'+kmh+'km/h', bx+19, by+24);
+}
+
+/* balloon readout */
+var roB=document.getElementById('roBalloon'), roTick=0;
+function updateReadout(now){
+  if(now-roTick<250) return; roTick=now;
+  if(!balloon){ roB.textContent='BALLOON —'; roB.classList.add('none'); return; }
+  roB.classList.remove('none');
+  var sp=Math.sqrt(balloon.vx*balloon.vx+balloon.vy*balloon.vy);
+  var kmh=Math.round(sp*KM_PER_PX*3.6);
+  var bearing=Math.round((Math.atan2(balloon.vx,-balloon.vy)*180/Math.PI+360)%360);
+  roB.textContent='BALLOON '+String(bearing).padStart(3,'0')+'\u00B0 '+kmh+' km/h';
+}
+
+/* click breadcrumb to re-plot */
+over.addEventListener('click', function(ev){
+  if(!balloon || balPath.length<2) return;
+  var mx=ev.clientX, my=ev.clientY, best=-1, bd=169;
+  for(var i=0;i<balPath.length;i++){
+    var dx=balPath[i][0]-mx, dy=balPath[i][1]-my, d=dx*dx+dy*dy;
+    if(d<bd){ bd=d; best=i; }
+  }
+  if(best>0){
+    balloon.x=balPath[best][0]; balloon.y=balPath[best][1];
+    balPath=balPath.slice(0,best);
+  }
+});
+
+/* ---------- controls ---------- */
+var altSel=document.getElementById('alt'),
+    altName=document.getElementById('altName'), roLevel=document.getElementById('roLevel');
+altSel.addEventListener('change', function(){
+  altTarget = (+altSel.value)/4;
+  altName.textContent = roLevel.textContent = LEVELS[+altSel.value];
+});
+var timeR=document.getElementById('time'), utcLabel=document.getElementById('utcLabel'),
+    roUtc=document.getElementById('roUtc'), playB=document.getElementById('play');
+function fmt(m){ m=Math.round(m); var h=Math.floor(m/60)%24, mm=m%60;
+  return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0'); }
+function setUtc(m,fromSlider){
+  utc=(m+1440)%1440;
+  if(!fromSlider) timeR.value=Math.round(utc);
+  utcLabel.innerHTML=fmt(utc)+'<span>Z</span>';
+  roUtc.textContent=fmt(utc)+'Z';
+}
+timeR.addEventListener('input', function(){ playing=false; playB.innerHTML='&#9654;'; setUtc(+timeR.value,true); });
+var playing=false;
+playB.addEventListener('click', function(){
+  playing=!playing; playB.innerHTML=playing?'&#10074;&#10074;':'&#9654;';
+});
+var cntR=document.getElementById('count'), cntName=document.getElementById('cntName');
+cntR.addEventListener('input', function(){
+  var n=+cntR.value;
+  if(n>nActive) for(var i=nActive;i<n;i++) spawn(i,true);
+  nActive=n; cntName.textContent=n;
+});
+document.getElementById('drop').addEventListener('click', function(){ dropBalloon(); });
+window.addEventListener('keydown', function(e){
+  var tn=e.target.tagName;
+  if(tn==='INPUT'||tn==='SELECT'||tn==='BUTTON') return;
+  if(e.code==='Space'){ e.preventDefault(); playB.click(); }
+  else if(e.code==='KeyB'){ dropBalloon(); }
+  else if(e.code==='ArrowLeft'){ playing=false; playB.innerHTML='&#9654;'; setUtc(utc-10); }
+  else if(e.code==='ArrowRight'){ playing=false; playB.innerHTML='&#9654;'; setUtc(utc+10); }
+});
+setUtc(540);
+
+/* ---------- main loop ---------- */
+var last=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,(now-last)/1000); last=now;
+  animT+=dt;
+  if(playing) setUtc(utc+dt*36);           /* 36 sim-min per real second */
+  if(Math.abs(altCur-altTarget)>0.0005){
+    altCur += (altTarget-altCur)*Math.min(1,dt*3);
+  }
+  aSeed = altCur*37.7;
+  coresDirty=true;
+  stepParticles(dt);
+  drawTrails();
+  stepBalloon(dt);
+  drawBalloon(now);
+  updateReadout(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

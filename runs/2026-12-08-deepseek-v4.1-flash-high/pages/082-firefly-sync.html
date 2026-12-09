@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06131A">
+<meta name="color-scheme" content="dark">
+<title>Firefly Sync — Kuramoto Field</title>
+<style>
+  :root {
+    --night: #06131A;
+    --mist: #E8F1F2;
+    --gold: #FFD166;
+    --mint: #06D6A0;
+    --blue: #118AB2;
+    --bar: 68px;
+    --safe: env(safe-area-inset-bottom, 0px);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100dvh;
+    overflow: hidden;
+    background: var(--night);
+    color: var(--mist);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  #field {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 0;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(120% 90% at 50% 44%, transparent 42%, rgba(2, 7, 10, 0.30) 78%, rgba(2, 7, 10, 0.55) 100%),
+      linear-gradient(to bottom, rgba(2, 7, 10, 0.35), transparent 16%, transparent 74%, rgba(2, 7, 10, 0.30));
+  }
+  .brand {
+    position: fixed;
+    z-index: 3;
+    top: max(16px, calc(env(safe-area-inset-top, 0px) + 12px));
+    left: clamp(14px, 2vw, 24px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+    user-select: none;
+  }
+  .brand-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 10px 2px rgba(255, 209, 102, 0.65);
+    animation: pulse 3.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.7; }
+    50% { transform: scale(1.35); opacity: 1; }
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: rgba(232, 241, 242, 0.92);
+    text-shadow: 0 0 18px rgba(232, 241, 242, 0.18);
+  }
+  .brand p {
+    margin: 3px 0 0;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(232, 241, 242, 0.42);
+  }
+  .hint {
+    position: fixed;
+    z-index: 3;
+    top: max(18px, calc(env(safe-area-inset-top, 0px) + 14px));
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgba(232, 241, 242, 0.32);
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+  }
+  .hint.faded { opacity: 0; }
+  .panel {
+    position: fixed;
+    z-index: 5;
+    right: clamp(12px, 2vw, 22px);
+    bottom: calc(var(--bar) + var(--safe) + 18px);
+    padding: 14px 16px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    border-radius: 20px;
+    border: 1px solid rgba(232, 241, 242, 0.10);
+    background: linear-gradient(155deg, rgba(9, 25, 32, 0.78), rgba(4, 13, 18, 0.90));
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(232, 241, 242, 0.06);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .dials { display: flex; gap: 22px; justify-content: center; }
+  .dial-wrap { display: grid; justify-items: center; gap: 1px; }
+  .dial {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    cursor: grab;
+    outline: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .dial.active { cursor: grabbing; }
+  .dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .dial-track, .dial-fill {
+    fill: none;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+  .dial-track { stroke: rgba(232, 241, 242, 0.13); }
+  .dial-fill { stroke: var(--gold); filter: drop-shadow(0 0 5px rgba(255, 209, 102, 0.45)); }
+  #noiseArc { stroke: var(--mint); filter: drop-shadow(0 0 5px rgba(6, 214, 160, 0.45)); }
+  .dial-needle line { stroke: rgba(232, 241, 242, 0.82); stroke-width: 1.6; stroke-linecap: round; }
+  .dial-needle circle { fill: var(--mist); }
+  .dial-cap { fill: #06131A; stroke: rgba(232, 241, 242, 0.45); stroke-width: 1; }
+  .dial:focus-visible {
+    box-shadow: 0 0 0 2px var(--night), 0 0 0 4px rgba(255, 209, 102, 0.75);
+  }
+  .dial-name {
+    margin-top: 5px;
+    font-family: var(--mono);
+    font-size: 8px;
+    letter-spacing: 0.20em;
+    text-transform: uppercase;
+    color: rgba(232, 241, 242, 0.45);
+  }
+  .dial-val {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    color: rgba(232, 241, 242, 0.9);
+  }
+  #couplingVal { color: var(--gold); }
+  #noiseVal { color: var(--mint); }
+  .btns { display: flex; gap: 8px; justify-content: center; }
+  .btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid rgba(232, 241, 242, 0.12);
+    background: rgba(232, 241, 242, 0.045);
+    color: rgba(232, 241, 242, 0.8);
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover {
+    background: rgba(232, 241, 242, 0.10);
+    border-color: rgba(255, 209, 102, 0.4);
+    color: var(--gold);
+  }
+  .btn:active { transform: scale(0.92); }
+  .btn:focus-visible { outline: 2px solid rgba(255, 209, 102, 0.85); outline-offset: 2px; }
+  .btn svg {
+    width: 13px;
+    height: 13px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .btn .i-play { display: none; }
+  .btn.is-paused .i-pause { display: none; }
+  .btn.is-paused .i-play { display: block; }
+  .btn.is-paused { color: var(--mint); border-color: rgba(6, 214, 160, 0.45); }
+  .syncbar {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-height: calc(var(--bar) + var(--safe));
+    padding: 0 clamp(12px, 2.4vw, 26px) var(--safe);
+    display: grid;
+    grid-template-columns: auto minmax(60px, 1fr) auto;
+    align-items: center;
+    gap: clamp(10px, 2vw, 26px);
+    background: linear-gradient(to top, rgba(3, 11, 15, 0.97), rgba(4, 14, 19, 0.62));
+    border-top: 1px solid rgba(232, 241, 242, 0.09);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    user-select: none;
+  }
+  .sync-say { display: flex; flex-direction: column; gap: 2px; }
+  .sync-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.30em;
+    text-transform: uppercase;
+    color: rgba(232, 241, 242, 0.45);
+  }
+  .sync-state {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--mint);
+    text-shadow: 0 0 12px currentColor;
+    transition: color 0.4s ease;
+  }
+  .meter {
+    position: relative;
+    height: 7px;
+    border-radius: 99px;
+    background: rgba(232, 241, 242, 0.09);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  .meter::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(4, 13, 18, 0.55) calc(10% - 1px) 10%);
+    pointer-events: none;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--blue), var(--mint) 58%, var(--gold));
+    box-shadow: 0 0 16px rgba(6, 214, 160, 0.45);
+  }
+  .sync-read {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    min-width: 64px;
+  }
+  .r-line { display: flex; align-items: baseline; gap: 4px; }
+  .r-sym {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(232, 241, 242, 0.4);
+  }
+  .sync-read b {
+    font-family: var(--mono);
+    font-weight: 500;
+    font-size: 19px;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--gold);
+    text-shadow: 0 0 18px rgba(255, 209, 102, 0.35);
+  }
+  .n-line {
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(232, 241, 242, 0.38);
+  }
+  @media (max-width: 820px) {
+    .hint { display: none; }
+  }
+  @media (max-width: 700px) {
+    :root { --bar: 62px; }
+    .brand h1 { font-size: 10.5px; letter-spacing: 0.28em; }
+    .brand p { font-size: 8px; }
+    .panel {
+      left: 10px;
+      right: 10px;
+      bottom: calc(var(--bar) + var(--safe) + 10px);
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 16px;
+    }
+    .dials { gap: 14px; }
+    .dial { width: 54px; height: 54px; }
+    .dial-name { margin-top: 3px; font-size: 7.5px; letter-spacing: 0.16em; }
+    .dial-val { font-size: 9.5px; }
+    .btns { gap: 6px; }
+    .btn { width: 30px; height: 30px; }
+    .btn svg { width: 12px; height: 12px; }
+    .syncbar { gap: 10px; padding-left: 12px; padding-right: 12px; }
+    .sync-title { font-size: 8px; letter-spacing: 0.24em; }
+    .sync-state { font-size: 9px; }
+    .sync-read b { font-size: 16px; }
+    .n-line { font-size: 8px; }
+  }
+  @media (max-width: 380px) {
+    .brand p { display: none; }
+    .dials { gap: 10px; }
+    .dial { width: 50px; height: 50px; }
+    .sync-read { min-width: 52px; }
+    .sync-title { letter-spacing: 0.18em; }
+    .dial-name { letter-spacing: 0.12em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .brand-dot { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="brand">
+  <span class="brand-dot" aria-hidden="true"></span>
+  <div>
+    <h1>Firefly Sync</h1>
+    <p>Kuramoto field · <span id="brandN">0</span> agents</p>
+  </div>
+</header>
+
+<p class="hint" id="hint">Drag the dials · click a firefly to nudge it</p>
+
+<aside class="panel" aria-label="Field controls">
+  <div class="dials">
+    <div class="dial-wrap">
+      <div class="dial" id="couplingDial" role="slider" tabindex="0" aria-label="Coupling strength"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="32" aria-valuetext="32 percent" data-reset="0.32">
+        <svg viewBox="0 0 68 68" aria-hidden="true">
+          <circle class="dial-track" cx="34" cy="34" r="26" transform="rotate(135 34 34)" stroke-dasharray="122.52 163.36"></circle>
+          <circle class="dial-fill" id="couplingArc" cx="34" cy="34" r="26" transform="rotate(135 34 34)" stroke-dasharray="24.50 163.36"></circle>
+          <g class="dial-needle" id="couplingNeedle" transform="rotate(-48.6 34 34)">
+            <line x1="34" y1="34" x2="34" y2="14"></line>
+            <circle cx="34" cy="14" r="2.3"></circle>
+          </g>
+          <circle class="dial-cap" cx="34" cy="34" r="4.2"></circle>
+        </svg>
+      </div>
+      <span class="dial-name">Coupling</span>
+      <span class="dial-val" id="couplingVal">0.32</span>
+    </div>
+    <div class="dial-wrap">
+      <div class="dial" id="noiseDial" role="slider" tabindex="0" aria-label="Noise level"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="22" aria-valuetext="22 percent" data-reset="0.22">
+        <svg viewBox="0 0 68 68" aria-hidden="true">
+          <circle class="dial-track" cx="34" cy="34" r="26" transform="rotate(135 34 34)" stroke-dasharray="122.52 163.36"></circle>
+          <circle class="dial-fill" id="noiseArc" cx="34" cy="34" r="26" transform="rotate(135 34 34)" stroke-dasharray="16.50 163.36"></circle>
+          <g class="dial-needle" id="noiseNeedle" transform="rotate(-75.6 34 34)">
+            <line x1="34" y1="34" x2="34" y2="14"></line>
+            <circle cx="34" cy="14" r="2.3"></circle>
+          </g>
+          <circle class="dial-cap" cx="34" cy="34" r="4.2"></circle>
+        </svg>
+      </div>
+      <span class="dial-name">Noise</span>
+      <span class="dial-val" id="noiseVal">0.22</span>
+    </div>
+  </div>
+  <div class="btns">
+    <button id="pauseBtn" class="btn" type="button" aria-pressed="false" aria-label="Pause field" title="Pause field (space)">
+      <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"></path></svg>
+      <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.6v8.8l7-4.4-7-4.4Z"></path></svg>
+    </button>
+    <button id="addBtn" class="btn" type="button" aria-label="Add fireflies" title="Add fireflies">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"></path></svg>
+    </button>
+    <button id="removeBtn" class="btn" type="button" aria-label="Remove fireflies" title="Remove fireflies">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8h9.6"></path></svg>
+    </button>
+  </div>
+</aside>
+
+<footer class="syncbar">
+  <div class="sync-say">
+    <span class="sync-title">Sync</span>
+    <span class="sync-state" id="syncState">chaos</span>
+  </div>
+  <div class="meter" role="img" aria-label="Synchronisation meter">
+    <div class="meter-fill" id="meterFill"></div>
+  </div>
+  <div class="sync-read">
+    <div class="r-line"><span class="r-sym">r</span><b id="syncVal">0.00</b></div>
+    <span class="n-line" id="countVal">N 0</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var canvas = document.getElementById('field');
+  var ctx = canvas.getContext('2d');
+  var bgCanvas = document.createElement('canvas');
+  var bgCtx = bgCanvas.getContext('2d');
+  var reduceMotion = false;
+  try {
+    reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (e) {}
+
+  var MAX_FLIES = 420;
+  var MIN_FLIES = 26;
+  var ADD_STEP = 18;
+
+  var state = {
+    w: 0,
+    h: 0,
+    dpr: 1,
+    coupling: 0.32,
+    noise: 0.22,
+    paused: false,
+    flies: [],
+    ripples: [],
+    r: 0,
+    rShown: 0,
+    t: 0,
+    lastShown: -9,
+    lastState: ''
+  };
+
+  var COLORS = [
+    { hex: '#FFD166', core: '#FFF3C4' },
+    { hex: '#06D6A0', core: '#D9FFF4' },
+    { hex: '#118AB2', core: '#D9F4FF' }
+  ];
+
+  var sprites = COLORS.map(function (c) { return makeGlow(c.hex); });
+  var mistSprite = makeMist();
+  var mists = [
+    { x: 0.16, y: 0.74, r: 0.58, s: 0.045, p: 0.0, a: 0.075 },
+    { x: 0.64, y: 0.67, r: 0.44, s: 0.031, p: 2.1, a: 0.055 },
+    { x: 0.9, y: 0.82, r: 0.52, s: 0.026, p: 4.0, a: 0.05 }
+  ];
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  function wrap(a) {
+    a %= TAU;
+    return a < 0 ? a + TAU : a;
+  }
+
+  var spare = null;
+  function gauss() {
+    if (spare !== null) {
+      var s = spare;
+      spare = null;
+      return s;
+    }
+    var u = 0;
+    var v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    var mag = Math.sqrt(-2 * Math.log(u));
+    spare = mag * Math.sin(TAU * v);
+    return mag * Math.cos(TAU * v);
+  }
+
+  function hexToRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function makeGlow(hex) {
+    var size = 128;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d');
+    var rgb = hexToRgb(hex);
+    var r = rgb[0];
+    var gr = rgb[1];
+    var b = rgb[2];
+    var grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.06, 'rgba(' + Math.min(255, r + 80) + ',' + Math.min(255, gr + 80) + ',' + Math.min(255, b + 80) + ',0.9)');
+    grad.addColorStop(0.22, 'rgba(' + r + ',' + gr + ',' + b + ',0.45)');
+    grad.addColorStop(0.5, 'rgba(' + r + ',' + gr + ',' + b + ',0.14)');
+    grad.addColorStop(0.78, 'rgba(' + r + ',' + gr + ',' + b + ',0.035)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + gr + ',' + b + ',0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function makeMist() {
+    var size = 256;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(232,241,242,0.34)');
+    grad.addColorStop(0.4, 'rgba(232,241,242,0.13)');
+    grad.addColorStop(0.75, 'rgba(232,241,242,0.03)');
+    grad.addColorStop(1, 'rgba(232,241,242,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function glow(g, x, y, radius, color) {
+    var rad = Math.max(1, radius);
+    var grad = g.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+
+  function drawHill(g, w, h, baseY, amp, freq, phase, color) {
+    g.beginPath();
+    g.moveTo(0, h);
+    g.lineTo(0, baseY);
+    var steps = 52;
+    for (var i = 0; i <= steps; i++) {
+      var t = i / steps;
+      var x = t * w;
+      var y = baseY + Math.sin(t * TAU * freq + phase) * amp + Math.sin(t * TAU * freq * 2.7 + phase * 1.7) * amp * 0.35;
+      g.lineTo(x, y);
+    }
+    g.lineTo(w, h);
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+  }
+
+  var els = {
+    couplingDial: document.getElementById('couplingDial'),
+    couplingArc: document.getElementById('couplingArc'),
+    couplingNeedle: document.getElementById('couplingNeedle'),
+    couplingVal: document.getElementById('couplingVal'),
+    noiseDial: document.getElementById('noiseDial'),
+    noiseArc: document.getElementById('noiseArc'),
+    noiseNeedle: document.getElementById('noiseNeedle'),
+    noiseVal: document.getElementById('noiseVal'),
+    pauseBtn: document.getElementById('pauseBtn'),
+    addBtn: document.getElementById('addBtn'),
+    removeBtn: document.getElementById('removeBtn'),
+    meterFill: document.getElementById('meterFill'),
+    syncVal: document.getElementById('syncVal'),
+    syncState: document.getElementById('syncState'),
+    countVal: document.getElementById('countVal'),
+    brandN: document.getElementById('brandN'),
+    hint: document.getElementById('hint')
+  };
+
+  function bindDial(el, arc, needle, valEl, get, set) {
+    var trackLen = 122.52;
+    var fullLen = 163.36;
+
+    function paint() {
+      var v = clamp01(get());
+      arc.setAttribute('stroke-dasharray', (v * trackLen).toFixed(2) + ' ' + fullLen);
+      needle.setAttribute('transform', 'rotate(' + (-135 + 270 * v).toFixed(2) + ' 34 34)');
+      el.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+      el.setAttribute('aria-valuetext', Math.round(v * 100) + ' percent');
+      valEl.textContent = v.toFixed(2);
+    }
+
+    function pointerToValue(e) {
+      var b = el.getBoundingClientRect();
+      var dx = e.clientX - (b.left + b.width / 2);
+      var dy = e.clientY - (b.top + b.height / 2);
+      var ang = Math.atan2(dx, -dy) * 180 / Math.PI;
+      return clamp01((ang + 135) / 270);
+    }
+
+    var active = false;
+
+    el.addEventListener('pointerdown', function (e) {
+      active = true;
+      el.classList.add('active');
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      set(pointerToValue(e));
+      paint();
+      e.preventDefault();
+    });
+
+    el.addEventListener('pointermove', function (e) {
+      if (!active) return;
+      set(pointerToValue(e));
+      paint();
+    });
+
+    function end() {
+      active = false;
+      el.classList.remove('active');
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+
+    el.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      set(clamp01(get() + (e.deltaY < 0 ? 0.015 : -0.015)));
+      paint();
+    }, { passive: false });
+
+    el.addEventListener('keydown', function (e) {
+      var d = 0;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') d = 0.02;
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') d = -0.02;
+      else if (e.key === 'PageUp') d = 0.1;
+      else if (e.key === 'PageDown') d = -0.1;
+      else if (e.key === 'Home') { set(0); paint(); e.preventDefault(); return; }
+      else if (e.key === 'End') { set(1); paint(); e.preventDefault(); return; }
+      if (d) {
+        set(clamp01(get() + d));
+        paint();
+        e.preventDefault();
+      }
+    });
+
+    el.addEventListener('dblclick', function () {
+      var reset = parseFloat(el.getAttribute('data-reset'));
+      set(isNaN(reset) ? 0.2 : reset);
+      paint();
+    });
+
+    paint();
+  }
+
+  bindDial(
+    els.couplingDial, els.couplingArc, els.couplingNeedle, els.couplingVal,
+    function () { return state.coupling; },
+    function (v) { state.coupling = v; }
+  );
+
+  bindDial(
+    els.noiseDial, els.noiseArc, els.noiseNeedle, els.noiseVal,
+    function () { return state.noise; },
+    function (v) { state.noise = v; }
+  );
+
+  function createFly(animate) {
+    var w = state.w;
+    var h = state.h;
+    var z = 0.5 + Math.random() * 0.95;
+    var pick = Math.random();
+    var ci = pick < 0.74 ? 0 : pick < 0.94 ? 1 : 2;
+    return {
+      x: 12 + Math.random() * Math.max(1, w - 24),
+      y: 12 + Math.random() * Math.max(1, h - 24),
+      z: z,
+      phase: Math.random() * TAU,
+      omega: Math.max(1.0, 2.55 + gauss() * 0.72),
+      vx: gauss() * 5,
+      vy: gauss() * 4,
+      ix: 0,
+      iy: 0,
+      w1: 0.3 + Math.random() * 0.7,
+      w2: 0.25 + Math.random() * 0.6,
+      p1: Math.random() * TAU,
+      p2: Math.random() * TAU,
+      ci: ci,
+      grow: animate ? 0 : 1,
+      dying: false
+    };
+  }
+
+  function updateCounts() {
+    var n = 0;
+    for (var i = 0; i < state.flies.length; i++) {
+      if (!state.flies[i].dying) n++;
+    }
+    els.countVal.textContent = 'N ' + n;
+    els.brandN.textContent = String(n);
+  }
+
+  function addFlies(count) {
+    var active = 0;
+    for (var i = 0; i < state.flies.length; i++) {
+      if (!state.flies[i].dying) active++;
+    }
+    var room = MAX_FLIES - active;
+    var add = Math.min(count, Math.max(0, room));
+    for (var j = 0; j < add; j++) state.flies.push(createFly(true));
+    if (add > 0) updateCounts();
+  }
+
+  function removeFlies(count) {
+    var active = [];
+    for (var i = 0; i < state.flies.length; i++) {
+      if (!state.flies[i].dying) active.push(state.flies[i]);
+    }
+    var removable = Math.min(count, Math.max(0, active.length - MIN_FLIES));
+    for (var k = active.length - 1; k > 0; k--) {
+      var j = Math.floor(Math.random() * (k + 1));
+      var tmp = active[k];
+      active[k] = active[j];
+      active[j] = tmp;
+    }
+    for (var m = 0; m < removable; m++) active[m].dying = true;
+    if (removable > 0) updateCounts();
+  }
+
+  function setPaused(p) {
+    state.paused = p;
+    els.pauseBtn.classList.toggle('is-paused', p);
+    els.pauseBtn.setAttribute('aria-pressed', p ? 'true' : 'false');
+    els.pauseBtn.setAttribute('aria-label', p ? 'Resume field' : 'Pause field');
+    els.pauseBtn.title = p ? 'Resume field (space)' : 'Pause field (space)';
+  }
+
+  function nudgeAt(x, y) {
+    var best = null;
+    var bestD = 78 * 78;
+    for (var i = 0; i < state.flies.length; i++) {
+      var f = state.flies[i];
+      if (f.dying) continue;
+      var dx = f.x - x;
+      var dy = f.y - y;
+      var d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = f;
+      }
+    }
+    if (best) {
+      best.phase = wrap(best.phase + Math.PI * (0.85 + Math.random() * 0.3));
+      var dist = Math.sqrt(bestD) || 1;
+      best.ix += ((best.x - x) / dist) * 26 + gauss() * 5;
+      best.iy += ((best.y - y) / dist) * 26 + gauss() * 5;
+      state.ripples.push({
+        x: best.x, y: best.y, age: 0, life: 0.85,
+        color: COLORS[best.ci].hex, max: 78
+      });
+    } else {
+      state.ripples.push({ x: x, y: y, age: 0, life: 0.7, color: '#06D6A0', max: 60 });
+      for (var j = 0; j < state.flies.length; j++) {
+        var g = state.flies[j];
+        var gx = g.x - x;
+        var gy = g.y - y;
+        if (gx * gx + gy * gy < 90 * 90) {
+          g.phase = wrap(g.phase + (Math.random() - 0.5) * 0.9);
+        }
+      }
+    }
+    els.hint.classList.add('faded');
+  }
+
+  els.pauseBtn.addEventListener('click', function () {
+    setPaused(!state.paused);
+  });
+  els.addBtn.addEventListener('click', function () {
+    addFlies(ADD_STEP);
+  });
+  els.removeBtn.addEventListener('click', function () {
+    removeFlies(ADD_STEP);
+  });
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var rect = canvas.getBoundingClientRect();
+    nudgeAt(e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  canvas.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+  });
+
+  window.addEventListener('keydown', function (e) {
+    var target = e.target;
+    var tag = (target && target.tagName) || '';
+    var isSlider = target && target.getAttribute && target.getAttribute('role') === 'slider';
+    if (tag === 'BUTTON' || isSlider) return;
+    if (e.code === 'Space' || e.key === ' ' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      setPaused(!state.paused);
+    }
+  });
+
+  var resizeQueued = false;
+  window.addEventListener('resize', function () {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(function () {
+      resizeQueued = false;
+      resize();
+    });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    last = performance.now();
+  });
+
+  function resize() {
+    var w = window.innerWidth;
+    var h = window.innerHeight;
+    state.w = w;
+    state.h = h;
+    state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(w * state.dpr);
+    canvas.height = Math.round(h * state.dpr);
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    bgCanvas.width = Math.round(w * state.dpr);
+    bgCanvas.height = Math.round(h * state.dpr);
+    renderBackground();
+
+    for (var i = 0; i < state.flies.length; i++) {
+      var f = state.flies[i];
+      f.x = Math.min(w - 16, Math.max(16, f.x));
+      f.y = Math.min(h - 16, Math.max(16, f.y));
+    }
+
+    if (state.flies.length === 0) {
+      var n = Math.round(Math.min(210, Math.max(95, (w * h) / 6800)));
+      for (var j = 0; j < n; j++) state.flies.push(createFly(false));
+      updateCounts();
+    }
+  }
+
+  function renderBackground() {
+    var g = bgCtx;
+    var w = state.w;
+    var h = state.h;
+    if (w <= 0 || h <= 0) return;
+
+    g.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    var sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#02070A');
+    sky.addColorStop(0.34, '#06131A');
+    sky.addColorStop(0.58, '#071B23');
+    sky.addColorStop(0.72, '#082028');
+    sky.addColorStop(0.86, '#051318');
+    sky.addColorStop(1, '#030C10');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+
+    var big = Math.max(w, h);
+    glow(g, w * 0.69, h * 0.26, big * 0.60, 'rgba(17,138,178,0.11)');
+    glow(g, w * 0.24, h * 0.44, big * 0.42, 'rgba(6,214,160,0.055)');
+    glow(g, w * 0.84, h * 0.14, big * 0.32, 'rgba(255,209,102,0.035)');
+
+    var count = Math.round(Math.min(260, Math.max(46, (w * h) / 5600)));
+    for (var i = 0; i < count; i++) {
+      var sx = Math.random() * w;
+      var sy = Math.pow(Math.random(), 1.35) * h * 0.64;
+      var sr = 0.35 + Math.pow(Math.random(), 3) * 1.5;
+      var sa = 0.12 + Math.pow(Math.random(), 2) * 0.62;
+      g.globalAlpha = sa;
+      g.fillStyle = Math.random() < 0.15 ? '#BFE3EA' : '#E8F1F2';
+      g.beginPath();
+      g.arc(sx, sy, sr, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+
+    for (var s = 0; s < 5; s++) {
+      var hx = Math.random() * w * 0.9 + w * 0.05;
+      var hy = Math.random() * h * 0.4 + h * 0.04;
+      glow(g, hx, hy, 18, 'rgba(232,241,242,0.10)');
+      g.globalAlpha = 0.8;
+      g.fillStyle = '#F2F8F9';
+      g.beginPath();
+      g.arc(hx, hy, 1.2, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+
+    var mx = w * 0.8;
+    var my = Math.max(h * 0.13, 52);
+    var mr = Math.max(10, Math.min(w, h) * 0.019);
+    glow(g, mx, my, mr * 7, 'rgba(232,241,242,0.09)');
+    g.globalAlpha = 0.9;
+    g.fillStyle = '#DCE9EB';
+    g.beginPath();
+    g.arc(mx, my, mr, 0, TAU);
+    g.fill();
+    g.globalAlpha = 0.12;
+    g.fillStyle = '#06131A';
+    g.beginPath();
+    g.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.28, 0, TAU);
+    g.fill();
+    g.beginPath();
+    g.arc(mx + mr * 0.28, my + mr * 0.18, mr * 0.16, 0, TAU);
+    g.fill();
+    g.globalAlpha = 1;
+
+    drawHill(g, w, h, h * 0.665, h * 0.03, 1.6, 0.4, '#041014');
+    drawHill(g, w, h, h * 0.695, h * 0.045, 2.3, 2.1, '#05161B');
+    drawHill(g, w, h, h * 0.73, h * 0.02, 3.4, 4.0, '#041114');
+
+    var band = g.createLinearGradient(0, h * 0.58, 0, h * 0.82);
+    band.addColorStop(0, 'rgba(232,241,242,0)');
+    band.addColorStop(0.42, 'rgba(232,241,242,0.06)');
+    band.addColorStop(0.62, 'rgba(232,241,242,0.02)');
+    band.addColorStop(1, 'rgba(232,241,242,0)');
+    g.fillStyle = band;
+    g.fillRect(0, h * 0.58, w, h * 0.24);
+
+    var field = g.createLinearGradient(0, h * 0.72, 0, h);
+    field.addColorStop(0, 'rgba(5,19,21,0.55)');
+    field.addColorStop(0.4, '#06181A');
+    field.addColorStop(1, '#041114');
+    g.fillStyle = field;
+    g.fillRect(0, h * 0.72, w, h * 0.28);
+
+    var blades = Math.round(Math.min(1500, Math.max(160, w * 1.1)));
+    for (var b = 0; b < blades; b++) {
+      var baseY = h * (0.735 + Math.pow(Math.random(), 0.7) * 0.28);
+      var bx = Math.random() * w;
+      var scale = (baseY - h * 0.72) / (h * 0.28);
+      var len = (5 + scale * 26) * (0.7 + Math.random() * 0.7);
+      var lean = (Math.random() - 0.5) * len * 0.9;
+      var alpha = 0.18 + scale * 0.5;
+      if (Math.random() < 0.14) {
+        g.strokeStyle = 'rgba(6,214,160,' + (alpha * 0.5).toFixed(3) + ')';
+      } else {
+        g.strokeStyle = 'rgba(14,52,54,' + alpha.toFixed(3) + ')';
+      }
+      g.lineWidth = 0.6 + scale * 1.1;
+      g.beginPath();
+      g.moveTo(bx, baseY);
+      g.quadraticCurveTo(bx + lean * 0.25, baseY - len * 0.55, bx + lean, baseY - len);
+      g.stroke();
+    }
+
+    glow(g, w * 0.35, h * 0.78, w * 0.5, 'rgba(232,241,242,0.035)');
+    glow(g, w * 0.72, h * 0.82, w * 0.45, 'rgba(6,214,160,0.02)');
+  }
+
+  function updatePhysics(dt) {
+    var flies = state.flies;
+    var n = flies.length || 1;
+    var sx = 0;
+    var sy = 0;
+    for (var i = 0; i < flies.length; i++) {
+      sx += Math.cos(flies[i].phase);
+      sy += Math.sin(flies[i].phase);
+    }
+    var r = Math.sqrt(sx * sx + sy * sy) / n;
+    var psi = Math.atan2(sy, sx);
+    var K = 9 * Math.pow(state.coupling, 1.4);
+    var sigma = 3 * Math.pow(state.noise, 1.5);
+    var w = state.w;
+    var h = state.h;
+    var nz = Math.sqrt(dt);
+
+    for (var j = 0; j < flies.length; j++) {
+      var f = flies[j];
+      var drive = f.omega + K * r * Math.sin(psi - f.phase);
+      f.phase = wrap(f.phase + drive * dt + gauss() * sigma * nz);
+
+      var damp = Math.exp(-dt * 1.4);
+      f.ix *= damp;
+      f.iy *= damp;
+      var wx = reduceMotion ? 0 : Math.sin(state.t * f.w1 + f.p1) * 6;
+      var wy = reduceMotion ? 0 : Math.cos(state.t * f.w2 + f.p2) * 6;
+      f.x += (f.vx + wx + f.ix) * f.z * dt;
+      f.y += (f.vy + wy + f.iy) * f.z * dt;
+
+      var m = 16;
+      if (f.x < m) { f.x = m; f.vx = Math.abs(f.vx); }
+      else if (f.x > w - m) { f.x = w - m; f.vx = -Math.abs(f.vx); }
+      if (f.y < m) { f.y = m; f.vy = Math.abs(f.vy); }
+      else if (f.y > h - m) { f.y = h - m; f.vy = -Math.abs(f.vy); }
+    }
+    state.r = r;
+  }
+
+  function updateGrowth(dt) {
+    var removed = false;
+    for (var i = state.flies.length - 1; i >= 0; i--) {
+      var f = state.flies[i];
+      if (f.dying) {
+        f.grow -= dt * 2.4;
+        if (f.grow <= 0) {
+          state.flies.splice(i, 1);
+          removed = true;
+        }
+      } else if (f.grow < 1) {
+        f.grow = Math.min(1, f.grow + dt * 1.8);
+      }
+    }
+    if (removed) updateCounts();
+  }
+
+  function updateRipples(dt) {
+    for (var i = state.ripples.length - 1; i >= 0; i--) {
+      var rp = state.ripples[i];
+      rp.age += dt;
+      if (rp.age >= rp.life) state.ripples.splice(i, 1);
+    }
+  }
+
+  function updateMeter(dt) {
+    var ease = 1 - Math.exp(-dt * 6);
+    state.rShown += (state.r - state.rShown) * ease;
+    var rr = state.rShown;
+    if (Math.abs(rr - state.lastShown) > 0.004) {
+      els.meterFill.style.width = (rr * 100).toFixed(1) + '%';
+      els.syncVal.textContent = rr.toFixed(2);
+      state.lastShown = rr;
+    }
+    var label;
+    var color;
+    if (rr < 0.28) { label = 'chaos'; color = '#118AB2'; }
+    else if (rr < 0.58) { label = 'drift'; color = '#E8F1F2'; }
+    else if (rr < 0.84) { label = 'wave'; color = '#06D6A0'; }
+    else { label = 'lock'; color = '#FFD166'; }
+    if (label !== state.lastState) {
+      els.syncState.textContent = label;
+      els.syncState.style.color = color;
+      state.lastState = label;
+    }
+  }
+
+  function drawRipples() {
+    if (!state.ripples.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < state.ripples.length; i++) {
+      var rp = state.ripples[i];
+      var k = Math.min(1, rp.age / rp.life);
+      var rad = 6 + (rp.max - 6) * (1 - Math.pow(1 - k, 2));
+      var a = Math.pow(1 - k, 2);
+      ctx.globalAlpha = 0.5 * a;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rad, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.22 * a;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rad * 0.72, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFireflies(ox, oy) {
+    var lagK = TAU / (Math.hypot(state.w, state.h) * 0.8);
+    var flies = state.flies;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < flies.length; i++) {
+      var f = flies[i];
+      if (f.grow <= 0.01) continue;
+      var dx = f.x - ox;
+      var dy = f.y - oy;
+      var lag = Math.sqrt(dx * dx + dy * dy) * lagK;
+      var u = 0.5 + 0.5 * Math.cos(f.phase - lag);
+      var b = 0.04 + 0.96 * Math.pow(u, 9);
+      var size = (11 + 42 * b) * f.z;
+      ctx.globalAlpha = Math.min(1, (0.1 + 0.9 * b) * f.grow);
+      ctx.drawImage(sprites[f.ci], f.x - size * 0.5, f.y - size * 0.5, size, size);
+      ctx.globalAlpha = Math.min(1, (0.08 + 0.92 * b) * f.grow);
+      ctx.fillStyle = COLORS[f.ci].core;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, (0.7 + 1.5 * b) * f.z, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    var w = state.w;
+    var h = state.h;
+    var t = state.t;
+    if (w <= 0 || h <= 0) return;
+
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.drawImage(bgCanvas, 0, 0, w, h);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < mists.length; i++) {
+      var m = mists[i];
+      var drift = reduceMotion ? 0 : Math.sin(t * m.s + m.p);
+      var driftY = reduceMotion ? 0 : Math.cos(t * m.s * 0.7 + m.p);
+      var mw = m.r * Math.max(w, h);
+      var x = m.x * w + drift * w * 0.1;
+      var y = m.y * h + driftY * h * 0.02;
+      ctx.globalAlpha = m.a;
+      ctx.drawImage(mistSprite, x - mw / 2, y - mw / 2, mw, mw);
+    }
+    ctx.restore();
+
+    var ox = w * 0.5 + Math.cos(t * 0.055 + 0.4) * w * 0.17;
+    var oy = h * 0.46 + Math.sin(t * 0.043 + 1.1) * h * 0.15;
+    var r = state.rShown;
+
+    if (r > 0.05) {
+      var rad = Math.max(w, h) * 0.9;
+      var aura = ctx.createRadialGradient(ox, oy, 0, ox, oy, rad);
+      aura.addColorStop(0, 'rgba(6,214,160,' + (0.02 + r * 0.055).toFixed(3) + ')');
+      aura.addColorStop(0.5, 'rgba(17,138,178,' + (0.008 + r * 0.03).toFixed(3) + ')');
+      aura.addColorStop(1, 'rgba(17,138,178,0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    drawRipples();
+    drawFireflies(ox, oy);
+  }
+
+  var last = performance.now();
+
+  function tick(now) {
+    var real = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    var dt = state.paused ? 0 : real;
+    state.t += dt;
+    updateGrowth(real);
+    if (dt > 0) {
+      updatePhysics(dt);
+      updateRipples(dt);
+    }
+    updateMeter(real);
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  setPaused(false);
+  resize();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

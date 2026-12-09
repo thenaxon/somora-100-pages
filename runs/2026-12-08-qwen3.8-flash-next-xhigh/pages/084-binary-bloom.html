@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binary Bloom — living time</title>
+<style>
+  :root{
+    --glass:#eef4ee; --moss:#4c7a34; --led:#37b24d; --soil:#3f3226; --white:#fbfdfb;
+    --bg-a:#eef4ee; --bg-b:#dde8d8;
+    --ink:#27351f; --label:#68775d; --line:rgba(76,122,52,.30);
+    --panel:rgba(251,253,251,.58); --panel-line:rgba(251,253,251,.9);
+    --cell-bg:rgba(251,253,251,.78); --cell-line:rgba(76,122,52,.18);
+    --led-soft:rgba(55,178,77,.26); --led-glow:rgba(55,178,77,.35); --led-ring:rgba(55,178,77,.45);
+    --glow:rgba(255,242,205,.6); --vein:rgba(251,253,251,.42);
+    --soil-a:#4c3a29; --soil-b:#3f3226; --crust:#4c7a34;
+    --seed-hi:#7a6146; --on-surface:rgba(251,253,251,.8);
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "Segoe UI Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --cell: clamp(24px, 7.2vmin, 46px);
+    --cgap: clamp(5px, 1.4vmin, 11px);
+    --soil-h: clamp(34px, 6.2vmin, 56px);
+  }
+  html[data-theme="night"]{
+    --bg-a:#0d1511; --bg-b:#050807;
+    --ink:#d9e7d1; --label:#89a17e; --line:rgba(126,186,116,.24);
+    --panel:rgba(18,30,22,.55); --panel-line:rgba(150,205,140,.2);
+    --cell-bg:rgba(15,27,20,.85); --cell-line:rgba(126,186,116,.16);
+    --led-soft:rgba(55,178,77,.42); --led-glow:rgba(55,178,77,.6); --led-ring:rgba(88,214,110,.55);
+    --glow:rgba(126,164,255,.16); --vein:rgba(251,253,251,.3);
+    --soil-a:#332818; --soil-b:#241c13; --crust:#33581f;
+    --seed-hi:#5a4832; --on-surface:rgba(217,231,209,.75);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    background:linear-gradient(178deg, var(--bg-a) 0%, var(--bg-b) 78%);
+    min-height:100svh;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    overflow-x:hidden;
+    transition:background .6s ease, color .6s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .glow{
+    position:fixed; top:4%; left:50%; translate:-50% 0;
+    width:min(84vmin, 680px); aspect-ratio:1; border-radius:50%;
+    background:radial-gradient(circle, var(--glow), transparent 64%);
+    pointer-events:none; z-index:0;
+    transition:background .6s ease;
+  }
+  .spores{position:fixed; inset:0; pointer-events:none; z-index:1; overflow:hidden;}
+  .spores span{
+    position:absolute; bottom:-8px; border-radius:50%;
+    background:var(--led); opacity:.22;
+    animation:drift linear infinite;
+  }
+  @keyframes drift{
+    0%{transform:translate(0,0); opacity:0;}
+    12%{opacity:.28;}
+    100%{transform:translate(var(--dx,14px), -108vh); opacity:0;}
+  }
+  .scene{
+    position:relative; z-index:2; width:100%; max-width:1080px;
+    display:flex; flex-direction:column; align-items:center;
+    padding:clamp(14px,3.5vmin,36px) clamp(10px,3vw,28px) clamp(16px,3vmin,30px);
+  }
+  /* ---------- brand ---------- */
+  .brand{ text-align:center; margin-bottom:clamp(12px,3vmin,26px); }
+  .brand h1{
+    font-family:var(--sans); font-weight:600;
+    font-size:clamp(13px, 2.6vmin, 18px);
+    letter-spacing:.52em; text-indent:.52em; text-transform:uppercase;
+    color:var(--ink);
+  }
+  .brand .sub{
+    display:block; margin-top:.45em;
+    font-family:var(--mono); font-size:clamp(9px,1.7vmin,11px);
+    letter-spacing:.3em; text-indent:.3em; color:var(--label);
+  }
+  .brand .ampm{
+    display:none; margin-top:.5em;
+    font-family:var(--mono); font-size:clamp(9px,1.7vmin,11px);
+    letter-spacing:.22em; color:var(--moss);
+    border:1px solid var(--line); border-radius:99px;
+    padding:.14em .7em; background:var(--panel);
+  }
+  html[data-ampm="1"] .brand .ampm{display:inline-block;}
+  /* ---------- terrarium cloche ---------- */
+  .terrarium{
+    position:relative;
+    width:min(94vw, 780px);
+    border-radius:999px 999px clamp(14px,3vmin,26px) clamp(14px,3vmin,26px);
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    box-shadow:
+      0 24px 60px -30px rgba(40,60,30,.35),
+      inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -18px 40px -24px rgba(40,30,15,.4);
+    overflow:hidden;
+    transition:background .6s ease, border-color .6s ease;
+  }
+  html[data-theme="night"] .terrarium{
+    box-shadow:0 24px 70px -26px rgba(0,0,0,.7), inset 0 1px 0 rgba(160,220,150,.14), inset 0 -18px 40px -22px rgba(0,0,0,.6);
+  }
+  .shine{
+    position:absolute; z-index:4; pointer-events:none;
+    top:-20%; left:8%; width:34%; height:150%;
+    background:linear-gradient(100deg, transparent 0%, rgba(255,255,255,.28) 44%, rgba(255,255,255,.06) 56%, transparent 72%);
+    rotate:8deg; opacity:.7;
+  }
+  html[data-theme="night"] .shine{opacity:.25;}
+  .ring-wrap{
+    position:absolute; inset:0; display:grid; place-items:center;
+    pointer-events:none; z-index:1;
+  }
+  .ring{
+    width:min(88%, clamp(240px, 62vmin, 560px)); aspect-ratio:1;
+    margin-bottom:calc(var(--soil-h) * .4);
+    opacity:.85;
+  }
+  .ring .ring-circle{stroke:var(--line); fill:none; stroke-width:1.2;}
+  .ring .tick{stroke:var(--line); stroke-width:1;}
+  .ring .tick.major{stroke:var(--moss); stroke-width:2; opacity:.55;}
+  .ring .hand{stroke-linecap:round; fill:none;}
+  .ring .h-hour{stroke:var(--moss); stroke-width:4.5; opacity:.4;}
+  .ring .h-min{stroke:var(--moss); stroke-width:2.6; opacity:.5;}
+  .ring .h-sec{stroke:var(--led); stroke-width:1.4; opacity:.6;}
+  .ring .hub{fill:var(--moss); opacity:.5;}
+  .ring.pulse .ring-circle{animation:ringflash .75s ease-out;}
+  @keyframes ringflash{
+    0%{stroke:var(--led); stroke-width:1.2; opacity:.25;}
+    35%{stroke:var(--led); stroke-width:4; opacity:.85;}
+    100%{stroke:var(--line); stroke-width:1.2; opacity:1;}
+  }
+  /* ---------- clock ---------- */
+  .clock{
+    position:relative; z-index:2;
+    display:flex; justify-content:center; align-items:flex-end;
+    gap:clamp(4px,1.5vmin,15px);
+    padding:clamp(34px,9vmin,70px) clamp(8px,3vw,26px) calc(var(--soil-h) + clamp(40px,7.5vmin,64px));
+  }
+  .col{
+    position:relative;
+    display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
+    gap:var(--cgap);
+    height:calc(var(--cell)*4 + var(--cgap)*3);
+    outline:none; cursor:help;
+  }
+  .col:focus-visible{ border-radius:10px; box-shadow:0 0 0 2px var(--led-glow); }
+  .cell{
+    position:relative;
+    width:var(--cell); height:var(--cell);
+    border-radius:26%;
+    background:var(--cell-bg);
+    border:1px solid var(--cell-line);
+    box-shadow:inset 0 1px 2px rgba(60,50,30,.08);
+    display:grid; place-items:center;
+    pointer-events:none;
+    transition:background .35s ease, box-shadow .35s ease, border-color .35s ease;
+  }
+  .cell.on{
+    background:radial-gradient(circle at 50% 72%, var(--led-soft), var(--cell-bg) 74%);
+    box-shadow:0 0 calc(var(--cell)*.5) var(--led-glow), inset 0 0 0 1px var(--led-ring);
+  }
+  .seed{
+    position:absolute;
+    width:36%; height:26%; border-radius:50%;
+    background:radial-gradient(circle at 34% 30%, var(--seed-hi), var(--soil) 72%);
+    box-shadow:inset -1px -2px 3px rgba(0,0,0,.35), 0 1px 1px rgba(0,0,0,.15);
+    rotate:var(--srot,0deg);
+    opacity:1; scale:1;
+    transition:opacity .25s ease, scale .3s cubic-bezier(.6,-.2,.8,.4);
+    animation:sleep 4.4s ease-in-out infinite alternate;
+    animation-delay:var(--sdelay,0s);
+  }
+  @keyframes sleep{ from{scale:1;} to{scale:1.07;} }
+  .cell.on .seed{ opacity:0; scale:.15; }
+  .leaf{
+    position:absolute; bottom:7%; left:50%;
+    width:82%; height:92%;
+    translate:-50% 0;
+    transform-origin:50% 96%;
+    transform:scale(.12) rotate(calc(var(--rot,0deg) - 34deg));
+    opacity:0;
+    transition:transform .4s cubic-bezier(.55,0,.8,.3), opacity .3s ease;
+  }
+  .cell.on .leaf{
+    transform:scale(1) rotate(var(--rot,0deg));
+    opacity:1;
+    transition:transform .58s cubic-bezier(.34,1.56,.64,1) .06s, opacity .2s ease .06s;
+  }
+  .leaf svg{width:100%; height:100%; overflow:visible; display:block;}
+  .leaf .stem{stroke:var(--moss); stroke-width:1.7; fill:none; stroke-linecap:round;}
+  .leaf .vein{stroke:var(--vein); stroke-width:1; fill:none; stroke-linecap:round;}
+  .core{
+    position:absolute; bottom:13%; left:50%; translate:-50% 0;
+    width:5px; height:5px; border-radius:50%;
+    background:var(--led); opacity:0;
+    box-shadow:0 0 8px 2px var(--led-glow);
+    transition:opacity .3s ease .3s;
+  }
+  .cell.on .core{opacity:1;}
+  .cell.bloom .leaf{animation:bloom .62s ease-out both;}
+  @keyframes bloom{
+    0%{transform:scale(1) rotate(var(--rot,0deg)); filter:brightness(1);}
+    38%{transform:scale(1.26) rotate(calc(var(--rot,0deg) + 7deg)); filter:brightness(1.5);}
+    70%{transform:scale(.97) rotate(calc(var(--rot,0deg) - 2deg));}
+    100%{transform:scale(1) rotate(var(--rot,0deg)); filter:brightness(1);}
+  }
+  .cell.bloom{animation:cellglow .62s ease-out;}
+  @keyframes cellglow{
+    0%{box-shadow:0 0 calc(var(--cell)*.5) var(--led-glow), inset 0 0 0 1px var(--led-ring);}
+    38%{box-shadow:0 0 calc(var(--cell)*.95) var(--led-glow), inset 0 0 0 2px var(--led);}
+    100%{box-shadow:0 0 calc(var(--cell)*.5) var(--led-glow), inset 0 0 0 1px var(--led-ring);}
+  }
+  .leaf.swap{animation:swap .5s cubic-bezier(.34,1.56,.64,1) both;}
+  @keyframes swap{
+    0%{transform:scale(.35) rotate(calc(var(--rot,0deg) - 46deg));}
+    100%{transform:scale(1) rotate(var(--rot,0deg));}
+  }
+  .noanim *, .noanim{transition:none !important; animation:none !important;}
+  .col-label{
+    position:absolute; bottom:calc(-1 * clamp(16px,3.4vmin,24px));
+    left:50%; translate:-50% 0;
+    font-family:var(--sans); font-size:clamp(8px,1.7vmin,11px);
+    letter-spacing:.24em; text-indent:.24em;
+    color:var(--on-surface); opacity:.85; pointer-events:none;
+  }
+  .peek{
+    position:absolute; top:calc(-1 * clamp(36px,7.4vmin,56px));
+    left:50%; translate:-50% 6px;
+    font-family:var(--mono); font-size:clamp(14px,3.2vmin,22px);
+    letter-spacing:.1em;
+    color:var(--ink); background:var(--panel);
+    border:1px solid var(--line); border-radius:9px;
+    padding:.08em .55em .12em;
+    opacity:0; pointer-events:none;
+    transition:opacity .24s ease, translate .24s cubic-bezier(.34,1.56,.64,1);
+    box-shadow:0 6px 18px -10px rgba(40,60,30,.5);
+    white-space:nowrap;
+  }
+  .peek small{font-size:.55em; letter-spacing:.14em; color:var(--label); margin-left:.3em;}
+  .col:hover .peek, .col:focus-visible .peek, .col.peeking .peek{opacity:1; translate:-50% 0;}
+  .sep{
+    align-self:flex-end;
+    font-family:var(--mono); font-size:clamp(16px,4vmin,30px); line-height:var(--cell);
+    color:var(--label); padding-bottom:calc(-1 * clamp(16px,3.4vmin,24px) + 2px);
+    animation:blink 1s steps(1) infinite;
+    user-select:none;
+  }
+  @keyframes blink{ 0%,54%{opacity:.85;} 55%,100%{opacity:.18;} }
+  /* ---------- soil, sprouts, pot ---------- */
+  .soil{
+    position:absolute; z-index:2; left:-2%; right:-2%; bottom:-2px;
+    height:var(--soil-h);
+    background:
+      radial-gradient(circle, rgba(255,255,255,.06) 1px, transparent 1.6px) 0 0/15px 15px,
+      radial-gradient(circle, rgba(0,0,0,.22) 1.4px, transparent 2px) 7px 9px/22px 19px,
+      linear-gradient(180deg, var(--soil-a), var(--soil-b));
+    border-top:3px solid var(--crust);
+    border-radius:50% 50% 0 0 / clamp(10px,2.4vmin,18px);
+    transition:background .6s ease, border-color .6s ease;
+  }
+  .mossy{
+    position:absolute; z-index:3; bottom:calc(var(--soil-h) - 5px);
+    width:clamp(16px,4vmin,30px); height:clamp(6px,1.6vmin,11px);
+    border-radius:99px 99px 0 0;
+    background:radial-gradient(circle at 50% 90%, var(--crust), rgba(0,0,0,.25) 130%);
+    opacity:.85; pointer-events:none;
+  }
+  .sprout{
+    position:absolute; z-index:3; bottom:calc(var(--soil-h) - 7px);
+    width:clamp(12px,2.6vmin,20px); aspect-ratio:.8;
+    transform-origin:50% 100%;
+    animation:sway 5.5s ease-in-out infinite alternate;
+    animation-delay:var(--sway,-1s);
+    pointer-events:none;
+  }
+  .sprout svg{width:100%; height:100%; overflow:visible; display:block;}
+  @keyframes sway{ from{rotate:-4deg;} to{rotate:4deg;} }
+  .pot{
+    position:absolute; z-index:5; left:50%; bottom:calc(var(--soil-h) - 10px);
+    translate:-50% 0;
+    width:clamp(52px,11vmin,78px);
+    border:none; background:none; padding:0; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center;
+    font:inherit; color:inherit;
+  }
+  .pot:focus-visible{outline:2px solid var(--led); outline-offset:4px; border-radius:10px;}
+  .pot .plant{width:66%; height:clamp(26px,5.4vmin,42px); transform-origin:50% 100%;}
+  .pot .plant svg{width:100%; height:100%; overflow:visible; display:block;}
+  .pot .vessel{
+    width:100%; height:clamp(20px,4.4vmin,32px); margin-top:-4px;
+    clip-path:polygon(6% 0, 94% 0, 82% 100%, 18% 100%);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.14), transparent 30%),
+      linear-gradient(180deg, #6b4f33, var(--soil) 90%);
+    border-radius:4px;
+    box-shadow:inset 0 -6px 10px -6px rgba(0,0,0,.6);
+    position:relative;
+  }
+  .pot .vessel::before{
+    content:""; position:absolute; top:-4px; left:-3px; right:-3px; height:8px;
+    background:linear-gradient(180deg, #7c5c3c, #5c4429);
+    border-radius:4px;
+  }
+  html[data-theme="night"] .pot .vessel{background:linear-gradient(180deg, rgba(255,255,255,.07), transparent 30%), linear-gradient(180deg, #4c3a26, #241c13 90%);}
+  .pot.wobble{animation:wobble .6s cubic-bezier(.34,1.56,.64,1);}
+  @keyframes wobble{
+    0%,100%{transform:rotate(0deg);}
+    25%{transform:rotate(-7deg);}
+    55%{transform:rotate(5deg);}
+    80%{transform:rotate(-2deg);}
+  }
+  .pot .tag{
+    font-family:var(--mono); font-size:clamp(7px,1.4vmin,9px);
+    letter-spacing:.2em; color:var(--on-surface);
+    margin-top:4px; opacity:.55;
+  }
+  /* ---------- settings ---------- */
+  .settings{
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:center;
+    gap:clamp(6px,1.6vmin,12px);
+    margin-top:clamp(18px,4.5vmin,38px);
+  }
+  .pill{
+    font-family:var(--mono); font-size:clamp(10px,1.9vmin,12px);
+    letter-spacing:.16em; text-transform:uppercase;
+    color:var(--ink); background:var(--panel);
+    border:1px solid var(--line); border-radius:99px;
+    padding:.55em 1.15em; cursor:pointer;
+    display:inline-flex; align-items:center; gap:.6em;
+    transition:background .25s ease, border-color .25s ease, transform .2s cubic-bezier(.34,1.56,.64,1), color .25s;
+  }
+  .pill:hover{transform:translateY(-2px);}
+  .pill:active{transform:translateY(0) scale(.97);}
+  .pill:focus-visible{outline:2px solid var(--led); outline-offset:2px;}
+  .pill .dot{
+    width:7px; height:7px; border-radius:50%;
+    background:var(--label); opacity:.5; transition:all .25s ease;
+  }
+  .pill[aria-pressed="true"]{border-color:var(--led); background:var(--led-soft);}
+  .pill[aria-pressed="true"] .dot{background:var(--led); opacity:1; box-shadow:0 0 8px 1px var(--led-glow);}
+  .hint{
+    margin-top:clamp(10px,2.4vmin,16px);
+    font-size:clamp(9px,1.6vmin,11px); letter-spacing:.12em; color:var(--label); opacity:.8;
+    text-align:center;
+  }
+  @media (max-width:380px){
+    .clock{gap:4px;}
+    .brand h1{letter-spacing:.34em; text-indent:.34em;}
+    .peek small{display:none;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{
+      animation:none !important;
+      transition-duration:.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="spores" id="spores" aria-hidden="true"></div>
+
+  <main class="scene">
+    <header class="brand">
+      <h1>Binary Bloom</h1>
+      <span class="sub">a terrarium that keeps time</span>
+      <span class="ampm" id="ampm">AM</span>
+    </header>
+
+    <section class="terrarium" id="terrarium" aria-label="Binary clock terrarium">
+      <div class="ring-wrap" aria-hidden="true">
+        <svg class="ring" id="ring" viewBox="0 0 400 400">
+          <circle class="ring-circle" cx="200" cy="200" r="188"></circle>
+          <g id="ticks"></g>
+          <g id="handH"><line class="hand h-hour" x1="200" y1="200" x2="200" y2="128"></line></g>
+          <g id="handM"><line class="hand h-min" x1="200" y1="200" x2="200" y2="92"></line></g>
+          <g id="handS"><line class="hand h-sec" x1="200" y1="212" x2="200" y2="66"></line></g>
+          <circle class="hub" cx="200" cy="200" r="4.5"></circle>
+        </svg>
+      </div>
+
+      <div class="clock" id="clock" role="timer" aria-label="Binary clock, hover a column for its value"></div>
+
+      <div class="soil" id="soil" aria-hidden="true"></div>
+      <div id="garden" aria-hidden="true"></div>
+
+      <button class="pot" id="pot" type="button" aria-label="Plant pot — tap to reshuffle the foliage">
+        <span class="plant" id="potPlant"></span>
+        <span class="vessel"></span>
+        <span class="tag">TAP ME</span>
+      </button>
+    </section>
+
+    <footer class="settings">
+      <button class="pill" id="fmt" type="button" aria-pressed="false"><span class="dot"></span><span id="fmtLabel">24H</span></button>
+      <button class="pill" id="snd" type="button" aria-pressed="false"><span class="dot"></span>Sound</button>
+      <button class="pill" id="theme" type="button" aria-pressed="false"><span class="dot"></span><span id="themeLabel">Day</span></button>
+    </footer>
+    <p class="hint">hover a column to read its digit &nbsp;·&nbsp; tap the pot to reshuffle foliage</p>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+  var root = document.documentElement;
+  var COLS = [
+    { label:"H", bits:[2,1],        name:"hours tens" },
+    { label:"H", bits:[8,4,2,1],    name:"hours ones" },
+    { label:"M", bits:[4,2,1],      name:"minutes tens" },
+    { label:"M", bits:[8,4,2,1],    name:"minutes ones" },
+    { label:"S", bits:[4,2,1],      name:"seconds tens" },
+    { label:"S", bits:[8,4,2,1],    name:"seconds ones" }
+  ];
+  var BLADES = [
+    "M12 2 Q4 8 12 16.5 Q20 8 12 2 Z",
+    "M12 3 Q3 9.5 12 16.5 Q21 9.5 12 3 Z",
+    "M12 2 Q7.5 9 12 16.5 Q16.5 9 12 2 Z",
+    "M12 2.5 Q4.5 7.5 10.6 16.5 Q19 11 12 2.5 Z"
+  ];
+  var FILLS = ["#37b24d","#4c7a34","#2f9e44","#57883a"];
+  var NS = "http://www.w3.org/2000/svg";
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+  function ri(a,b){ return Math.floor(rand(a,b+1)); }
+
+  function leafSVG(v){
+    v = ((v % 4) + 4) % 4;
+    return '<svg viewBox="0 0 24 24">' +
+      '<path class="stem" d="M12 23.4 Q10.4 20 12 16.2"></path>' +
+      '<path class="blade" d="' + BLADES[v] + '" fill="' + FILLS[v] + '"></path>' +
+      '<path class="vein" d="M12 4.6 L12 15 M12 8 L8.7 10.3 M12 8 L15.3 10.3 M12 11.4 L9.4 13.3 M12 11.4 L14.6 13.3"></path>' +
+      '</svg>';
+  }
+
+  /* ---------- build ring ---------- */
+  var ticks = document.getElementById("ticks");
+  for (var i=0;i<60;i++){
+    var major = i % 5 === 0;
+    var ln = document.createElementNS(NS,"line");
+    var a = i*6, r1 = major ? 172 : 179, r2 = 188;
+    var rad = (a-90)*Math.PI/180;
+    ln.setAttribute("x1", (200 + r1*Math.cos(rad)).toFixed(2));
+    ln.setAttribute("y1", (200 + r1*Math.sin(rad)).toFixed(2));
+    ln.setAttribute("x2", (200 + r2*Math.cos(rad)).toFixed(2));
+    ln.setAttribute("y2", (200 + r2*Math.sin(rad)).toFixed(2));
+    ln.setAttribute("class", "tick" + (major ? " major" : ""));
+    ticks.appendChild(ln);
+  }
+
+  /* ---------- build columns ---------- */
+  var clock = document.getElementById("clock");
+  var colEls = [], cellEls = [];
+  COLS.forEach(function(col, ci){
+    if (ci === 2 || ci === 4){
+      var sep = document.createElement("span");
+      sep.className = "sep"; sep.textContent = ":"; sep.setAttribute("aria-hidden","true");
+      clock.appendChild(sep);
+    }
+    var d = document.createElement("div");
+    d.className = "col"; d.tabIndex = 0;
+    d.setAttribute("role","img");
+    var lbl = document.createElement("span");
+    lbl.className = "col-label"; lbl.textContent = col.label;
+    d.appendChild(lbl);
+    var peek = document.createElement("span");
+    peek.className = "peek"; peek.innerHTML = '00<small>' + (ci<2?"hr":ci<4?"min":"sec") + '</small>';
+    d.appendChild(peek);
+    var cells = [];
+    col.bits.forEach(function(bit, bi){
+      var c = document.createElement("div");
+      c.className = "cell";
+      c.style.setProperty("--rot", ri(-13,13) + "deg");
+      var seed = document.createElement("span");
+      seed.className = "seed";
+      seed.style.setProperty("--srot", ri(-40,40) + "deg");
+      seed.style.setProperty("--sdelay", (-rand(0,4)).toFixed(2) + "s");
+      var leaf = document.createElement("span");
+      leaf.className = "leaf";
+      leaf.innerHTML = leafSVG(ri(0,3));
+      var core = document.createElement("span");
+      core.className = "core";
+      c.appendChild(seed); c.appendChild(leaf); c.appendChild(core);
+      d.appendChild(c);
+      cells.push({ el:c, bit:bit, on:false, col:ci, row:bi });
+    });
+    clock.appendChild(d);
+    colEls.push({ el:d, peek:peek, cells:cells });
+    cellEls.push(cells);
+  });
+  function flatCells(){ var out=[]; cellEls.forEach(function(cs){ cs.forEach(function(c){ out.push(c); }); }); return out; }
+
+  /* ---------- soil decor: mossy mounds + sprouts ---------- */
+  var garden = document.getElementById("garden");
+  function buildGarden(){
+    garden.innerHTML = "";
+    var n = ri(5,8);
+    for (var i=0;i<n;i++){
+      var x = 4 + (i + rand(.1,.9)) * (92/n);
+      var s = document.createElement("span");
+      s.className = "sprout";
+      s.style.left = x.toFixed(1) + "%";
+      s.style.setProperty("--sway", (-rand(0,5)).toFixed(2) + "s");
+      s.innerHTML = leafSVG(ri(0,3));
+      s.style.opacity = rand(.55,.95).toFixed(2);
+      garden.appendChild(s);
+    }
+    for (var m=0;m<3;m++){
+      var mo = document.createElement("span");
+      mo.className = "mossy";
+      mo.style.left = ri(6,88) + "%";
+      garden.appendChild(mo);
+    }
+  }
+  buildGarden();
+
+  var potPlant = document.getElementById("potPlant");
+  function buildPot(){
+    potPlant.innerHTML =
+      '<svg viewBox="0 0 48 40">' +
+        '<path class="stem" d="M24 40 Q23 30 24 22"></path>' +
+        '<g class="pl1" transform="translate(12 0)">' + leafInner(ri(0,3)) + '</g>' +
+        '<g class="pl2" transform="translate(14 6) scale(.72) rotate(18)">' + leafInner(ri(0,3)) + '</g>' +
+        '<g class="pl3" transform="translate(10 9) scale(.66) rotate(-24)">' + leafInner(ri(0,3)) + '</g>' +
+      '</svg>';
+  }
+  function leafInner(v){
+    v = ((v % 4) + 4) % 4;
+    return '<path class="stem" d="M12 34 Q10.4 26 12 16.2" stroke-linecap="round"></path>' +
+      '<path d="' + BLADES[v] + '" fill="' + FILLS[v] + '" transform="translate(0 6) scale(1.05)"></path>' +
+      '<path class="vein" d="M12 10.6 L12 21 M12 14 L8.7 16.3 M12 14 L15.3 16.3" transform="translate(0 6) scale(1.05)"></path>';
+  }
+  buildPot();
+
+  /* ---------- spores ---------- */
+  var spores = document.getElementById("spores");
+  (function seedSpores(){
+    for (var i=0;i<12;i++){
+      var p = document.createElement("span");
+      var sz = rand(2,4.5);
+      p.style.width = sz+"px"; p.style.height = sz+"px";
+      p.style.left = rand(2,98).toFixed(1)+"%";
+      p.style.setProperty("--dx", ri(-30,30)+"px");
+      p.style.animationDuration = rand(14,26).toFixed(1)+"s";
+      p.style.animationDelay = (-rand(0,20)).toFixed(1)+"s";
+      spores.appendChild(p);
+    }
+  })();
+  function sporePuff(){
+    for (var i=0;i<7;i++){
+      (function(){
+        var p = document.createElement("span");
+        var sz = rand(2,4);
+        p.style.width = sz+"px"; p.style.height = sz+"px";
+        p.style.left = rand(30,70).toFixed(1)+"%";
+        p.style.opacity = ".5";
+        p.style.setProperty("--dx", ri(-46,46)+"px");
+        p.style.animationDuration = rand(3.2,5.5).toFixed(1)+"s";
+        spores.appendChild(p);
+        setTimeout(function(){ p.remove(); }, 6000);
+      })();
+    }
+  }
+
+  /* ---------- audio: soft wood tick ---------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var actx = null, noiseBuf = null, soundOn = false;
+  function ensureAudio(){
+    if (!AC) return;
+    if (!actx){
+      actx = new AC();
+      var len = Math.floor(actx.sampleRate * 0.05);
+      noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+      var data = noiseBuf.getChannelData(0);
+      for (var i=0;i<len;i++) data[i] = Math.random()*2-1;
+    }
+    if (actx.state === "suspended") actx.resume();
+  }
+  function knock(t, vol, freq){
+    var src = actx.createBufferSource(); src.buffer = noiseBuf;
+    var bp = actx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=freq; bp.Q.value=1.3;
+    var g = actx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+0.06);
+    src.connect(bp); bp.connect(g); g.connect(actx.destination);
+    src.start(t); src.stop(t+0.08);
+  }
+  function tickSound(strong){
+    if (!soundOn || !actx || actx.state !== "running") return;
+    if (document.hidden) return;
+    var t = actx.currentTime;
+    knock(t, strong?0.5:0.4, rand(650,1000));
+    var o = actx.createOscillator(); o.type="sine";
+    o.frequency.setValueAtTime(rand(165,195), t);
+    o.frequency.exponentialRampToValueAtTime(85, t+0.09);
+    var og = actx.createGain();
+    og.gain.setValueAtTime(strong?0.22:0.16, t);
+    og.gain.exponentialRampToValueAtTime(0.0001, t+0.12);
+    o.connect(og); og.connect(actx.destination);
+    o.start(t); o.stop(t+0.14);
+    if (strong){ knock(t+0.1, 0.42, rand(900,1300)); }
+  }
+
+  /* ---------- state ---------- */
+  var h24 = true, booted = false, lastSec = -1, lastStamp = 0;
+
+  function digitsFor(date){
+    var h = date.getHours(), m = date.getMinutes(), s = date.getSeconds();
+    var hh = h24 ? h : (h % 12 || 12);
+    return {
+      h: hh, m: m, s: s,
+      vals: [Math.floor(hh/10), hh%10, Math.floor(m/10), m%10, Math.floor(s/10), s%10]
+    };
+  }
+
+  function applyDigits(vals, cascade){
+    cellEls.forEach(function(cells, ci){
+      var digit = vals[ci];
+      var col = colEls[ci];
+      col.peek.innerHTML = String(digit).padStart(2,"0") +
+        "<small>" + (ci<2?"hr":ci<4?"min":"sec") + "</small>";
+      col.el.setAttribute("aria-label", COLS[ci].name + ", " + digit);
+      cells.forEach(function(cell, bi){
+        var on = (digit & cell.bit) !== 0;
+        if (on !== cell.on){
+          cell.on = on;
+          cell.el.classList.toggle("on", on);
+          if (!booted && cascade){
+            var leaf = cell.el.querySelector(".leaf");
+            var delay = ci*70 + bi*48;
+            setTimeout(function(){ leaf.classList.add("swap"); }, delay);
+            setTimeout(function(){ leaf.classList.remove("swap"); }, delay + 520);
+          }
+        }
+      });
+    });
+  }
+
+  function bloomWave(){
+    var ring = document.getElementById("ring");
+    ring.classList.add("pulse");
+    setTimeout(function(){ ring.classList.remove("pulse"); }, 780);
+    cellEls.forEach(function(cells, ci){
+      cells.forEach(function(cell, bi){
+        if (!cell.on) return;
+        var delay = ci*110 + bi*45;
+        setTimeout(function(){
+          cell.el.classList.add("bloom");
+          setTimeout(function(){ cell.el.classList.remove("bloom"); }, 660);
+        }, delay);
+      });
+    });
+    sporePuff();
+  }
+
+  /* ---------- hands ---------- */
+  var handH = document.getElementById("handH"),
+      handM = document.getElementById("handM"),
+      handS = document.getElementById("handS");
+  function setHand(el, deg){ el.setAttribute("transform", "rotate(" + deg.toFixed(2) + " 200 200)"); }
+
+  /* ---------- main loop ---------- */
+  function frame(){
+    var now = new Date();
+    var sec = now.getSeconds();
+    var ms = now.getMilliseconds();
+
+    var h = now.getHours();
+    setHand(handS, (sec + ms/1000) * 6);
+    setHand(handM, (now.getMinutes() + sec/60) * 6);
+    setHand(handH, ((h % 12) + now.getMinutes()/60) * 30);
+
+    if (sec !== lastSec){
+      var gap = now.getTime() - lastStamp;
+      var prev = lastSec;
+      lastSec = sec;
+      lastStamp = now.getTime();
+      var d = digitsFor(now);
+      applyDigits(d.vals, false);
+      if (!booted){ booted = true; }
+      else if (gap < 2500){ tickSound(sec === 0); }
+      if (booted && sec === 0 && prev === 59){ bloomWave(); }
+      if (!h24){
+        document.getElementById("ampm").textContent = h < 12 ? "AM" : "PM";
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  clock.classList.add("noanim");
+  applyDigits(digitsFor(new Date()).vals, true);
+  requestAnimationFrame(function(){
+    void clock.offsetWidth;
+    setTimeout(function(){ clock.classList.remove("noanim"); }, 30);
+    requestAnimationFrame(frame);
+  });
+
+  /* ---------- column peek (touch support) ---------- */
+  var peekTimer = null;
+  colEls.forEach(function(col){
+    col.el.addEventListener("pointerdown", function(){
+      colEls.forEach(function(c){ if (c !== col) c.el.classList.remove("peeking"); });
+      col.el.classList.add("peeking");
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(function(){ col.el.classList.remove("peeking"); }, 1800);
+    });
+  });
+
+  /* ---------- pot: reshuffle foliage ---------- */
+  var pot = document.getElementById("pot");
+  pot.addEventListener("click", function(){
+    pot.classList.remove("wobble"); void pot.offsetWidth; pot.classList.add("wobble");
+    buildGarden(); buildPot();
+    flatCells().forEach(function(cell){
+      if (!cell.on) return;
+      var leaf = cell.el.querySelector(".leaf");
+      var delay = cell.col*50 + cell.row*38;
+      setTimeout(function(){
+        leaf.innerHTML = leafSVG(ri(0,3));
+        cell.el.style.setProperty("--rot", ri(-13,13) + "deg");
+        leaf.classList.add("swap");
+      }, delay);
+      setTimeout(function(){ leaf.classList.remove("swap"); }, delay + 520);
+    });
+  });
+
+  /* ---------- settings ---------- */
+  var fmtBtn = document.getElementById("fmt");
+  fmtBtn.addEventListener("click", function(){
+    h24 = !h24;
+    fmtBtn.setAttribute("aria-pressed", String(!h24));
+    document.getElementById("fmtLabel").textContent = h24 ? "24H" : "12H";
+    root.setAttribute("data-ampm", h24 ? "0" : "1");
+    if (!h24) document.getElementById("ampm").textContent = new Date().getHours() < 12 ? "AM" : "PM";
+    lastSec = -1;
+  });
+
+  var sndBtn = document.getElementById("snd");
+  sndBtn.addEventListener("click", function(){
+    soundOn = !soundOn;
+    sndBtn.setAttribute("aria-pressed", String(soundOn));
+    if (soundOn){
+      ensureAudio();
+      if (actx) setTimeout(function(){ tickSound(false); }, 60);
+    }
+  });
+
+  var themeBtn = document.getElementById("theme");
+  themeBtn.addEventListener("click", function(){
+    var night = root.getAttribute("data-theme") === "night";
+    root.setAttribute("data-theme", night ? "day" : "night");
+    themeBtn.setAttribute("aria-pressed", String(!night));
+    document.getElementById("themeLabel").textContent = night ? "Day" : "Night";
+  });
+})();
+</script>
+</body>
+</html>

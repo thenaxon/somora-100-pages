@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Microtonal Garden</title>
+<style>
+  :root {
+    --walnut: #4A3728;
+    --brass: #C89B3C;
+    --pad-rest: #6E5A45;
+    --pad-active: #E8C170;
+    --linen: #EDE4D3;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --serif: Georgia, "Times New Roman", "Palatino Linotype", serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--linen);
+    font-family: var(--sans);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- top bar ---------- */
+  #bar {
+    background: linear-gradient(175deg, #55402f, var(--walnut) 60%, #413022);
+    color: var(--linen);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding: 10px 18px;
+    border-bottom: 2px solid var(--brass);
+    box-shadow: 0 3px 14px rgba(74, 55, 40, .35);
+    z-index: 10;
+  }
+
+  .brand h1 {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    line-height: 1.15;
+  }
+
+  .brand .sub {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 13.5px;
+    color: var(--brass);
+    letter-spacing: .02em;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+
+  .seg {
+    display: flex;
+    border: 1px solid rgba(200, 155, 60, .55);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: #e6d9bf;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    padding: 7px 13px;
+    cursor: pointer;
+    transition: background .18s, color .18s;
+  }
+
+  .seg button + button { border-left: 1px solid rgba(200, 155, 60, .4); }
+
+  .seg button:hover { background: rgba(200, 155, 60, .16); }
+
+  .seg button.on {
+    background: var(--brass);
+    color: #3a2b1e;
+    font-weight: 600;
+  }
+
+  #hint {
+    font-size: 12px;
+    color: rgba(237, 228, 211, .75);
+    font-style: italic;
+    transition: opacity .6s;
+  }
+
+  #hint.off { opacity: 0; }
+
+  /* ---------- field ---------- */
+  #field {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    touch-action: none;
+    background:
+      repeating-linear-gradient(45deg, rgba(74, 55, 40, .022) 0 2px, transparent 2px 5px),
+      repeating-linear-gradient(-45deg, rgba(74, 55, 40, .018) 0 2px, transparent 2px 6px),
+      var(--linen);
+  }
+
+  #rings {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ---------- hexagon pads ---------- */
+  .pad {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    background: linear-gradient(165deg, #7a644d, var(--pad-rest) 55%, #5d4b38);
+    cursor: pointer;
+    z-index: 1;
+    transition: background-color .18s, transform .18s;
+    will-change: transform;
+  }
+
+  .pad span {
+    font-size: 11px;
+    letter-spacing: .05em;
+    color: rgba(237, 228, 211, .62);
+    pointer-events: none;
+    transition: color .18s;
+  }
+
+  .pad.active {
+    background: linear-gradient(165deg, #f2d28d, var(--pad-active) 55%, #d3a24a);
+    transform: scale(1.11);
+    z-index: 2;
+  }
+
+  .pad.active span { color: rgba(58, 43, 30, .85); font-weight: 600; }
+
+  @media (max-width: 700px) {
+    .brand h1 { font-size: 16px; }
+    .brand .sub { font-size: 12px; }
+    .seg button { padding: 6px 10px; font-size: 11.5px; }
+    #bar { padding: 8px 12px; }
+  }
+
+  @media (max-width: 480px) {
+    .pad span { display: none; }
+    .brand .sub { display: none; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header id="bar">
+  <div class="brand">
+    <h1>Microtonal Garden</h1>
+    <p class="sub">a field of tones between the keys</p>
+  </div>
+  <div class="controls">
+    <div class="seg" id="scaleSeg"></div>
+    <div class="seg" id="waveSeg">
+      <button data-wave="sine" class="on">Sine</button>
+      <button data-wave="triangle">Triangle</button>
+    </div>
+    <span id="hint">touch a pad to begin</span>
+  </div>
+</header>
+
+<div id="field">
+  <canvas id="rings"></canvas>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SQ3 = Math.sqrt(3);
+  var ROOT_MIDI = 50;                 // D3
+  var NOTE_NAMES = ['C', 'C\u266F', 'D', 'D\u266F', 'E', 'F', 'F\u266F', 'G', 'G\u266F', 'A', 'A\u266F', 'B'];
+  var OCTAVE_BANDS = 3;
+
+  var SCALES = [
+    { name: 'Maqam Hijaz',       pattern: [0, 1, 4, 5, 7, 8, 11] },
+    { name: 'Pelog approx',      pattern: [0, 1, 3, 7, 8] },
+    { name: 'Pentatonic',        pattern: [0, 2, 4, 7, 9] },
+    { name: 'Quarter-tone test', pattern: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5] }
+  ];
+
+  var bar      = document.getElementById('bar');
+  var field    = document.getElementById('field');
+  var canvas   = document.getElementById('rings');
+  var ctx2d    = canvas.getContext('2d');
+  var hint     = document.getElementById('hint');
+  var scaleSeg = document.getElementById('scaleSeg');
+  var waveSeg  = document.getElementById('waveSeg');
+
+  var scaleIndex = 0;
+  var wave = 'sine';
+
+  var audio = null;        // { ctx, voiceBus }
+  var voices = new Map();  // pointerId -> voice
+  var pads = [];
+  var rings = [];
+  var buildToken = 0;
+
+  /* ---------------- audio ---------------- */
+
+  function ensureAudio() {
+    if (audio) {
+      if (audio.ctx.state === 'suspended') audio.ctx.resume();
+      return audio;
+    }
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    var ctx = new Ctor();
+
+    var bus = ctx.createGain();
+    bus.gain.value = 0.9;
+
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+
+    var master = ctx.createGain();
+    master.gain.value = 0.8;
+
+    // gentle warm delay (soft "garden air")
+    var delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.29;
+    var fb = ctx.createGain();
+    fb.gain.value = 0.32;
+    var wet = ctx.createGain();
+    wet.gain.value = 0.18;
+
+    bus.connect(comp);
+    bus.connect(delay);
+    delay.connect(fb);
+    fb.connect(delay);
+    delay.connect(wet);
+    wet.connect(comp);
+    comp.connect(master);
+    master.connect(ctx.destination);
+
+    audio = { ctx: ctx, bus: bus };
+    hint.classList.add('off');
+    return audio;
+  }
+
+  function midiToFreq(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function startVoice(pad, pointerId) {
+    var a = ensureAudio();
+    if (!a) return null;
+    var t = a.ctx.currentTime;
+
+    var osc = a.ctx.createOscillator();
+    osc.type = wave;
+    osc.frequency.value = midiToFreq(pad.midi);
+    osc.detune.value = Math.random() * 6 - 3;
+
+    var g = a.ctx.createGain();
+    // ~0.4 s attack / release envelope (setTargetAtTime reaches ~95% at 3*tau)
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.setTargetAtTime(0.24, t, 0.13);
+
+    osc.connect(g);
+    g.connect(a.bus);
+    osc.start(t);
+
+    var v = { osc: osc, gain: g, pad: pad, pointerId: pointerId, released: false };
+    pad.count++;
+    refreshPad(pad);
+    emitRing(pad);
+    return v;
+  }
+
+  function releaseVoice(v) {
+    if (!v || v.released) return;
+    v.released = true;
+    var a = audio;
+    if (!a) return;
+    var t = a.ctx.currentTime;
+    v.gain.gain.cancelScheduledValues(t);
+    v.gain.gain.setTargetAtTime(0.0001, t, 0.13);
+    v.osc.stop(t + 0.6);
+    v.pad.count = Math.max(0, v.pad.count - 1);
+    refreshPad(v.pad);
+  }
+
+  function glideVoice(v, pad) {
+    if (v.pad === pad) return;
+    v.pad.count = Math.max(0, v.pad.count - 1);
+    refreshPad(v.pad);
+    v.pad = pad;
+    pad.count++;
+    refreshPad(pad);
+    if (audio && !v.released) {
+      var t = audio.ctx.currentTime;
+      v.osc.frequency.setTargetAtTime(midiToFreq(pad.midi), t, 0.035);
+    }
+    emitRing(pad);
+  }
+
+  function stopAllVoices() {
+    voices.forEach(function (v) { releaseVoice(v); });
+    voices.clear();
+  }
+
+  /* ---------------- pads / grid ---------------- */
+
+  function noteLabel(midi) {
+    var base = Math.floor(midi + 1e-6);
+    var frac = midi - base;
+    var name = NOTE_NAMES[((base % 12) + 12) % 12];
+    var octv = Math.floor(base / 12) - 1;
+    return name + octv + (frac > 0.01 ? ' \u00BC' : '');
+  }
+
+  function applyScaleToPads() {
+    var pattern = SCALES[scaleIndex].pattern;
+    var len = pattern.length;
+    pads.forEach(function (p) {
+      var degree = ((p.col % len) + len) % len;
+      var band = Math.min(OCTAVE_BANDS - 1, Math.max(0, Math.floor(((p.maxRow - p.row) / 2))));
+      p.degree = degree;
+      p.midi = ROOT_MIDI + band * 12 + pattern[degree];
+      p.oct = band;
+      p.label.textContent = noteLabel(p.midi);
+    });
+    // retune any sounding voices to the new scale
+    voices.forEach(function (v) {
+      if (audio && !v.released) {
+        v.osc.frequency.setTargetAtTime(midiToFreq(v.pad.midi), audio.ctx.currentTime, 0.05);
+      }
+    });
+  }
+
+  function refreshPad(pad) {
+    pad.el.classList.toggle('active', pad.count > 0);
+  }
+
+  function buildGrid() {
+    stopAllVoices();
+    buildToken++;
+    var token = buildToken;
+
+    pads = [];
+    field.querySelectorAll('.pad').forEach(function (el) { el.remove(); });
+
+    var fieldW = field.clientWidth;
+    var fieldH = field.clientHeight;
+    if (fieldW < 10 || fieldH < 10) return;
+
+    var targetCols = fieldW < 600 ? 7 : (fieldW < 1100 ? 10 : 13);
+    var hexW = fieldW / targetCols;
+    var R = hexW / SQ3;
+    var gap = 3;
+    var stepX = hexW + gap;
+    var stepY = 1.5 * R + gap * 0.8;
+    var rows = Math.ceil(fieldH / stepY) + 1;
+    var maxRow = rows - 1;
+
+    var frag = document.createDocumentFragment();
+
+    for (var row = 0; row < rows; row++) {
+      var odd = row % 2 === 1;
+      var firstCol = odd ? -1 : 0;
+      var lastCol = odd ? targetCols : targetCols - 1;
+      for (var col = firstCol; col <= lastCol; col++) {
+        var el = document.createElement('div');
+        el.className = 'pad';
+        el.style.width = hexW + 'px';
+        el.style.height = (2 * R) + 'px';
+        el.style.left = (col * stepX + (odd ? stepX / 2 : 0)) + 'px';
+        el.style.top = (row * stepY) + 'px';
+
+        var span = document.createElement('span');
+        el.appendChild(span);
+
+        var pad = {
+          el: el, label: span,
+          col: col, row: row, maxRow: maxRow,
+          count: 0,
+          degree: 0, midi: ROOT_MIDI, oct: 0,
+          x: col * stepX + (odd ? stepX / 2 : 0) + hexW / 2,
+          y: row * stepY + R
+        };
+        el._pad = pad;
+        pads.push(pad);
+        frag.appendChild(el);
+      }
+    }
+    field.appendChild(frag);
+    applyScaleToPads();
+
+    canvas.width = fieldW * devicePixelRatio;
+    canvas.height = fieldH * devicePixelRatio;
+    ctx2d.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+
+  /* ---------------- pointer interaction ---------------- */
+
+  field.addEventListener('pointerdown', function (e) {
+    var padEl = e.target.closest ? e.target.closest('.pad') : null;
+    if (!padEl || !padEl._pad) return;
+    e.preventDefault();
+    var v = startVoice(padEl._pad, e.pointerId);
+    if (!v) return;
+    voices.set(e.pointerId, v);
+    try { padEl.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  window.addEventListener('pointermove', function (e) {
+    var v = voices.get(e.pointerId);
+    if (!v || v.released) return;
+    var el = document.elementFromPoint(e.clientX, e.clientY);
+    var padEl = el && el.closest ? el.closest('.pad') : null;
+    if (padEl && padEl._pad) glideVoice(v, padEl._pad);
+  });
+
+  function endPointer(e) {
+    var v = voices.get(e.pointerId);
+    if (!v) return;
+    releaseVoice(v);
+    voices.delete(e.pointerId);
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  /* ---------------- rings (signature effect) ---------------- */
+
+  function emitRing(pad) {
+    var len = SCALES[scaleIndex].pattern.length;
+    var t = pad.degree / len;
+    rings.push({
+      x: pad.x, y: pad.y,
+      t0: performance.now(),
+      life: 1300,
+      maxR: Math.min(field.clientWidth, field.clientHeight) * 0.24 + 40,
+      hue: 14 + t * 50 + pad.oct * 7,
+      light: 50 + pad.oct * 5
+    });
+    if (rings.length > 60) rings.shift();
+  }
+
+  function loop(now) {
+    ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    for (var i = rings.length - 1; i >= 0; i--) {
+      var r = rings[i];
+      var t = (now - r.t0) / r.life;
+      if (t >= 1) { rings.splice(i, 1); continue; }
+      var ease = 1 - Math.pow(1 - t, 3);
+      var rad = ease * r.maxR;
+      var alpha = (1 - t);
+      ctx2d.beginPath();
+      ctx2d.arc(r.x, r.y, rad, 0, Math.PI * 2);
+      ctx2d.strokeStyle = 'hsla(' + r.hue + ', 62%, ' + r.light + '%, ' + (alpha * 0.75).toFixed(3) + ')';
+      ctx2d.lineWidth = 2.5;
+      ctx2d.stroke();
+      ctx2d.beginPath();
+      ctx2d.arc(r.x, r.y, rad * 0.55, 0, Math.PI * 2);
+      ctx2d.strokeStyle = 'hsla(' + r.hue + ', 62%, ' + r.light + '%, ' + (alpha * 0.3).toFixed(3) + ')';
+      ctx2d.lineWidth = 1.5;
+      ctx2d.stroke();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---------------- controls ---------------- */
+
+  SCALES.forEach(function (s, i) {
+    var b = document.createElement('button');
+    b.textContent = s.name;
+    if (i === 0) b.classList.add('on');
+    b.addEventListener('click', function () {
+      scaleIndex = i;
+      scaleSeg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      applyScaleToPads();
+    });
+    scaleSeg.appendChild(b);
+  });
+
+  waveSeg.querySelectorAll('button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      wave = b.dataset.wave;
+      waveSeg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      voices.forEach(function (v) { if (!v.released) v.osc.type = wave; });
+    });
+  });
+
+  /* ---------------- boot / resize ---------------- */
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(buildGrid, 150);
+  });
+
+  buildGrid();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Hour Hand&rsquo;s Argument</title>
+<style>
+:root{--stone:#6E6A62;--cream:#F2ECDC;--brass:#C9A24B;--iron:#6B6F73;--ink:#26231E;--gold:#E8B44A;--night:#1B2233;--serif:Georgia,'Palatino Linotype','Book Antiqua',serif;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,'Cascadia Mono',Consolas,'SF Mono',monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--night)}
+body{min-height:100vh;background:var(--night);color:var(--cream);font-family:var(--sans);padding:clamp(12px,2.4vw,26px);max-width:1360px;margin:0 auto;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
+radial-gradient(1.6px 1.6px at 12% 16%,rgba(242,236,220,.75),transparent 60%),
+radial-gradient(1px 1px at 26% 34%,rgba(242,236,220,.5),transparent 60%),
+radial-gradient(1.3px 1.3px at 41% 10%,rgba(242,236,220,.6),transparent 60%),
+radial-gradient(1px 1px at 58% 22%,rgba(242,236,220,.45),transparent 60%),
+radial-gradient(1.8px 1.8px at 72% 7%,rgba(242,236,220,.7),transparent 60%),
+radial-gradient(1px 1px at 88% 28%,rgba(242,236,220,.5),transparent 60%),
+radial-gradient(1.2px 1.2px at 8% 55%,rgba(242,236,220,.4),transparent 60%),
+radial-gradient(1.4px 1.4px at 95% 60%,rgba(242,236,220,.5),transparent 60%),
+radial-gradient(120px 120px at 86% 10%,rgba(232,180,74,.12),transparent 70%)}
+header,main,section,footer{position:relative;z-index:1}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-family:var(--serif);font-size:clamp(1.5rem,3.6vw,2.2rem);font-weight:600;letter-spacing:.5px}
+.sub{font-size:10px;letter-spacing:2.4px;color:rgba(242,236,220,.55);margin-top:4px}
+.clockbox{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#readout{font-family:var(--mono);font-size:clamp(1.3rem,3vw,1.8rem);color:var(--gold);letter-spacing:2px}
+#status{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:rgba(242,236,220,.6)}
+#dot{width:7px;height:7px;border-radius:50%;background:rgba(242,236,220,.55);display:inline-block}
+#dot.striking{background:var(--gold);animation:pulse .9s infinite}
+#dot.stopped{background:var(--iron)}
+#dot.winding{background:var(--gold)}
+@keyframes pulse{50%{opacity:.3}}
+#soundBtn{background:transparent;border:1px solid rgba(242,236,220,.3);color:rgba(242,236,220,.8);border-radius:999px;padding:4px 14px;font-family:var(--sans);font-size:10px;letter-spacing:1.8px;text-transform:uppercase;cursor:pointer;transition:.2s}
+#soundBtn:hover{border-color:var(--gold);color:var(--gold)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(280px,5fr) minmax(0,7fr);gap:clamp(10px,1.8vw,18px)}
+.panel{background:linear-gradient(165deg,#78746c,#5d5a53);border:1px solid rgba(38,35,30,.9);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(242,236,220,.14);padding:clamp(10px,1.6vw,18px)}
+.ptitle{font-size:9.5px;font-weight:700;letter-spacing:2.6px;text-transform:uppercase;color:rgba(242,236,220,.55);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.ptitle::after{content:"";flex:1;height:1px;background:rgba(242,236,220,.15)}
+.face-panel{display:flex;flex-direction:column}
+#faceSvg{width:100%;max-width:460px;margin:auto;display:block}
+.train-panel{position:relative}
+.train-panel.frozen{border-color:rgba(232,180,74,.55)}
+#trainSvg{width:100%;display:block}
+#trainSvg *{pointer-events:none}
+#trainSvg [data-gear]{pointer-events:all;cursor:pointer}
+#trainSvg .sel{filter:drop-shadow(0 0 9px rgba(232,180,74,.95))}
+.trainwrap{position:relative}
+#bubbles{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.bubble{position:absolute;max-width:min(210px,46%);background:var(--cream);color:var(--ink);padding:8px 12px 9px;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.4);font-family:var(--serif);font-style:italic;font-size:13px;line-height:1.35;opacity:0;transform:translate(var(--tx,-50%),-112%) translateY(8px);transition:opacity .3s,transform .3s;z-index:3}
+.bubble.show{opacity:1;transform:translate(var(--tx,-50%),-112%)}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-4px;width:9px;height:9px;background:var(--cream);transform:translateX(-50%) rotate(45deg)}
+.bname{display:block;font-family:var(--sans);font-style:normal;font-weight:700;font-size:8.5px;letter-spacing:1.8px;color:#8a6a20;margin-bottom:2px}
+#roleCard{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(242,236,220,.97);color:var(--ink);border-radius:10px;padding:10px 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;box-shadow:0 10px 26px rgba(0,0,0,.45);opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;z-index:5}
+#roleCard.show{opacity:1;transform:none}
+#roleName{font-size:10px;font-weight:700;letter-spacing:2px;color:#8a6a20}
+#roleText{font-family:var(--serif);font-style:italic;font-size:13px;flex:1;min-width:200px}
+.rchint{font-size:9px;letter-spacing:1.4px;text-transform:uppercase;color:rgba(38,35,30,.5)}
+.numeral{font-family:var(--serif);font-size:25px;fill:var(--ink)}
+.maker{font-family:var(--sans);font-size:8.5px;letter-spacing:2.6px;fill:#8a8065}
+.motto{font-family:var(--serif);font-size:11px;letter-spacing:3px;fill:#9a8f70}
+.lbl{font-family:var(--sans);font-size:9.5px;font-weight:600;letter-spacing:1.8px;fill:rgba(242,236,220,.78)}
+.ldr{stroke:rgba(242,236,220,.28);stroke-dasharray:2 3}
+.console{display:grid;grid-template-columns:auto 1fr;gap:clamp(10px,1.8vw,18px);margin-top:clamp(10px,1.8vw,18px)}
+.dialbox{display:flex;flex-direction:column;align-items:center}
+#dialSvg{width:176px;max-width:100%;cursor:grab;touch-action:none}
+#dialSvg:active{cursor:grabbing}
+.dnum{font-family:var(--mono);font-size:8.5px;fill:rgba(242,236,220,.55)}
+.dc{font-family:var(--mono);font-size:11px;font-weight:700;fill:var(--ink)}
+#chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:rgba(242,236,220,.06);border:1px solid rgba(242,236,220,.22);border-radius:10px;color:var(--cream);padding:7px 13px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:1px;transition:.18s;font-family:var(--sans)}
+.chip b{font-family:var(--mono);font-size:13px;color:var(--gold);letter-spacing:1px;font-weight:600}
+.chip span{font-family:var(--serif);font-style:italic;font-size:11px;color:rgba(242,236,220,.72)}
+.chip:hover{border-color:var(--gold);background:rgba(232,180,74,.12);transform:translateY(-2px)}
+.hint{font-size:11px;line-height:1.6;color:rgba(242,236,220,.55);margin-top:12px;max-width:680px}
+.hint em{color:rgba(232,180,74,.85);font-style:normal}
+footer{margin-top:14px;text-align:center;font-size:9px;letter-spacing:2.2px;text-transform:uppercase;color:rgba(242,236,220,.35)}
+@media(max-width:900px){.stage{grid-template-columns:1fr}.console{grid-template-columns:1fr}#faceSvg{max-width:340px}header{align-items:flex-start;flex-direction:column}.clockbox{align-items:flex-start;text-align:left}}
+@media(max-width:420px){.bubble{font-size:11.5px;max-width:44%}.bname{font-size:7.5px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<radialGradient id="brassGrad" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#e6c674"/><stop offset=".55" stop-color="#C9A24B"/><stop offset="1" stop-color="#8a6a20"/></radialGradient>
+<radialGradient id="ironGrad" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#9aa0a5"/><stop offset=".6" stop-color="#6B6F73"/><stop offset="1" stop-color="#45484c"/></radialGradient>
+<radialGradient id="barrelGrad" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#7d8287"/><stop offset=".6" stop-color="#5a5e62"/><stop offset="1" stop-color="#3a3d41"/></radialGradient>
+<radialGradient id="bellGrad" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#f3d27e"/><stop offset=".5" stop-color="#E8B44A"/><stop offset="1" stop-color="#9a6f1d"/></radialGradient>
+<radialGradient id="faceGrad" cx="40%" cy="35%" r="80%"><stop offset="0" stop-color="#faf6ea"/><stop offset=".7" stop-color="#F2ECDC"/><stop offset="1" stop-color="#ddd4bc"/></radialGradient>
+</defs></svg>
+
+<header>
+  <div class="mast">
+    <h1>The Hour Hand&rsquo;s Argument</h1>
+    <p class="sub">A CLOCK TOWER ARGUES WITH ITSELF, ON THE HOUR &middot; PIECE 086</p>
+  </div>
+  <div class="clockbox">
+    <div id="readout">00:00:00</div>
+    <div id="status"><i id="dot"></i><span id="statusText">running</span></div>
+    <button id="soundBtn" type="button">sound: on</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel face-panel">
+    <h2 class="ptitle">The Face</h2>
+    <svg id="faceSvg" viewBox="0 0 400 400" role="img" aria-label="Clock face with moving hands">
+      <circle cx="200" cy="200" r="197" fill="#4c4943" stroke="#26231e" stroke-width="2"/>
+      <circle cx="200" cy="200" r="184" fill="#5c5952" stroke="#26231e" stroke-width="1"/>
+      <circle cx="200" cy="200" r="176" fill="url(#faceGrad)" stroke="#26231e" stroke-width="1.5"/>
+      <g id="ticks"></g>
+      <g id="numerals"></g>
+      <text x="200" y="150" class="motto" text-anchor="middle">TEMPVS &#183; ARGVENDVM</text>
+      <text x="200" y="262" class="maker" text-anchor="middle">MECHANISM No. 086</text>
+      <g id="hourHand"><path d="M-7,14 L-4.5,-70 L0,-82 L4.5,-70 L7,14 Z" fill="url(#brassGrad)" stroke="#26231e" stroke-width="1"/></g>
+      <g id="minHand"><path d="M-5,18 L-3,-108 L0,-120 L3,-108 L5,18 Z" fill="url(#brassGrad)" stroke="#26231e" stroke-width="1"/></g>
+      <g id="secHand"><line x1="0" y1="26" x2="0" y2="-150" stroke="#6B6F73" stroke-width="2"/><circle cy="18" r="4" fill="#6B6F73"/></g>
+      <circle cx="200" cy="200" r="9" fill="url(#brassGrad)" stroke="#26231e" stroke-width="1.5"/>
+    </svg>
+  </section>
+
+  <section class="panel train-panel">
+    <h2 class="ptitle">The Train &middot; Cutaway</h2>
+    <div class="trainwrap">
+      <svg id="trainSvg" viewBox="0 0 640 560" role="img" aria-label="Cutaway of the striking mechanism">
+        <rect x="20" y="16" width="600" height="528" rx="16" fill="#3f4247" stroke="#26231e" stroke-width="2"/>
+        <circle cx="44" cy="40" r="3.5" fill="#55585d"/><circle cx="596" cy="40" r="3.5" fill="#55585d"/>
+        <circle cx="44" cy="520" r="3.5" fill="#55585d"/><circle cx="596" cy="520" r="3.5" fill="#55585d"/>
+        <g id="bellG" transform="translate(298 96)">
+          <g id="bellShake">
+            <circle cy="-50" r="7" fill="none" stroke="url(#brassGrad)" stroke-width="4"/>
+            <path d="M-56,34 Q-64,32 -58,26 Q-54,-6 -30,-28 Q-15,-42 0,-42 Q15,-42 30,-28 Q54,-6 58,26 Q64,32 56,34 Z" fill="url(#bellGrad)" stroke="#9a6f1d" stroke-width="1.5"/>
+            <rect x="-62" y="32" width="124" height="9" rx="4.5" fill="url(#brassGrad)" stroke="#9a6f1d"/>
+          </g>
+        </g>
+        <g id="layerGears"></g>
+        <g id="anchorG" transform="translate(519 288)">
+          <path d="M0,0 L0,-40" stroke="#55585d" stroke-width="7" stroke-linecap="round"/>
+          <g id="anchorRot">
+            <path d="M0,0 L-30,62 M0,0 L30,62" stroke="#6B6F73" stroke-width="7" stroke-linecap="round" fill="none"/>
+            <rect x="-40" y="56" width="16" height="11" rx="3" fill="url(#brassGrad)" stroke="#7a5c14"/>
+            <rect x="24" y="56" width="16" height="11" rx="3" fill="url(#brassGrad)" stroke="#7a5c14"/>
+            <path d="M0,0 L0,-16" stroke="#6B6F73" stroke-width="6" stroke-linecap="round"/>
+            <circle cy="-16" r="6" fill="url(#ironGrad)" stroke="#3f4247"/>
+          </g>
+          <circle r="6" fill="url(#brassGrad)" stroke="#26231e"/>
+        </g>
+        <g id="hammerG" transform="translate(215 180)">
+          <g id="hammerRot">
+            <path d="M0,0 L38,-80" stroke="#55585d" stroke-width="9" stroke-linecap="round"/>
+            <circle cx="38" cy="-80" r="13" fill="url(#ironGrad)" stroke="#26231e" stroke-width="1.5"/>
+            <circle cx="38" cy="-80" r="4.5" fill="#3f4247"/>
+          </g>
+          <circle r="8" fill="url(#brassGrad)" stroke="#26231e" stroke-width="1.5"/>
+        </g>
+        <g id="labels">
+          <line x1="298" y1="24" x2="298" y2="40" class="ldr"/><text x="298" y="18" class="lbl" text-anchor="middle">STRIKE BELL</text>
+          <line x1="160" y1="146" x2="202" y2="168" class="ldr"/><text x="152" y="140" class="lbl" text-anchor="middle" data-gear="hammer">STRIKE HAMMER</text>
+          <line x1="565" y1="152" x2="565" y2="160" class="ldr"/><text x="565" y="146" class="lbl" text-anchor="middle" data-gear="fly">FLY FAN</text>
+          <line x1="519" y1="260" x2="519" y2="278" class="ldr"/><text x="519" y="254" class="lbl" text-anchor="middle" data-gear="anchor">DEADBEAT ANCHOR</text>
+          <line x1="519" y1="470" x2="519" y2="478" class="ldr"/><text x="519" y="492" class="lbl" text-anchor="middle" data-gear="escape">ESCAPE WHEEL</text>
+          <line x1="338" y1="396" x2="338" y2="416" class="ldr"/><text x="338" y="430" class="lbl" text-anchor="middle" data-gear="barrel">CHIME BARREL</text>
+          <line x1="110" y1="536" x2="110" y2="540" class="ldr"/><text x="110" y="552" class="lbl" text-anchor="middle" data-gear="wheel">GREAT WHEEL</text>
+        </g>
+        <g id="hits"></g>
+      </svg>
+      <div id="bubbles"></div>
+      <div id="roleCard"><span id="roleName"></span><span id="roleText"></span><span class="rchint">click again to resume</span></div>
+    </div>
+  </section>
+</main>
+
+<section class="console">
+  <div class="panel dialbox">
+    <h2 class="ptitle" style="align-self:stretch">Wind the Hour</h2>
+    <svg id="dialSvg" viewBox="0 0 160 160" role="slider" aria-label="Hour dial"></svg>
+  </div>
+  <div class="panel">
+    <h2 class="ptitle">Visit the Hour</h2>
+    <div id="chips"></div>
+    <p class="hint">Every hour argues its own case and strikes its own count. <em>Click any gear</em> (or its label) to stop the train mid-motion and read that part&rsquo;s role in the quarrel; click it again to let the argument resume.</p>
+  </div>
+</section>
+
+<footer>N&deg; 086 &#183; THE HOUR HAND&rsquo;S ARGUMENT &#183; ALL BRASS, NO DEPENDENCIES</footer>
+
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s);};
+var NS='http://www.w3.org/2000/svg';
+var TAU=Math.PI*2;
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a){e.setAttribute(k,a[k]);}if(p){p.appendChild(e);}return e;}
+function fmt(n){return String(n).padStart(2,'0');}
+function ease3(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+
+var S={simTime:Date.now(),paused:false,pauseGear:null,seq:null,whirl:null,dialHour:new Date().getHours(),sound:true,shake:0};
+
+var NAMES={wheel:'Great Wheel',barrel:'Chime Barrel',escape:'Escape Wheel',anchor:'Deadbeat Anchor',fly:'Fly Fan',hammer:'Strike Hammer'};
+var ROLES={
+wheel:'Keeps the weight line taut and the whole argument moving. Proud of its torque, quietly.',
+barrel:'Carries the hour\u2019s script on twelve pins. Studied theatre. Will mention it.',
+escape:'Lets the train go one tooth at a time. Counts everything, trusts nothing.',
+anchor:'Rocks between the beats and pretends it is not running the show.',
+fly:'Spins to keep the strike from rushing. Worries professionally.',
+hammer:'Speaks for everyone with something to say. Speaks by hitting.'};
+
+var MOODS={0:'cathedral',1:'dignified',2:'rehearsed',3:'theatrical',4:'anxious',5:'crescendo',6:'peaceable',7:'dramatic',8:'tidy',9:'grand',10:'steady',11:'awkward',12:'cathedral'};
+
+var SCRIPTS={
+1:[{gear:'barrel',at:200,text:'One! And make it dignified.'},
+{gear:'fly',at:1300,text:'Only one? What if it sounds like a mistake?'},
+{gear:'hammer',at:3000,text:'One is my favourite number.'},
+{gear:'wheel',at:4700,text:'Short and sweet. Well done, everyone.'}],
+2:[{gear:'escape',at:200,text:'Two strikes. I have rehearsed this exactly.'},
+{gear:'barrel',at:1500,text:'Twice the drama, half the budget!'},
+{gear:'fly',at:3200,text:'Two\u2026 or was it one? I blinked.'},
+{gear:'wheel',at:4800,text:'It was two, little fan. Breathe.'}],
+3:[{gear:'barrel',at:200,text:'Threes are theatrical. Trust me on this.'},
+{gear:'fly',at:1500,text:'Three strikes, three chances to embarrass ourselves.'},
+{gear:'hammer',at:3200,text:'Three hits. I am only warming up.'},
+{gear:'anchor',at:4900,text:'Nothing but net. As it were.'}],
+4:[{gear:'escape',at:200,text:'Four. One for each of my anxieties.'},
+{gear:'fly',at:1600,text:'What if we drop one and it turns into three?!'},
+{gear:'wheel',at:3400,text:'The great wheel forgets nothing. Four.'},
+{gear:'barrel',at:5100,text:'And scene!'}],
+5:[{gear:'barrel',at:200,text:'Five! A crescendo of destiny!'},
+{gear:'hammer',at:1700,text:'Five hits. My arm owes you nothing.'},
+{gear:'fly',at:3400,text:'Five is so\u2026 uneven. Who approved five?'},
+{gear:'anchor',at:5100,text:'The hour approves. That is enough.'}],
+6:[{gear:'wheel',at:200,text:'Six strikes. Even numbers keep the peace.'},
+{gear:'escape',at:1900,text:'One, two, three\u2026 do not rush me. Six.'},
+{gear:'fly',at:3700,text:'Six. Half a dozen. But where is the other half?'},
+{gear:'barrel',at:5500,text:'Intermission, everyone. Stretch your pins.'}],
+7:[{gear:'barrel',at:200,text:'Seven! The most dramatic of all the numbers!'},
+{gear:'fly',at:1800,text:'Seven is unlucky for gears. Everyone knows that.'},
+{gear:'hammer',at:3600,text:'Seven hits. I am filing a grievance.'},
+{gear:'wheel',at:5400,text:'This tower has stood for centuries. Seven is fine.'}],
+8:[{gear:'escape',at:200,text:'Eight. A tidy square. I like tidy.'},
+{gear:'barrel',at:1800,text:'Eight! Pour the drama from the top shelf!'},
+{gear:'fly',at:3600,text:'Eight strikes means eight chances the bell cracks.'},
+{gear:'anchor',at:5300,text:'The bell is fine. The fan is not.'}],
+9:[{gear:'barrel',at:200,text:'Nine! A triple trinity! Magnifique!'},
+{gear:'fly',at:1900,text:'Nine\u2026 ten\u2026 no, wait. Nine. I think.'},
+{gear:'escape',at:3700,text:'You are making me lose count. NINE.'},
+{gear:'hammer',at:5500,text:'Nine. My masterpiece.'}],
+10:[{gear:'wheel',at:200,text:'Ten strikes. Round numbers, steady heart.'},
+{gear:'fly',at:1900,text:'Ten strikes and the sky is still holding. Suspicious.'},
+{gear:'barrel',at:3800,text:'Ten! Save something for eleven!'},
+{gear:'anchor',at:5600,text:'One more than nine. Arithmetic. Calm down.'}],
+11:[{gear:'fly',at:200,text:'Eleven?! That is one short of a dozen! Who shorted us?'},
+{gear:'escape',at:2000,text:'Eleven. Prime. Awkward. Unforgettable.'},
+{gear:'barrel',at:3900,text:'Eleven, with feeling! Curtain by twelve!'},
+{gear:'hammer',at:5700,text:'Eleven. The hour of the long-suffering.'}],
+12:[{gear:'barrel',at:200,text:'TWELVE! The full cathedral! Places, everyone, PLACES!'},
+{gear:'fly',at:1600,text:'Twelve strikes! I need to sit down. I cannot. I am a fan.'},
+{gear:'escape',at:3400,text:'Twelve, counted with the precision of a lifetime.'},
+{gear:'hammer',at:5200,text:'Twelve hits. Tell my rivets I loved them.',special:true,noon:'Twelve hits. Tell my rivets I loved them.',midnight:'Twelve hits. Tell the dark I loved them.'},
+{gear:'wheel',at:7000,text:'Noon! Wear your proudest brass.',special:true,noon:'Noon! Wear your proudest brass.',midnight:'Midnight, brothers. Wind me gently.'}]};
+
+var AC=null,master=null;
+function ensureAudio(){
+  try{
+    if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(!C){return;}
+      AC=new C();master=AC.createGain();master.gain.value=.6;master.connect(AC.destination);}
+    if(AC.state==='suspended'){AC.resume();}
+  }catch(e){}
+}
+function bellHit(){
+  if(!S.sound){return;}ensureAudio();
+  if(!AC||AC.state!=='running'){return;}
+  var t0=AC.currentTime+.01;
+  var parts=[[.5,.5,4.6],[1,1,3.4],[1.19,.42,2.6],[1.51,.3,2.1],[2,.24,1.7],[2.66,.13,1.2],[3.01,.09,.9]];
+  var base=392;
+  for(var i=0;i<parts.length;i++){
+    var p=parts[i];
+    var o=AC.createOscillator();o.type='sine';o.frequency.value=base*p[0];
+    var g=AC.createGain();g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(p[1]*.3,t0+.008);
+    g.gain.exponentialRampToValueAtTime(.0004,t0+p[2]);
+    o.connect(g);g.connect(master);o.start(t0);o.stop(t0+p[2]+.1);
+  }
+  var o2=AC.createOscillator();o2.type='triangle';
+  o2.frequency.setValueAtTime(120,t0);o2.frequency.exponentialRampToValueAtTime(55,t0+.14);
+  var g2=AC.createGain();g2.gain.setValueAtTime(.28,t0);g2.gain.exponentialRampToValueAtTime(.001,t0+.16);
+  o2.connect(g2);g2.connect(master);o2.start(t0);o2.stop(t0+.2);
+}
+function tickSound(){
+  if(!S.sound||!AC||AC.state!=='running'){return;}
+  var t0=AC.currentTime;
+  var o=AC.createOscillator();o.type='square';o.frequency.value=1900;
+  var g=AC.createGain();g.gain.setValueAtTime(.012,t0);g.gain.exponentialRampToValueAtTime(.0005,t0+.03);
+  o.connect(g);g.connect(master);o.start(t0);o.stop(t0+.05);
+}
+
+(function buildFace(){
+  var ticks=$('#ticks'),nums=$('#numerals');
+  for(var i=0;i<60;i++){
+    var maj=i%5===0,a=i*6*Math.PI/180;
+    var r1=maj?152:160,r2=170;
+    el('line',{x1:(200+Math.sin(a)*r1).toFixed(1),y1:(200-Math.cos(a)*r1).toFixed(1),
+      x2:(200+Math.sin(a)*r2).toFixed(1),y2:(200-Math.cos(a)*r2).toFixed(1),
+      stroke:'#26231e','stroke-width':maj?3:1,opacity:maj?.85:.4},ticks);
+  }
+  var R=['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];
+  for(var j=0;j<12;j++){
+    var an=j*30*Math.PI/180;
+    var t=el('text',{x:(200+Math.sin(an)*128).toFixed(1),y:(200-Math.cos(an)*128+9).toFixed(1),
+      'text-anchor':'middle','class':'numeral'},nums);
+    t.textContent=R[j];
+  }
+})();
+
+var train={};
+var layer=$('#layerGears');
+var hitsLayer=$('#hits');
+var FLY_BASE=300;
+var esc={timer:0,target:0,cur:0};
+
+function makeWrap(id,cx,cy){
+  var wrap=el('g',{transform:'translate('+cx+' '+cy+')'},layer);
+  var rot=el('g',{},wrap);
+  train[id]={rot:rot,wrap:wrap,angle:0,recoil:0,speed:0};
+  return rot;
+}
+function gearPathD(teeth,r1,r2){
+  var st=TAU/teeth,d='';
+  for(var i=0;i<teeth;i++){
+    var a=i*st;
+    var pts=[[a,r1],[a+st*.30,r1],[a+st*.40,r2],[a+st*.66,r2],[a+st*.76,r1]];
+    for(var j=0;j<pts.length;j++){
+      var ang=pts[j][0],r=pts[j][1];
+      d+=(i===0&&j===0?'M':'L')+(Math.cos(ang)*r).toFixed(1)+' '+(Math.sin(ang)*r).toFixed(1);
+    }
+  }
+  return d+'Z';
+}
+function sawPathD(teeth,r1,r2){
+  var st=TAU/teeth,d='';
+  for(var i=0;i<teeth;i++){
+    var a=i*st,b=a+st*.8;
+    d+=(i===0?'M':'L')+(Math.cos(a)*r1).toFixed(1)+' '+(Math.sin(a)*r1).toFixed(1);
+    d+='L'+(Math.cos(b)*r2).toFixed(1)+' '+(Math.sin(b)*r2).toFixed(1);
+  }
+  return d+'Z';
+}
+(function buildTrain(){
+  var rot=makeWrap('wheel',110,420);
+  el('path',{d:gearPathD(24,100,113),fill:'url(#brassGrad)',stroke:'#7a5c14','stroke-width':1.5},rot);
+  for(var i=0;i<5;i++){var a=i*TAU/5;
+    el('circle',{cx:(Math.cos(a)*58).toFixed(1),cy:(Math.sin(a)*58).toFixed(1),r:24,fill:'#3f4247'},rot);}
+  el('circle',{r:20,fill:'url(#brassGrad)',stroke:'#7a5c14'},rot);
+  el('circle',{r:6,fill:'#3f4247'},rot);
+  train.wheel.speed=4;train.wheel.tooth=15;
+
+  rot=makeWrap('pinionA',234,354);
+  el('path',{d:gearPathD(14,30,38),fill:'url(#brassGrad)',stroke:'#7a5c14','stroke-width':1.2},rot);
+  el('circle',{r:10,fill:'url(#brassGrad)',stroke:'#7a5c14'},rot);
+  el('circle',{r:3.5,fill:'#3f4247'},rot);
+  train.pinionA.speed=-12;train.pinionA.tooth=25.7;
+
+  rot=makeWrap('barrel',338,299);
+  el('circle',{r:82,fill:'url(#barrelGrad)',stroke:'#31343a','stroke-width':3},rot);
+  el('circle',{r:72,fill:'none',stroke:'#31343a','stroke-width':1.5,opacity:.6},rot);
+  el('circle',{r:58,fill:'none',stroke:'#31343a','stroke-width':1.5,opacity:.5},rot);
+  el('circle',{r:44,fill:'none',stroke:'#31343a','stroke-width':1.5,opacity:.4},rot);
+  for(var k=0;k<12;k++){var aa=k*TAU/12;
+    el('circle',{cx:(Math.cos(aa)*89).toFixed(1),cy:(Math.sin(aa)*89).toFixed(1),r:5.5,fill:'url(#brassGrad)',stroke:'#7a5c14'},rot);}
+  el('circle',{r:14,fill:'#55585d',stroke:'#31343a'},rot);
+  el('circle',{r:5,fill:'#31343a'},rot);
+  train.barrel.speed=.8;train.barrel.tooth=30;
+
+  rot=makeWrap('inter',442,359);
+  el('path',{d:gearPathD(16,32,40),fill:'url(#ironGrad)',stroke:'#3f4247','stroke-width':1.5},rot);
+  el('circle',{r:12,fill:'url(#ironGrad)',stroke:'#3f4247'},rot);
+  el('circle',{r:4,fill:'#3f4247'},rot);
+  train.inter.speed=-12.2;train.inter.tooth=22.5;
+
+  rot=makeWrap('escape',519,403);
+  el('path',{d:sawPathD(15,46,58),fill:'url(#ironGrad)',stroke:'#3f4247','stroke-width':1.5},rot);
+  for(var m=0;m<4;m++){var am=m*TAU/4+Math.PI/4;
+    el('line',{x1:0,y1:0,x2:(Math.cos(am)*42).toFixed(1),y2:(Math.sin(am)*42).toFixed(1),stroke:'#55585d','stroke-width':5,'stroke-linecap':'round'},rot);}
+  el('circle',{r:11,fill:'url(#ironGrad)',stroke:'#3f4247'},rot);
+  el('circle',{r:4,fill:'#3f4247'},rot);
+  train.escape.tooth=24;
+
+  var fw=el('g',{transform:'translate(565 200)'},layer);
+  el('path',{d:'M565,236 L597,268 L597,296',stroke:'#4a4d52','stroke-width':7,fill:'none','stroke-linecap':'round'},fw);
+  var frot=el('g',{},fw);
+  [0,60,120].forEach(function(ag){el('ellipse',{rx:40,ry:7.5,transform:'rotate('+ag+')',fill:'url(#ironGrad)',stroke:'#3f4247','stroke-width':1,opacity:.92},frot);});
+  el('circle',{r:7,fill:'url(#brassGrad)',stroke:'#7a5c14'},frot);
+  train.fly={rot:frot,wrap:fw,angle:0,speed:FLY_BASE};
+
+  train.hammer={rot:$('#hammerRot'),angle:0,target:0,rate:9};
+
+  var HITS=[['wheel',110,420,120],['barrel',338,299,97],['escape',519,403,63],['anchor',519,288,46],['fly',565,200,46],['hammer',215,180,54]];
+  HITS.forEach(function(h){
+    var c=el('circle',{cx:h[1],cy:h[2],r:h[3],'data-gear':h[0],fill:'transparent'},hitsLayer);
+    c.addEventListener('click',function(ev){ev.stopPropagation();togglePause(h[0]);});
+  });
+  document.querySelectorAll('#trainSvg text[data-gear]').forEach(function(t){
+    t.addEventListener('click',function(ev){ev.stopPropagation();togglePause(t.getAttribute('data-gear'));});
+  });
+})();
+
+(function buildDial(){
+  var dial=$('#dialSvg');
+  el('circle',{cx:80,cy:80,r:66,fill:'rgba(242,236,220,.06)',stroke:'#C9A24B','stroke-width':1.5},dial);
+  el('circle',{cx:80,cy:80,r:44,fill:'rgba(242,236,220,.04)',stroke:'rgba(242,236,220,.18)'},dial);
+  for(var h=0;h<24;h++){
+    var a=(h*15-90)*Math.PI/180,maj=h%6===0;
+    el('line',{x1:(80+Math.cos(a)*(maj?56:60)).toFixed(1),y1:(80+Math.sin(a)*(maj?56:60)).toFixed(1),
+      x2:(80+Math.cos(a)*64).toFixed(1),y2:(80+Math.sin(a)*64).toFixed(1),
+      stroke:maj?'#E8B44A':'rgba(242,236,220,.45)','stroke-width':maj?2:1},dial);
+    if(h%2===0){
+      var t=el('text',{x:(80+Math.cos(a)*47).toFixed(1),y:(80+Math.sin(a)*47+3).toFixed(1),
+        'text-anchor':'middle','class':'dnum'},dial);
+      t.textContent=fmt(h);
+    }
+  }
+  var ptr=el('g',{id:'dialPtr'},dial);
+  el('line',{x1:80,y1:80,x2:80,y2:40,stroke:'#E8B44A','stroke-width':2.5,'stroke-linecap':'round'},ptr);
+  el('circle',{cx:80,cy:80,r:4,fill:'#E8B44A'},ptr);
+  el('circle',{cx:80,cy:80,r:17,fill:'#F2ECDC',stroke:'#8a6a20','stroke-width':1},dial);
+  el('text',{id:'dialTxt',x:80,y:84,'text-anchor':'middle','class':'dc'},dial);
+})();
+
+function setDial(h){
+  S.dialHour=h;
+  $('#dialPtr').setAttribute('transform','rotate('+(h*15)+' 80 80)');
+  $('#dialTxt').textContent=fmt(h)+'h';
+}
+var dragHour=null;
+function hourFromEvent(e){
+  var r=$('#dialSvg').getBoundingClientRect();
+  var x=(e.clientX-r.left)/r.width*160-80,y=(e.clientY-r.top)/r.height*160-80;
+  var h=Math.round((Math.atan2(y,x)*180/Math.PI+90)/15);
+  return ((h%24)+24)%24;
+}
+var dialSvg=$('#dialSvg');
+dialSvg.addEventListener('pointerdown',function(e){
+  dragHour=hourFromEvent(e);setDial(dragHour);
+  try{dialSvg.setPointerCapture(e.pointerId);}catch(err){}
+});
+dialSvg.addEventListener('pointermove',function(e){
+  if(dragHour===null){return;}
+  var h=hourFromEvent(e);
+  if(h!==dragHour){dragHour=h;setDial(h);}
+});
+dialSvg.addEventListener('pointerup',function(){
+  if(dragHour===null){return;}
+  var h=dragHour;dragHour=null;jumpTo(h);
+});
+
+function renderChips(){
+  var c=$('#chips');c.innerHTML='';
+  var h0=new Date(S.simTime).getHours();
+  for(var i=1;i<=6;i++){
+    var h=(h0+i)%24;
+    var b=document.createElement('button');b.type='button';b.className='chip';
+    b.innerHTML='<b>'+fmt(h)+':00</b><span>'+MOODS[h===0?0:(h%12||12)]+'</span>';
+    (function(hh){b.addEventListener('click',function(){jumpTo(hh);});})(h);
+    c.appendChild(b);
+  }
+}
+
+var bubblePos={wheel:{x:17,y:55,tx:-50},barrel:{x:53,y:36,tx:-50},escape:{x:81,y:58,tx:-72},anchor:{x:81,y:33,tx:-72},fly:{x:84,y:19,tx:-72},hammer:{x:30,y:15,tx:-50}};
+function speak(gear,text){
+  var cont=$('#bubbles');
+  var b=cont.querySelector('.bubble[data-gear="'+gear+'"]');
+  if(!b){b=document.createElement('div');b.className='bubble';b.setAttribute('data-gear',gear);cont.appendChild(b);}
+  var p=bubblePos[gear];
+  b.style.left=p.x+'%';b.style.top=p.y+'%';b.style.setProperty('--tx',p.tx+'%');
+  b.innerHTML='<span class="bname">'+NAMES[gear].toUpperCase()+'</span>'+text;
+  b.classList.remove('show');void b.offsetWidth;b.classList.add('show');
+  clearTimeout(b._t);b._t=setTimeout(function(){b.classList.remove('show');},4300);
+}
+
+var LEAD=2600,GAP=1500;
+function doHit(){
+  bellHit();S.shake=1;
+  train.wheel.recoil=15;train.pinionA.recoil=25.7;train.barrel.recoil=30;
+  train.inter.recoil=22.5;train.escape.recoil=24;
+}
+function startSequence(count,midnight){
+  if(S.seq){return;}
+  var ev=[];
+  (SCRIPTS[count]||SCRIPTS[12]).forEach(function(l){
+    var text=l.text;
+    if(l.special){text=midnight?l.midnight:l.noon;}
+    ev.push({t:l.at,fn:function(){speak(l.gear,text);}});
+  });
+  for(var i=0;i<count;i++){
+    (function(b){
+      ev.push({t:b,fn:function(){train.hammer.target=-27;train.hammer.rate=5;}});
+      ev.push({t:b+640,fn:function(){train.hammer.target=7;train.hammer.rate=34;}});
+      ev.push({t:b+760,fn:doHit});
+      ev.push({t:b+880,fn:function(){train.hammer.target=-5;train.hammer.rate=16;}});
+      ev.push({t:b+1140,fn:function(){train.hammer.target=0;train.hammer.rate=7;}});
+    })(LEAD+i*GAP);
+  }
+  ev.push({t:LEAD+(count-1)*GAP+2500,fn:function(){S.seq=null;setStatus('running');}});
+  ev.sort(function(a,b){return a.t-b.t;});
+  S.seq={ev:ev,t:0,i:0};
+  setStatus('striking');
+}
+function jumpTo(hour){
+  if(S.sound){ensureAudio();}
+  if(S.paused){resume();}
+  setDial(hour);
+  var cur=new Date(S.simTime);
+  var tgt=new Date(cur.getFullYear(),cur.getMonth(),cur.getDate(),hour,0,0,0).getTime();
+  if(cur.getHours()===hour&&cur.getMinutes()===0&&Math.abs(tgt-S.simTime)<60000){
+    renderChips();
+    if(!S.seq&&!S.whirl){startSequence(hour%12||12,hour===0);}
+    return;
+  }
+  if(S.seq){S.seq=null;train.hammer.target=0;train.hammer.rate=9;setStatus('running');}
+  var dur=Math.min(1600,420+Math.abs(tgt-S.simTime)/26000);
+  S.whirl={from:S.simTime,to:tgt,t:0,dur:dur,hour:hour};
+  setStatus('winding');
+}
+function setStatus(t){
+  $('#statusText').textContent=t;
+  $('#dot').className=t==='striking'?'striking':(t==='stopped'?'stopped':(t==='winding'?'winding':''));
+}
+function togglePause(gear){
+  if(S.paused&&S.pauseGear===gear){resume();return;}
+  S.paused=true;S.pauseGear=gear;
+  document.querySelectorAll('#trainSvg .sel').forEach(function(x){x.classList.remove('sel');});
+  if(train[gear]){train[gear].wrap.classList.add('sel');}
+  $('#roleName').textContent=NAMES[gear].toUpperCase();
+  $('#roleText').textContent=ROLES[gear];
+  $('#roleCard').classList.add('show');
+  document.querySelector('.train-panel').classList.add('frozen');
+  setStatus('stopped');
+}
+function resume(){
+  S.paused=false;S.pauseGear=null;
+  $('#roleCard').classList.remove('show');
+  document.querySelector('.train-panel').classList.remove('frozen');
+  document.querySelectorAll('#trainSvg .sel').forEach(function(x){x.classList.remove('sel');});
+  setStatus(S.seq?'striking':'running');
+}
+$('#soundBtn').addEventListener('click',function(){
+  S.sound=!S.sound;
+  if(S.sound){ensureAudio();}
+  $('#soundBtn').textContent='sound: '+(S.sound?'on':'off');
+});
+
+function render(now){
+  ['wheel','pinionA','barrel','inter'].forEach(function(id){
+    var o=train[id];
+    o.rot.setAttribute('transform','rotate('+(o.angle-o.recoil).toFixed(2)+')');
+  });
+  train.escape.rot.setAttribute('transform','rotate('+(esc.cur-train.escape.recoil).toFixed(2)+')');
+  train.fly.rot.setAttribute('transform','rotate('+train.fly.angle.toFixed(1)+')');
+  $('#anchorRot').setAttribute('transform','rotate('+(6.5*Math.sin(now*TAU/2000)).toFixed(2)+')');
+  train.hammer.rot.setAttribute('transform','rotate('+train.hammer.angle.toFixed(2)+')');
+  $('#bellShake').setAttribute('transform','rotate('+(Math.sin(now*.06)*1.6*S.shake).toFixed(2)+')');
+  var d=new Date(S.simTime);
+  var s=d.getSeconds()+d.getMilliseconds()/1000;
+  var m=d.getMinutes()+s/60;
+  var hr=d.getHours()%12+m/60;
+  var si=Math.floor(s),f=Math.min(1,(s-si)/.25);
+  var sec=(si+(1-Math.pow(1-f,3)))*6;
+  $('#hourHand').setAttribute('transform','translate(200 200) rotate('+(hr*30).toFixed(2)+')');
+  $('#minHand').setAttribute('transform','translate(200 200) rotate('+(m*6).toFixed(2)+')');
+  $('#secHand').setAttribute('transform','translate(200 200) rotate('+sec.toFixed(2)+')');
+  $('#readout').textContent=fmt(d.getHours())+':'+fmt(d.getMinutes())+':'+fmt(d.getSeconds());
+}
+var last=performance.now();
+function frame(now){
+  var dt=Math.min(60,now-last);last=now;
+  if(!S.paused){
+    if(S.whirl){
+      var w=S.whirl;w.t+=dt;
+      var p=Math.min(1,w.t/w.dur);
+      S.simTime=w.from+(w.to-w.from)*ease3(p);
+      if(p>=1){var h=w.hour;S.whirl=null;renderChips();startSequence(h%12||12,h===0);}
+    }else{
+      S.simTime+=dt;
+    }
+    if(S.seq){
+      S.seq.t+=dt;
+      var q=S.seq;
+      while(q.i<q.ev.length&&q.ev[q.i].t<=q.t){q.ev[q.i].fn();q.i++;}
+    }
+    var mult=S.whirl?7:1;
+    train.barrel.speed=S.seq?9:.8;
+    ['wheel','pinionA','barrel','inter'].forEach(function(id){
+      var o=train[id];o.angle+=o.speed*mult*dt/1000;
+    });
+    esc.timer+=dt*mult;
+    if(esc.timer>=480){esc.timer-=480;esc.target+=24;if(!S.whirl){tickSound();}}
+    esc.cur+=(esc.target-esc.cur)*(1-Math.exp(-dt/80));
+    var flyTgt=(S.seq?FLY_BASE*3.4:FLY_BASE)*(S.whirl?1.8:1);
+    train.fly.speed+=(flyTgt-train.fly.speed)*(1-Math.exp(-dt/260));
+    train.fly.angle+=train.fly.speed*dt/1000;
+    var hm=train.hammer;
+    hm.angle+=(hm.target-hm.angle)*(1-Math.exp(-dt/1000*hm.rate));
+    ['wheel','pinionA','barrel','inter','escape'].forEach(function(id){
+      var o=train[id];
+      if(o.recoil>.05){o.recoil*=Math.exp(-dt/150);}else{o.recoil=0;}
+    });
+    S.shake=S.shake>.02?S.shake*Math.exp(-dt/130):0;
+    render(now);
+  }
+  requestAnimationFrame(frame);
+}
+
+setDial(S.dialHour);
+renderChips();
+setStatus('running');
+setTimeout(function(){
+  if(!S.seq&&!S.whirl){speak('barrel','Ah, visitors! Tap a gear to freeze us mid-thought, or wind the dial to visit an hour.');}
+},1800);
+document.addEventListener('pointerdown',function(){if(S.sound){ensureAudio();}},{once:true});
+requestAnimationFrame(function(t){last=t;requestAnimationFrame(frame);});
+})();
+</script>
+</body>
+</html>

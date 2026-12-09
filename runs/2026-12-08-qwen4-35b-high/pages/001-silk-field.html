@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f0e6">
+<title>Silk Field</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f5f0e6'/%3E%3Cpath d='M1 12C5 4 11 14 15 5' fill='none' stroke='%23b4451f' stroke-width='1.6'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#f5f0e6}
+body{font-family:Georgia,'Times New Roman',serif;color:#191713;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#field{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+.grain{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.55;mix-blend-mode:multiply;background-image:radial-gradient(130% 100% at 50% 42%, rgba(0,0,0,0) 55%, rgba(103,79,44,.12) 100%),repeating-linear-gradient(0deg, rgba(25,23,19,.05) 0 1px, rgba(0,0,0,0) 1px 3px),repeating-linear-gradient(90deg, rgba(25,23,19,.04) 0 1px, rgba(0,0,0,0) 1px 4px),repeating-linear-gradient(64deg, rgba(124,94,52,.035) 0 1px, rgba(0,0,0,0) 1px 6px)}
+.caption{position:fixed;top:16px;right:18px;z-index:3;text-align:right;pointer-events:none;text-shadow:0 0 8px rgba(245,240,230,.9)}
+.caption h1{margin:0 0 4px;font-size:12px;font-weight:400;letter-spacing:.26em;text-transform:uppercase}
+.caption p{margin:0;font-size:11px;font-style:italic;opacity:.72;max-width:52ch;line-height:1.5}
+.panel{position:fixed;left:16px;bottom:16px;z-index:3;display:flex;flex-direction:column;gap:9px;padding:11px 13px 10px;background:rgba(245,240,230,.88);border:1px solid rgba(25,23,19,.3);border-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 10px 26px rgba(25,23,19,.12);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.panel .row{display:flex;align-items:center;gap:8px}
+.panel button{font:italic 12.5px Georgia,'Times New Roman',serif;color:#191713;background:rgba(25,23,19,.045);border:1px solid rgba(25,23,19,.4);border-radius:3px;padding:4px 0;min-width:64px;cursor:pointer}
+.panel button:hover{background:rgba(25,23,19,.11)}
+.panel button:active{transform:translateY(1px)}
+.panel button:focus-visible,.panel input:focus-visible{outline:1px dashed rgba(25,23,19,.65);outline-offset:2px}
+.panel label{display:flex;align-items:center;gap:8px;font-size:11.5px;font-style:italic}
+.panel input[type=range]{-webkit-appearance:none;appearance:none;width:clamp(96px,24vw,170px);height:14px;background:transparent;cursor:pointer}
+.panel input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(25,23,19,.35);border-radius:1px}
+.panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:11px;height:11px;margin-top:-4.5px;border-radius:50%;background:#c9962e;border:1px solid rgba(25,23,19,.55)}
+.panel input[type=range]::-moz-range-track{height:2px;background:rgba(25,23,19,.35);border-radius:1px}
+.panel input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#c9962e;border:1px solid rgba(25,23,19,.55)}
+.panel output{font-size:11px;font-style:normal;min-width:4ch;text-align:right;opacity:.8}
+.panel .meta{margin:0;font-size:10.5px;font-style:italic;opacity:.6;letter-spacing:.04em}
+@media (max-width:600px){
+.caption{top:10px;right:12px}
+.caption h1{font-size:10.5px;letter-spacing:.22em}
+.caption p{font-size:10px}
+.panel{left:10px;bottom:10px;padding:9px 10px;gap:7px}
+.panel button{min-width:56px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<canvas id="field" role="img" aria-label="Generative painting of translucent silk threads drifting on warm paper"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<header class="caption">
+<h1>Silk Field</h1>
+<p>generative study n&#186; 001 &#8212; drag to bend the field &#183; click to reseed &#183; space to pause</p>
+</header>
+<aside class="panel" aria-label="Painting controls">
+<div class="row">
+<button id="reseed" type="button">reseed</button>
+<button id="pause" type="button" aria-pressed="false">pause</button>
+</div>
+<label>density
+<input id="density" type="range" min="200" max="4000" step="50" value="2000">
+<output id="count" for="density">2000</output>
+</label>
+<p class="meta">field no. <span id="seedNo">0000</span></p>
+</aside>
+<script>
+(() => {
+'use strict';
+
+const canvas = document.getElementById('field');
+const ctx = canvas.getContext('2d');
+const PAPER = '#f5f0e6';
+const FADE = 'rgba(245,240,230,0.002)';
+
+const STYLES = [
+  { c: 'rgba(25,23,19,0.11)',  w: 0.7 },
+  { c: 'rgba(25,23,19,0.05)',  w: 1.5 },
+  { c: 'rgba(25,23,19,0.07)',  w: 1.0 },
+  { c: 'rgba(180,69,31,0.08)', w: 0.8 },
+  { c: 'rgba(180,69,31,0.04)', w: 1.4 },
+  { c: 'rgba(74,107,82,0.08)', w: 0.9 },
+  { c: 'rgba(201,150,46,0.09)', w: 0.7 },
+  { c: 'rgba(201,150,46,0.05)', w: 1.2 }
+];
+const WEIGHTS = [0.26, 0.16, 0.18, 0.11, 0.05, 0.12, 0.06, 0.06];
+const CUM = (() => { let s = 0; return WEIGHTS.map(w => (s += w)); })();
+
+const buckets = STYLES.map(() => []);
+const particles = [];
+const ptr = { x: 0, y: 0, down: false, vx: 0, vy: 0 };
+
+let dpr = 1, W = 0, H = 0;
+let n3 = null;
+let time = 0;
+let target = 0;
+let running = true;
+let seedNo = 0;
+
+const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const reseedBtn = document.getElementById('reseed');
+const pauseBtn = document.getElementById('pause');
+const density = document.getElementById('density');
+const countOut = document.getElementById('count');
+const seedLabel = document.getElementById('seedNo');
+
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeNoise(rand) {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = (rand() * (i + 1)) | 0;
+    const t = p[i]; p[i] = p[j]; p[j] = t;
+  }
+  const perm = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  const val = new Float32Array(256);
+  for (let i = 0; i < 256; i++) val[i] = rand() * 2 - 1;
+  const l = (a, b, t) => a + (b - a) * t;
+  return function(x, y, z) {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    const X = xi & 255, Y = yi & 255, Z = zi & 255;
+    const fx = x - xi, fy = y - yi, fz = z - zi;
+    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+    const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+    const w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+    const A = perm[X] + Y, B = perm[X + 1] + Y;
+    const AA = perm[A] + Z, AB = perm[A + 1] + Z;
+    const BA = perm[B] + Z, BB = perm[B + 1] + Z;
+    const x00 = l(val[perm[AA]], val[perm[BA]], u);
+    const x10 = l(val[perm[AB]], val[perm[BB]], u);
+    const x01 = l(val[perm[AA + 1]], val[perm[BA + 1]], u);
+    const x11 = l(val[perm[AB + 1]], val[perm[BB + 1]], u);
+    return l(l(x00, x10, v), l(x01, x11, v), w);
+  };
+}
+
+function fieldAngle(x, y) {
+  const s1 = 0.0012, s2 = 0.0034;
+  const n = n3(x * s1, y * s1, time) + 0.45 * n3(x * s2 + 37.2, y * s2 + 11.9, time * 1.7 + 5.3);
+  return n * 2.4 + 0.5 * Math.sin(time * 0.17) + 0.25 * Math.sin((x + y) * 0.00045 + time * 0.4);
+}
+
+function pickStyle() {
+  const r = Math.random() * CUM[CUM.length - 1];
+  for (let i = 0; i < CUM.length; i++) if (r < CUM[i]) return i;
+  return CUM.length - 1;
+}
+
+function newParticle() {
+  const x = Math.random() * W, y = Math.random() * H;
+  return {
+    x, y, px: x, py: y, vx: 0, vy: 0,
+    life: 120 + Math.random() * 720,
+    spd: 0.55 + Math.random() * 1.05,
+    st: pickStyle()
+  };
+}
+
+function respawn(p) {
+  p.x = p.px = Math.random() * W;
+  p.y = p.py = Math.random() * H;
+  p.vx = 0; p.vy = 0;
+  p.life = 280 + Math.random() * 640;
+  p.spd = 0.55 + Math.random() * 1.05;
+  p.st = pickStyle();
+}
+
+function setCount(n) {
+  target = n;
+  countOut.textContent = n;
+  while (particles.length < n) particles.push(newParticle());
+  if (particles.length > n) particles.length = n;
+}
+
+function reseed(s) {
+  seedNo = s >>> 0;
+  const rand = mulberry32(seedNo);
+  n3 = makeNoise(rand);
+  time = rand() * 60;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+  particles.length = 0;
+  for (let i = 0; i < target; i++) particles.push(newParticle());
+  seedLabel.textContent = String(seedNo % 10000).padStart(4, '0');
+  if (!running) {
+    for (let i = 0; i < 90; i++) { step(1); paint(); }
+  }
+}
+
+function step(ts) {
+  time += 0.00042 * ts;
+  const decay = Math.pow(0.86, ts);
+  ptr.vx *= decay; ptr.vy *= decay;
+  const bending = ptr.down;
+  const R = 170, R2 = R * R, inv = 1 / (R2 * 0.3);
+  let bvx = 0, bvy = 0;
+  if (bending) {
+    bvx = Math.max(-14, Math.min(14, ptr.vx)) * 0.55;
+    bvy = Math.max(-14, Math.min(14, ptr.vy)) * 0.55;
+  }
+  const k = Math.min(1, 0.06 * ts);
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    const a = fieldAngle(p.x, p.y);
+    let tvx = Math.cos(a) * p.spd;
+    let tvy = Math.sin(a) * p.spd;
+    if (bending) {
+      const dx = p.x - ptr.x, dy = p.y - ptr.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < R2) {
+        const g = Math.exp(-d2 * inv);
+        tvx += bvx * g;
+        tvy += bvy * g;
+      }
+    }
+    p.vx += (tvx - p.vx) * k;
+    p.vy += (tvy - p.vy) * k;
+    p.px = p.x; p.py = p.y;
+    p.x += p.vx * ts;
+    p.y += p.vy * ts;
+    p.life -= ts;
+    if (p.life <= 0 || p.x < -24 || p.x > W + 24 || p.y < -24 || p.y > H + 24) respawn(p);
+  }
+}
+
+function paint() {
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = FADE;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < buckets.length; i++) buckets[i].length = 0;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    buckets[p.st].push(p);
+  }
+  for (let i = 0; i < STYLES.length; i++) {
+    const b = buckets[i];
+    if (!b.length) continue;
+    ctx.strokeStyle = STYLES[i].c;
+    ctx.lineWidth = STYLES[i].w;
+    ctx.beginPath();
+    for (let j = 0; j < b.length; j++) {
+      const p = b[j];
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+const snap = document.createElement('canvas');
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const ow = W, oh = H;
+  if (ow > 0 && oh > 0 && canvas.width > 0) {
+    snap.width = canvas.width;
+    snap.height = canvas.height;
+    snap.getContext('2d').drawImage(canvas, 0, 0);
+  }
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = w; H = h;
+  canvas.width = Math.max(1, Math.round(w * dpr));
+  canvas.height = Math.max(1, Math.round(h * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+  if (ow > 0 && oh > 0) ctx.drawImage(snap, 0, 0, w, h);
+  if (ow > 0 && oh > 0 && (ow !== w || oh !== h)) {
+    const sx = w / ow, sy = h / oh;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.x *= sx; p.y *= sy; p.px *= sx; p.py *= sy;
+    }
+  }
+}
+
+function setPaused(v) {
+  running = !v;
+  pauseBtn.textContent = v ? 'resume' : 'pause';
+  pauseBtn.setAttribute('aria-pressed', String(v));
+}
+
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = now - lastT;
+  lastT = now;
+  if (!running) return;
+  const ts = Math.min(3, Math.max(0.2, dt / 16.667));
+  step(ts);
+  paint();
+}
+
+let downT = 0, moved = 0, lastPT = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  ptr.down = true;
+  ptr.x = e.clientX; ptr.y = e.clientY;
+  ptr.vx = 0; ptr.vy = 0;
+  downT = performance.now(); moved = 0; lastPT = downT;
+});
+
+window.addEventListener('pointermove', e => {
+  const now = performance.now();
+  if (ptr.down) {
+    const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    const dte = Math.max(4, now - lastPT);
+    ptr.vx = ptr.vx * 0.55 + (dx / dte) * 16.7 * 0.45;
+    ptr.vy = ptr.vy * 0.55 + (dy / dte) * 16.7 * 0.45;
+    lastPT = now;
+  }
+  ptr.x = e.clientX; ptr.y = e.clientY;
+});
+
+window.addEventListener('pointerup', () => {
+  if (!ptr.down) return;
+  ptr.down = false;
+  if (moved < 8 && performance.now() - downT < 400) reseed((Math.random() * 0x7fffffff) | 0);
+});
+
+window.addEventListener('pointercancel', () => { ptr.down = false; });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    setPaused(running);
+  }
+});
+
+reseedBtn.addEventListener('click', () => { reseed((Math.random() * 0x7fffffff) | 0); reseedBtn.blur(); });
+pauseBtn.addEventListener('click', () => { setPaused(running); pauseBtn.blur(); });
+density.addEventListener('input', () => setCount(+density.value));
+window.addEventListener('resize', resize);
+
+resize();
+const def = Math.round(Math.min(3600, Math.max(600, (W * H) / 650)) / 50) * 50;
+density.value = String(def);
+setCount(def);
+reseed((Math.random() * 0x7fffffff) | 0);
+if (reduced) setPaused(true);
+const warm = reduced ? 420 : 130;
+for (let i = 0; i < warm; i++) { step(1); paint(); }
+lastT = performance.now();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bowed String</title>
+<style>
+  :root{
+    --paper:#F5F0E6;
+    --ink:#1F1F1F;
+    --wood:#B5651D;
+    --slate:#5C6B73;
+    --rosewood:#D9AE94;
+    --line:rgba(31,31,31,.14);
+    --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  *{box-sizing:border-box}
+  html{background:var(--paper)}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:Georgia, "Times New Roman", serif;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    background-image:radial-gradient(rgba(31,31,31,.035) 0.6px, transparent 0.6px);
+    background-size:5px 5px;
+    opacity:.55;
+  }
+  ::selection{background:rgba(217,174,148,.7);color:var(--ink)}
+
+  .page{
+    position:relative;
+    z-index:1;
+    max-width:1180px;
+    margin:0 auto;
+    padding:clamp(18px,3.8vw,52px) clamp(16px,4.5vw,56px) clamp(24px,4.5vw,48px);
+    display:flex;
+    flex-direction:column;
+    min-height:100svh;
+  }
+
+  /* ---------- masthead ---------- */
+  .meta{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:12px;
+    flex-wrap:wrap;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--line);
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--slate);
+  }
+  .masthead h1{
+    margin:clamp(18px,4vh,40px) 0 0;
+    font-weight:400;
+    font-size:clamp(46px,9.6vw,108px);
+    line-height:.92;
+    letter-spacing:-.035em;
+  }
+  .masthead h1 em{
+    font-style:italic;
+  }
+  .sub{
+    margin:clamp(10px,1.6vh,18px) 0 0;
+    max-width:52ch;
+    font-style:italic;
+    font-size:clamp(14px,1.5vw,18px);
+    line-height:1.5;
+    color:var(--slate);
+  }
+
+  /* ---------- harmonic node rail ---------- */
+  .nodes{margin-top:clamp(26px,4.6vh,52px)}
+  .nodes-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-bottom:9px;
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--slate);
+  }
+  #nodeStatus{color:var(--wood);letter-spacing:.12em}
+  .rail{
+    display:flex;
+    gap:clamp(4px,.9vw,12px);
+  }
+  .node{
+    flex:1 1 0;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+    padding:8px 2px 6px;
+    background:transparent;
+    border:1px solid rgba(92,107,115,.24);
+    border-radius:7px;
+    cursor:pointer;
+    color:var(--slate);
+    font-family:var(--mono);
+    transition:border-color .18s ease,background .18s ease,box-shadow .25s ease,transform .18s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .node svg{
+    display:block;
+    width:100%;
+    height:clamp(14px,2.2vw,24px);
+    overflow:visible;
+  }
+  .node svg path{
+    fill:none;
+    stroke:rgba(92,107,115,.8);
+    stroke-linecap:round;
+    transition:stroke .18s ease;
+  }
+  .node .node-label{
+    font-size:clamp(9px,1.5vw,11px);
+    line-height:1;
+    letter-spacing:.08em;
+    opacity:.82;
+  }
+  .node:hover{
+    border-color:rgba(181,101,29,.5);
+    background:rgba(217,174,148,.13);
+    transform:translateY(-1px);
+  }
+  .node:focus-visible{outline:2px solid var(--wood);outline-offset:2px}
+  .node.on{
+    border-color:rgba(181,101,29,.8);
+    background:rgba(217,174,148,.22);
+    box-shadow:0 0 0 1px rgba(181,101,29,.16), 0 8px 24px -12px rgba(181,101,29,.75);
+    color:var(--ink);
+  }
+  .node.on svg path{stroke:var(--wood)}
+  .node.on .node-label{opacity:1;color:var(--wood)}
+
+  /* ---------- instrument stage ---------- */
+  .stage{
+    position:relative;
+    margin-top:clamp(14px,2.4vh,26px);
+    height:clamp(228px,34vh,340px);
+    border:1px solid rgba(92,107,115,.28);
+    border-radius:10px;
+    overflow:hidden;
+    background:
+      radial-gradient(120% 140% at 50% 0%, rgba(255,255,255,.55), rgba(255,255,255,0) 62%),
+      radial-gradient(rgba(31,31,31,.028) 0.6px, transparent 0.6px),
+      var(--paper);
+    background-size:auto, 5px 5px, auto;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+    cursor:crosshair;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .stage canvas{display:block;width:100%;height:100%}
+  .stage-badge{
+    position:absolute;
+    top:12px;
+    left:14px;
+    padding:4px 8px;
+    border:1px solid rgba(92,107,115,.18);
+    border-radius:4px;
+    background:rgba(245,240,230,.72);
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--slate);
+    pointer-events:none;
+    transition:color .2s ease,border-color .2s ease;
+  }
+  .stage.is-bowing .stage-badge{
+    color:var(--wood);
+    border-color:rgba(181,101,29,.35);
+  }
+
+  /* ---------- controls ---------- */
+  .controls{
+    margin-top:clamp(20px,3.6vh,34px);
+    padding-top:clamp(18px,2.8vh,26px);
+    border-top:1px solid var(--line);
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:clamp(20px,4vw,56px);
+  }
+  .control{min-width:0}
+  .control-top{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:10px;
+    margin-bottom:3px;
+  }
+  .control-top label{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--slate);
+  }
+  .control-top output{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.06em;
+    color:var(--wood);
+  }
+
+  input[type=range]{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    height:30px;
+    margin:0;
+    background:transparent;
+    cursor:pointer;
+    accent-color:var(--wood);
+    --fill:50%;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;
+    border-radius:2px;
+    background:linear-gradient(to right,
+      var(--wood) 0%,
+      var(--wood) var(--fill),
+      rgba(31,31,31,.16) var(--fill),
+      rgba(31,31,31,.16) 100%);
+  }
+  input[type=range]::-moz-range-track{
+    height:2px;
+    border-radius:2px;
+    background:rgba(31,31,31,.16);
+  }
+  input[type=range]::-moz-range-progress{
+    height:2px;
+    border-radius:2px;
+    background:var(--wood);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    appearance:none;
+    width:16px;
+    height:16px;
+    margin-top:-7px;
+    border-radius:50%;
+    background:var(--paper);
+    border:1.5px solid var(--wood);
+    box-shadow:0 1px 4px rgba(31,31,31,.2);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:15px;
+    height:15px;
+    border-radius:50%;
+    background:var(--paper);
+    border:1.5px solid var(--wood);
+    box-shadow:0 1px 4px rgba(31,31,31,.2);
+  }
+  input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.12)}
+  input[type=range]:focus-visible{outline:none}
+  input[type=range]:focus-visible::-webkit-slider-thumb{
+    box-shadow:0 0 0 4px rgba(181,101,29,.18);
+  }
+  input[type=range]:focus-visible::-moz-range-thumb{
+    box-shadow:0 0 0 4px rgba(181,101,29,.18);
+  }
+
+  /* ---------- footer ---------- */
+  .foot{
+    margin-top:auto;
+    padding-top:clamp(28px,5vh,54px);
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    flex-wrap:wrap;
+    gap:10px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--slate);
+  }
+  .foot .read{color:var(--ink)}
+
+  @media (max-width:560px){
+    .controls{grid-template-columns:1fr;gap:16px}
+    .stage{height:clamp(212px,36vh,280px)}
+    .masthead h1{letter-spacing:-.03em}
+    .foot{padding-top:26px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div class="meta">
+      <span>067 / Bowed String</span>
+      <span>for pointer &amp; twelve harmonics</span>
+    </div>
+    <h1>Bowed <em>String</em></h1>
+    <p class="sub">A single string drawn taut across the page. Pull the bow and the overtones answer.</p>
+  </header>
+
+  <section class="nodes" aria-label="Harmonic nodes">
+    <div class="nodes-head">
+      <span>Harmonic nodes</span>
+      <span id="nodeStatus" aria-live="polite">full spectrum</span>
+    </div>
+    <div class="rail" id="rail"></div>
+  </section>
+
+  <section class="stage" id="stage">
+    <canvas id="stringCanvas" aria-label="A bowed string visualization. Drag horizontally to play."></canvas>
+    <div class="stage-badge" id="stageBadge">drag across the string</div>
+  </section>
+
+  <section class="controls" aria-label="Bow controls">
+    <div class="control">
+      <div class="control-top">
+        <label for="pressure">Pressure</label>
+        <output id="pressureOut" for="pressure">62%</output>
+      </div>
+      <input id="pressure" type="range" min="0" max="100" value="62">
+    </div>
+    <div class="control">
+      <div class="control-top">
+        <label for="speed">Bow speed</label>
+        <output id="speedOut" for="speed">48%</output>
+      </div>
+      <input id="speed" type="range" min="0" max="100" value="48">
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>drag across the string &middot; tap a node to isolate a harmonic</span>
+    <span class="read" id="freqOut">A2 &middot; 110 Hz</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ */
+  /*  elements                                                          */
+  /* ------------------------------------------------------------------ */
+  var canvas = document.getElementById('stringCanvas');
+  var stage = document.getElementById('stage');
+  var g = canvas.getContext('2d');
+  var rail = document.getElementById('rail');
+  var nodeStatus = document.getElementById('nodeStatus');
+  var badge = document.getElementById('stageBadge');
+  var pressureEl = document.getElementById('pressure');
+  var pressureOut = document.getElementById('pressureOut');
+  var speedEl = document.getElementById('speed');
+  var speedOut = document.getElementById('speedOut');
+  var freqOut = document.getElementById('freqOut');
+
+  /* ------------------------------------------------------------------ */
+  /*  constants & state                                                 */
+  /* ------------------------------------------------------------------ */
+  var TAU = Math.PI * 2;
+  var HARMONICS = 12;
+  var BASE_HZ = 110;
+  var MAX_NODE = 8;
+  var INK = '#1F1F1F';
+  var WOOD = '#B5651D';
+  var SLATE = '#5C6B73';
+  var PAPER = '#F5F0E6';
+
+  var state = {
+    t: 0,
+    harmonicGains: new Float32Array(HARMONICS + 1),
+    visAmps: new Float32Array(HARMONICS + 1),
+    solo: 0,
+    dom: 0,
+    energy: 0,
+    vel: 0,
+    bowVel: 0,
+    brightness: 0.45,
+    pressure: 0.62,
+    speed: 0.48,
+    bowing: false,
+    preview: 0,
+    previewUntil: 0,
+    bowX: 0,
+    bowDraw: 0,
+    bowDeflect: 0,
+    bowVisible: false,
+    bowAlpha: 0
+  };
+
+  var OMEGA = new Float32Array(HARMONICS + 1);
+  var PHASE = new Float32Array(HARMONICS + 1);
+  for (var hn = 1; hn <= HARMONICS; hn++) {
+    OMEGA[hn] = TAU * (0.85 + 0.42 * hn);
+    PHASE[hn] = hn * 0.73;
+  }
+  var weightTmp = new Float32Array(HARMONICS + 1);
+
+  var W = 1, H = 1, DPR = 1;
+  var velTarget = 0;
+  var lastMoveAt = 0;
+  var lastPointerX = 0;
+  var lastPointerT = 0;
+  var lastTime = performance.now();
+  var nodeButtons = [];
+
+  /* ------------------------------------------------------------------ */
+  /*  glow sprite                                                       */
+  /* ------------------------------------------------------------------ */
+  function makeGlow() {
+    var c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    var x = c.getContext('2d');
+    var grd = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(217,174,148,0.95)');
+    grd.addColorStop(0.24, 'rgba(217,174,148,0.46)');
+    grd.addColorStop(0.55, 'rgba(181,101,29,0.13)');
+    grd.addColorStop(1, 'rgba(181,101,29,0)');
+    x.fillStyle = grd;
+    x.fillRect(0, 0, 128, 128);
+    return c;
+  }
+  var GLOW = makeGlow();
+
+  /* ------------------------------------------------------------------ */
+  /*  audio                                                             */
+  /* ------------------------------------------------------------------ */
+  var audio = null;
+
+  function ensureAudio() {
+    if (audio) {
+      if (audio.ctx.state === 'suspended') audio.ctx.resume();
+      return audio;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+
+    var actx;
+    try {
+      actx = new AC();
+    } catch (err) {
+      return null;
+    }
+
+    var master = actx.createGain();
+    master.gain.value = 0;
+
+    var comp = actx.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 26;
+    comp.ratio.value = 5;
+    comp.attack.value = 0.008;
+    comp.release.value = 0.22;
+
+    master.connect(comp);
+    comp.connect(actx.destination);
+
+    var lfo = actx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 4.6;
+    var lfoDepth = actx.createGain();
+    lfoDepth.gain.value = 4.5;
+    lfo.connect(lfoDepth);
+    lfo.start();
+
+    var harmonics = [];
+    for (var n = 1; n <= HARMONICS; n++) {
+      var hg = actx.createGain();
+      hg.gain.value = 0;
+      hg.connect(master);
+      for (var d = 0; d < 2; d++) {
+        var o = actx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = BASE_HZ * n;
+        o.detune.value = d === 0 ? -2.2 : 2.2;
+        lfoDepth.connect(o.detune);
+        o.connect(hg);
+        o.start();
+      }
+      harmonics.push({ gain: hg });
+    }
+
+    var len = Math.floor(actx.sampleRate * 2);
+    var buf = actx.createBuffer(1, len, actx.sampleRate);
+    var ch = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+
+    var noise = actx.createBufferSource();
+    noise.buffer = buf;
+    noise.loop = true;
+
+    var nf = actx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.value = 2200;
+    nf.Q.value = 0.65;
+
+    var ng = actx.createGain();
+    ng.gain.value = 0;
+
+    noise.connect(nf);
+    nf.connect(ng);
+    ng.connect(master);
+    noise.start();
+
+    audio = {
+      ctx: actx,
+      master: master,
+      harmonics: harmonics,
+      noiseGain: ng,
+      noiseFilter: nf
+    };
+
+    if (actx.state === 'suspended') actx.resume();
+    return audio;
+  }
+
+  function updateAudio() {
+    if (!audio) return;
+    var now = audio.ctx.currentTime;
+
+    var target = 0;
+    if (state.bowing) {
+      target = state.pressure * (0.30 + 0.70 * Math.min(1, state.vel * 1.5));
+    }
+    if (state.preview > 0.001) {
+      target = Math.max(target, state.pressure * 0.55 * state.preview);
+    }
+    audio.master.gain.setTargetAtTime(target * 0.9, now, 0.05);
+
+    for (var n = 1; n <= HARMONICS; n++) {
+      audio.harmonics[n - 1].gain.gain.setTargetAtTime(
+        state.harmonicGains[n] * 0.17, now, 0.055
+      );
+    }
+
+    var scratch = state.bowing
+      ? state.pressure * (0.012 + 0.11 * state.vel)
+      : state.preview * state.pressure * 0.012;
+    audio.noiseGain.gain.setTargetAtTime(Math.min(0.14, scratch), now, 0.08);
+    audio.noiseFilter.frequency.setTargetAtTime(
+      700 + 3600 * state.brightness, now, 0.12
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  harmonic weights                                                  */
+  /* ------------------------------------------------------------------ */
+  function computeWeights(brightness, solo) {
+    var p = 2.35 - 1.80 * brightness;
+    var sum = 0;
+    var n;
+    for (n = 1; n <= HARMONICS; n++) {
+      var w;
+      if (solo > 0) {
+        var d = Math.abs(n - solo);
+        if (d === 0) w = 1;
+        else if (d === 1) w = 0.05;
+        else w = 0.006;
+      } else {
+        w = Math.pow(n, -p);
+      }
+      weightTmp[n] = w;
+      sum += w;
+    }
+    if (sum <= 0) sum = 1;
+    for (n = 1; n <= HARMONICS; n++) {
+      state.harmonicGains[n] = weightTmp[n] / sum;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  sizing                                                            */
+  /* ------------------------------------------------------------------ */
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, Math.round(r.width));
+    H = Math.max(1, Math.round(r.height));
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    if (!state.bowX) {
+      state.bowX = W / 2;
+      state.bowDraw = W / 2;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  harmonic-node rail                                                */
+  /* ------------------------------------------------------------------ */
+  function buildNodes() {
+    var svgNS = 'http://www.w3.org/2000/svg';
+    for (var n = 1; n <= MAX_NODE; n++) {
+      (function (num) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'node';
+        b.setAttribute('aria-pressed', 'false');
+        b.setAttribute('aria-label', 'Isolate harmonic ' + num);
+        b.dataset.h = String(num);
+
+        var svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 40 16');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('aria-hidden', 'true');
+
+        var path = document.createElementNS(svgNS, 'path');
+        var steps = Math.max(48, num * 18);
+        var d = '';
+        for (var i = 0; i <= steps; i++) {
+          var u = i / steps;
+          var px = u * 40;
+          var py = 8 - 5.1 * Math.sin(num * Math.PI * u);
+          d += (i === 0 ? 'M' : 'L') + px.toFixed(2) + ' ' + py.toFixed(2) + ' ';
+        }
+        path.setAttribute('d', d);
+        path.setAttribute('stroke-width', '1.2');
+        path.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.appendChild(path);
+
+        var label = document.createElement('span');
+        label.className = 'node-label';
+        label.textContent = String(num);
+
+        b.appendChild(svg);
+        b.appendChild(label);
+        b.addEventListener('click', function () { toggleSolo(num); });
+
+        rail.appendChild(b);
+        nodeButtons.push(b);
+      })(n);
+    }
+  }
+
+  function toggleSolo(n) {
+    state.solo = state.solo === n ? 0 : n;
+
+    for (var i = 0; i < nodeButtons.length; i++) {
+      var b = nodeButtons[i];
+      var on = Number(b.dataset.h) === state.solo;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    nodeStatus.textContent = state.solo
+      ? 'solo h' + state.solo
+      : 'full spectrum';
+
+    ensureAudio();
+
+    if (state.solo) {
+      state.previewUntil = performance.now() + 850;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  pointer                                                           */
+  /* ------------------------------------------------------------------ */
+  function localX(e) {
+    var r = stage.getBoundingClientRect();
+    return Math.max(0, Math.min(W, e.clientX - r.left));
+  }
+
+  function onDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    var x = localX(e);
+    state.bowing = true;
+    state.bowX = x;
+    state.bowDraw = x;
+    state.bowVisible = true;
+    lastPointerX = x;
+    lastPointerT = performance.now();
+    lastMoveAt = lastPointerT;
+    velTarget = Math.max(velTarget, 0.12);
+
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    ensureAudio();
+    stage.classList.add('is-bowing');
+    e.preventDefault();
+  }
+
+  function onMove(e) {
+    var x = localX(e);
+    var now = performance.now();
+
+    if (state.bowing) {
+      var dx = x - lastPointerX;
+      var dtms = Math.max(8, now - lastPointerT);
+      var sp = Math.abs(dx) / dtms;
+      var v = Math.min(1, sp / 1.9);
+      if (v > velTarget) velTarget = v;
+      state.bowVel = dx / dtms;
+      lastPointerX = x;
+      lastPointerT = now;
+      lastMoveAt = now;
+    }
+
+    state.bowX = x;
+    state.bowVisible = true;
+    if (e.pointerType !== 'mouse') e.preventDefault();
+  }
+
+  function onUp(e) {
+    state.bowing = false;
+    velTarget = 0;
+    stage.classList.remove('is-bowing');
+    if (e && e.pointerType !== 'mouse') state.bowVisible = false;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  sliders                                                           */
+  /* ------------------------------------------------------------------ */
+  function bindRange(el, out, apply) {
+    function set() {
+      var v = Number(el.value) / 100;
+      apply(v);
+      el.style.setProperty('--fill', el.value + '%');
+      out.textContent = Math.round(v * 100) + '%';
+    }
+    el.addEventListener('input', set);
+    set();
+  }
+
+  bindRange(pressureEl, pressureOut, function (v) { state.pressure = v; });
+  bindRange(speedEl, speedOut, function (v) { state.speed = v; });
+
+  /* ------------------------------------------------------------------ */
+  /*  drawing                                                           */
+  /* ------------------------------------------------------------------ */
+  function waveDisp(u) {
+    var d = 0;
+    for (var n = 1; n <= HARMONICS; n++) {
+      var a = state.visAmps[n];
+      if (a < 0.0004) continue;
+      d += a * Math.sin(n * Math.PI * u) * Math.sin(state.t * OMEGA[n] + PHASE[n]);
+    }
+    return d;
+  }
+
+  function draw() {
+    g.clearRect(0, 0, W, H);
+
+    var margin = Math.max(24, Math.min(W * 0.065, 92));
+    var left = margin;
+    var right = W - margin;
+    var L = Math.max(1, right - left);
+    var y0 = H * 0.5;
+    var maxDisp = Math.min(H * 0.30, 84);
+
+    /* ---- rest axis, nut, bridge, ruler ---- */
+    g.save();
+    g.lineCap = 'round';
+    g.textBaseline = 'top';
+
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(31,31,31,0.10)';
+    g.beginPath();
+    g.moveTo(0, y0 + 0.5);
+    g.lineTo(W, y0 + 0.5);
+    g.stroke();
+
+    var post;
+    for (post = 0; post < 2; post++) {
+      var px = post === 0 ? left : right;
+      g.strokeStyle = 'rgba(181,101,29,0.55)';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(px, y0 - 12);
+      g.lineTo(px, y0 + 12);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(181,101,29,0.30)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(px - 5, y0 - 12);
+      g.lineTo(px + 5, y0 - 12);
+      g.moveTo(px - 5, y0 + 12);
+      g.lineTo(px + 5, y0 + 12);
+      g.stroke();
+    }
+
+    g.fillStyle = 'rgba(92,107,115,0.62)';
+    g.font = '8px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.textAlign = 'left';
+    g.fillText('NUT', left, y0 + 22);
+    g.textAlign = 'right';
+    g.fillText('BRIDGE', right, y0 + 22);
+
+    g.strokeStyle = 'rgba(92,107,115,0.18)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (var rk = 0; rk <= 8; rk++) {
+      var rx = left + (rk / 8) * L;
+      var tall = rk === 0 || rk === 8 || rk === 4;
+      g.moveTo(rx, H - 20);
+      g.lineTo(rx, H - (tall ? 11 : 15));
+    }
+    g.stroke();
+    g.restore();
+
+    /* ---- idle invitation glow ---- */
+    if (state.energy < 0.02) {
+      var pulse = 0.5 + 0.5 * Math.sin(state.t * 1.6);
+      var isz = 30 + 12 * pulse;
+      g.globalAlpha = 0.10 + 0.07 * pulse;
+      g.drawImage(GLOW, W / 2 - isz / 2, y0 - isz / 2, isz, isz);
+      g.globalAlpha = 1;
+    }
+
+    /* ---- standing-wave envelope ---- */
+    if (state.energy > 0.004) {
+      var samplesE = Math.max(40, Math.round(L / 5));
+      g.save();
+      g.setLineDash([3, 7]);
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(92,107,115,' + (0.10 + 0.16 * state.energy) + ')';
+
+      var pass, i, x, u, env;
+      for (pass = 0; pass < 2; pass++) {
+        var sign = pass === 0 ? -1 : 1;
+        g.beginPath();
+        for (i = 0; i <= samplesE; i++) {
+          x = left + (i / samplesE) * L;
+          u = (x - left) / L;
+          env = 0;
+          for (var n1 = 1; n1 <= HARMONICS; n1++) {
+            env += Math.abs(state.visAmps[n1] * Math.sin(n1 * Math.PI * u));
+          }
+          var ey = y0 + sign * Math.min(1, env) * maxDisp * 0.98;
+          if (i === 0) g.moveTo(x, ey);
+          else g.lineTo(x, ey);
+        }
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    /* ---- shimmering antinodes ---- */
+    for (var an = 1; an <= Math.min(HARMONICS, 10); an++) {
+      var amp = state.visAmps[an];
+      if (amp < 0.014) continue;
+      var osc = Math.sin(state.t * OMEGA[an] + PHASE[an]);
+      for (var k = 0; k < an; k++) {
+        var au = (k + 0.5) / an;
+        var ax = left + au * L;
+        var ay = y0 - osc * amp * maxDisp * 0.92;
+        var strength = Math.min(1, amp * 1.9);
+        var size = 14 + 54 * strength;
+
+        g.globalAlpha = 0.06 + 0.30 * strength;
+        g.drawImage(GLOW, ax - size / 2, ay - size / 2, size, size);
+
+        g.globalAlpha = 0.20 + 0.55 * strength;
+        g.fillStyle = 'rgba(181,101,29,1)';
+        g.beginPath();
+        g.arc(ax, ay, 1.1 + 2.2 * strength, 0, TAU);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+
+    /* ---- the string ---- */
+    var samplesS = Math.max(64, Math.min(480, Math.round(L / 2)));
+    var bowBump = state.bowDeflect;
+    var bowBumpX = state.bowDraw;
+
+    g.save();
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (var si = 0; si <= samplesS; si++) {
+      var sxp = left + (si / samplesS) * L;
+      var sup = (sxp - left) / L;
+      var disp = waveDisp(sup);
+      if (Math.abs(bowBump) > 0.001) {
+        var dd = (sxp - bowBumpX) / 18;
+        disp += bowBump * Math.exp(-dd * dd);
+      }
+      var sy = y0 - disp * maxDisp;
+      if (si === 0) g.moveTo(sxp, sy);
+      else g.lineTo(sxp, sy);
+    }
+    g.strokeStyle = 'rgba(181,101,29,0.16)';
+    g.lineWidth = 6;
+    g.stroke();
+    g.strokeStyle = INK;
+    g.lineWidth = 1.35;
+    g.stroke();
+    g.strokeStyle = 'rgba(245,240,230,0.35)';
+    g.lineWidth = 0.6;
+    g.stroke();
+    g.restore();
+
+    /* ---- stationary nodes ---- */
+    var nodeH = state.solo > 0 ? state.solo : (state.dom > 0 ? state.dom : 0);
+    if (nodeH > 1 && nodeH <= HARMONICS && state.energy > 0.02) {
+      g.save();
+      for (var nk = 1; nk < nodeH; nk++) {
+        var nx = left + (nk / nodeH) * L;
+        g.beginPath();
+        g.arc(nx, y0, 2.6, 0, TAU);
+        g.fillStyle = PAPER;
+        g.fill();
+        g.lineWidth = 1;
+        g.strokeStyle = 'rgba(31,31,31,0.48)';
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    /* ---- bow ---- */
+    if (state.bowAlpha > 0.02) {
+      var bx = state.bowDraw;
+      var vis = state.bowAlpha;
+
+      g.save();
+      g.globalAlpha = vis;
+      g.lineCap = 'round';
+
+      /* hair */
+      g.strokeStyle = 'rgba(31,31,31,0.45)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(bx, y0 - 58);
+      g.lineTo(bx, y0 + 58);
+      g.stroke();
+
+      /* stick */
+      g.strokeStyle = 'rgba(181,101,29,0.92)';
+      g.lineWidth = 2.1;
+      g.beginPath();
+      g.moveTo(bx + 10, y0 - 66);
+      g.quadraticCurveTo(bx + 24, y0, bx + 10, y0 + 66);
+      g.stroke();
+
+      /* tip connectors */
+      g.strokeStyle = 'rgba(92,107,115,0.72)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(bx - 2, y0 - 58);
+      g.lineTo(bx + 10, y0 - 66);
+      g.moveTo(bx - 2, y0 + 58);
+      g.lineTo(bx + 10, y0 + 66);
+      g.stroke();
+
+      /* contact bloom */
+      var bloom = 18 + 42 * state.energy;
+      g.globalAlpha = vis * (0.25 + 0.55 * state.energy);
+      g.drawImage(GLOW, bx - bloom / 2, y0 - bloom / 2, bloom, bloom);
+
+      /* rosin specks */
+      if (state.energy > 0.06) {
+        for (var spk = 0; spk < 3; spk++) {
+          var ang = state.t * (1.3 + spk * 0.4) + spk * 2.2;
+          var sx = bx + Math.cos(ang) * (6 + spk * 5);
+          var sy2 = y0 + Math.sin(ang * 1.7) * (4 + spk * 4);
+          g.globalAlpha = vis * state.energy * 0.5;
+          g.fillStyle = WOOD;
+          g.beginPath();
+          g.arc(sx, sy2, 1.1, 0, TAU);
+          g.fill();
+        }
+      }
+
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  readouts                                                          */
+  /* ------------------------------------------------------------------ */
+  function updateReadouts() {
+    var dom = state.dom || 1;
+
+    var badgeText = state.bowing
+      ? (state.solo ? 'solo · h' + state.solo : 'bowing · h' + dom)
+      : 'drag across the string';
+    if (badge.textContent !== badgeText) badge.textContent = badgeText;
+
+    var freq = (state.bowing && state.dom)
+      ? (BASE_HZ * state.dom) + ' Hz'
+      : 'A2 · 110 Hz';
+    if (freqOut.textContent !== freq) freqOut.textContent = freq;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  frame                                                             */
+  /* ------------------------------------------------------------------ */
+  function frame(nowMs) {
+    var dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
+    lastTime = nowMs;
+    state.t += dt;
+
+    if (nowMs - lastMoveAt > 90) velTarget = 0;
+
+    var vk = velTarget > state.vel ? 20 : 7;
+    state.vel += (velTarget - state.vel) * Math.min(1, dt * vk);
+    if (state.vel < 0.0008) state.vel = 0;
+
+    var preview = 0;
+    if (nowMs < state.previewUntil) {
+      var r = (state.previewUntil - nowMs) / 850;
+      preview = Math.max(0, Math.min(1, r));
+      preview *= preview;
+    }
+    state.preview = preview;
+
+    var bTarget = Math.min(1, 0.10 + state.speed * 0.55 + state.vel * 0.85);
+    state.brightness += (bTarget - state.brightness) * Math.min(1, dt * 9);
+
+    computeWeights(state.brightness, state.solo);
+
+    var eTarget = 0;
+    if (state.bowing) eTarget = 0.30 + 0.70 * Math.min(1, state.vel * 1.4);
+    if (preview * 0.9 > eTarget) eTarget = preview * 0.9;
+
+    var ek = eTarget > state.energy ? 16 : 4.5;
+    state.energy += (eTarget - state.energy) * Math.min(1, dt * ek);
+
+    var dom = 0, domA = 0;
+    for (var n = 1; n <= HARMONICS; n++) {
+      var targetAmp = state.harmonicGains[n] * state.energy;
+      var ak = 1 - Math.exp(-dt * (targetAmp > state.visAmps[n] ? 18 : 6));
+      state.visAmps[n] += (targetAmp - state.visAmps[n]) * ak;
+      if (state.visAmps[n] > domA) {
+        domA = state.visAmps[n];
+        dom = n;
+      }
+    }
+    state.dom = domA > 0.006 ? dom : 0;
+
+    var defTarget = state.bowing
+      ? Math.max(-0.16, Math.min(0.16, state.bowVel * 0.9))
+      : 0;
+    state.bowDeflect += (defTarget - state.bowDeflect) * Math.min(1, dt * 10);
+    state.bowVel *= Math.max(0, 1 - dt * 6);
+
+    if (state.bowVisible || state.bowing) {
+      state.bowDraw += (state.bowX - state.bowDraw) * Math.min(1, dt * 24);
+      state.bowAlpha += (1 - state.bowAlpha) * Math.min(1, dt * 16);
+    } else {
+      state.bowAlpha += (0 - state.bowAlpha) * Math.min(1, dt * 8);
+    }
+
+    updateAudio();
+    draw();
+    updateReadouts();
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  events & init                                                     */
+  /* ------------------------------------------------------------------ */
+  stage.addEventListener('pointerdown', onDown);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onUp);
+  stage.addEventListener('pointercancel', onUp);
+  stage.addEventListener('pointerleave', function (e) {
+    if (!state.bowing && e.pointerType === 'mouse') state.bowVisible = false;
+  });
+  stage.addEventListener('pointerenter', function (e) {
+    if (e.pointerType === 'mouse') state.bowVisible = true;
+  });
+  stage.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      state.bowing = false;
+      state.bowVisible = false;
+      velTarget = 0;
+      stage.classList.remove('is-bowing');
+      if (audio) {
+        audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.04);
+      }
+    }
+  });
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(resize).observe(stage);
+  } else {
+    window.addEventListener('resize', resize);
+  }
+  window.addEventListener('orientationchange', function () {
+    setTimeout(resize, 120);
+  });
+
+  resize();
+  buildNodes();
+  state.bowDraw = W / 2;
+  state.bowX = W / 2;
+
+  requestAnimationFrame(function (t) {
+    lastTime = t;
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>

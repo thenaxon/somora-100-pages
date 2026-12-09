@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ember — Focus Timer</title>
+<style>
+  :root{
+    --charcoal:#211d1a;
+    --charcoal-2:#171310;
+    --charcoal-3:#2a2521;
+    --ember:#e2622b;
+    --gold:#f0a835;
+    --ash:#b9b0a4;
+    --paper:#efe7dc;
+    --coal-c:#f0a835;
+    --coal-e:#e2622b;
+    --ring:#f2a23c;
+    --glow:0.6;
+    --dim:0;
+    --knob:-150deg;
+    --font-head:"Optima","Candara","Segoe UI",sans-serif;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--font-body);
+    color:var(--ash);
+    background:var(--charcoal);
+    min-height:100dvh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:clamp(14px,4vw,40px);
+    position:relative;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  /* ambient hearth glow + dimming veil */
+  #hearth{
+    position:fixed;
+    inset:-20%;
+    z-index:0;
+    pointer-events:none;
+    background:
+      radial-gradient(52% 42% at 50% 42%,
+        rgba(226,98,43,calc(.42*var(--glow))) 0%,
+        rgba(240,168,53,calc(.20*var(--glow))) 34%,
+        rgba(0,0,0,0) 70%);
+    filter:blur(6px);
+    transition:opacity .6s ease;
+  }
+  #dim{
+    position:fixed;
+    inset:0;
+    z-index:1;
+    pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 40%, rgba(0,0,0,.15), rgba(0,0,0,.9));
+    opacity:var(--dim);
+    transition:opacity 1.1s cubic-bezier(.4,0,.2,1);
+  }
+  #grain{
+    position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.045;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode:overlay;
+  }
+
+  .card{
+    position:relative;
+    z-index:2;
+    width:min(430px,100%);
+    background:linear-gradient(180deg,var(--charcoal-3),var(--charcoal-2));
+    border:1px solid rgba(185,176,164,.10);
+    border-radius:26px;
+    padding:clamp(20px,5vw,34px) clamp(18px,5vw,30px) clamp(22px,5vw,30px);
+    box-shadow:
+      0 40px 80px -30px rgba(0,0,0,.8),
+      0 0 0 1px rgba(0,0,0,.4) inset,
+      0 1px 0 rgba(255,255,255,.03) inset;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:clamp(16px,3.4vw,24px);
+  }
+
+  header{ text-align:center; display:flex; flex-direction:column; gap:5px; align-items:center;}
+  .brand{
+    display:flex;align-items:center;gap:9px;
+    font-family:var(--font-head);
+    font-weight:700;
+    letter-spacing:.32em;
+    font-size:clamp(20px,6vw,26px);
+    color:var(--paper);
+    text-transform:uppercase;
+    padding-left:.32em; /* offset tracking */
+  }
+  .brand .spark{
+    width:11px;height:11px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#ffd77a,var(--ember));
+    box-shadow:0 0 12px 2px rgba(226,98,43,.8);
+    animation:spark 3.6s ease-in-out infinite;
+  }
+  @keyframes spark{0%,100%{opacity:.65;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+  .tag{ font-size:11px; letter-spacing:.34em; text-transform:uppercase; color:rgba(185,176,164,.62); }
+
+  /* ===== dial ===== */
+  .dial{
+    position:relative;
+    width:min(72vw,286px);
+    aspect-ratio:1/1;
+    display:grid;
+    place-items:center;
+    cursor:pointer;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .ring{ position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible;}
+  .ring-track{ fill:none; stroke:rgba(185,176,164,.13); stroke-width:5; }
+  .ring-prog{
+    fill:none; stroke:var(--ring); stroke-width:5.5; stroke-linecap:round;
+    filter:drop-shadow(0 0 5px var(--ring));
+    transition:stroke .5s linear;
+  }
+
+  .heat{ position:absolute; inset:0; display:grid; place-items:center; pointer-events:none;}
+  .wave{
+    position:absolute; left:50%; top:50%; width:62%; aspect-ratio:1; border-radius:50%;
+    border:1.5px solid rgba(240,168,53,.55);
+    opacity:0; animation:ripple 4.2s ease-out infinite;
+  }
+  .wave:nth-child(2){animation-delay:1.4s}
+  .wave:nth-child(3){animation-delay:2.8s}
+  @keyframes ripple{
+    0%{transform:translate(-50%,-50%) scale(.9);opacity:0}
+    12%{opacity:.5}
+    100%{transform:translate(-50%,-50%) scale(1.7);opacity:0}
+  }
+
+  .coal{ position:absolute; width:62%; aspect-ratio:1; transform:scale(1); will-change:transform;}
+  .core{
+    position:absolute; inset:0; border-radius:50%;
+    background:
+      radial-gradient(circle at 42% 34%, rgba(255,242,205,.92) 0%, rgba(255,242,205,0) 27%),
+      radial-gradient(circle at 50% 56%,
+        var(--coal-c) 0%,
+        var(--coal-e) 68%,
+        rgba(0,0,0,.6) 100%);
+    box-shadow:
+      0 0 calc(46px * var(--glow)) calc(6px * var(--glow)) rgba(226,98,43,calc(.55*var(--glow))),
+      0 0 calc(120px * var(--glow)) rgba(240,168,53,calc(.30*var(--glow))),
+      inset 0 -10px 26px rgba(0,0,0,.5),
+      inset 0 8px 20px rgba(255,220,150,.25);
+    animation:breathe 5.4s ease-in-out infinite;
+    transition:background .5s linear, box-shadow .6s ease;
+  }
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+
+  /* ember flecks inside coal */
+  .core::after{
+    content:""; position:absolute; inset:8%; border-radius:50%;
+    background:
+      radial-gradient(circle at 30% 70%, rgba(255,214,140,.7) 0 1.5px, transparent 2px),
+      radial-gradient(circle at 66% 40%, rgba(255,230,170,.6) 0 1.2px, transparent 2px),
+      radial-gradient(circle at 52% 78%, rgba(255,196,110,.55) 0 1px, transparent 2px);
+    mix-blend-mode:screen; opacity:.85;
+    animation:flick 2.4s steps(2,end) infinite;
+  }
+  @keyframes flick{0%,100%{opacity:.85}50%{opacity:.5}}
+
+  .readout{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:2px; z-index:3; pointer-events:none;
+  }
+  .mode-label{
+    font-family:var(--font-head); font-size:11px; letter-spacing:.4em;
+    text-transform:uppercase; color:rgba(255,240,220,.82);
+    text-shadow:0 1px 4px rgba(0,0,0,.6); padding-left:.4em;
+  }
+  .time{
+    font-family:var(--font-head); font-weight:700;
+    font-size:clamp(38px,15vw,60px); line-height:1; color:#fff6ea;
+    letter-spacing:.01em; text-shadow:0 2px 18px rgba(0,0,0,.55);
+    font-variant-numeric:tabular-nums;
+  }
+  .hint{ font-size:10px; letter-spacing:.28em; text-transform:uppercase; color:rgba(255,235,210,.5); margin-top:4px;}
+
+  /* ===== session dots ===== */
+  .dots{ display:flex; gap:11px; align-items:center; }
+  .dot{
+    width:9px;height:9px;border-radius:50%;
+    background:rgba(185,176,164,.18);
+    box-shadow:inset 0 0 0 1px rgba(185,176,164,.25);
+    transition:all .5s ease;
+  }
+  .dot.on{
+    background:radial-gradient(circle at 40% 35%,#ffd77a,var(--ember));
+    box-shadow:0 0 10px 1px rgba(226,98,43,.7);
+    transform:scale(1.18);
+  }
+
+  /* ===== controls ===== */
+  .controls{ display:flex; gap:12px; align-items:center; justify-content:center; width:100%;}
+  button{ font-family:var(--font-body); cursor:pointer; border:none; background:none; color:inherit;}
+  .btn-main{
+    flex:1; max-width:220px;
+    padding:14px 18px; border-radius:14px;
+    font-size:14px; font-weight:600; letter-spacing:.14em; text-transform:uppercase;
+    color:#1a1310;
+    background:linear-gradient(180deg,var(--gold),var(--ember));
+    box-shadow:0 8px 22px -8px rgba(226,98,43,.7), inset 0 1px 0 rgba(255,255,255,.35);
+    transition:transform .12s ease, box-shadow .3s ease, filter .3s;
+  }
+  .btn-main:hover{ filter:brightness(1.06); box-shadow:0 12px 28px -8px rgba(226,98,43,.85), inset 0 1px 0 rgba(255,255,255,.4);}
+  .btn-main:active{ transform:translateY(1px) scale(.99);}
+  .btn-ghost{
+    width:52px;height:52px;border-radius:14px;
+    display:grid;place-items:center;
+    background:rgba(185,176,164,.08);
+    border:1px solid rgba(185,176,164,.16);
+    color:var(--ash); font-size:20px;
+    transition:all .2s ease;
+  }
+  .btn-ghost:hover{ background:rgba(185,176,164,.16); color:var(--paper); transform:translateY(-1px);}
+  .btn-ghost:active{ transform:translateY(0);}
+  .btn-ghost.off{ color:rgba(185,176,164,.35);}
+  .btn-ghost svg{ width:22px;height:22px; }
+
+  /* ===== presets ===== */
+  .presets{ display:flex; gap:10px; }
+  .chip{
+    padding:9px 16px;border-radius:999px;
+    font-size:12.5px;letter-spacing:.1em;font-weight:600;
+    background:rgba(185,176,164,.07);
+    border:1px solid rgba(185,176,164,.16);
+    color:var(--ash);
+    transition:all .25s ease;
+  }
+  .chip:hover{ border-color:rgba(240,168,53,.5); color:var(--paper);}
+  .chip.active{
+    background:linear-gradient(180deg,rgba(240,168,53,.22),rgba(226,98,43,.16));
+    border-color:rgba(240,168,53,.7); color:#ffeed4;
+    box-shadow:0 0 16px -4px rgba(240,168,53,.5);
+  }
+  .chip small{ opacity:.6; font-weight:400; }
+
+  /* ===== long-break dial ===== */
+  .longbreak{
+    width:100%;
+    display:flex; align-items:center; gap:14px;
+    padding:14px 16px; border-radius:16px;
+    background:rgba(0,0,0,.22);
+    border:1px solid rgba(185,176,164,.10);
+  }
+  .lb-info{ display:flex; flex-direction:column; gap:3px; flex:1;}
+  .lb-info .k{ font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:rgba(185,176,164,.62);}
+  .lb-info .v{ font-family:var(--font-head); font-size:15px; color:var(--paper); font-weight:600;}
+  .knob{
+    position:relative; width:64px;height:64px; border-radius:50%;
+    background:radial-gradient(circle at 40% 34%,#3a332c,#1b1713);
+    border:1px solid rgba(185,176,164,.18);
+    box-shadow:0 6px 16px -6px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05);
+    cursor:grab; touch-action:none; flex:none;
+  }
+  .knob:active{ cursor:grabbing;}
+  .knob .tick{
+    position:absolute; inset:0; border-radius:50%;
+    background:conic-gradient(from -150deg, rgba(240,168,53,.55) 0deg, rgba(240,168,53,.55) var(--arc,0deg), rgba(255,255,255,.05) var(--arc,0deg), rgba(255,255,255,.05) 300deg, transparent 300deg);
+    -webkit-mask:radial-gradient(circle, transparent 60%, #000 61%);
+            mask:radial-gradient(circle, transparent 60%, #000 61%);
+  }
+  .knob .needle{
+    position:absolute; left:50%; top:50%; width:2.5px; height:24px;
+    background:linear-gradient(var(--gold),var(--ember));
+    border-radius:2px; transform-origin:50% 100%;
+    transform:translate(-50%,-100%) rotate(var(--knob));
+    box-shadow:0 0 6px rgba(240,168,53,.7);
+  }
+  .knob .cap{
+    position:absolute; left:50%; top:50%; width:12px;height:12px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 40% 35%,#d8cdbd,#6f675d);
+    box-shadow:0 0 0 2px rgba(0,0,0,.4);
+  }
+
+  footer{
+    font-size:10.5px; letter-spacing:.14em; text-transform:uppercase;
+    color:rgba(185,176,164,.4); text-align:center; line-height:1.7;
+  }
+  footer kbd{
+    font-family:var(--font-body); background:rgba(185,176,164,.12);
+    border:1px solid rgba(185,176,164,.2); border-radius:5px;
+    padding:1px 6px; color:var(--paper); font-size:10px;
+  }
+
+  @media (max-width:360px){
+    .card{ gap:14px; }
+    .controls{ flex-wrap:wrap; }
+    .btn-main{ max-width:none; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .core,.brand .spark,.wave,.core::after{ animation:none !important; }
+  }
+</style>
+</head>
+<body>
+  <div id="hearth"></div>
+  <div id="dim"></div>
+  <div id="grain"></div>
+
+  <main class="card" role="application" aria-label="Ember focus timer">
+    <header>
+      <div class="brand"><span class="spark"></span>Ember</div>
+      <div class="tag">tend the fire · one task at a time</div>
+    </header>
+
+    <div class="dial" id="dial" role="button" tabindex="0" aria-label="Timer dial — click to start or pause, drag the ring to set minutes">
+      <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="ring-track" cx="100" cy="100" r="92"></circle>
+        <circle class="ring-prog" id="prog" cx="100" cy="100" r="92"></circle>
+      </svg>
+      <div class="heat" aria-hidden="true">
+        <span class="wave"></span><span class="wave"></span><span class="wave"></span>
+      </div>
+      <div class="coal" id="coal"><div class="core"></div></div>
+      <div class="readout">
+        <div class="mode-label" id="modeLabel">Focus</div>
+        <div class="time" id="time">25:00</div>
+        <div class="hint" id="hint">tap to kindle</div>
+      </div>
+    </div>
+
+    <div class="dots" id="dots" aria-label="completed sessions"></div>
+
+    <div class="controls">
+      <button class="btn-ghost" id="muteBtn" aria-label="Toggle sound" title="Sound">
+        <svg id="soundIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9v6h4l5 4V5L8 9H4z"/>
+          <path class="on-waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8 8 0 0 1 0 12"/>
+          <path class="off-cross" d="M17 9l5 6M22 9l-5 6" style="display:none"/>
+        </svg>
+      </button>
+      <button class="btn-main" id="mainBtn">Kindle</button>
+      <button class="btn-ghost" id="skipBtn" aria-label="Skip to next session" title="Skip">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5l9 7-9 7V5z"/><rect x="16" y="5" width="2.6" height="14" rx="1"/></svg>
+      </button>
+    </div>
+
+    <div class="presets" id="presets">
+      <button class="chip active" data-f="25" data-b="5">25 <small>/</small> 5</button>
+      <button class="chip" data-f="50" data-b="10">50 <small>/</small> 10</button>
+    </div>
+
+    <div class="longbreak">
+      <div class="lb-info">
+        <span class="k">Long break</span>
+        <span class="v" id="lbVal">20 min · every 4th</span>
+      </div>
+      <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Long break minutes"
+           aria-valuemin="5" aria-valuemax="45" aria-valuenow="20">
+        <div class="tick" id="knobTick"></div>
+        <div class="needle"></div>
+        <div class="cap"></div>
+      </div>
+    </div>
+
+    <footer>
+      <kbd>space</kbd> start / pause &nbsp;·&nbsp; <kbd>←</kbd><kbd>→</kbd> adjust &nbsp;·&nbsp; drag ring to set time
+    </footer>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+  const CYCLE = 4;
+  const $ = id => document.getElementById(id);
+  const root = document.documentElement;
+
+  const el = {
+    dial:$('dial'), coal:$('coal'), prog:$('prog'), time:$('time'),
+    modeLabel:$('modeLabel'), hint:$('hint'), mainBtn:$('mainBtn'),
+    skipBtn:$('skipBtn'), muteBtn:$('muteBtn'), dots:$('dots'),
+    presets:$('presets'), knob:$('knob'), knobTick:$('knobTick'),
+    lbVal:$('lbVal'), soundIcon:$('soundIcon')
+  };
+
+  const state = {
+    mode:'focus',            // focus | break | longbreak
+    running:false,
+    focusMin:25, breakMin:5, longMin:20,
+    total:25*60, remaining:25*60,
+    endAt:0, raf:0, lastWhole:null,
+    cycle:0,                 // completed focus sessions in current set
+    muted:false,
+    draggingRing:false, dragFrac:null,
+  };
+
+  const MAXR = { focus:60, break:30, longbreak:45 };
+  const CIRC = 2*Math.PI*92;
+  el.prog.style.strokeDasharray = CIRC;
+
+  /* ---------- colour helpers ---------- */
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+  const rgb=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  const HOT_C=[245,178,66], HOT_E=[226,98,43];
+  const COLD_C=[126,117,105], COLD_E=[54,49,44];
+  const HOT_RING=[242,162,60], COLD_RING=[96,89,80];
+
+  function warmth(){ return state.mode==='focus' ? frac() : Math.max(frac(), 0.15); }
+
+  function frac(){
+    const f = state.dragFrac!=null ? state.dragFrac : (state.total>0 ? state.remaining/state.total : 0);
+    return Math.max(0, Math.min(1, f));
+  }
+
+  /* ---------- rendering ---------- */
+  function fmt(sec){
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec/60), s = sec%60;
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  }
+
+  const MODE_NAME = { focus:'Focus', break:'Break', longbreak:'Long Break' };
+  const HINT = { focus:'tap to kindle', break:'tap to rest', longbreak:'tap to unwind' };
+
+  function render(){
+    const f = frac();
+    el.time.textContent = fmt(state.remaining);
+    el.modeLabel.textContent = MODE_NAME[state.mode];
+
+    // ring
+    const off = CIRC*(1-f);
+    el.prog.style.strokeDashoffset = off;
+    el.prog.style.opacity = state.draggingRing ? 1 : (state.running || f>0.001 ? 1 : 0.55);
+
+    // coal shrink + cool
+    const scale = 0.62 + 0.38*f;
+    el.coal.style.transform = `scale(${scale.toFixed(3)})`;
+
+    // colours
+    const glow = warmth();
+    root.style.setProperty('--coal-c', rgb(mix(COLD_C,HOT_C,glow)));
+    root.style.setProperty('--coal-e', rgb(mix(COLD_E,HOT_E,glow)));
+    root.style.setProperty('--ring',  rgb(mix(COLD_RING,HOT_RING,glow)));
+    root.style.setProperty('--glow', (0.15 + 0.85*glow).toFixed(3));
+    // page dims as focus ends
+    const dim = state.mode==='focus' ? (1-f)*0.6 : (state.mode==='break' ? (1-f)*0.12 : 0);
+    root.style.setProperty('--dim', dim.toFixed(3));
+
+    // main button + hint
+    if(state.running) el.mainBtn.textContent = 'Pause';
+    else if(state.remaining>0 && state.remaining < state.total) el.mainBtn.textContent = 'Resume';
+    else el.mainBtn.textContent = 'Kindle';
+    el.hint.textContent = state.running ? (state.mode==='focus'?'keep burning':'breathe') : (state.draggingRing?'release to set':'tap the coal');
+  }
+
+  function renderDots(){
+    el.dots.innerHTML='';
+    for(let i=0;i<CYCLE;i++){
+      const d=document.createElement('span');
+      d.className='dot'+(i<state.cycle?' on':'');
+      el.dots.appendChild(d);
+    }
+  }
+
+  function renderLong(){
+    el.lbVal.textContent = state.longMin+' min · every '+CYCLE+'th';
+    const t=(state.longMin-5)/(45-5);
+    root.style.setProperty('--knob', (-150 + t*300)+'deg');
+    el.knobTick.style.setProperty('--arc',(t*300)+'deg');
+    el.knob.setAttribute('aria-valuenow', state.longMin);
+  }
+
+  /* ---------- timer loop ---------- */
+  function loop(){
+    if(!state.running) return;
+    const now = performance.now();
+    state.remaining = Math.max(0,(state.endAt - now)/1000);
+    const whole = Math.ceil(state.remaining);
+    if(whole !== state.lastWhole){ state.lastWhole = whole; if(whole>0) tickSound(); }
+    render();
+    if(state.remaining<=0){ complete(); return; }
+    state.raf = requestAnimationFrame(loop);
+  }
+
+  function setTotal(min){
+    state.total = Math.round(min*60);
+    if(!state.running) state.remaining = state.total;
+  }
+
+  function start(){
+    if(state.remaining<=0) state.remaining = state.total;
+    state.running = true;
+    state.endAt = performance.now() + state.remaining*1000;
+    state.lastWhole = null;
+    ensureAudio();
+    state.raf = requestAnimationFrame(loop);
+    render();
+  }
+  function pause(){
+    state.running=false;
+    cancelAnimationFrame(state.raf);
+    render();
+  }
+  function toggle(){ state.running ? pause() : start(); }
+
+  function complete(){
+    cancelAnimationFrame(state.raf);
+    state.running=false; state.remaining=0;
+    render();
+    chime();
+    advance();
+  }
+
+  function advance(){
+    if(state.mode==='focus'){
+      state.cycle++;
+      state.mode = (state.cycle % CYCLE===0) ? 'longbreak' : 'break';
+    } else {
+      if(state.mode==='longbreak') state.cycle=0;
+      state.mode='focus';
+    }
+    const m = state.mode==='focus'?state.focusMin:state.mode==='break'?state.breakMin:state.longMin;
+    state.total = m*60; state.remaining = state.total;
+    renderDots(); render();
+  }
+
+  function skip(){
+    cancelAnimationFrame(state.raf);
+    state.running=false;
+    advance();
+  }
+
+  function setMode(mode){
+    state.mode=mode;
+    const m = mode==='focus'?state.focusMin:mode==='break'?state.breakMin:state.longMin;
+    state.total=m*60; state.remaining=state.total; state.running=false;
+    cancelAnimationFrame(state.raf); render();
+  }
+
+  /* ---------- ring drag ---------- */
+  function angleFrom(e, rect){
+    const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+    const dx=e.clientX-cx, dy=e.clientY-cy;
+    let deg=(Math.atan2(dx,-dy)*180/Math.PI+360)%360;
+    return deg/360;
+  }
+  let down=null;
+  el.dial.addEventListener('pointerdown', e=>{
+    const rect=el.dial.getBoundingClientRect();
+    const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+    const dist=Math.hypot(e.clientX-cx, e.clientY-cy);
+    const coalR=rect.width*0.31;
+    ensureAudio();
+    down={x:e.clientX,y:e.clientY,moved:false,ring:!state.running && dist>coalR};
+    if(down.ring){
+      state.draggingRing=true;
+      setFromAngle(e,rect);
+    }
+    el.dial.setPointerCapture(e.pointerId);
+  });
+  el.dial.addEventListener('pointermove', e=>{
+    if(!down) return;
+    if(Math.hypot(e.clientX-down.x, e.clientY-down.y)>6) down.moved=true;
+    if(down.ring){ setFromAngle(e, el.dial.getBoundingClientRect()); }
+  });
+  el.dial.addEventListener('pointerup', e=>{
+    if(!down) return;
+    if(down.ring){
+      state.draggingRing=false; state.dragFrac=null;
+      // commit
+      const min = Math.max(1, Math.round(frac()*MAXR[state.mode]));
+      if(state.mode==='focus') state.focusMin=min;
+      else if(state.mode==='break') state.breakMin=min;
+      else state.longMin=Math.min(45,min);
+      state.total=min*60; state.remaining=state.total;
+      deactiveChips();
+      render();
+    } else if(!down.moved){
+      toggle();
+    }
+    down=null;
+  });
+  el.dial.addEventListener('pointercancel', ()=>{ down=null; state.draggingRing=false; state.dragFrac=null; render(); });
+  function setFromAngle(e,rect){
+    const f=angleFrom(e,rect);
+    const min=Math.max(1, Math.round(f*MAXR[state.mode]));
+    state.dragFrac=min/MAXR[state.mode];
+    state.remaining=min*60; state.total=min*60;
+    render();
+  }
+
+  /* ---------- presets ---------- */
+  function deactiveChips(){ [...el.presets.children].forEach(c=>c.classList.remove('active')); }
+  el.presets.addEventListener('click', e=>{
+    const chip=e.target.closest('.chip'); if(!chip) return;
+    deactiveChips(); chip.classList.add('active');
+    state.focusMin=+chip.dataset.f; state.breakMin=+chip.dataset.b;
+    state.cycle=0; setMode('focus'); renderDots();
+  });
+
+  /* ---------- long-break knob ---------- */
+  function setKnobFromPointer(e){
+    const rect=el.knob.getBoundingClientRect();
+    const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+    let deg=(Math.atan2(e.clientX-cx, -(e.clientY-cy))*180/Math.PI+180)%360; // 0 at top
+    // map from -150..150 => use range relative to top
+    let a=deg; if(a>180) a-=360;         // -180..180, 0 at top
+    a=Math.max(-150, Math.min(150, a));
+    const t=(a+150)/300;
+    state.longMin=Math.round(5+t*40);
+    if(state.mode==='longbreak' && !state.running){ state.total=state.longMin*60; state.remaining=state.total; }
+    renderLong(); render();
+  }
+  let kDown=false;
+  el.knob.addEventListener('pointerdown', e=>{ ensureAudio(); kDown=true; el.knob.setPointerCapture(e.pointerId); setKnobFromPointer(e); });
+  el.knob.addEventListener('pointermove', e=>{ if(kDown) setKnobFromPointer(e); });
+  el.knob.addEventListener('pointerup', ()=>{ kDown=false; });
+  el.knob.addEventListener('pointercancel', ()=>{ kDown=false; });
+  el.knob.addEventListener('keydown', e=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowRight'){ state.longMin=Math.min(45,state.longMin+1); renderLong(); render(); e.preventDefault(); }
+    if(e.key==='ArrowDown'||e.key==='ArrowLeft'){ state.longMin=Math.max(5,state.longMin-1); renderLong(); render(); e.preventDefault(); }
+  });
+
+  /* ---------- keyboard ---------- */
+  document.addEventListener('keydown', e=>{
+    if(e.target===el.knob) return;
+    if(e.code==='Space'){ e.preventDefault(); ensureAudio(); toggle(); }
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      if(!state.running){
+        const dir=e.key==='ArrowRight'?1:-1;
+        const key=state.mode==='focus'?'focusMin':state.mode==='break'?'breakMin':'longMin';
+        state[key]=Math.max(1, Math.min(MAXR[state.mode], state[key]+dir));
+        state.total=state[key]*60; state.remaining=state.total;
+        deactiveChips(); render();
+      }
+    }
+    else if(e.key.toLowerCase()==='n'){ skip(); }
+    else if(e.key.toLowerCase()==='m'){ toggleMute(); }
+  });
+
+  el.mainBtn.addEventListener('click', ()=>{ ensureAudio(); toggle(); });
+  el.skipBtn.addEventListener('click', ()=>{ ensureAudio(); skip(); });
+  el.dial.addEventListener('keydown', e=>{ if(e.key==='Enter'){ ensureAudio(); toggle(); }});
+
+  /* ---------- audio (WebAudio) ---------- */
+  let AC=null;
+  function ensureAudio(){
+    if(state.muted) return;
+    if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC=null; } }
+    if(AC && AC.state==='suspended') AC.resume();
+  }
+  function tickSound(){
+    if(state.muted||!AC) return;
+    const t=AC.currentTime;
+    const o=AC.createOscillator(), g=AC.createGain(), f=AC.createBiquadFilter();
+    o.type='triangle'; o.frequency.setValueAtTime(1760,t);
+    f.type='bandpass'; f.frequency.value=1900; f.Q.value=2;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(0.035,t+0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.05);
+    o.connect(f).connect(g).connect(AC.destination);
+    o.start(t); o.stop(t+0.06);
+  }
+  function chime(){
+    if(state.muted||!AC) return;
+    ensureAudio(); if(!AC) return;
+    const t=AC.currentTime;
+    const base= state.mode==='focus' ? 660 : 520;
+    const partials=[[1,1.0],[2.0,0.5],[2.76,0.34],[4.07,0.22],[5.4,0.14]];
+    // strike transient
+    const nb=AC.createBuffer(1, AC.sampleRate*0.05, AC.sampleRate);
+    const nd=nb.getChannelData(0);
+    for(let i=0;i<nd.length;i++) nd[i]=(Math.random()*2-1)*Math.pow(1-i/nd.length,3);
+    const ns=AC.createBufferSource(); ns.buffer=nb;
+    const ng=AC.createGain(); ng.gain.value=0.12;
+    const nf=AC.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=1200;
+    ns.connect(nf).connect(ng).connect(AC.destination); ns.start(t);
+    // bell partials
+    partials.forEach(([ratio,amp],i)=>{
+      const o=AC.createOscillator(), g=AC.createGain();
+      o.type='sine';
+      o.frequency.value=base*ratio*(1+(Math.random()*0.006-0.003));
+      const start=t+ i*0.006;
+      g.gain.setValueAtTime(0,start);
+      g.gain.linearRampToValueAtTime(0.16*amp, start+0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, start+3.2);
+      o.connect(g).connect(AC.destination);
+      o.start(start); o.stop(start+3.3);
+    });
+  }
+  function toggleMute(){
+    state.muted=!state.muted;
+    el.muteBtn.classList.toggle('off', state.muted);
+    el.soundIcon.querySelector('.on-waves').style.display = state.muted?'none':'';
+    el.soundIcon.querySelector('.off-cross').style.display = state.muted?'':'none';
+    if(!state.muted) ensureAudio();
+  }
+  el.muteBtn.addEventListener('click', toggleMute);
+
+  /* ---------- init ---------- */
+  renderDots(); renderLong(); render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terrain Study — Sheet 084</title>
+<style>
+  :root{
+    --paper:#f4efe1;
+    --contour:#6b5b43;
+    --index:#3a3126;
+    --water:#cfe0e6;
+    --ink:#2a241a;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:Georgia,'Times New Roman',serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  #map{
+    position:fixed;inset:0;
+    width:100vw;height:100vh;
+    display:block;
+    cursor:crosshair;
+    touch-action:manipulation;
+  }
+
+  /* ---------- map sheet title block ---------- */
+  .sheet{
+    position:fixed;top:16px;left:16px;
+    background:rgba(244,239,225,0.92);
+    border:1px solid var(--index);
+    outline:1px solid rgba(58,49,38,0.28);
+    outline-offset:3px;
+    padding:11px 16px 12px;
+    box-shadow:3px 3px 0 rgba(58,49,38,0.12);
+    max-width:250px;
+    user-select:none;
+    pointer-events:none;
+  }
+  .sheet .row1{display:flex;align-items:baseline;justify-content:space-between;gap:14px;}
+  .sheet h1{
+    margin:0;font-size:15px;font-weight:600;
+    letter-spacing:0.30em;color:var(--index);
+    white-space:nowrap;
+  }
+  .sheet .north{
+    font-size:13px;color:var(--contour);
+    letter-spacing:0;flex:none;
+  }
+  .sheet .sub{
+    margin-top:3px;font-size:10.5px;font-style:italic;
+    color:var(--contour);letter-spacing:0.05em;
+  }
+  .sheet .rule{
+    height:1px;background:rgba(58,49,38,0.35);margin:8px 0 7px;
+  }
+  .readout{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+    font-size:10.5px;line-height:1.65;color:var(--ink);
+    white-space:nowrap;
+  }
+  .readout .dim{color:var(--contour);}
+  .scalebar{margin-top:9px;}
+  .scalebar .bar{
+    width:132px;height:5px;
+    border:1px solid var(--index);
+    background:repeating-linear-gradient(90deg,var(--index) 0 33px,transparent 33px 66px);
+  }
+  .scalebar .lab{
+    display:flex;justify-content:space-between;width:132px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:8px;color:var(--contour);margin-top:2px;
+  }
+
+  /* ---------- bottom control strip ---------- */
+  .controls{
+    position:fixed;left:0;right:0;bottom:0;
+    display:flex;flex-wrap:wrap;
+    align-items:center;justify-content:center;
+    gap:9px 24px;
+    padding:10px 18px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(244,239,225,0.94);
+    border-top:1px solid var(--index);
+    backdrop-filter:blur(3px);
+    -webkit-backdrop-filter:blur(3px);
+    user-select:none;
+    z-index:5;
+  }
+  .ctl{display:flex;align-items:center;gap:8px;}
+  .ctl > label,.ctl .tag{
+    font-size:9.5px;letter-spacing:0.20em;
+    text-transform:uppercase;color:var(--index);
+    white-space:nowrap;
+  }
+  .ctl .val{
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:10px;color:var(--contour);
+    min-width:56px;white-space:nowrap;
+  }
+  input[type=range]{
+    accent-color:var(--contour);
+    width:128px;height:14px;margin:0;
+    cursor:pointer;background:transparent;
+  }
+  button#regen{
+    font-family:Georgia,'Times New Roman',serif;
+    font-size:10.5px;letter-spacing:0.16em;
+    background:var(--paper);color:var(--index);
+    border:1px solid var(--index);
+    padding:5px 13px;cursor:pointer;
+    box-shadow:2px 2px 0 rgba(58,49,38,0.18);
+    transition:background .15s,color .15s;
+    white-space:nowrap;
+  }
+  button#regen:hover{background:var(--index);color:var(--paper);}
+  button#regen:active{transform:translate(1px,1px);box-shadow:none;}
+
+  /* water toggle switch */
+  .switch{position:relative;display:inline-block;width:34px;height:16px;flex:none;}
+  .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;}
+  .switch .knob{
+    position:absolute;inset:0;pointer-events:none;
+    border:1px solid var(--index);border-radius:9px;
+    background:#e5dcc4;transition:background .2s;
+  }
+  .switch .knob::after{
+    content:'';position:absolute;top:1px;left:1px;
+    width:12px;height:12px;border-radius:50%;
+    background:var(--index);transition:left .18s;
+  }
+  .switch input:checked + .knob{background:var(--water);}
+  .switch input:checked + .knob::after{left:19px;}
+
+  @media (max-width:640px){
+    .sheet{top:10px;left:10px;padding:9px 12px;max-width:210px;}
+    .sheet h1{font-size:12.5px;letter-spacing:0.22em;}
+    .sheet .sub{font-size:9.5px;}
+    .readout{font-size:9.5px;}
+    .scalebar .bar,.scalebar .lab{width:108px;}
+    .scalebar .bar{background:repeating-linear-gradient(90deg,var(--index) 0 27px,transparent 27px 54px);}
+    .controls{gap:7px 14px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));}
+    input[type=range]{width:96px;}
+    .ctl .val{min-width:46px;font-size:9px;}
+    .ctl > label,.ctl .tag{font-size:8.5px;letter-spacing:0.14em;}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="map"></canvas>
+
+<div class="sheet" aria-hidden="true">
+  <div class="row1">
+    <h1>TERRAIN STUDY</h1>
+    <span class="north">N&#8202;&#8593;</span>
+  </div>
+  <div class="sub">Value-noise orography &middot; Sheet 084</div>
+  <div class="rule"></div>
+  <div class="readout">
+    <div><span class="dim">LAT</span> <span id="curLat">46.0500&deg; N</span></div>
+    <div><span class="dim">LON</span> <span id="curLon">07.1500&deg; E</span></div>
+    <div><span class="dim">ELEV</span> <span id="curElev">+000 M</span></div>
+  </div>
+  <div class="scalebar">
+    <div class="bar"></div>
+    <div class="lab"><span>0</span><span>5</span><span>10 km</span></div>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="ctl">
+    <span class="tag">Seed</span>
+    <span class="val" id="seedVal">024815</span>
+    <button id="regen" type="button">&#8635;&nbsp;REGENERATE</button>
+  </div>
+  <div class="ctl">
+    <label for="relief">Relief</label>
+    <input type="range" id="relief" min="0" max="100" value="0" step="1">
+    <span class="val" id="reliefVal">ARCHIPELAGO</span>
+  </div>
+  <div class="ctl">
+    <label for="interval">Contour&nbsp;int.</label>
+    <input type="range" id="interval" min="3" max="12" value="6" step="1">
+    <span class="val" id="intervalVal">60 M</span>
+  </div>
+  <label class="ctl" style="cursor:pointer;">
+    <span class="tag">Water</span>
+    <span class="switch">
+      <input type="checkbox" id="water" checked>
+      <span class="knob"></span>
+    </span>
+  </label>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+var cvs = document.getElementById('map');
+var ctx = cvs.getContext('2d');
+var seedEl = document.getElementById('seedVal');
+var regenBtn = document.getElementById('regen');
+var reliefEl = document.getElementById('relief');
+var reliefValEl = document.getElementById('reliefVal');
+var intervalEl = document.getElementById('interval');
+var intervalValEl = document.getElementById('intervalVal');
+var waterEl = document.getElementById('water');
+var curLatEl = document.getElementById('curLat');
+var curLonEl = document.getElementById('curLon');
+var curElevEl = document.getElementById('curElev');
+
+var WATER = 0.34;
+var W = 0, H = 0, dpr = 1;
+var cols = 0, rows = 0, cw = 0, ch = 0;
+var octaves = [];
+var fA = null, fR = null, fB = null, fF = null;
+var pins = [];
+var reliefCur = 0, reliefTgt = 0, rafId = 0;
+var wcan = null, wctx = null;
+
+/* ---------- seeded noise ---------- */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function buildSeed(s){
+  var rnd = mulberry32(s);
+  octaves = [];
+  for(var o = 0; o < 4; o++){
+    var lw = 5 << o;
+    var lat = new Float32Array((lw + 1) * (lw + 1));
+    for(var k = 0; k < lat.length; k++) lat[k] = rnd();
+    octaves.push({ lw: lw, lat: lat });
+  }
+}
+
+function vnoise(o, x, y){
+  var lw = o.lw, lat = o.lat;
+  var xi = x * lw, yi = y * lw;
+  var x0 = Math.floor(xi), y0 = Math.floor(yi);
+  if(x0 > lw - 1) x0 = lw - 1;
+  if(y0 > lw - 1) y0 = lw - 1;
+  var fx = xi - x0, fy = yi - y0;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  var W1 = lw + 1;
+  var v00 = lat[y0 * W1 + x0], v10 = lat[y0 * W1 + x0 + 1];
+  var v01 = lat[(y0 + 1) * W1 + x0], v11 = lat[(y0 + 1) * W1 + x0 + 1];
+  return (v00 + (v10 - v00) * fx) * (1 - fy) + (v01 + (v11 - v01) * fx) * fy;
+}
+
+function fbm(u, v){
+  var s = 0, w = 1, wsum = 0;
+  for(var o = 0; o < 4; o++){
+    s += w * vnoise(octaves[o], u, v);
+    wsum += w; w *= 0.5;
+  }
+  return s / wsum;
+}
+
+function clamp01(x){ return x < 0 ? 0 : (x > 1 ? 1 : x); }
+function sstep(a, b, x){
+  var t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+
+/* ---------- terrain fields ---------- */
+function computeFields(){
+  var n = cols * rows;
+  fA = new Float32Array(n);
+  fR = new Float32Array(n);
+  fB = new Float32Array(n);
+  fF = new Float32Array(n);
+  for(var j = 0; j < rows; j++){
+    var v = j / (rows - 1);
+    for(var i = 0; i < cols; i++){
+      var u = i / (cols - 1);
+      var f = fbm(u, v);
+      var r = Math.sqrt((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)) * 2;
+      var m = sstep(0.55, 1.02, r);
+      var rg = Math.pow(1 - Math.abs(2 * f - 1), 1.35);
+      var s = sstep(0.12, 0.72, r);
+      var k = j * cols + i;
+      fA[k] = clamp01(f - 0.34 * m + 0.05);
+      fR[k] = clamp01(0.62 * rg + 0.38 * f - 0.20 * m + 0.02);
+      fB[k] = clamp01(0.13 + 0.80 * s + 0.18 * (f - 0.5));
+    }
+  }
+  blend(reliefCur);
+}
+
+function blend(t){
+  var A, B, k;
+  if(t < 0.5){ A = fA; B = fR; k = sstep(0, 1, t * 2); }
+  else { A = fR; B = fB; k = sstep(0, 1, (t - 0.5) * 2); }
+  var n = cols * rows;
+  for(var q = 0; q < n; q++) fF[q] = A[q] + (B[q] - A[q]) * k;
+}
+
+/* ---------- deterministic wobble hash ---------- */
+function n2(x, y){
+  var s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/* ---------- marching squares tables ---------- */
+/* edge ids: 0=top 1=right 2=bottom 3=left */
+var TAB = [
+  null,
+  [3,2], [2,1], [3,1], [1,0], null,
+  [2,0], [3,0], [0,3], [0,2], null,
+  [0,1], [1,3], [1,2], [3,2], null
+];
+var TAB5_IN = [3,0, 1,2], TAB5_OUT = [0,1, 2,3];
+var TAB10_IN = [0,1, 2,3], TAB10_OUT = [0,3, 1,2];
+
+var _p = [0, 0];
+function edgePt(e, a, b, c, d, i, j, t){
+  var f, den;
+  switch(e){
+    case 0:
+      den = b - a; f = den !== 0 ? (t - a) / den : 0.5;
+      _p[0] = i + f; _p[1] = j; break;
+    case 1:
+      den = c - b; f = den !== 0 ? (t - b) / den : 0.5;
+      _p[0] = i + 1; _p[1] = j + f; break;
+    case 2:
+      den = c - d; f = den !== 0 ? (t - d) / den : 0.5;
+      _p[0] = i + f; _p[1] = j + 1; break;
+    default:
+      den = d - a; f = den !== 0 ? (t - a) / den : 0.5;
+      _p[0] = i; _p[1] = j + f;
+  }
+}
+
+var _w = [0, 0];
+var wamp = 1;
+function wob(gx, gy, lvl){
+  var px = gx * cw, py = gy * ch;
+  var h1 = n2(gx * 1.71 + lvl * 91.3, gy * 2.37 - lvl * 17.7);
+  var h2 = n2(gx * 2.93 - 13.7, gy * 1.31 + lvl * 57.1);
+  _w[0] = px + (h1 - 0.5) * wamp * 1.7 + Math.sin(gy * 0.7 + lvl * 41) * wamp * 0.45;
+  _w[1] = py + (h2 - 0.5) * wamp * 1.7 + Math.cos(gx * 0.6 - lvl * 33) * wamp * 0.45;
+}
+
+/* ---------- drawing ---------- */
+function draw(){
+  ctx.fillStyle = '#f4efe1';
+  ctx.fillRect(0, 0, W, H);
+  if(waterEl.checked) drawWater();
+  drawGraticule();
+  drawContours();
+  drawPins();
+  var g = ctx.createRadialGradient(W/2, H/2, Math.min(W, H) * 0.35, W/2, H/2, Math.max(W, H) * 0.78);
+  g.addColorStop(0, 'rgba(58,49,38,0)');
+  g.addColorStop(1, 'rgba(58,49,38,0.075)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  drawFrame();
+}
+
+function drawWater(){
+  if(!wcan || wcan.width !== cols || wcan.height !== rows){
+    wcan = document.createElement('canvas');
+    wcan.width = cols; wcan.height = rows;
+    wctx = wcan.getContext('2d');
+  }
+  var img = wctx.createImageData(cols, rows);
+  var d = img.data;
+  for(var k = 0; k < cols * rows; k++){
+    var dep = WATER - fF[k];
+    if(dep > 0){
+      var a = Math.min(1, dep * 5);
+      d[k*4] = 207; d[k*4+1] = 224; d[k*4+2] = 230;
+      d[k*4+3] = Math.round(a * 205);
+    }
+  }
+  wctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  if('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(wcan, 0, 0, W, H);
+}
+
+function drawGraticule(){
+  var step = 96;
+  ctx.strokeStyle = 'rgba(58,49,38,0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  var x, y;
+  for(x = step; x < W; x += step){ ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for(y = step; y < H; y += step){ ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  ctx.font = '8px ui-monospace, Menlo, Consolas, monospace';
+  ctx.fillStyle = 'rgba(42,36,26,0.42)';
+  ctx.textAlign = 'left';
+  for(x = step; x < W - 30; x += step){
+    var lon = (7.15 + (x / W) * 1.35).toFixed(2);
+    ctx.fillText(lon + '°E', x + 3, H - 74);
+  }
+  ctx.textAlign = 'right';
+  for(y = step; y < H - 90; y += step){
+    var lat = (46.05 - (y / H) * 0.85).toFixed(2);
+    ctx.fillText(lat + '°N', W - 6, y - 3);
+  }
+  ctx.textAlign = 'left';
+}
+
+function drawContours(){
+  var iv = +intervalEl.value;
+  var stepv = iv / 100;
+  wamp = Math.min(cw, ch) * 0.16;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  var lvl = stepv, idx = 0;
+  var mono = 'ui-monospace, Menlo, Consolas, monospace';
+  while(lvl < 0.985){
+    var isIndex = (idx % 5 === 4);
+    ctx.beginPath();
+    var labels = [];
+    for(var j = 0; j < rows - 1; j++){
+      var ro = j * cols, rn = ro + cols;
+      for(var i = 0; i < cols - 1; i++){
+        var a = fF[ro + i], b = fF[ro + i + 1];
+        var c = fF[rn + i + 1], d = fF[rn + i];
+        var ci = (a > lvl ? 8 : 0) | (b > lvl ? 4 : 0) | (c > lvl ? 2 : 0) | (d > lvl ? 1 : 0);
+        if(ci === 0 || ci === 15) continue;
+        var tab;
+        if(ci === 5 || ci === 10){
+          var cen = (a + b + c + d) * 0.25;
+          if(ci === 5) tab = cen > lvl ? TAB5_IN : TAB5_OUT;
+          else tab = cen > lvl ? TAB10_IN : TAB10_OUT;
+        } else {
+          tab = TAB[ci];
+        }
+        for(var s = 0; s < tab.length; s += 2){
+          var e0 = tab[s], e1 = tab[s + 1];
+          edgePt(e0, a, b, c, d, i, j, lvl);
+          var gx0 = _p[0], gy0 = _p[1];
+          edgePt(e1, a, b, c, d, i, j, lvl);
+          var gx1 = _p[0], gy1 = _p[1];
+          wob(gx0, gy0, lvl); var x0 = _w[0], y0 = _w[1];
+          wob(gx1, gy1, lvl); var x1 = _w[0], y1 = _w[1];
+          var mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+          var dx = x1 - x0, dy = y1 - y0;
+          var len = Math.sqrt(dx * dx + dy * dy) || 1;
+          var bend = (n2(gx0 * 3.3 + gx1, gy0 + gy1 * 2.1 + lvl * 73) - 0.5) * wamp * 1.6;
+          var nx = -dy / len, ny = dx / len;
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(mx + nx * bend, my + ny * bend, x1, y1);
+          if(isIndex && labels.length < 3 && len > cw * 1.7 &&
+             n2(gx0 * 5.1 + lvl * 29, gy1 * 4.7 - lvl * 11) > 0.55){
+            var ang = Math.atan2(dy, dx);
+            if(ang > Math.PI / 2) ang -= Math.PI;
+            if(ang < -Math.PI / 2) ang += Math.PI;
+            labels.push([mx, my, ang]);
+          }
+        }
+      }
+    }
+    if(isIndex){
+      ctx.strokeStyle = 'rgba(58,49,38,0.95)';
+      ctx.lineWidth = 1.9;
+    } else {
+      ctx.strokeStyle = 'rgba(107,91,67,0.82)';
+      ctx.lineWidth = 1;
+    }
+    ctx.stroke();
+    if(isIndex && labels.length){
+      var elev = Math.round((lvl - WATER) * 2200);
+      var txt = (elev < 0 ? '-' : '') + Math.abs(elev);
+      ctx.font = '9px ' + mono;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for(var q = 0; q < labels.length; q++){
+        var L = labels[q];
+        ctx.save();
+        ctx.translate(L[0], L[1]);
+        ctx.rotate(L[2]);
+        ctx.strokeStyle = 'rgba(244,239,225,0.9)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(txt, 0, -5);
+        ctx.fillStyle = '#3a3126';
+        ctx.fillText(txt, 0, -5);
+        ctx.restore();
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+    idx++;
+    lvl += stepv;
+  }
+}
+
+function coordStr(fx, fy){
+  var lat = 46.05 - fy * 0.85;
+  var lon = 7.15 + fx * 1.35;
+  return lat.toFixed(4) + '°N ' + lon.toFixed(4) + '°E';
+}
+
+function drawPins(){
+  var mono = 'ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = '9px ' + mono;
+  for(var p = 0; p < pins.length; p++){
+    var pin = pins[p];
+    var px = pin.fx * W, py = pin.fy * H;
+    ctx.strokeStyle = 'rgba(42,36,26,0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py - 11);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px, py - 14, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#2a241a';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(42,36,26,0.6)';
+    ctx.stroke();
+    var txt = coordStr(pin.fx, pin.fy);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(244,239,225,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(txt, px + 9, py - 14);
+    ctx.fillStyle = '#2a241a';
+    ctx.fillText(txt, px + 9, py - 14);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawFrame(){
+  ctx.strokeStyle = 'rgba(58,49,38,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(8.5, 8.5, W - 17, H - 17);
+  ctx.strokeStyle = 'rgba(58,49,38,0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(14.5, 14.5, W - 29, H - 29);
+}
+
+/* ---------- relief morph animation ---------- */
+function reliefWord(t){
+  var words = ['ARCHIPELAGO', 'ISLES → RIDGE', 'RIDGES', 'RIDGE → BASIN', 'BASIN'];
+  var k = Math.floor(t * 4 + 0.0001);
+  if(k > 4) k = 4;
+  return words[k];
+}
+
+function tick(){
+  var diff = reliefTgt - reliefCur;
+  if(Math.abs(diff) < 0.0006){
+    reliefCur = reliefTgt;
+    rafId = 0;
+    blend(reliefCur);
+    draw();
+    return;
+  }
+  reliefCur += diff * 0.13;
+  blend(reliefCur);
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+
+function setReliefTarget(v){
+  reliefTgt = v;
+  reliefValEl.textContent = reliefWord(v);
+  if(!rafId) rafId = requestAnimationFrame(tick);
+}
+
+/* ---------- layout ---------- */
+function resize(){
+  W = window.innerWidth;
+  H = window.innerHeight;
+  dpr = window.devicePixelRatio || 1;
+  cvs.width = Math.round(W * dpr);
+  cvs.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cols = Math.max(70, Math.min(190, Math.round(W / 8)));
+  rows = Math.max(48, Math.min(210, Math.round(cols * H / W)));
+  cw = W / (cols - 1);
+  ch = H / (rows - 1);
+  computeFields();
+  draw();
+}
+
+var resizeQueued = false;
+window.addEventListener('resize', function(){
+  if(resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(function(){
+    resizeQueued = false;
+    resize();
+  });
+});
+
+/* ---------- interaction ---------- */
+function sampleElev(fx, fy){
+  var gx = fx * (cols - 1), gy = fy * (rows - 1);
+  var x0 = Math.floor(gx), y0 = Math.floor(gy);
+  if(x0 > cols - 2) x0 = cols - 2;
+  if(y0 > rows - 2) y0 = rows - 2;
+  var tx = gx - x0, ty = gy - y0;
+  var v00 = fF[y0 * cols + x0], v10 = fF[y0 * cols + x0 + 1];
+  var v01 = fF[(y0 + 1) * cols + x0], v11 = fF[(y0 + 1) * cols + x0 + 1];
+  var h = (v00 + (v10 - v00) * tx) * (1 - ty) + (v01 + (v11 - v01) * tx) * ty;
+  return Math.round((h - WATER) * 2200);
+}
+
+window.addEventListener('pointermove', function(ev){
+  var rect = cvs.getBoundingClientRect();
+  var fx = (ev.clientX - rect.left) / rect.width;
+  var fy = (ev.clientY - rect.top) / rect.height;
+  if(fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+  curLatEl.textContent = (46.05 - fy * 0.85).toFixed(4) + '° N';
+  curLonEl.textContent = (7.15 + fx * 1.35).toFixed(4) + '° E';
+  var e = sampleElev(fx, fy);
+  curElevEl.textContent = (e < 0 ? '-' : '+') + String(Math.abs(e)).padStart(3, '0') + ' M';
+});
+
+cvs.addEventListener('pointerdown', function(ev){
+  var rect = cvs.getBoundingClientRect();
+  var fx = (ev.clientX - rect.left) / rect.width;
+  var fy = (ev.clientY - rect.top) / rect.height;
+  pins.push({ fx: fx, fy: fy });
+  if(pins.length > 12) pins.shift();
+  draw();
+});
+
+cvs.addEventListener('dblclick', function(){
+  pins = [];
+  draw();
+});
+
+regenBtn.addEventListener('click', function(){
+  seed = (Math.random() * 900000 + 100000) | 0;
+  seedEl.textContent = String(seed).padStart(6, '0');
+  buildSeed(seed);
+  computeFields();
+  draw();
+});
+
+reliefEl.addEventListener('input', function(){
+  setReliefTarget(+reliefEl.value / 100);
+});
+
+intervalEl.addEventListener('input', function(){
+  intervalValEl.textContent = Math.round((+intervalEl.value / 100) * 1000) + ' M';
+  draw();
+});
+
+waterEl.addEventListener('change', draw);
+
+/* ---------- init ---------- */
+var seed = 24815;
+buildSeed(seed);
+seedEl.textContent = String(seed).padStart(6, '0');
+intervalValEl.textContent = Math.round((+intervalEl.value / 100) * 1000) + ' M';
+reliefValEl.textContent = reliefWord(0);
+resize();
+
+})();
+</script>
+</body>
+</html>

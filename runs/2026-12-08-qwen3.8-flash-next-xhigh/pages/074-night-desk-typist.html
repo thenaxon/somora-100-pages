@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Night Desk — Case File Typist</title>
+<style>
+  :root{
+    --ink:#12100f;
+    --gold:#f2c14e;
+    --paper:#eae2cf;
+    --smoke:#8d8d8d;
+    --fs: clamp(1.02rem, 0.52rem + 2.7vw, 1.72rem);
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:"Courier New", Courier, monospace;
+    overflow-x:hidden;
+    min-height:100svh;
+  }
+  /* ---------- the room ---------- */
+  .room{ position:relative; min-height:100svh; overflow:hidden; isolation:isolate; }
+  .wall{
+    position:absolute; inset:0; z-index:0;
+    background:
+      radial-gradient(120% 90% at 50% -10%, rgba(242,193,78,.10), rgba(242,193,78,.03) 34%, transparent 62%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 2px, transparent 2px 7px),
+      linear-gradient(180deg, #16130f 0%, #12100f 55%, #0c0a09 100%);
+  }
+  .grain{
+    position:absolute; inset:-40px; z-index:6; pointer-events:none; opacity:.5; mix-blend-mode:overlay;
+    background-image:
+      radial-gradient(rgba(255,255,255,.10) .6px, transparent .7px),
+      radial-gradient(rgba(0,0,0,.16) .6px, transparent .8px);
+    background-size:3px 3px, 4px 4px;
+    background-position:0 0, 1px 2px;
+    animation:grainshift 1.1s steps(3) infinite;
+  }
+  @keyframes grainshift{ 0%{transform:translate(0,0)} 33%{transform:translate(-2px,1px)} 66%{transform:translate(1px,-2px)} 100%{transform:translate(0,0)} }
+  .vignette{
+    position:absolute; inset:0; z-index:5; pointer-events:none;
+    background:radial-gradient(115% 85% at 50% 34%, transparent 42%, rgba(0,0,0,.55) 78%, rgba(0,0,0,.88) 100%);
+  }
+  /* ---------- the lamp ---------- */
+  .lamp{ position:absolute; top:0; left:50%; z-index:4; transform:translateX(-50%); pointer-events:none; width:min(58vw,340px); }
+  .cord{ width:3px; height:clamp(26px, 7vh, 70px); margin:0 auto;
+    background:linear-gradient(180deg, #000, #241f16); border-radius:2px; }
+  .shade{
+    width:100%; height:clamp(34px, 8vh, 64px);
+    background:linear-gradient(180deg, #2a2317 0%, #4a3a1d 42%, #6d5322 70%, #241d12 100%);
+    clip-path:polygon(33% 0, 67% 0, 100% 100%, 0 100%);
+    border-radius:4px 4px 0 0;
+    box-shadow:inset 0 -6px 12px rgba(0,0,0,.7);
+    position:relative;
+  }
+  .shade::after{
+    content:""; position:absolute; left:0; right:0; bottom:-2px; height:6px; border-radius:50%;
+    background:linear-gradient(180deg, rgba(242,193,78,.9), rgba(242,193,78,.25));
+    box-shadow:0 0 18px 4px rgba(242,193,78,.45);
+  }
+  .bulb{
+    width:14px; height:16px; margin:-3px auto 0; border-radius:50%;
+    background:radial-gradient(circle at 50% 35%, #fff3cf, var(--gold) 55%, #8a6a22);
+    box-shadow:0 0 26px 10px rgba(242,193,78,.55), 0 0 70px 26px rgba(242,193,78,.22);
+  }
+  .cone{
+    position:absolute; top:clamp(30px,8vh,80px); left:50%; z-index:1; pointer-events:none;
+    width:min(92vw,880px); height:min(88svh,760px); transform:translateX(-50%);
+    background:
+      radial-gradient(58% 46% at 50% 6%, rgba(242,193,78,.22), rgba(242,193,78,.07) 38%, transparent 70%),
+      conic-gradient(from 160deg at 50% -2%, transparent 44%, rgba(242,193,78,.10) 50%, transparent 56%);
+    mix-blend-mode:screen;
+    filter:blur(1px);
+    transition:opacity .12s linear;
+  }
+  /* smoke drifting through the cone */
+  .smoke{ position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
+  .smoke i{
+    position:absolute; bottom:-14%; width:min(46vw,420px); height:min(46vw,420px); border-radius:50%;
+    background:radial-gradient(circle, rgba(141,141,141,.10), transparent 62%);
+    filter:blur(26px); opacity:0;
+    animation:drift 26s linear infinite;
+  }
+  .smoke i:nth-child(1){ left:8%;  animation-delay:0s; }
+  .smoke i:nth-child(2){ left:42%; animation-delay:-9s; animation-duration:34s; }
+  .smoke i:nth-child(3){ left:68%; animation-delay:-17s; animation-duration:22s; }
+  @keyframes drift{
+    0%{ transform:translateY(20%) scale(.7); opacity:0; }
+    18%{ opacity:.55; }
+    80%{ opacity:.3; }
+    100%{ transform:translateY(-150%) translateX(6%) scale(1.35); opacity:0; }
+  }
+  /* ---------- HUD ---------- */
+  .hud{
+    position:absolute; top:0; right:0; z-index:7; text-align:right;
+    padding:clamp(10px,2.4vw,20px) clamp(12px,3vw,26px);
+    color:var(--smoke);
+    letter-spacing:.18em; font-size:clamp(.58rem,2.5vw,.78rem);
+    text-shadow:0 1px 0 #000;
+    user-select:none;
+  }
+  .hud b{ color:var(--gold); font-weight:700; letter-spacing:.06em; }
+  .hud .row{ display:flex; gap:.6em; justify-content:flex-end; align-items:baseline; margin-top:.45em; }
+  .hud .row span:first-child{ min-width:5.2em; text-align:left; opacity:.75; }
+  .hud .case{ color:var(--paper); opacity:.9; font-size:.92em; }
+  .hud .acc.warn{ color:#c98a4b; }
+  /* ---------- layout ---------- */
+  main{ position:relative; z-index:3; min-height:100svh; display:flex; align-items:center; justify-content:center;
+    padding:clamp(84px,16vh,150px) clamp(10px,3.5vw,32px) clamp(34px,9vh,72px); }
+  .stage{ width:100%; max-width:860px; }
+  .hidden{ display:none !important; }
+
+  /* ---------- start screen ---------- */
+  .start-card{ text-align:center; }
+  .kicker{ color:var(--smoke); letter-spacing:.42em; font-size:clamp(.55rem,2.4vw,.72rem); margin-bottom:1.4em; }
+  .title{
+    font-size:clamp(2.1rem,1rem + 9vw,5.4rem); line-height:.96; letter-spacing:.06em; color:var(--paper);
+    text-shadow:0 0 26px rgba(242,193,78,.20), 0 3px 0 #000;
+  }
+  .title em{ font-style:normal; color:var(--gold); display:block; }
+  .rule{ width:min(320px,70%); height:1px; margin:1.6em auto; background:linear-gradient(90deg,transparent,rgba(242,193,78,.55),transparent); }
+  .tagline{ color:var(--smoke); font-size:clamp(.72rem,3vw,.92rem); line-height:1.7; max-width:44ch; margin:0 auto 2.2em; }
+  .tagline b{ color:var(--paper); font-weight:400; border-bottom:1px dotted var(--smoke); }
+  .diff-label{ color:var(--smoke); letter-spacing:.3em; font-size:clamp(.55rem,2.3vw,.68rem); margin-bottom:.9em; }
+  .diffs{ display:flex; gap:clamp(8px,2.5vw,14px); justify-content:center; flex-wrap:wrap; margin-bottom:2.4em; }
+  .diff{
+    font:inherit; font-size:clamp(.68rem,2.8vw,.82rem); letter-spacing:.2em; cursor:pointer;
+    color:var(--smoke); background:transparent; border:1px solid rgba(141,141,141,.4);
+    padding:.85em 1.35em; transition:all .18s ease;
+  }
+  .diff small{ display:block; letter-spacing:.06em; opacity:.6; font-size:.78em; margin-top:.35em; }
+  .diff:hover{ color:var(--paper); border-color:rgba(242,193,78,.5); }
+  .diff.on{ color:var(--ink); background:var(--gold); border-color:var(--gold); box-shadow:0 0 24px rgba(242,193,78,.35); }
+  .btn{
+    font:inherit; cursor:pointer; letter-spacing:.28em; color:var(--gold); background:transparent;
+    border:1px solid var(--gold); padding:1em 2.6em; font-size:clamp(.75rem,3vw,.95rem);
+    position:relative; transition:all .2s ease; text-transform:uppercase;
+  }
+  .btn::before{ content:""; position:absolute; inset:3px; border:1px dashed rgba(242,193,78,.35); pointer-events:none; }
+  .btn:hover{ background:rgba(242,193,78,.12); color:var(--paper); box-shadow:0 0 30px rgba(242,193,78,.25), inset 0 0 18px rgba(242,193,78,.12); }
+  .btn:active{ transform:translateY(1px); }
+  .hint{ margin-top:1.8em; color:rgba(141,141,141,.7); font-size:clamp(.56rem,2.4vw,.68rem); letter-spacing:.16em; }
+
+  /* ---------- the desk / paper ---------- */
+  .desk{ position:relative; margin-top:0; }
+  .desk::before{
+    content:""; position:absolute; left:-6%; right:-6%; bottom:-34px; height:120px; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(60% 100% at 50% 0%, rgba(242,193,78,.10), transparent 70%),
+      linear-gradient(180deg, rgba(30,24,16,.9), rgba(10,8,7,.98));
+    border-top:1px solid rgba(242,193,78,.16);
+    box-shadow:0 -10px 40px rgba(0,0,0,.7) inset;
+  }
+  .deskshadow{
+    position:absolute; left:4%; right:4%; bottom:-18px; height:64px; z-index:1; pointer-events:none;
+    background:radial-gradient(50% 100% at 50% 30%, rgba(0,0,0,.85), transparent 72%);
+    filter:blur(8px);
+    transform-origin:50% 0;
+  }
+  .paper-wrap{ position:relative; z-index:2; display:flex; justify-content:center; }
+  .paper{
+    position:relative; width:100%; max-width:720px; transform:rotate(-.5deg);
+    background:
+      radial-gradient(rgba(18,16,15,.045) 1px, transparent 1.4px),
+      radial-gradient(140% 60% at 50% 0%, rgba(242,193,78,.16), transparent 55%),
+      linear-gradient(180deg, #f0e9d8 0%, var(--paper) 22%, #ded3bb 100%);
+    background-size:5px 5px, auto, auto;
+    color:var(--ink);
+    padding:clamp(16px,4.4vw,40px) clamp(14px,4.6vw,46px) clamp(30px,6vw,54px);
+    box-shadow:0 18px 40px rgba(0,0,0,.75), 0 2px 0 rgba(0,0,0,.6), inset 0 0 60px rgba(120,100,60,.10);
+    border-radius:1px;
+    cursor:text;
+    min-height:220px;
+  }
+  .paper::after{ /* fold crease */
+    content:""; position:absolute; left:0; right:0; top:52%; height:1px;
+    background:linear-gradient(90deg, transparent, rgba(90,75,45,.22) 15%, rgba(90,75,45,.22) 85%, transparent);
+    box-shadow:0 1px 0 rgba(255,255,255,.35);
+    pointer-events:none;
+  }
+  .stain{ position:absolute; border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle, rgba(120,90,40,.13), rgba(120,90,40,.05) 55%, transparent 70%); }
+  .stain.s1{ width:90px; height:70px; right:6%; top:8%; }
+  .stain.s2{ width:56px; height:44px; left:4%; bottom:12%; }
+  .sheet-head{
+    display:flex; justify-content:space-between; gap:1em; align-items:baseline; flex-wrap:wrap;
+    border-bottom:2px solid rgba(18,16,15,.55); padding-bottom:.5em; margin-bottom:1.1em;
+    font-size:clamp(.55rem,2.4vw,.72rem); letter-spacing:.22em; color:rgba(18,16,15,.68);
+  }
+  .sheet-head .no{ color:var(--ink); font-weight:700; }
+  .sheet-head .stmp{ border:1px solid rgba(18,16,15,.4); padding:.2em .6em; letter-spacing:.3em; transform:rotate(-1deg); }
+  .lines{ position:relative; }
+  .line{
+    white-space:pre-wrap; word-break:normal; overflow-wrap:anywhere;
+    font-size:var(--fs); line-height:2.05; letter-spacing:.045em;
+    position:relative;
+  }
+  .ch{ position:relative; color:rgba(18,16,15,.30); transition:color .09s linear; }
+  .ch.ok{ color:var(--ink); text-shadow:0 0 .4px rgba(18,16,15,.9); }
+  .ch.bad{
+    color:rgba(18,16,15,.85); filter:blur(.8px);
+    animation:jolt .22s steps(2);
+  }
+  @keyframes jolt{ 0%{transform:translate(0,0)} 25%{transform:translate(-1.5px,1px)} 75%{transform:translate(1.5px,-1px)} 100%{transform:translate(0,0)} }
+  .ch.cur{ color:rgba(18,16,15,.45); }
+  .ch.cur::before{
+    content:""; position:absolute; left:-.06em; right:-.06em; bottom:.02em; height:.09em;
+    background:var(--gold); box-shadow:0 0 8px 1px rgba(242,193,78,.8);
+    animation:blink 1s steps(2) infinite;
+  }
+  @keyframes blink{ 50%{ opacity:.15; } }
+  .ch .sm{
+    position:absolute; left:50%; top:42%; width:1.7em; height:1.35em; z-index:-1; pointer-events:none;
+    transform:translate(-50%,-50%) rotate(var(--rot,0deg)) scale(var(--sx,1));
+    background:
+      radial-gradient(45% 42% at 42% 45%, rgba(18,16,15,.92), rgba(18,16,15,.5) 52%, transparent 74%),
+      radial-gradient(30% 26% at 66% 62%, rgba(18,16,15,.8), transparent 72%),
+      radial-gradient(24% 30% at 30% 70%, rgba(18,16,15,.6), transparent 70%);
+    filter:blur(2.2px);
+    opacity:var(--sm,0);
+    transition:opacity .25s ease;
+    border-radius:48% 52% 55% 45% / 55% 48% 52% 45%;
+  }
+  .stamp{
+    position:absolute; right:clamp(2px,3vw,26px); top:50%; z-index:3; pointer-events:none;
+    font-size:clamp(.85rem,4vw,1.5rem); letter-spacing:.28em; font-weight:700;
+    color:rgba(18,16,15,.78); border:.16em double rgba(18,16,15,.7); outline:.06em solid rgba(18,16,15,.35); outline-offset:.12em;
+    padding:.12em .5em .1em;
+    transform:translateY(-50%) rotate(-9deg) scale(2.6);
+    opacity:0;
+  }
+  .line.filed .stamp{ animation:slam .34s cubic-bezier(.2,1.4,.4,1) forwards; }
+  @keyframes slam{ to{ opacity:.92; transform:translateY(-50%) rotate(-9deg) scale(1); } }
+  .paper.hit{ animation:shudder .3s ease; }
+  @keyframes shudder{ 0%{transform:rotate(-.5deg) translate(0,0)} 30%{transform:rotate(-.6deg) translate(-3px,2px)} 70%{transform:rotate(-.4deg) translate(2px,-1px)} 100%{transform:rotate(-.5deg) translate(0,0)} }
+  .flicker .cone{ animation:flick .62s steps(1) 1; }
+  .flicker .bulb{ animation:flickb .62s steps(1) 1; }
+  @keyframes flick{
+    0%{opacity:.25} 12%{opacity:1} 20%{opacity:.15} 30%{opacity:.9} 42%{opacity:.3}
+    55%{opacity:1} 68%{opacity:.45} 80%{opacity:.95} 100%{opacity:1}
+  }
+  @keyframes flickb{
+    0%{opacity:.2} 15%{opacity:1} 24%{opacity:.1} 34%{opacity:.85} 50%{opacity:.2}
+    62%{opacity:1} 74%{opacity:.35} 88%{opacity:.9} 100%{opacity:1}
+  }
+  .breathe .deskshadow{ animation:breathe 1.05s ease-out 1; }
+  @keyframes breathe{
+    0%{ transform:scale(1,1); opacity:1; } 30%{ transform:scale(1.12,.72); opacity:.55; }
+    65%{ transform:scale(.94,1.18); opacity:1; } 100%{ transform:scale(1,1); opacity:1; }
+  }
+  /* ghost field so mobile keyboards appear */
+  #ghost{ position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; border:0; padding:0;
+    background:transparent; color:transparent; z-index:-1; }
+
+  /* ---------- closed case ---------- */
+  .closed{ text-align:center; }
+  .closed .kicker{ color:var(--gold); opacity:.85; }
+  .verdict{
+    font-size:clamp(1.6rem,.8rem + 6.4vw,3.4rem); letter-spacing:.14em; color:var(--paper);
+    text-shadow:0 0 30px rgba(242,193,78,.25);
+  }
+  .seal{
+    display:inline-block; margin:1.2em 0 .4em; padding:.5em 1.4em; transform:rotate(-3deg);
+    border:.18em double rgba(242,193,78,.75); color:var(--gold);
+    letter-spacing:.3em; font-size:clamp(.72rem,3.2vw,1rem);
+    box-shadow:0 0 26px rgba(242,193,78,.18);
+  }
+  .stats{ display:flex; justify-content:center; gap:clamp(14px,5vw,44px); margin:1.8em 0 1.4em; flex-wrap:wrap; }
+  .stats div{ color:var(--smoke); font-size:clamp(.56rem,2.4vw,.7rem); letter-spacing:.22em; }
+  .stats b{ display:block; margin-top:.5em; font-size:clamp(1.2rem,6vw,2rem); color:var(--paper); letter-spacing:.04em; font-weight:400; }
+  .reward{
+    max-width:46ch; margin:0 auto 2.4em; padding:1.1em 1.2em; color:var(--paper);
+    background:rgba(234,226,207,.05); border:1px solid rgba(234,226,207,.16);
+    font-size:clamp(.74rem,3vw,.92rem); line-height:1.7;
+  }
+  .reward em{ display:block; color:var(--gold); font-style:normal; letter-spacing:.3em; font-size:.68em; margin-bottom:.8em; opacity:.8; }
+  .actions{ display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<div class="room" id="room">
+  <div class="wall"></div>
+  <div class="cone" id="cone"></div>
+  <div class="smoke"><i></i><i></i><i></i></div>
+  <div class="lamp"><div class="cord"></div><div class="shade"></div><div class="bulb"></div></div>
+  <div class="vignette"></div>
+  <div class="grain"></div>
+
+  <header class="hud" id="hud">
+    <div class="case">CASE&nbsp;№&nbsp;<b id="hudCase">01</b> — NIGHT DESK</div>
+    <div class="row"><span>WPM</span><b id="hudWpm">0</b></div>
+    <div class="row"><span>ACCURACY</span><b id="hudAcc" class="acc">100%</b></div>
+    <div class="row"><span>SMUDGES</span><b id="hudSmudge">0</b></div>
+  </header>
+
+  <main>
+    <div class="stage">
+
+      <!-- START -->
+      <section class="start-card" id="screenStart">
+        <div class="kicker">HOMICIDE &middot; GRAVEYARD SHIFT &middot; 3RD PRECINCT</div>
+        <h1 class="title">NIGHT<em>DESK</em></h1>
+        <div class="rule"></div>
+        <p class="tagline">A case lands on your desk under the lamp. Retype it clean. Every slip
+          <b>smudges the ink</b> and makes the bulb stutter. File it before the night does.</p>
+        <div class="diff-label">CHOOSE YOUR BURDEN — QUOTE LENGTH</div>
+        <div class="diffs" id="diffs">
+          <button class="diff" data-n="2">SHORT<small>2 LINES</small></button>
+          <button class="diff on" data-n="3">STANDARD<small>3 LINES</small></button>
+          <button class="diff" data-n="5">LONG<small>5 LINES</small></button>
+        </div>
+        <button class="btn" id="btnStart">Take the case</button>
+        <div class="hint">TYPE TO CLEAR CHARACTERS &middot; BACKSPACE TO FIX THE SMUDGE &middot; ESC TO ABANDON</div>
+      </section>
+
+      <!-- GAME -->
+      <section class="desk hidden" id="screenGame">
+        <div class="deskshadow"></div>
+        <div class="paper-wrap">
+          <div class="paper" id="paper">
+            <div class="stain s1"></div><div class="stain s2"></div>
+            <div class="sheet-head">
+              <span class="no" id="sheetNo">CASE № 01</span>
+              <span id="sheetTitle">THE MALTESE LEDGER</span>
+              <span class="stmp">CONFIDENTIAL</span>
+            </div>
+            <div class="lines" id="lines"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CLOSED -->
+      <section class="closed hidden" id="screenClosed">
+        <div class="kicker">THE DESK IS CLEAR — FOR NOW</div>
+        <h2 class="verdict">CASE CLOSED</h2>
+        <div class="seal" id="seal">FILED</div>
+        <div class="stats">
+          <div>WORDS / MIN<b id="oWpm">0</b></div>
+          <div>ACCURACY<b id="oAcc">0%</b></div>
+          <div>SMUDGES<b id="oSmudge">0</b></div>
+          <div>TIME<b id="oTime">0s</b></div>
+        </div>
+        <div class="reward"><em>EVIDENCE LOCKER — REWARD ISSUED</em><span id="oReward"></span></div>
+        <div class="actions">
+          <button class="btn" id="btnNext">Next case</button>
+          <button class="btn" id="btnMenu" style="border-color:rgba(141,141,141,.6);color:var(--smoke)">Back to the desk</button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+  <input id="ghost" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1">
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var CASES = [
+    { t:"THE MALTESE LEDGER", lines:[
+      "The client arrived at two, wet with rain and cheap lies.",
+      "Her name was Vera, and the city had already used it up.",
+      "I poured two fingers and asked her to skip the honest part.",
+      "The ledger was missing a page and a man named Eddie Kral.",
+      "She paid in cash that smelled like a river and a gun." ]},
+    { t:"MIDNIGHT AT PIER NINE", lines:[
+      "Pier nine smelled of diesel, salt, and decisions made too late.",
+      "The steward had drowned holding somebody else's suitcase.",
+      "Inside: forty thousand dollars and a photograph of me.",
+      "The tide would take the evidence by six if I said nothing.",
+      "I said nothing. I have never been paid for being honest." ]},
+    { t:"THE LONG GOODBYE, AGAIN", lines:[
+      "Max wore a white suit in a town that keeps its dirt.",
+      "He smiled like a man reading his own obituary aloud.",
+      "The bartender remembered three names and forgot none.",
+      "Somewhere a saxophone was arguing politely with the rain.",
+      "I let him walk. Walking is the part that always comes back." ]},
+    { t:"COLD CASE, WARMER COFFEE", lines:[
+      "The report said suicide; the knots said a sailor's bowline.",
+      "Nobody ties a noose that neat unless they mean to help.",
+      "My coffee went cold around the same time the witness did.",
+      "I still have the report. It has stopped answering.",
+      "Some files you close. This one keeps a chair pulled out." ]},
+    { t:"THE VANISHING, ROOM 313", lines:[
+      "Room 313 checked out a guest who never checked back in.",
+      "The clerk swore the register lied more politely than he did.",
+      "The window latched from the inside, so do most miracles.",
+      "A heel of a shoe and a ticket to nowhere were the total.",
+      "I left a tip on a nightstand nobody had sat on since." ]},
+    { t:"THE CONFESSION TAX", lines:[
+      "The accountant kept two sets of books and one set of teeth.",
+      "He confessed on a Tuesday, when confessing is cheapest.",
+      "His lawyer billed by the silence and charged for the pause.",
+      "The money moved like water and drowned like a landlord.",
+      "I closed the file; the city sent a fruit basket, bruised." ]},
+    { t:"BLINDS DOWN, LIGHTS UP", lines:[
+      "The blinds came down in forty-eight and never fully came up.",
+      "A trumpet played on the roof for a girl who lived downstairs.",
+      "When the cops knocked, only the pillow remembered him.",
+      "The landlord collected grief as back rent, in advance.",
+      "I still check that roof when the rain starts on its own." ]},
+    { t:"TWO TICKETS TO NOWHERE", lines:[
+      "Two tickets to nowhere, both punched, one used twice.",
+      "The conductor kept a list of ghosts and numbered them.",
+      "He tipped his cap to the fog and the fog tipped back.",
+      "The stationmaster lied with a straight and practiced face.",
+      "I mailed myself the second ticket, in case I return." ]}
+  ];
+
+  var REWARDS = [
+    "One (1) pack of cigarettes, unopened, and a matchbook from a place that no longer exists.",
+    "A tin of coffee, 1947 vintage, classified by the department as 'evidence of optimism'.",
+    "One brass key to a locker at Central Station. The station has been closed since March.",
+    "A bottle of rye, half full, signed by a mayor who denies everything, including the signature.",
+    "Two tickets to a picture nobody will ever screen. Seats 13 and 13.",
+    "A fountain pen that writes only in the past tense. Issued with the best of intentions.",
+    "One fedora, slightly dented, sized for a man who was never found.",
+    "A paystub for eleven nights of work, paid in exposure and one genuine compliment.",
+    "A sealed envelope marked OPEN WHEN RICH. Inside: a map of a room.",
+    "The thanks of the department, printed on good paper, and a bruise in the shape of it."
+  ];
+
+  /* ---------- dom ---------- */
+  var room=document.getElementById('room'),
+      hudCase=document.getElementById('hudCase'), hudWpm=document.getElementById('hudWpm'),
+      hudAcc=document.getElementById('hudAcc'), hudSmudge=document.getElementById('hudSmudge'),
+      sStart=document.getElementById('screenStart'), sGame=document.getElementById('screenGame'),
+      sClosed=document.getElementById('screenClosed'),
+      linesEl=document.getElementById('lines'), paperEl=document.getElementById('paper'),
+      sheetNo=document.getElementById('sheetNo'), sheetTitle=document.getElementById('sheetTitle'),
+      ghost=document.getElementById('ghost'),
+      oWpm=document.getElementById('oWpm'), oAcc=document.getElementById('oAcc'),
+      oSmudge=document.getElementById('oSmudge'), oTime=document.getElementById('oTime'),
+      oReward=document.getElementById('oReward'), sealEl=document.getElementById('seal');
+
+  var state={
+    screen:'start', lines:[], chars:[], pos:0,
+    good:0, bad:0, smudges:0, startAt:0, caseNo:0,
+    difficulty:3, done:false, timer:null, lastReward:-1
+  };
+
+  /* ---------- audio (synth only, no files) ---------- */
+  var AC=null;
+  function audio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC=null; } } if(AC&&AC.state==='suspended'){ AC.resume(); } return AC; }
+  function noiseBuf(ctx,dur){
+    var n=Math.floor(ctx.sampleRate*dur), b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0);
+    for(var i=0;i<n;i++){ d[i]=(Math.random()*2-1)*(1-i/n); }
+    return b;
+  }
+  function tone(freq,dur,type,gain,slideTo){
+    var ctx=audio(); if(!ctx) return;
+    var o=ctx.createOscillator(), g=ctx.createGain(), t=ctx.currentTime;
+    o.type=type||'sine'; o.frequency.setValueAtTime(freq,t);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo), t+dur);
+    g.gain.setValueAtTime(gain||.08,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+dur+.02);
+  }
+  function hiss(dur,freq,gain){
+    var ctx=audio(); if(!ctx) return;
+    var s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain(), t=ctx.currentTime;
+    s.buffer=noiseBuf(ctx,dur); f.type='lowpass'; f.frequency.value=freq||900;
+    g.gain.setValueAtTime(gain||.05,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t);
+  }
+  var sndClack=function(){ tone(1700+Math.random()*500,.03,'square',.012); hiss(.03,2600,.02); };
+  var sndBad=function(){ tone(95,.28,'triangle',.10,55); hiss(.2,320,.07); };
+  var sndThunk=function(){ tone(140,.22,'sine',.16,42); hiss(.16,500,.10); setTimeout(function(){ tone(70,.18,'sine',.1,40); },60); };
+
+  /* ---------- flicker / breathe ---------- */
+  var flickTimer=null, breatheTimer=null;
+  function flicker(){
+    room.classList.remove('flicker'); void room.offsetWidth; room.classList.add('flicker');
+    clearTimeout(flickTimer);
+    flickTimer=setTimeout(function(){ room.classList.remove('flicker'); },700);
+  }
+  function breathe(){
+    room.classList.remove('breathe'); void room.offsetWidth; room.classList.add('breathe');
+    clearTimeout(breatheTimer);
+    breatheTimer=setTimeout(function(){ room.classList.remove('breathe'); },1150);
+  }
+  function shudder(){ paperEl.classList.remove('hit'); void paperEl.offsetWidth; paperEl.classList.add('hit');
+    setTimeout(function(){ paperEl.classList.remove('hit'); },320); }
+
+  /* ---------- build a case ---------- */
+  function pickCase(){
+    var i;
+    do{ i=Math.floor(Math.random()*CASES.length); } while(CASES.length>1 && i===state.lastCaseIdx);
+    state.lastCaseIdx=i; return CASES[i];
+  }
+
+  function loadCase(){
+    var c=pickCase();
+    state.caseNo++; state.pos=0; state.good=0; state.bad=0; state.smudges=0;
+    state.startAt=0; state.done=false;
+    state.lines=[]; state.chars=[];
+
+    sheetNo.textContent='CASE № '+pad(state.caseNo);
+    sheetTitle.textContent=c.t;
+    hudCase.textContent=pad(state.caseNo);
+    linesEl.innerHTML='';
+
+    var picked=c.lines.slice(0, state.difficulty);
+    picked.forEach(function(text,li){
+      var le=document.createElement('div'); le.className='line';
+      var spans=[];
+      for(var i=0;i<text.length;i++){
+        var s=document.createElement('span'); s.className='ch';
+        s.textContent=text.charAt(i);
+        var sm=document.createElement('span'); sm.className='sm';
+        sm.style.setProperty('--sm',0);
+        s.appendChild(sm);
+        s._ch=text.charAt(i); s._sm=0; s._smEl=sm;
+        le.appendChild(s); spans.push(s); state.chars.push(s);
+      }
+      var st=document.createElement('div'); st.className='stamp'; st.textContent='FILED';
+      le.appendChild(st);
+      linesEl.appendChild(le);
+      state.lines.push({ el:le, spans:spans, start:state.chars.length-spans.length,
+                         end:state.chars.length-1, filed:false });
+    });
+    setCaret();
+    updateHud();
+  }
+  function pad(n){ return (n<10?'0':'')+n; }
+
+  function setCaret(){
+    for(var i=0;i<state.chars.length;i++) state.chars[i].classList.remove('cur');
+    if(state.pos<state.chars.length) state.chars[state.pos].classList.add('cur');
+  }
+
+  /* ---------- stats ---------- */
+  function elapsedSec(){ return state.startAt ? (Date.now()-state.startAt)/1000 : 0; }
+  function wpmNow(){
+    var t=elapsedSec(); if(t<1) return 0;
+    return Math.max(0, Math.round((state.good/5)/(t/60)));
+  }
+  function accNow(){
+    var tot=state.good+state.bad; if(!tot) return 100;
+    return Math.max(0, Math.round(state.good/tot*100));
+  }
+  function updateHud(){
+    hudWpm.textContent=wpmNow();
+    var a=accNow(); hudAcc.textContent=a+'%';
+    hudAcc.classList.toggle('warn', a<90);
+    hudSmudge.textContent=state.smudges;
+  }
+
+  /* ---------- typing ---------- */
+  function typeChar(ch){
+    if(state.done) return;
+    if(!state.startAt){ state.startAt=Date.now();
+      state.timer=setInterval(updateHud,250); }
+    var cur=state.chars[state.pos];
+    if(!cur) return;
+    if(ch===cur._ch){
+      cur.classList.remove('bad'); cur.classList.add('ok');
+      state.good++; state.pos++; setCaret();
+      sndClack();
+      var L=lineAt(state.pos-1);
+      if(L && state.pos-1===L.end && !L.filed) fileLine(L);
+      if(state.pos>=state.chars.length) finish();
+    }else{
+      cur.classList.add('bad');
+      cur._sm=Math.min(1, cur._sm+0.6);
+      cur._smEl.style.setProperty('--sm', cur._sm.toFixed(2));
+      cur._smEl.style.setProperty('--rot', (Math.random()*120-60).toFixed(0)+'deg');
+      cur._smEl.style.setProperty('--sx', (0.8+Math.random()*0.7).toFixed(2));
+      state.bad++; state.smudges++;
+      sndBad(); flicker(); breathe(); shudder();
+      /* re-trigger the jolt animation */
+      void cur.offsetWidth; cur.classList.remove('bad'); void cur.offsetWidth; cur.classList.add('bad');
+    }
+    updateHud();
+  }
+  function lineAt(idx){
+    for(var i=0;i<state.lines.length;i++){
+      var L=state.lines[i];
+      if(idx>=L.start && idx<=L.end) return L;
+    }
+    return null;
+  }
+  function backspace(){
+    if(state.done || state.pos<=0) return;
+    state.pos--;
+    var c=state.chars[state.pos];
+    c.classList.remove('ok','bad');
+    if(c._sm>0){                       /* fixing partially removes the smudge */
+      c._sm=Math.max(0, c._sm-0.6);
+      c._smEl.style.setProperty('--sm', c._sm.toFixed(2));
+      tone(220,.08,'sine',.03);
+    }
+    var L=lineAt(state.pos);
+    if(L && L.filed){ L.filed=false; L.el.classList.remove('filed'); }
+    setCaret(); updateHud();
+  }
+  function fileLine(L){
+    L.filed=true; L.el.classList.add('filed');
+    sndThunk(); breathe();
+  }
+  function finish(){
+    state.done=true;
+    clearInterval(state.timer);
+    var secs=Math.max(1, Math.round(elapsedSec()));
+    setTimeout(function(){
+      show('closed');
+      oWpm.textContent=wpmNow();
+      oAcc.textContent=accNow()+'%';
+      oSmudge.textContent=state.smudges;
+      oTime.textContent=secs+'s';
+      var r; do{ r=Math.floor(Math.random()*REWARDS.length); } while(r===state.lastReward && REWARDS.length>1);
+      state.lastReward=r; oReward.textContent=REWARDS[r];
+      sealEl.style.transform='translateY(0) rotate(-3deg) scale(2.4)'; sealEl.style.opacity='0';
+      requestAnimationFrame(function(){
+        sealEl.style.transition='transform .34s cubic-bezier(.2,1.4,.4,1), opacity .34s ease';
+        sealEl.style.transform='rotate(-3deg) scale(1)'; sealEl.style.opacity='1';
+      });
+      sndThunk(); setTimeout(sndThunk,140);
+    }, 950);
+  }
+
+  /* ---------- screens ---------- */
+  function show(which){
+    state.screen=which;
+    sStart.classList.toggle('hidden', which!=='start');
+    sGame.classList.toggle('hidden', which!=='game');
+    sClosed.classList.toggle('hidden', which!=='closed');
+    if(which==='game'){ ghost.focus({preventScroll:true}); }
+    window.scrollTo(0,0);
+  }
+  function begin(){
+    audio();
+    clearInterval(state.timer);
+    loadCase();
+    show('game');
+  }
+
+  /* ---------- input ---------- */
+  document.addEventListener('keydown', function(e){
+    if(e.ctrlKey||e.metaKey||e.altKey) return;
+    if(state.screen==='start'){
+      if(e.key==='Enter'){ e.preventDefault(); begin(); }
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        var btns=[].slice.call(document.querySelectorAll('.diff')),
+            cur=btns.findIndex(function(b){return b.classList.contains('on');});
+        var nx=cur + (e.key==='ArrowRight'?1:-1);
+        if(nx<0) nx=btns.length-1; if(nx>=btns.length) nx=0;
+        setDiff(btns[nx]);
+      }
+      return;
+    }
+    if(state.screen==='closed'){
+      if(e.key==='Enter'||e.key===' '){ e.preventDefault(); begin(); }
+      if(e.key==='Escape'){ show('start'); }
+      return;
+    }
+    /* game */
+    if(e.key==='Backspace'){ e.preventDefault(); backspace(); return; }
+    if(e.key==='Escape'){ e.preventDefault(); clearInterval(state.timer); show('start'); return; }
+    if(e.key==='Tab'){ e.preventDefault(); return; }
+    if(e.key.length===1){ e.preventDefault(); typeChar(e.key); }
+  });
+  ghost.addEventListener('input', function(){ ghost.value=''; });
+  paperEl.addEventListener('pointerdown', function(){ ghost.focus({preventScroll:true}); });
+  sGame.addEventListener('pointerdown', function(){ if(state.screen==='game') ghost.focus({preventScroll:true}); });
+
+  /* ---------- buttons ---------- */
+  function setDiff(b){
+    [].forEach.call(document.querySelectorAll('.diff'), function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    state.difficulty=parseInt(b.dataset.n,10);
+    tone(660,.05,'square',.02);
+  }
+  document.getElementById('diffs').addEventListener('click', function(e){
+    var b=e.target.closest('.diff'); if(b){ audio(); setDiff(b); }
+  });
+  document.getElementById('btnStart').addEventListener('click', begin);
+  document.getElementById('btnNext').addEventListener('click', begin);
+  document.getElementById('btnMenu').addEventListener('click', function(){ show('start'); });
+
+  show('start');
+})();
+</script>
+</body>
+</html>

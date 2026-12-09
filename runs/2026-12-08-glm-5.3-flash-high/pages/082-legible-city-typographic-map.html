@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Legible City — a walker's map</title>
+<style>
+:root{
+  --paper:#F4F1E8;--ink:#2E2C28;--water:#3E6C8E;--park:#4E7E46;--route:#C44536;--dist:#8E8A80;
+  --sans:"Archivo Narrow","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --serif:Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);overscroll-behavior:none}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.dragging{cursor:grabbing}
+svg text{user-select:none}
+
+.casing{fill:none;stroke:var(--ink);stroke-opacity:0;stroke-width:3.2px;transition:stroke-opacity .18s}
+.street:hover .casing{stroke-opacity:.28}
+.hit{fill:none;stroke:#000;stroke-opacity:0;stroke-width:16px;pointer-events:stroke}
+.stext{font-family:var(--sans);fill:var(--ink);letter-spacing:.4px;paint-order:stroke;stroke:var(--paper);stroke-width:.8px;transition:stroke-width .15s;pointer-events:none}
+.street:hover .stext{stroke-width:2.6px;font-weight:800}
+
+.wash{fill:none;stroke:var(--water);pointer-events:none}
+.riverName{font-family:var(--serif);font-style:italic;font-size:26px;letter-spacing:1px;fill:var(--water);opacity:.85;pointer-events:none}
+.riverCur{font-size:15px;fill:var(--water);opacity:.38;pointer-events:none}
+
+.parkWash{fill:var(--park);opacity:.06;pointer-events:none}
+.parkWord{font-family:var(--sans);font-size:12px;letter-spacing:1.5px;fill:var(--park);opacity:.55;pointer-events:none}
+.parkName{font-family:var(--serif);font-style:italic;fill:#3E7648;pointer-events:none}
+
+.cloudWord{font-family:var(--sans);fill:var(--ink);pointer-events:none}
+.cloudWord.serif{font-family:var(--serif);font-style:italic}
+.districtLabel{font-family:var(--sans);font-weight:700;fill:var(--dist);letter-spacing:4px;pointer-events:none}
+
+.note{font-family:var(--serif);font-style:italic;font-size:12.5px;fill:#6B675E;opacity:.85;pointer-events:none}
+.wall{fill:none;stroke:var(--dist);stroke-width:2px;stroke-dasharray:5px 5px;opacity:.55;pointer-events:none}
+.wallLabel{font-family:var(--sans);font-size:12px;letter-spacing:2.5px;fill:var(--dist);pointer-events:none}
+.bridge{stroke:var(--ink);stroke-width:2.2px;opacity:.75;pointer-events:none}
+
+#routes{pointer-events:none}
+#routeGhost{stroke:var(--route);stroke-width:2.4px;stroke-dasharray:5px 8px;stroke-linecap:round;opacity:0;transition:opacity .9s;pointer-events:none}
+#routeGhost.show{opacity:.55}
+#routeSolid{stroke:var(--route);stroke-width:3.6px;stroke-linecap:round;opacity:.95;pointer-events:none}
+.wdot{fill:var(--route);stroke:var(--paper);stroke-width:1.6px}
+.wpulse{fill:none;stroke:var(--route);stroke-width:2px;transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.5);opacity:.9}70%{transform:scale(2);opacity:0}100%{transform:scale(2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.wpulse{animation:none;opacity:.4}}
+
+.stopMarker{cursor:pointer}
+.stopMarker circle{fill:var(--paper);stroke:var(--route);stroke-width:2px;transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.stopMarker:hover circle{transform:scale(1.18)}
+.stopMarker text{font-family:var(--mono);font-size:11px;font-weight:700;fill:var(--route);text-anchor:middle;pointer-events:none}
+.stopMarker.active circle{fill:var(--route)}
+.stopMarker.active text{fill:var(--paper)}
+
+#titleblock{position:absolute;top:14px;left:14px;pointer-events:none;padding:10px 14px;background:rgba(244,241,232,.9);border:1px solid rgba(46,44,40,.28);box-shadow:2px 3px 0 rgba(46,44,40,.08)}
+#titleblock h1{margin:0;font-family:var(--sans);font-weight:700;font-size:19px;letter-spacing:3px;color:var(--ink)}
+#titleblock p{margin:3px 0 0;font-family:var(--serif);font-style:italic;font-size:12px;color:#6B675E}
+
+#zoomer{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px}
+#zoomer button{width:36px;height:36px;font:700 17px var(--sans);color:var(--ink);background:rgba(244,241,232,.92);border:1px solid rgba(46,44,40,.35);cursor:pointer;border-radius:2px}
+#zoomer button:hover{background:var(--ink);color:var(--paper)}
+
+#legend{position:absolute;left:14px;bottom:14px;pointer-events:none;padding:10px 12px 12px;width:212px;background:rgba(244,241,232,.9);border:1px solid rgba(46,44,40,.28)}
+#legend .ltitle{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:#6B675E;border-bottom:1px solid rgba(46,44,40,.2);padding-bottom:4px;margin-bottom:6px}
+.lrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:10.5px;color:#6B675E;margin:3px 0}
+.lg{font-size:12px;color:var(--ink);white-space:nowrap}
+.lgriver{font-family:var(--serif);font-style:italic;color:var(--water)}
+.lgpark{color:var(--park)}
+.lgdist{color:var(--dist);letter-spacing:2px;font-size:10px}
+.lgroute{width:38px;border-top:2px dashed var(--route);align-self:center}
+#scale{margin-top:8px;font-family:var(--mono)}
+#scaleText{font-size:10px;color:var(--ink)}
+#scaleLine{height:6px;border-bottom:1.5px solid var(--ink);border-left:1.5px solid var(--ink);border-right:1.5px solid var(--ink);margin-top:2px;width:90px;transition:width .15s}
+#north{position:absolute;top:9px;right:10px;font-family:var(--mono);font-size:11px;color:var(--ink)}
+
+#tour{position:absolute;top:14px;right:14px;width:272px;max-height:calc(100% - 28px);overflow:auto;background:rgba(244,241,232,.94);border:1px solid rgba(46,44,40,.3);box-shadow:3px 4px 0 rgba(46,44,40,.08)}
+#tourHead{padding:10px 12px;border-bottom:1px solid rgba(46,44,40,.2)}
+.tourKicker{display:block;font-family:var(--sans);font-weight:700;font-size:10px;letter-spacing:2.5px;color:var(--route)}
+#tourCur{display:block;font-family:var(--serif);font-style:italic;font-size:13px;color:var(--ink);margin-top:2px}
+#tourList{list-style:none;margin:0;padding:0}
+#tourList li{display:flex;gap:10px;padding:10px 12px;cursor:pointer;border-left:3px solid transparent;border-bottom:1px solid rgba(46,44,40,.12)}
+#tourList li:hover{background:rgba(196,69,54,.07)}
+#tourList li.active{border-left-color:var(--route);background:rgba(196,69,54,.09)}
+.tnum{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--route);border:1px solid var(--route);border-radius:50%;width:20px;height:20px;line-height:18px;text-align:center;flex:none}
+.tbody{min-width:0}
+.tname{display:block;font-family:var(--sans);font-weight:700;font-size:13.5px;letter-spacing:.5px;color:var(--ink)}
+.tsub{display:block;font-family:var(--serif);font-style:italic;font-size:11.5px;color:#6B675E;margin-top:2px}
+
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;font-family:var(--mono);font-size:11px;color:var(--ink);background:rgba(244,241,232,.92);border:1px solid rgba(46,44,40,.3);padding:6px 12px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap;max-width:92vw}
+#hint.show{opacity:1}
+
+@media (max-width:760px){
+  #tour{top:auto;left:0;right:0;bottom:0;width:auto;max-height:52vh;transform:translateY(calc(100% - 52px));transition:transform .35s ease;border-left:none;border-right:none;border-bottom:none}
+  #tour.open{transform:none}
+  #tourHead{cursor:pointer;padding:15px 12px}
+  #titleblock h1{font-size:15px;letter-spacing:2px}
+  #titleblock p{font-size:11px}
+  #legend{width:172px;bottom:62px;padding:8px 10px 10px;transform:scale(.92);transform-origin:bottom left}
+  #zoomer{bottom:62px}
+  #hint{bottom:60px;white-space:normal;text-align:center}
+}
+</style>
+</head>
+<body>
+<svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="A typographic map of an invented city">
+  <defs>
+    <pattern id="dotgrid" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#2E2C28" fill-opacity="0.06"/></pattern>
+    <filter id="grainF" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.22  0 0 0 0 0.19  0 0 0 0.6 0"/></filter>
+  </defs>
+  <rect x="-2000" y="-1600" width="5600" height="4400" fill="#F4F1E8"/>
+  <rect x="-2000" y="-1600" width="5600" height="4400" fill="url(#dotgrid)"/>
+  <g id="parks"></g>
+  <g id="river"></g>
+  <g id="wall"></g>
+  <g id="annotations"></g>
+  <g id="districts"></g>
+  <g id="bridges"></g>
+  <g id="streets"></g>
+  <g id="routes">
+    <path id="routeGhost" fill="none" d=""/>
+    <path id="routeSolid" fill="none" d=""/>
+    <g id="walker" style="display:none">
+      <circle class="wpulse" r="10"/>
+      <circle class="wdot" r="4.6"/>
+    </g>
+  </g>
+  <g id="markers"></g>
+  <rect x="-2000" y="-1600" width="5600" height="4400" filter="url(#grainF)" opacity="0.05" pointer-events="none"/>
+</svg>
+
+<div id="titleblock">
+  <h1>THE LEGIBLE CITY</h1>
+  <p>a walker's map · forty streets · one slow river</p>
+</div>
+
+<div id="legend">
+  <div id="north">N ↑</div>
+  <div class="ltitle">LEGEND</div>
+  <div class="lrow"><span class="lg">Candlewick Street</span><span>street</span></div>
+  <div class="lrow"><span class="lg lgriver">the slow meridian</span><span>water</span></div>
+  <div class="lrow"><span class="lg lgpark">elm · fern · reed</span><span>park</span></div>
+  <div class="lrow"><span class="lg lgdist">FOUNDRY ROWS</span><span>district</span></div>
+  <div class="lrow"><span class="lg lgroute"></span><span>walking route</span></div>
+  <div id="scale"><span id="scaleText">200 m</span><div id="scaleLine"></div></div>
+</div>
+
+<div id="zoomer">
+  <button id="zin" aria-label="Zoom in">+</button>
+  <button id="zout" aria-label="Zoom out">−</button>
+  <button id="zreset" aria-label="Reset view">⌂</button>
+</div>
+
+<aside id="tour">
+  <div id="tourHead">
+    <span class="tourKicker">A WALK IN FIVE STOPS</span>
+    <span id="tourCur">choose a stop</span>
+  </div>
+  <ol id="tourList"></ol>
+</aside>
+
+<div id="hint"></div>
+
+<script>
+(function(){
+'use strict';
+var NS='http://www.w3.org/2000/svg';
+var svg=document.getElementById('map');
+function L(id){return document.getElementById(id);}
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function xlink(tp,u){tp.setAttribute('href',u);tp.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',u);}
+function measure(str,cls){var m=el('text',{class:cls},svg);m.textContent=str;var v=m.getComputedTextLength();m.remove();return v;}
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function ease(k){return k<0.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;}
+var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var RIVER_D='M-40,780 C160,760 300,640 470,665 C620,687 660,790 830,790 C1000,790 1040,640 1200,610 C1340,585 1470,660 1640,650';
+var WALL_D='M150,140 C60,400 70,660 230,880 C245,905 258,925 262,955';
+var defs=document.querySelector('defs');
+el('path',{id:'riverPath',d:RIVER_D,fill:'none'},defs);
+el('path',{id:'wallPath',d:WALL_D,fill:'none'},defs);
+
+var STREETS=[
+ {n:'Chapterhouse Road',d:'M160,84 L1240,84',s:15,w:700},
+ {n:'Vellum Lane',d:'M700,150 L1220,150',s:11.5,w:500},
+ {n:'Avenue of Bells',d:'M330,215 L900,215',s:15,w:700},
+ {n:'Ledger Street',d:'M70,295 L620,295',s:12.5,w:600},
+ {n:'Candlewick Street',d:'M660,295 L1180,295',s:12.5,w:600},
+ {n:'Morse Street',d:'M300,215 L300,645',s:12.5,w:600},
+ {n:'Talbot Street',d:'M540,150 L540,560',s:12.5,w:600},
+ {n:'Cannon Street',d:'M760,215 L760,622',s:12.5,w:600},
+ {n:'Anvil Street',d:'M980,150 L980,560',s:14,w:700},
+ {n:'Iron Gate Row',d:'M1220,150 L1220,560',s:12.5,w:600},
+ {n:'Compass Street',d:'M1100,215 L1100,520',s:11.5,w:500},
+ {n:'Coil Street',d:'M1060,180 C1170,130 1300,140 1350,225 C1400,310 1350,380 1265,375',s:12.5,w:600},
+ {n:'Memoria Walk',d:'M900,110 C950,175 1060,175 1108,118',s:11.5,w:500},
+ {n:'Foundry Rise',d:'M1260,460 L1560,300',s:12.5,w:600},
+ {n:'Starling Avenue',d:'M130,150 L730,745',s:15,w:700,o:[0.3,0.72]},
+ {n:'Saffron Hill',d:'M230,520 C330,470 450,505 555,470',s:11.5,w:500},
+ {n:'Kestrel Way',d:'M115,565 C215,505 260,425 375,405 C465,390 525,435 605,415',s:12.5,w:600},
+ {n:'Windmill Hill Road',d:'M135,645 C300,612 460,645 645,600',s:12.5,w:600},
+ {n:'Ivy Gate Street',d:'M385,420 L385,645',s:11.5,w:500},
+ {n:'Lantern Row',d:'M460,540 L460,805',s:11.5,w:500},
+ {n:'Old Mint Street',d:'M200,620 L200,1075',s:12.5,w:600},
+ {n:'Sluice Street',d:'M95,470 L285,470',s:11.5,w:500},
+ {n:'Quartermile Road',d:'M950,420 L1545,420',s:15,w:700,o:[0.3,0.8]},
+ {n:'Tannery Way',d:'M820,470 C905,505 1005,478 1120,508',s:11.5,w:500},
+ {n:'The Ring',d:'M806,395 a62,62 0 1,0 124,0 a62,62 0 1,0 -124,0',s:11.5,w:500,o:[0.25]},
+ {n:'Meridian Bank',d:'M60,712 C250,678 380,596 500,622 C620,648 660,732 830,736 C1000,740 1030,596 1195,566 C1330,542 1450,610 1600,598',s:12.5,w:600,o:[0.25,0.8]},
+ {n:'Nightingale Street',d:'M1105,545 C1250,565 1400,522 1545,545',s:11.5,w:500},
+ {n:'Wharf Street',d:'M110,832 C300,806 500,848 720,824 C900,806 1060,836 1250,818',s:14,w:700,o:[0.28,0.78]},
+ {n:'Ropewalk',d:'M95,905 C350,872 550,935 800,902 C1000,877 1200,922 1505,892',s:12.5,w:600,o:[0.28,0.8]},
+ {n:'Saltern Road',d:'M150,1060 L905,1060',s:12.5,w:600},
+ {n:'Cinder Lane',d:'M950,1005 L1560,1005',s:12.5,w:600},
+ {n:'Ferry Lane',d:'M1180,655 L1180,1045',s:12.5,w:600},
+ {n:'Barge Street',d:'M1420,600 L1420,905',s:12.5,w:600},
+ {n:'Harrow Street',d:'M1340,755 L1340,985',s:11.5,w:500},
+ {n:'Bellfound Lane',d:'M1295,700 L1295,880',s:11.5,w:500},
+ {n:'Gullwing Road',d:'M905,945 L1565,565',s:14,w:700},
+ {n:'Dray Street',d:'M645,718 L645,925',s:11.5,w:500},
+ {n:'Saltmarket High Street',d:'M300,775 C390,795 440,870 430,955',s:14,w:700},
+ {n:'Quay Steps',d:'M540,790 C555,825 570,855 590,885',s:11,w:500},
+ {n:'Brick Kiln Road',d:'M60,1170 L700,1170',s:12.5,w:600}
+];
+
+var DISTRICTS=[
+ {n:'KESTREL HEIGHTS',x:300,y:470,rx:128,ry:92,words:['gorse','chalk','windmill','rookery','orchard','cloister','bells','steep lanes','thorn','hawk']},
+ {n:'BRASSWORK',x:745,y:250,rx:145,ry:82,words:['boilers','valves','copper','steam','gaslight','stampings','pipes','furnace','whistle','brass'],labelBelow:true},
+ {n:'FOUNDRY ROWS',x:1245,y:305,rx:135,ry:88,words:['ingots','coke','cranes','moulds','slag','hammers','iron','nightshift','anvil','sparks']},
+ {n:'SALTMARKET',x:400,y:935,rx:125,ry:88,words:['herring','brine','barrels','nets','tide','whelks','smoke','kippers','gulls','rope'],lx:238,ly:935,rot:-90},
+ {n:'THE QUARTERMILE',x:1000,y:852,rx:150,ry:82,words:['chainmen','trig points','scales','warehouses','drays','ledgers','tiles','crates','ink','measures'],labelBelow:true},
+ {n:'OLD MERIDIAN',x:1360,y:782,rx:130,ry:82,words:['customs','quays','charts','tea','captains','mirrors','ferry','salt','harbour','bells']}
+];
+
+var PARKS=[
+ {n:'Heronfield',x:180,y:180,rx:95,ry:66,rows:4,fs:20,words:['elm','fern','reed','mallow','thorn','moss','nettle','vetch','bramble','sedge']},
+ {n:'the Nightingale Slopes',x:1500,y:140,rx:78,ry:88,rows:5,fs:14,words:['ash','ivy','hawk','broom','slope','beech','stonechat','bracken']},
+ {n:'Cinder Green',x:800,y:1112,rx:170,ry:24,rows:3,fs:16,words:['grass','clover','knotgrass','poppies','wireweed']}
+];
+
+var TOUR=[
+ {n:'The Bellfoundry Gates',sub:'Brasswork — where the quarter-bells were tuned',x:980,y:205,h:260,route:'M930,395 C952,368 966,332 980,300 L980,218'},
+ {n:'Heronfield Pond',sub:'reeds, rooks and quiet water',x:190,y:232,h:300,route:'M300,295 C266,286 234,266 210,246 L192,234'},
+ {n:'Saltmarket High Cross',sub:'the old fish market keeps its cross',x:428,y:938,h:300,route:'M470,836 C452,858 438,888 432,916 L428,936'},
+ {n:'The Coil',sub:'Foundry Rows — a street that folds',x:1328,y:200,h:300,route:'M1220,252 C1248,236 1282,220 1310,208 L1326,202'},
+ {n:'Old Meridian Quay',sub:'where the slow meridian turns seaward',x:1420,y:668,h:280,route:'M1420,888 L1420,680'}
+];
+
+var BRIDGES=[[200,718],[455,668],[645,735],[1180,615],[1420,624],[1452,632,-30]];
+
+var NOTES=[
+ [930,552,'the river keeps its own time'],
+ [118,332,'the wall was never finished'],
+ [1310,468,'the postman refuses the Coil'],
+ [470,1115,'at low tide the mud smells of iodine']
+];
+
+function buildParks(){
+ var g=L('parks');
+ PARKS.forEach(function(p,pi){
+  el('ellipse',{cx:p.x,cy:p.y,rx:p.rx*1.08,ry:p.ry*1.3,class:'parkWash'},g);
+  var unit=p.words.join('\u00A0·\u00A0')+'\u00A0·\u00A0';
+  var per=measure(unit,'parkWord');
+  for(var j=0;j<p.rows;j++){
+   var y=p.y+(j-(p.rows-1)/2)*(p.ry*0.62);
+   var wv=(j%2?-7:7);
+   var d='M '+(p.x-p.rx*0.95)+' '+y+' q '+(p.rx*0.5)+' '+wv+' '+(p.rx*0.95)+' 0 q '+(p.rx*0.5)+' '+(-wv)+' '+(p.rx*0.95)+' 0';
+   var pid='pk'+pi+'_'+j;
+   var rp=el('path',{id:pid,d:d,fill:'none'},g);
+   var cnt=Math.ceil(rp.getTotalLength()/per)+1;
+   var t=el('text',{class:'parkWord'},g);
+   var tp=el('textPath',{startOffset:'0'},t);
+   xlink(tp,'#'+pid);
+   tp.textContent=unit.repeat(cnt);
+  }
+  var nm=el('text',{class:'parkName',x:p.x,y:p.y+5,'text-anchor':'middle','font-size':p.fs},g);
+  nm.textContent=p.n;
+ });
+}
+
+function buildRiver(){
+ var g=L('river');
+ el('path',{d:RIVER_D,class:'wash','stroke-width':34,opacity:.08},g);
+ el('path',{d:RIVER_D,class:'wash','stroke-width':15,opacity:.07},g);
+ var riverLen=L('riverPath').getTotalLength();
+ var u1='the slow meridian\u00A0·\u00A0';
+ per1=measure(u1,'riverName');
+ var t1=el('text',{class:'riverName'},g);
+ riverTp1=el('textPath',{startOffset:'0'},t1);
+ xlink(riverTp1,'#riverPath');
+ riverTp1.textContent=u1.repeat(Math.ceil(riverLen/per1)+2);
+ var u2='≈\u00A0\u00A0';
+ per2=measure(u2,'riverCur');
+ var t2=el('text',{class:'riverCur',transform:'translate(0 17)'},g);
+ riverTp2=el('textPath',{startOffset:'0'},t2);
+ xlink(riverTp2,'#riverPath');
+ riverTp2.textContent=u2.repeat(Math.ceil(riverLen/per2)+2);
+ if(RM){riverTp1.setAttribute('startOffset','40');riverTp2.setAttribute('startOffset','120');}
+}
+
+function buildWall(){
+ var g=L('wall');
+ el('path',{d:WALL_D,class:'wall'},g);
+ var t=el('text',{class:'wallLabel'},g);
+ var tp=el('textPath',{startOffset:'30%'},t);
+ xlink(tp,'#wallPath');
+ tp.textContent='the Old Wall';
+}
+
+function buildNotes(){
+ var g=L('annotations');
+ NOTES.forEach(function(a){
+  var t=el('text',{class:'note',x:a[0],y:a[1],'text-anchor':'middle'},g);
+  t.textContent=a[2];
+ });
+}
+
+function buildDistricts(){
+ var g=L('districts');
+ DISTRICTS.forEach(function(d,di){
+  var r=rng(11+di*97);
+  var n=16;
+  for(var k=0;k<n;k++){
+   var rad=d.ry*Math.sqrt((k+0.6)/n)*1.12;
+   var a=k*2.39996+r()*0.9;
+   var x=d.x+Math.cos(a)*rad*1.35+(r()-0.5)*10;
+   var y=d.y+Math.sin(a)*rad*0.95+4+(r()-0.5)*8;
+   var fs=9+((k*5)%4)*2.4+r()*2;
+   var rot=(r()-0.5)*26;
+   var serif=k%3===1;
+   var t=el('text',{class:serif?'cloudWord serif':'cloudWord',x:x.toFixed(1),y:y.toFixed(1),'font-size':fs.toFixed(1),'text-anchor':'middle',opacity:(0.3+r()*0.32).toFixed(2),transform:'rotate('+rot.toFixed(1)+' '+x.toFixed(1)+' '+y.toFixed(1)+')'},g);
+   t.textContent=d.words[k%d.words.length];
+  }
+  var ly=d.labelBelow?d.y+d.ry+26:d.y-d.ry-14;
+  var lx=d.lx||d.x;
+  var lyF=d.ly||ly;
+  var lt=el('text',{class:'districtLabel',x:lx,y:lyF,'text-anchor':'middle','font-size':19},g);
+  if(d.rot)lt.setAttribute('transform','rotate('+d.rot+' '+lx+' '+lyF+')');
+  lt.textContent=d.n;
+ });
+}
+
+function buildBridges(){
+ var g=L('bridges');
+ BRIDGES.forEach(function(b){
+  var bg=el('g',{transform:'translate('+b[0]+' '+b[1]+') rotate('+(b[2]||0)+')'},g);
+  el('line',{x1:-13,y1:-3.4,x2:13,y2:-3.4,class:'bridge'},bg);
+  el('line',{x1:-13,y1:3.4,x2:13,y2:3.4,class:'bridge'},bg);
+ });
+}
+
+function buildStreets(){
+ var g=L('streets');
+ STREETS.forEach(function(s,i){
+  var sg=el('g',{class:'street'},g);
+  el('path',{id:'stp'+i,class:'casing',d:s.d},sg);
+  el('path',{class:'hit',d:s.d},sg);
+  var offs=s.o||[0.5];
+  offs.forEach(function(f){
+   var t=el('text',{class:'stext','font-size':s.s,'font-weight':s.w},sg);
+   var tp=el('textPath',{startOffset:(f*100)+'%','text-anchor':'middle'},t);
+   xlink(tp,'#stp'+i);
+   tp.textContent=s.n;
+  });
+ });
+}
+
+var per1=100,per2=20,riverTp1=null,riverTp2=null;
+var routeGhost=L('routeGhost'),routeSolid=L('routeSolid'),walkG=L('walker');
+var tourEl=L('tour'),tourList=L('tourList'),tourCur=L('tourCur'),hint=L('hint');
+var markersArr=[];
+
+function buildTour(){
+ TOUR.forEach(function(t,i){
+  var li=document.createElement('li');
+  li.innerHTML='<span class="tnum">'+(i+1)+'</span><span class="tbody"><span class="tname">'+t.n+'</span><span class="tsub">'+t.sub+'</span></span>';
+  li.addEventListener('click',function(){goStop(i);});
+  tourList.appendChild(li);
+  var g=el('g',{class:'stopMarker',transform:'translate('+t.x+' '+t.y+')'},L('markers'));
+  el('circle',{r:11},g);
+  var tx=el('text',{dy:4},g);
+  tx.textContent=String(i+1);
+  g.addEventListener('click',function(){if(moved<8)goStop(i);});
+  markersArr.push(g);
+ });
+}
+
+var rect=null,aspect=1;
+function resize(){rect=svg.getBoundingClientRect();aspect=rect.width/Math.max(1,rect.height);}
+window.addEventListener('resize',resize);
+
+function clampAxis(c,half,span,slack){var lo=-slack+half,hi=span+slack-half;if(lo>hi)return span/2;return Math.max(lo,Math.min(hi,c));}
+function clampCam(c){
+ c.h=Math.max(110,Math.min(1600,c.h));
+ c.cx=clampAxis(c.cx,c.h*aspect/2,1600,300);
+ c.cy=clampAxis(c.cy,c.h/2,1200,280);
+ return c;
+}
+function fitHome(){var h=Math.max(950,Math.min(1350,1750/aspect));return{cx:800,cy:600,h:h};}
+
+var cur={cx:880,cy:700,h:440},tgt={cx:800,cy:600,h:1250};
+var camTween=null,walking=null,following=false,activeStop=-1;
+
+var scaleLine=L('scaleLine'),scaleText=L('scaleText');
+function updateScale(){
+ if(!rect)return;
+ var upp=cur.h*aspect/rect.width;
+ var mpp=1.4*upp;
+ var m=50;
+ var cands=[1000,500,300,200,100,50];
+ for(var i=0;i<cands.length;i++){if(cands[i]/mpp<=150){m=cands[i];break;}}
+ var px=m/mpp;
+ scaleLine.style.width=px+'px';
+ scaleText.textContent=m>=1000?((m/1000).toFixed(1).replace(/\.0$/,''))+' km':m+' m';
+}
+function applyCam(){
+ clampCam(cur);
+ var vw=cur.h*aspect,vh=cur.h;
+ svg.setAttribute('viewBox',(cur.cx-vw/2)+' '+(cur.cy-vh/2)+' '+vw+' '+vh);
+ updateScale();
+}
+
+function pan(dx,dy){
+ var s=cur.h*aspect/rect.width;
+ tgt.cx-=dx*s;tgt.cy-=dy*s;
+ clampCam(tgt);Object.assign(cur,tgt);
+}
+function zoomAt(px,py,nh){
+ nh=Math.max(110,Math.min(1600,nh));
+ var nx=(px-rect.left)/rect.width-0.5,ny=(py-rect.top)/rect.height-0.5;
+ var vw=cur.h*aspect,vh=cur.h;
+ var wx=cur.cx+nx*vw,wy=cur.cy+ny*vh;
+ var vw2=nh*aspect;
+ tgt.cx=wx-nx*vw2;tgt.cy=wy-ny*nh;tgt.h=nh;
+ clampCam(tgt);Object.assign(cur,tgt);
+}
+
+var pointers=new Map(),moved=0,pinchPrev=null;
+function pinchState(){
+ var pts=[];
+ pointers.forEach(function(v){pts.push(v);});
+ var mx=(pts[0].x+pts[1].x)/2,my=(pts[0].y+pts[1].y)/2;
+ var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)||1;
+ return{mx:mx,my:my,d:d};
+}
+svg.addEventListener('pointerdown',function(e){
+ svg.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ svg.classList.add('dragging');
+ moved=0;camTween=null;following=false;
+ if(pointers.size===2)pinchPrev=pinchState();
+});
+svg.addEventListener('pointermove',function(e){
+ var prev=pointers.get(e.pointerId);
+ if(!prev)return;
+ var nx=e.clientX,ny=e.clientY;
+ pointers.set(e.pointerId,{x:nx,y:ny});
+ moved+=Math.abs(nx-prev.x)+Math.abs(ny-prev.y);
+ if(pointers.size===1){
+  pan(nx-prev.x,ny-prev.y);
+ }else if(pointers.size===2){
+  var st=pinchState();
+  if(pinchPrev){
+   pan(st.mx-pinchPrev.mx,st.my-pinchPrev.my);
+   zoomAt(st.mx,st.my,cur.h*pinchPrev.d/st.d);
+  }
+  pinchPrev=st;
+ }
+});
+function endPointer(e){
+ pointers.delete(e.pointerId);
+ if(pointers.size<2)pinchPrev=null;
+ if(!pointers.size){svg.classList.remove('dragging');}
+}
+svg.addEventListener('pointerup',endPointer);
+svg.addEventListener('pointercancel',endPointer);
+svg.addEventListener('wheel',function(e){
+ e.preventDefault();
+ camTween=null;following=false;
+ var f=Math.exp(e.deltaY*0.0016);
+ zoomAt(e.clientX,e.clientY,cur.h*f);
+},{passive:false});
+
+L('zin').addEventListener('click',function(){if(rect)zoomAt(rect.left+rect.width/2,rect.top+rect.height/2,tgt.h*0.7);});
+L('zout').addEventListener('click',function(){if(rect)zoomAt(rect.left+rect.width/2,rect.top+rect.height/2,tgt.h*1.4);});
+L('zreset').addEventListener('click',resetAll);
+
+function clearWalk(){
+ walking=null;following=false;camTween=null;
+ routeSolid.removeAttribute('d');
+ routeGhost.removeAttribute('d');
+ routeGhost.classList.remove('show');
+ walkG.style.display='none';
+}
+function updateListUI(){
+ Array.prototype.forEach.call(tourList.children,function(li,i){li.classList.toggle('active',i===activeStop);});
+ tourCur.textContent=activeStop>=0?TOUR[activeStop].n:'choose a stop';
+}
+function updateMarkers(){
+ markersArr.forEach(function(m,i){m.classList.toggle('active',i===activeStop);});
+}
+function goStop(i){
+ if(i===activeStop&&walking)return;
+ clearWalk();
+ activeStop=i;
+ var t=TOUR[i];
+ routeSolid.setAttribute('d',t.route);
+ routeGhost.setAttribute('d',t.route);
+ var Lh=routeSolid.getTotalLength();
+ routeSolid.style.strokeDasharray=String(Lh);
+ routeSolid.style.strokeDashoffset=String(Lh);
+ routeGhost.classList.add('show');
+ var s0=routeSolid.getPointAtLength(0);
+ walkG.style.display='';
+ walkG.setAttribute('transform','translate('+s0.x+' '+s0.y+')');
+ walking={path:routeSolid,L:Lh,t0:performance.now()+1000,dur:Math.max(1400,Lh/100*1000),done:false};
+ following=true;
+ camTween={from:{cx:cur.cx,cy:cur.cy,h:cur.h},to:{cx:s0.x,cy:s0.y,h:t.h},t0:performance.now(),dur:1000};
+ updateListUI();updateMarkers();
+ setHint('walking to '+t.n+' …');
+ if(matchMedia('(max-width:760px)').matches)tourEl.classList.remove('open');
+}
+function resetAll(){
+ clearWalk();
+ activeStop=-1;
+ updateListUI();updateMarkers();
+ var h=fitHome();
+ camTween={from:{cx:cur.cx,cy:cur.cy,h:cur.h},to:h,t0:performance.now(),dur:900};
+ setHint('back to the whole map');
+}
+
+var hintT=null;
+function setHint(s,ms){
+ hint.textContent=s;
+ hint.classList.add('show');
+ clearTimeout(hintT);
+ hintT=setTimeout(function(){hint.classList.remove('show');},ms||4200);
+}
+
+L('tourHead').addEventListener('click',function(){
+ if(matchMedia('(max-width:760px)').matches)tourEl.classList.toggle('open');
+});
+
+buildParks();
+buildRiver();
+buildWall();
+buildNotes();
+buildDistricts();
+buildBridges();
+buildStreets();
+buildTour();
+updateListUI();
+updateMarkers();
+
+resize();
+var home=fitHome();
+Object.assign(tgt,home);
+if(RM){Object.assign(cur,home);}
+else{camTween={from:{cx:cur.cx,cy:cur.cy,h:cur.h},to:home,t0:performance.now()+400,dur:2600};}
+
+setHint('drag to pan · scroll to zoom · choose a stop from the tour',8000);
+
+var last=performance.now();
+function walkP(now){return Math.max(0,Math.min(1,(now-walking.t0)/walking.dur));}
+function loop(now){
+ var dt=Math.min(0.05,(now-last)/1000);last=now;
+ if(!RM&&riverTp1){
+  riverTp1.setAttribute('startOffset',(((now*0.018)%per1)-per1).toFixed(2));
+  riverTp2.setAttribute('startOffset',(((now*0.03+per2/2)%per2)-per2).toFixed(2));
+ }
+ if(camTween){
+  var k=Math.max(0,Math.min(1,(now-camTween.t0)/camTween.dur));
+  var e=ease(k);
+  cur.cx=camTween.from.cx+(camTween.to.cx-camTween.from.cx)*e;
+  cur.cy=camTween.from.cy+(camTween.to.cy-camTween.from.cy)*e;
+  cur.h=camTween.from.h+(camTween.to.h-camTween.from.h)*e;
+  Object.assign(tgt,cur);
+  if(k>=1)camTween=null;
+ }else{
+  if(walking&&following){
+   var pf=walkP(now);
+   var ptf=walking.path.getPointAtLength(pf*walking.L);
+   tgt.cx=ptf.x;tgt.cy=ptf.y;
+  }
+  var f=1-Math.exp(-dt*8);
+  cur.cx+=(tgt.cx-cur.cx)*f;
+  cur.cy+=(tgt.cy-cur.cy)*f;
+  cur.h+=(tgt.h-cur.h)*f;
+ }
+ if(walking){
+  var p=walkP(now);
+  var pt=walking.path.getPointAtLength(p*walking.L);
+  walkG.setAttribute('transform','translate('+pt.x+' '+pt.y+')');
+  walking.path.style.strokeDashoffset=String(walking.L*(1-p));
+  if(p>=1&&!walking.done){
+   walking.done=true;following=false;
+   setHint('arrived — '+TOUR[activeStop].n);
+  }
+ }
+ applyCam();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>Fractal Grove</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:#f3efe3;
+    color:#22201a;
+    font-family:Georgia,'Times New Roman',serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{
+    display:grid;
+    grid-template-columns:300px minmax(0,1fr);
+    height:100vh;
+    height:100dvh;
+  }
+  .sidebar{
+    position:relative;
+    padding:26px 22px 18px;
+    overflow-y:auto;
+    border-right:1px solid rgba(34,32,26,.32);
+    background:#f1ecdd;
+    display:flex;
+    flex-direction:column;
+    gap:22px;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(34,32,26,.35) transparent;
+  }
+  .side-head h1{
+    margin:0;
+    font-size:28px;
+    font-weight:normal;
+    font-style:italic;
+    letter-spacing:.01em;
+  }
+  .tag{
+    margin:7px 0 0;
+    font-size:10.5px;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:rgba(34,32,26,.6);
+  }
+  .side-head{padding-right:34px}
+  section h2{
+    margin:0 0 10px;
+    font-size:10.5px;
+    font-weight:normal;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:rgba(34,32,26,.65);
+    display:flex;
+    align-items:center;
+    gap:9px;
+  }
+  section h2::after{content:"";flex:1;height:1px;background:rgba(34,32,26,.22)}
+  .chips{display:flex;gap:6px}
+  .chip{
+    font:inherit;
+    font-size:13px;
+    letter-spacing:.04em;
+    flex:1;
+    padding:8px 0;
+    border:1px solid rgba(34,32,26,.5);
+    background:transparent;
+    color:#22201a;
+    cursor:pointer;
+    transition:background .18s,color .18s;
+    touch-action:manipulation;
+  }
+  .chip:hover:not(.is-on){background:rgba(34,32,26,.08)}
+  .chip.is-on{background:#22201a;color:#f3efe3}
+  .chip:focus-visible,.regrow:focus-visible,.thumb:focus-visible,.menu-btn:focus-visible,.close-drawer:focus-visible{
+    outline:1px dashed rgba(34,32,26,.7);outline-offset:3px;
+  }
+  .ctl{margin:0 0 16px}
+  .ctl:last-child{margin-bottom:0}
+  .ctl label{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    font-size:13.5px;
+  }
+  .ctl output{
+    font-style:italic;
+    font-size:12.5px;
+    color:rgba(34,32,26,.75);
+  }
+  input[type=range]{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    height:26px;
+    background:transparent;
+    cursor:pointer;
+    margin:3px 0 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(34,32,26,.38)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:15px;height:15px;border-radius:50%;
+    background:#f3efe3;border:1.5px solid #22201a;
+    margin-top:-6.5px;
+    box-shadow:0 1px 0 rgba(34,32,26,.25);
+  }
+  input[type=range]::-moz-range-track{height:2px;background:rgba(34,32,26,.38)}
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;
+    background:#f3efe3;border:1.5px solid #22201a;
+  }
+  input[type=range]:focus-visible{outline:1px dashed rgba(34,32,26,.6);outline-offset:4px}
+  .regrow{
+    font:inherit;
+    font-size:11px;
+    letter-spacing:.24em;
+    text-transform:uppercase;
+    width:100%;
+    padding:11px 10px;
+    border:1px solid #22201a;
+    background:transparent;
+    color:#22201a;
+    cursor:pointer;
+    transition:background .18s,color .18s;
+    touch-action:manipulation;
+  }
+  .regrow:hover{background:#22201a;color:#f3efe3}
+  .regrow:active{transform:translateY(1px)}
+  .rule{
+    margin:0;
+    font-size:12.5px;
+    line-height:1.7;
+    font-style:italic;
+    background:rgba(34,32,26,.05);
+    border-left:2px solid rgba(34,32,26,.42);
+    padding:10px 12px;
+    overflow-wrap:anywhere;
+  }
+  .side-foot{
+    margin-top:auto;
+    font-size:11px;
+    line-height:1.65;
+    color:rgba(34,32,26,.55);
+    border-top:1px solid rgba(34,32,26,.18);
+    padding-top:12px;
+  }
+  .close-drawer{
+    display:none;
+    position:absolute;
+    top:16px;right:16px;
+    width:32px;height:32px;
+    border:1px solid rgba(34,32,26,.45);
+    background:transparent;
+    font:inherit;font-size:17px;line-height:1;
+    color:#22201a;
+    cursor:pointer;
+  }
+  .backdrop{
+    position:fixed;inset:0;
+    background:rgba(34,32,26,.38);
+    opacity:0;pointer-events:none;
+    transition:opacity .3s;
+    z-index:35;
+  }
+  body.drawer-open .backdrop{opacity:1;pointer-events:auto}
+  .stage{
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    position:relative;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .canvas-wrap{
+    position:relative;
+    flex:1;
+    margin:14px 14px 10px;
+    border:1px solid rgba(34,32,26,.38);
+    background:#f3efe3;
+    cursor:pointer;
+    min-height:280px;
+    overflow:hidden;
+  }
+  #grove{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .overlay{position:absolute;pointer-events:none}
+  .overlay.top{top:16px;left:18px;right:80px}
+  .study{font-style:italic;font-size:15px;color:rgba(34,32,26,.85)}
+  .stats{
+    margin-top:4px;
+    font-size:10px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:rgba(34,32,26,.55);
+  }
+  .hint{
+    bottom:12px;left:50%;
+    transform:translateX(-50%);
+    font-size:10px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(34,32,26,.5);
+    white-space:nowrap;
+    transition:opacity 1.2s;
+  }
+  .hint.gone{opacity:0}
+  .menu-btn{
+    display:none;
+    position:absolute;
+    top:12px;right:12px;
+    z-index:20;
+    font:inherit;
+    font-size:11px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    padding:8px 12px;
+    border:1px solid rgba(34,32,26,.55);
+    background:#f3efe3;
+    color:#22201a;
+    cursor:pointer;
+    touch-action:manipulation;
+  }
+  .thumbs{
+    display:flex;
+    gap:10px;
+    padding:2px 14px 14px;
+    overflow-x:auto;
+  }
+  .thumb{
+    flex:1 1 0;
+    min-width:158px;
+    display:flex;
+    align-items:center;
+    gap:11px;
+    border:1px solid rgba(34,32,26,.35);
+    background:transparent;
+    padding:6px 11px;
+    cursor:pointer;
+    font:inherit;
+    color:#22201a;
+    text-align:left;
+    transition:border-color .18s,background .18s;
+    touch-action:manipulation;
+  }
+  .thumb:hover{border-color:rgba(34,32,26,.6)}
+  .thumb canvas{width:76px;height:54px;flex:none;background:rgba(34,32,26,.045)}
+  .thumb span{font-style:italic;font-size:13.5px}
+  .thumb small{
+    display:block;
+    font-style:normal;
+    font-size:9.5px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:rgba(34,32,26,.5);
+    margin-top:3px;
+  }
+  .thumb.is-on{
+    border-color:#22201a;
+    background:rgba(34,32,26,.07);
+    box-shadow:inset 0 0 0 1px rgba(34,32,26,.5);
+  }
+  @media (max-width:860px){
+    .app{grid-template-columns:1fr}
+    .sidebar{
+      position:fixed;
+      top:0;left:0;bottom:0;
+      width:min(84vw,320px);
+      transform:translateX(-104%);
+      transition:transform .38s cubic-bezier(.22,.8,.3,1);
+      z-index:40;
+      box-shadow:0 0 44px rgba(34,32,26,.28);
+    }
+    body.drawer-open .sidebar{transform:translateX(0)}
+    .close-drawer{display:block}
+    .menu-btn{display:block}
+    .overlay.top{right:110px}
+  }
+  @media (max-width:420px){
+    .canvas-wrap{margin:10px 10px 8px}
+    .thumbs{padding:0 10px 10px}
+    .thumb{min-width:142px}
+    .study{font-size:13.5px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar" id="sidebar" aria-label="Greenhouse controls">
+    <div class="side-head">
+      <h1>Fractal Grove</h1>
+      <p class="tag">an L-system greenhouse &middot; ink on paper</p>
+    </div>
+    <button class="close-drawer" id="closeDrawer" aria-label="Close controls">&times;</button>
+
+    <section>
+      <h2>Species</h2>
+      <div class="chips" role="group" aria-label="Species">
+        <button class="chip" data-sp="fern" aria-pressed="false">Fern</button>
+        <button class="chip" data-sp="thorn" aria-pressed="false">Thorn</button>
+        <button class="chip is-on" data-sp="oak" aria-pressed="true">Oak</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Tuning</h2>
+      <div class="ctl">
+        <label for="angle">Branch angle <output id="angleOut">22.5&deg;</output></label>
+        <input type="range" id="angle" min="10" max="45" step="0.5" value="22.5">
+      </div>
+      <div class="ctl">
+        <label for="iter">Iterations <output id="iterOut">n = 4</output></label>
+        <input type="range" id="iter" min="1" max="6" step="1" value="4">
+      </div>
+      <div class="ctl">
+        <label for="len">Branch length <output id="lenOut">7.0</output></label>
+        <input type="range" id="len" min="3" max="14" step="0.5" value="7">
+      </div>
+      <div class="ctl">
+        <label for="wind">Wind <output id="windOut">breeze</output></label>
+        <input type="range" id="wind" min="0" max="100" step="1" value="22">
+      </div>
+    </section>
+
+    <button class="regrow" id="regrow">Regrow</button>
+
+    <section>
+      <h2>Grammar</h2>
+      <p class="rule" id="ruleText"></p>
+    </section>
+
+    <footer class="side-foot">
+      After Lindenmayer &amp; Prusinkiewicz,<br>
+      <em>The Algorithmic Beauty of Plants</em>.<br>
+      Drawn segment by segment, then set swaying.
+    </footer>
+  </aside>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <main class="stage">
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="grove"></canvas>
+      <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="sidebar">Controls</button>
+      <div class="overlay top">
+        <div class="study" id="studyName"></div>
+        <div class="stats" id="stats"></div>
+      </div>
+      <div class="overlay hint" id="hint">click the grove to regrow</div>
+    </div>
+    <div class="thumbs" id="thumbs">
+      <button class="thumb" data-sp="fern">
+        <canvas aria-hidden="true"></canvas>
+        <span>Fern<small>Polypodiophyta</small></span>
+      </button>
+      <button class="thumb" data-sp="thorn">
+        <canvas aria-hidden="true"></canvas>
+        <span>Thorn<small>Rhamneae</small></span>
+      </button>
+      <button class="thumb is-on" data-sp="oak">
+        <canvas aria-hidden="true"></canvas>
+        <span>Oak<small>Quercus</small></span>
+      </button>
+    </div>
+  </main>
+
+</div>
+
+<script>
+'use strict';
+(function(){
+  var TAU=Math.PI*2, HALF=Math.PI/2;
+  var REDUCED=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var PAPER='#f3efe3', INK='#22201a', LEAF='#5c7a4a', BLOSSOM='#b3402a', POT='#7a5230';
+  var MAX_SEG=7000, GROW_MS=3400;
+
+  var SPECIES={
+    fern:{
+      label:'Fern', study:'Polypodiophyta · study no. 1',
+      axiom:'X', rules:{X:'F+X[[X]-X]-X[-F]+F', F:'FF'},
+      angle:25, iter:5, maxIter:6, blossom:0
+    },
+    thorn:{
+      label:'Thorn', study:'Rhamneae · study no. 2',
+      axiom:'F', rules:{F:'F[+F]F[-F]F'},
+      angle:32, iter:4, maxIter:5, blossom:0.1
+    },
+    oak:{
+      label:'Oak', study:'Quercus · study no. 3',
+      axiom:'F', rules:{F:'FF-[-F+F+F]+[+F-F-F]'},
+      angle:22.5, iter:4, maxIter:5, blossom:0.22
+    }
+  };
+
+  var state={sp:'oak', angle:22.5, iter:4, len:7, wind:22};
+  var model=null, startT=0, dirty=false;
+  var W=0, H=0, dpr=1, paper=null, ticks=[];
+
+  function $(id){return document.getElementById(id);}
+  var cv=$('grove'), ctx=cv.getContext('2d'), wrap=$('wrap');
+  var sliders={angle:$('angle'), iter:$('iter'), len:$('len'), wind:$('wind')};
+  var outs={angle:$('angleOut'), iter:$('iterOut'), len:$('lenOut'), wind:$('windOut')};
+
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function mulberry32(a){
+    return function(){
+      a|=0; a=a+0x6D2B79F5|0;
+      var t=Math.imul(a^a>>>15,1|a);
+      t=t+Math.imul(t^t>>>7,61|t)^t;
+      return ((t^t>>>14)>>>0)/4294967296;
+    };
+  }
+  function hashStr(s){
+    var h=2166136261;
+    for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
+    return h>>>0;
+  }
+  function windWord(w){
+    return w<5?'still':w<30?'air':w<60?'breeze':w<85?'wind':'gale';
+  }
+
+  function expand(sp,n){
+    var s=sp.axiom;
+    for(var i=0;i<n;i++){
+      var o='';
+      for(var j=0;j<s.length;j++){o+=sp.rules[s[j]]||s[j];}
+      s=o;
+      if(s.length>60000)break;
+    }
+    return s;
+  }
+
+  function interpret(str,rad){
+    var stack=[], x=0, y=0, a=HALF, d=0, parent=-1;
+    var N={ax:[],ay:[],exA:[],eyA:[],turn:[],dep:[],par:[],aa:[]};
+    var minX=0,maxX=0,minY=0,maxY=0;
+    for(var k=0;k<str.length;k++){
+      var ch=str[k];
+      if(ch==='F'){
+        if(N.ax.length>=MAX_SEG)break;
+        var nx=x+Math.cos(a), ny=y+Math.sin(a);
+        N.ax.push(x);N.ay.push(y);N.exA.push(nx);N.eyA.push(ny);
+        N.turn.push(a-(parent>=0?N.aa[parent]:HALF));
+        N.dep.push(d);N.par.push(parent);N.aa.push(a);
+        if(nx<minX)minX=nx; if(nx>maxX)maxX=nx;
+        if(ny<minY)minY=ny; if(ny>maxY)maxY=ny;
+        x=nx;y=ny;parent=N.ax.length-1;
+      }else if(ch==='+'){a+=rad;}
+      else if(ch==='-'){a-=rad;}
+      else if(ch==='['){stack.push([x,y,a,parent]);d++;}
+      else if(ch===']'){
+        if(stack.length){
+          var s=stack.pop();
+          x=s[0];y=s[1];a=s[2];parent=s[3];d=stack.length;
+        }
+      }
+    }
+    return {N:N,minX:minX,maxX:maxX,minY:minY,maxY:maxY};
+  }
+
+  function rebuild(){
+    var sp=SPECIES[state.sp];
+    if(state.iter>sp.maxIter){
+      state.iter=sp.maxIter;
+      sliders.iter.value=sp.maxIter;
+      outs.iter.textContent='n = '+sp.maxIter;
+    }
+    var rng=mulberry32(hashStr(state.sp));
+    var res=interpret(expand(sp,state.iter), state.angle*Math.PI/180);
+    var N=res.N, n=N.ax.length;
+    var kids=new Int16Array(n);
+    for(var i=0;i<n;i++){if(N.par[i]>=0)kids[N.par[i]]++;}
+    var maxD=0;
+    for(i=0;i<n;i++){if(N.dep[i]>maxD)maxD=N.dep[i];}
+    var phase=new Float32Array(n), flex=new Float32Array(n);
+    var leaves=[];
+    for(i=0;i<n;i++){
+      var r=rng();
+      phase[i]=r*TAU+N.dep[i]*0.9;
+      flex[i]=Math.pow(N.dep[i]/Math.max(1,maxD),1.25)*(0.6+r*0.8);
+      if(kids[i]===0&&N.dep[i]>=2){
+        leaves.push({
+          i:i,
+          tier:r<0.34?0:(r<0.67?1:2),
+          blossom:rng()<sp.blossom,
+          size:0.65+((r*7.31)%1)*0.75,
+          tilt:(((r*3.7)%1)-0.5)*1.1,
+          ph:rng()*TAU
+        });
+      }
+    }
+    var buckets=[];
+    for(i=0;i<=maxD;i++)buckets.push([]);
+    for(i=0;i<n;i++)buckets[N.dep[i]].push(i);
+    model={
+      n:n, N:N, buckets:buckets, leaves:leaves,
+      phase:phase, flex:flex,
+      sx:new Float32Array(n), sy:new Float32Array(n),
+      ex:new Float32Array(n), ey:new Float32Array(n),
+      dir:new Float32Array(n),
+      minX:res.minX, maxX:res.maxX, minY:res.minY, maxY:res.maxY
+    };
+    startT=performance.now()+200;
+    updateInfo();
+  }
+
+  function grammarHTML(sp){
+    var prods=Object.keys(sp.rules).map(function(k){return k+' → '+sp.rules[k];}).join(' · ');
+    return 'ω = '+sp.axiom+'<br>'+prods+'<br>δ = '+state.angle+'° , n = '+state.iter;
+  }
+
+  function updateInfo(){
+    var sp=SPECIES[state.sp];
+    $('studyName').textContent=sp.study;
+    $('stats').textContent=sp.label+' — '+(model?model.n:0)+' segments';
+    $('ruleText').innerHTML=grammarHTML(sp);
+  }
+
+  function syncControls(){
+    sliders.angle.value=state.angle;
+    outs.angle.textContent=state.angle+'°';
+    sliders.iter.value=state.iter;
+    outs.iter.textContent='n = '+state.iter;
+    sliders.len.value=state.len;
+    outs.len.textContent=state.len.toFixed(1);
+    sliders.wind.value=state.wind;
+    outs.wind.textContent=windWord(state.wind);
+    var chips=document.querySelectorAll('.chip'), thumbs=document.querySelectorAll('.thumb');
+    chips.forEach(function(b){
+      var on=b.dataset.sp===state.sp;
+      b.classList.toggle('is-on',on);
+      b.setAttribute('aria-pressed',on?'true':'false');
+    });
+    thumbs.forEach(function(b){b.classList.toggle('is-on',b.dataset.sp===state.sp);});
+  }
+
+  function setSpecies(key){
+    if(state.sp===key){regrow();return;}
+    state.sp=key;
+    var sp=SPECIES[key];
+    state.angle=sp.angle;
+    state.iter=sp.iter;
+    state.len=7;
+    syncControls();
+    rebuild();
+  }
+
+  function regrow(){
+    startT=performance.now()+80;
+    $('hint').classList.add('gone');
+  }
+
+  function makePaper(){
+    paper=document.createElement('canvas');
+    paper.width=Math.max(1,Math.round(W*dpr));
+    paper.height=Math.max(1,Math.round(H*dpr));
+    var c=paper.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle=PAPER;c.fillRect(0,0,W,H);
+    var rng=mulberry32(1234567);
+    var count=Math.round(W*H/1600);
+    c.fillStyle=INK;
+    for(var i=0;i<count;i++){
+      c.globalAlpha=0.012+rng()*0.04;
+      c.beginPath();
+      c.arc(rng()*W,rng()*H,0.3+rng(),0,TAU);
+      c.fill();
+    }
+    c.globalAlpha=1;
+    var g=c.createRadialGradient(W/2,H*0.45,Math.min(W,H)*0.35,W/2,H*0.5,Math.max(W,H)*0.78);
+    g.addColorStop(0,'rgba(34,32,26,0)');
+    g.addColorStop(1,'rgba(34,32,26,0.09)');
+    c.fillStyle=g;c.fillRect(0,0,W,H);
+    c.strokeStyle='rgba(34,32,26,0.25)';c.lineWidth=1;
+    c.strokeRect(8.5,8.5,W-17,H-17);
+    c.strokeStyle='rgba(34,32,26,0.12)';
+    c.strokeRect(12.5,12.5,W-25,H-25);
+  }
+
+  function makeTicks(){
+    ticks=[];
+    var rng=mulberry32(99), count=Math.max(8,Math.round(W/24));
+    for(var i=0;i<count;i++){
+      ticks.push({x:rng()*W, h:2+rng()*5, t:(rng()-0.5)*3});
+    }
+  }
+
+  function fitCanvas(){
+    var r=wrap.getBoundingClientRect();
+    W=Math.max(60,Math.round(r.width));
+    H=Math.max(60,Math.round(r.height));
+    dpr=Math.min(2,window.devicePixelRatio||1);
+    cv.width=Math.round(W*dpr);
+    cv.height=Math.round(H*dpr);
+    makePaper();
+    makeTicks();
+  }
+
+  function drawPot(cx,gy,pw,ph,rimH){
+    ctx.fillStyle='rgba(34,32,26,0.10)';
+    ctx.beginPath();
+    ctx.ellipse(cx,gy+2,pw*0.72,3.5,0,0,TAU);
+    ctx.fill();
+    ctx.lineWidth=1.3;ctx.strokeStyle=INK;ctx.fillStyle=POT;
+    ctx.beginPath();
+    ctx.moveTo(cx-pw/2,gy-ph);
+    ctx.lineTo(cx+pw/2,gy-ph);
+    ctx.lineTo(cx+pw*0.37,gy);
+    ctx.lineTo(cx-pw*0.37,gy);
+    ctx.closePath();
+    ctx.fill();ctx.stroke();
+    ctx.fillRect(cx-pw/2-3,gy-ph-rimH,pw+6,rimH);
+    ctx.strokeRect(cx-pw/2-3,gy-ph-rimH,pw+6,rimH);
+    ctx.fillStyle='rgba(34,32,26,0.18)';
+    ctx.fillRect(cx-pw/2-3,gy-ph-rimH,pw+6,rimH*0.35);
+  }
+
+  function render(now){
+    requestAnimationFrame(render);
+    if(dirty){dirty=false;rebuild();}
+    if(!model||!paper)return;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.globalAlpha=1;
+    ctx.drawImage(paper,0,0,W,H);
+
+    var m=model, n=m.n, N=m.N;
+    var t=now/1000;
+    var wind=(state.wind/100)*(REDUCED?0.25:1);
+    var gy=H-30;
+    var pw=clamp(W*0.055,30,64), ph=pw*0.62, rimH=Math.max(7,pw*0.18);
+    var rootX=W/2, rootY=gy-ph-rimH;
+    var bw=(m.maxX-m.minX)+2.4, bh=(m.maxY-m.minY)+2.4;
+    var availW=W-56, availH=Math.max(80,rootY-36);
+    var fit=Math.min(availH/bh,availW/bw);
+    var scale=Math.min(fit*(state.len/7),fit*1.12);
+    var ox=rootX-(m.minX+m.maxX)/2*scale, oy=rootY;
+    var trunkW=clamp(scale*0.16,1.05,6.5);
+
+    ctx.strokeStyle=INK;
+    ctx.globalAlpha=0.22;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(16,gy+0.5);ctx.lineTo(W-16,gy+0.5);ctx.stroke();
+    ctx.globalAlpha=0.16;
+    ctx.beginPath();
+    for(var q=0;q<ticks.length;q++){
+      var k=ticks[q];
+      ctx.moveTo(k.x,gy);ctx.lineTo(k.x+k.t,gy-k.h);
+    }
+    ctx.stroke();
+    ctx.globalAlpha=1;
+
+    drawPot(W/2,gy,pw,ph,rimH);
+
+    var ex=m.ex, ey=m.ey, sx=m.sx, sy=m.sy, dir=m.dir;
+    for(var i=0;i<n;i++){
+      var bend=wind>0
+        ? wind*(0.055*m.flex[i]*Math.sin(t*1.8+m.phase[i])+0.02*Math.sin(t*0.55+m.phase[i]*0.6))
+        : 0;
+      var p=N.par[i];
+      var a=(p<0?HALF+wind*0.02*Math.sin(t*0.7):dir[p])+N.turn[i]+bend;
+      dir[i]=a;
+      var x1=p<0?ox:ex[p], y1=p<0?oy:ey[p];
+      sx[i]=x1;sy[i]=y1;
+      ex[i]=x1+Math.cos(a)*scale;
+      ey[i]=y1-Math.sin(a)*scale;
+    }
+
+    var prog=REDUCED?1:clamp((now-startT)/GROW_MS,0,1);
+    var count=Math.min(n,Math.floor(prog*n));
+
+    ctx.lineCap='round';ctx.strokeStyle=INK;ctx.globalAlpha=0.92;
+    for(var d=m.buckets.length-1;d>=0;d--){
+      var list=m.buckets[d];
+      if(!list.length)continue;
+      ctx.lineWidth=Math.max(0.5,trunkW*Math.pow(0.78,d));
+      ctx.beginPath();
+      var any=false;
+      for(var z=0;z<list.length;z++){
+        var si=list[z];
+        if(si>=count)continue;
+        any=true;
+        ctx.moveTo(sx[si],sy[si]);ctx.lineTo(ex[si],ey[si]);
+      }
+      if(any)ctx.stroke();
+    }
+
+    if(prog<1&&count<n){
+      var ci=count, f=prog*n-count;
+      ctx.lineWidth=Math.max(0.5,trunkW*Math.pow(0.78,N.dep[ci]));
+      ctx.beginPath();
+      ctx.moveTo(sx[ci],sy[ci]);
+      var px=sx[ci]+(ex[ci]-sx[ci])*f, py=sy[ci]+(ey[ci]-sy[ci])*f;
+      ctx.lineTo(px,py);ctx.stroke();
+      ctx.globalAlpha=0.5;ctx.fillStyle=INK;
+      ctx.beginPath();ctx.arc(px,py,1.6,0,TAU);ctx.fill();
+      ctx.globalAlpha=1;
+    }
+
+    var leafBase=clamp(scale*0.5,2.2,7.5);
+    var alphas=[0.55,0.75,0.95];
+    for(var tier=0;tier<3;tier++){
+      ctx.globalAlpha=alphas[tier];
+      ctx.fillStyle=LEAF;
+      ctx.beginPath();
+      var anyL=false;
+      for(var li=0;li<m.leaves.length;li++){
+        var lf=m.leaves[li];
+        if(lf.tier!==tier||lf.blossom||lf.i>=count)continue;
+        var sc=clamp((count-lf.i)/2,0,1);
+        if(sc<=0)continue;
+        anyL=true;
+        var la=dir[lf.i]+lf.tilt+Math.sin(t*2.3+lf.ph)*(0.08+wind*0.5);
+        var sz=leafBase*lf.size*sc*(1+0.08*wind*Math.sin(t*2+lf.ph));
+        ctx.ellipse(ex[lf.i],ey[lf.i],sz,sz*0.38,la,0,TAU);
+      }
+      if(anyL)ctx.fill();
+    }
+
+    ctx.globalAlpha=0.95;ctx.fillStyle=BLOSSOM;
+    ctx.beginPath();
+    var anyB=false;
+    for(var bi=0;bi<m.leaves.length;bi++){
+      var bl=m.leaves[bi];
+      if(!bl.blossom||bl.i>=count)continue;
+      var bsc=clamp((count-bl.i)/2,0,1);
+      if(bsc<=0)continue;
+      anyB=true;
+      var br=leafBase*0.55*bl.size*bsc;
+      ctx.moveTo(ex[bl.i]+br,ey[bl.i]);
+      ctx.arc(ex[bl.i],ey[bl.i],br,0,TAU);
+    }
+    if(anyB)ctx.fill();
+
+    ctx.globalAlpha=0.55;ctx.fillStyle=INK;
+    ctx.beginPath();
+    var anyD=false;
+    for(var di=0;di<m.leaves.length;di++){
+      var dl=m.leaves[di];
+      if(!dl.blossom||dl.i>=count)continue;
+      var dsc=clamp((count-dl.i)/2,0,1);
+      if(dsc<=0)continue;
+      anyD=true;
+      var dr=leafBase*0.55*dl.size*dsc*0.3;
+      ctx.moveTo(ex[dl.i]+dr,ey[dl.i]);
+      ctx.arc(ex[dl.i],ey[dl.i],dr,0,TAU);
+    }
+    if(anyD)ctx.fill();
+    ctx.globalAlpha=1;
+  }
+
+  function drawThumb(canvasEl,key){
+    var sp=SPECIES[key];
+    var w=76,h=54;
+    canvasEl.width=Math.round(w*dpr);
+    canvasEl.height=Math.round(h*dpr);
+    var c=canvasEl.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,w,h);
+    var res=interpret(expand(sp,Math.min(3,sp.maxIter)), sp.angle*Math.PI/180);
+    var N=res.N, n=N.ax.length;
+    if(!n)return;
+    var kids=new Int16Array(n);
+    for(var i=0;i<n;i++){if(N.par[i]>=0)kids[N.par[i]]++;}
+    var bw=(res.maxX-res.minX)+1.2, bh=(res.maxY-res.minY)+1.2;
+    var s=Math.min((w-14)/bw,(h-10)/bh);
+    var ox=w/2-(res.minX+res.maxX)/2*s, oy=h-5;
+    c.lineCap='round';c.strokeStyle=INK;
+    for(i=0;i<n;i++){
+      c.lineWidth=Math.max(0.45,1.7*Math.pow(0.8,N.dep[i]));
+      c.beginPath();
+      c.moveTo(ox+N.ax[i]*s,oy-N.ay[i]*s);
+      c.lineTo(ox+N.exA[i]*s,oy-N.eyA[i]*s);
+      c.stroke();
+    }
+    for(i=0;i<n;i++){
+      if(kids[i]!==0||N.dep[i]<2)continue;
+      c.fillStyle=(i%5===0)?BLOSSOM:LEAF;
+      c.globalAlpha=0.85;
+      c.beginPath();
+      c.arc(ox+N.exA[i]*s,oy-N.eyA[i]*s,clamp(s*0.35,1,2.4),0,TAU);
+      c.fill();
+    }
+    c.globalAlpha=1;
+  }
+
+  sliders.angle.addEventListener('input',function(){
+    state.angle=parseFloat(this.value);
+    outs.angle.textContent=state.angle+'°';
+    dirty=true;
+  });
+  sliders.iter.addEventListener('input',function(){
+    state.iter=parseInt(this.value,10);
+    outs.iter.textContent='n = '+state.iter;
+    dirty=true;
+  });
+  sliders.len.addEventListener('input',function(){
+    state.len=parseFloat(this.value);
+    outs.len.textContent=state.len.toFixed(1);
+    dirty=true;
+  });
+  sliders.wind.addEventListener('input',function(){
+    state.wind=parseInt(this.value,10);
+    outs.wind.textContent=windWord(state.wind);
+  });
+
+  document.querySelectorAll('.chip').forEach(function(b){
+    b.addEventListener('click',function(){setSpecies(b.dataset.sp);});
+  });
+  document.querySelectorAll('.thumb').forEach(function(b){
+    b.addEventListener('click',function(){setSpecies(b.dataset.sp);});
+  });
+
+  $('regrow').addEventListener('click',regrow);
+  wrap.addEventListener('click',function(e){
+    if(e.target.closest('.menu-btn'))return;
+    regrow();
+  });
+
+  var menuBtn=$('menuBtn');
+  function setDrawer(open){
+    document.body.classList.toggle('drawer-open',open);
+    menuBtn.setAttribute('aria-expanded',open?'true':'false');
+  }
+  menuBtn.addEventListener('click',function(){setDrawer(true);});
+  $('closeDrawer').addEventListener('click',function(){setDrawer(false);});
+  $('backdrop').addEventListener('click',function(){setDrawer(false);});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape')setDrawer(false);
+  });
+
+  if(typeof ResizeObserver!=='undefined'){
+    new ResizeObserver(function(){fitCanvas();}).observe(wrap);
+  }
+  window.addEventListener('resize',fitCanvas);
+
+  setTimeout(function(){$('hint').classList.add('gone');},9000);
+
+  fitCanvas();
+  document.querySelectorAll('.thumb').forEach(function(b){drawThumb(b.querySelector('canvas'),b.dataset.sp);});
+  syncControls();
+  rebuild();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

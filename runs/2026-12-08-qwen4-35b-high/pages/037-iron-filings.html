@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Filings</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#14171b;
+    color:#c9ccd1;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;
+    flex-direction:column;
+    height:100dvh;
+    overflow:hidden;
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  #trayWrap{position:relative;flex:1 1 auto;min-height:0}
+  #tray{
+    position:absolute;inset:0;
+    width:100%;height:100%;
+    display:block;
+    touch-action:none;
+    cursor:crosshair;
+  }
+  .caption{
+    position:absolute;top:12px;left:0;right:0;
+    text-align:center;
+    pointer-events:none;
+    z-index:2;
+  }
+  .caption h1{
+    color:#b08d3f;
+    font-size:clamp(15px,2.6vw,23px);
+    font-weight:650;
+    letter-spacing:.42em;
+    text-indent:.42em;
+    text-transform:uppercase;
+    text-shadow:0 2px 10px rgba(0,0,0,.65);
+  }
+  .caption p{
+    margin-top:5px;
+    color:rgba(201,204,209,.5);
+    font-size:clamp(9.5px,1.6vw,12.5px);
+    letter-spacing:.14em;
+    text-transform:uppercase;
+  }
+  .strip{
+    flex:0 0 auto;
+    background:#171a1f;
+    border-top:1px solid rgba(176,141,63,.38);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .controls{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+    gap:8px;
+    max-width:920px;margin:0 auto;
+  }
+  button{
+    appearance:none;
+    background:#20252c;
+    color:#dfe2e6;
+    border:1px solid rgba(176,141,63,.5);
+    border-radius:9px;
+    padding:9px 16px;
+    font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    letter-spacing:.07em;
+    cursor:pointer;
+    transition:border-color .15s,background .15s,transform .06s;
+  }
+  button:hover{border-color:#b08d3f;background:#262c34}
+  button:active{transform:translateY(1px)}
+  button:focus-visible{outline:2px solid #b08d3f;outline-offset:2px}
+  .strength{
+    display:flex;align-items:center;gap:9px;
+    margin-left:8px;
+    color:rgba(201,204,209,.72);
+    font-size:11px;font-weight:650;
+    letter-spacing:.14em;text-transform:uppercase;
+  }
+  .strength input{
+    width:clamp(96px,18vw,170px);
+    accent-color:#b08d3f;
+    cursor:pointer;
+  }
+  .strength output{
+    color:#b08d3f;
+    font-variant-numeric:tabular-nums;
+    min-width:3.4em;
+    text-align:left;
+    letter-spacing:.04em;
+  }
+  @media (max-width:560px){
+    button{flex:1 1 28%;padding:9px 4px;font-size:12px}
+    .strength{flex-basis:100%;justify-content:center;margin-left:0}
+  }
+</style>
+</head>
+<body>
+  <main id="trayWrap">
+    <canvas id="tray" role="img" aria-label="A tray of iron filings reacting to a draggable bar magnet"></canvas>
+    <div class="caption">
+      <h1>Iron Filings</h1>
+      <p>drag the magnet &middot; tap the tray to sprinkle &middot; flip the poles</p>
+    </div>
+  </main>
+  <footer class="strip">
+    <div class="controls">
+      <button id="btnSprinkle" type="button">Sprinkle</button>
+      <button id="btnSweep" type="button">Sweep</button>
+      <button id="btnFlip" type="button">Flip Polarity</button>
+      <label class="strength">
+        <span>Strength</span>
+        <input id="str" type="range" min="20" max="200" value="100" aria-label="Magnet strength">
+        <output id="strVal">1.0&times;</output>
+      </label>
+    </div>
+  </footer>
+<script>
+(() => {
+'use strict';
+const canvas = document.getElementById('tray');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('trayWrap');
+const strInput = document.getElementById('str');
+const strVal = document.getElementById('strVal');
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const MAX_FILINGS = 1500;
+const POLE_Q = 5200;
+const filings = [];
+const effects = [];
+const COLS = ['#c9ccd1','#c9ccd1','#c9ccd1','#b8bdc4','#d9dce0'];
+
+const magnet = { x: 0, y: 0, angle: -Math.PI / 2, polarity: 1, len: 180, thick: 44, docked: true };
+let dockAnim = null;
+let dragging = false, dragDX = 0, dragDY = 0;
+let W = 0, H = 0, dpr = 1, rackW = 64;
+let pmx = 0, pmy = 0, mSpeed = 0;
+let sweep = { active: false, x: 0, dir: 1 };
+let STR = 1;
+let flash = 0;
+let vign = null;
+let feltPattern = null;
+
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function wrapPi(a) { a = (a + Math.PI / 2) % Math.PI; if (a < 0) a += Math.PI; return a - Math.PI / 2; }
+function angPi(a) { a = a % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
+function gauss() { return (Math.random() + Math.random() + Math.random()) / 1.5 - 1; }
+
+function buildFelt() {
+  const sp = document.createElement('canvas');
+  sp.width = sp.height = 180;
+  const s = sp.getContext('2d');
+  for (let i = 0; i < 1500; i++) {
+    s.fillStyle = 'rgba(255,255,255,' + (0.012 + Math.random() * 0.032).toFixed(3) + ')';
+    s.fillRect(Math.random() * 180, Math.random() * 180, 1, 1);
+  }
+  for (let i = 0; i < 380; i++) {
+    s.fillStyle = 'rgba(0,0,0,' + (0.03 + Math.random() * 0.05).toFixed(3) + ')';
+    s.fillRect(Math.random() * 180, Math.random() * 180, 1, 1);
+  }
+  feltPattern = ctx.createPattern(sp, 'repeat');
+}
+
+function rr(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function placeDocked() {
+  magnet.x = rackW / 2;
+  magnet.y = H * 0.46;
+  magnet.angle = -Math.PI / 2;
+}
+
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  const nw = Math.max(1, r.width), nh = Math.max(1, r.height);
+  const ow = W, oh = H;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(nw * dpr);
+  canvas.height = Math.round(nh * dpr);
+  W = nw; H = nh;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  rackW = W < 560 ? 56 : 84;
+  magnet.len = Math.round(clamp(W * 0.24, 130, 230));
+  magnet.thick = Math.round(magnet.len * 0.24);
+  if (ow > 0 && oh > 0 && (ow !== W || oh !== H)) {
+    const sx = W / ow, sy = H / oh;
+    for (const f of filings) { f.x *= sx; f.y *= sy; }
+  }
+  if (magnet.docked && !dockAnim) placeDocked();
+  magnet.x = clamp(magnet.x, 12, W - 12);
+  magnet.y = clamp(magnet.y, 12, H - 12);
+  vign = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.78);
+  vign.addColorStop(0, 'rgba(0,0,0,0)');
+  vign.addColorStop(1, 'rgba(0,0,0,0.44)');
+}
+
+function newFiling(x, y) {
+  return {
+    x: x, y: y,
+    a: Math.random() * Math.PI,
+    w: (Math.random() - 0.5) * 2,
+    vx: (Math.random() - 0.5) * 10,
+    vy: (Math.random() - 0.5) * 10,
+    l: 3 + Math.random() * 4,
+    wd: Math.random() < 0.85 ? 1 : 1.6,
+    al: 0.4 + Math.random() * 0.5,
+    col: COLS[(Math.random() * COLS.length) | 0]
+  };
+}
+
+function pushFiling(f) {
+  filings.push(f);
+  while (filings.length > MAX_FILINGS) filings.shift();
+}
+
+function sprinkleAt(x, y, n, spread) {
+  spread = spread || 46;
+  for (let i = 0; i < n; i++) {
+    pushFiling(newFiling(
+      clamp(x + gauss() * spread, 6, W - 6),
+      clamp(y + gauss() * spread, 6, H - 6)
+    ));
+  }
+}
+
+function scatter(n) {
+  for (let i = 0; i < n; i++) {
+    pushFiling(newFiling(
+      rackW + 16 + Math.random() * Math.max(40, W - rackW - 32),
+      16 + Math.random() * Math.max(40, H - 32)
+    ));
+  }
+}
+
+function startDock() {
+  dockAnim = { t: 0, fx: magnet.x, fy: magnet.y, fa: magnet.angle };
+  magnet.docked = true;
+}
+
+function hitMagnet(p) {
+  const dx = p.x - magnet.x, dy = p.y - magnet.y;
+  const ca = Math.cos(magnet.angle), sa = Math.sin(magnet.angle);
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  return Math.abs(lx) <= magnet.len / 2 + 12 && Math.abs(ly) <= magnet.thick / 2 + 14;
+}
+
+function localPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const p = localPoint(e);
+  if (hitMagnet(p)) {
+    dragging = true;
+    dockAnim = null;
+    magnet.docked = false;
+    dragDX = magnet.x - p.x;
+    dragDY = magnet.y - p.y;
+    canvas.style.cursor = 'grabbing';
+  } else {
+    sprinkleAt(p.x, p.y, 54 + (Math.random() * 30 | 0));
+    effects.push({ x: p.x, y: p.y, t: 0 });
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) {
+    canvas.style.cursor = hitMagnet(localPoint(e)) ? 'grab' : 'crosshair';
+    return;
+  }
+  const p = localPoint(e);
+  const fx = Math.abs(Math.cos(magnet.angle)) * magnet.len / 2 + Math.abs(Math.sin(magnet.angle)) * magnet.thick / 2;
+  const fy = Math.abs(Math.sin(magnet.angle)) * magnet.len / 2 + Math.abs(Math.cos(magnet.angle)) * magnet.thick / 2;
+  magnet.x = clamp(p.x + dragDX, fx * 0.5, W - fx * 0.5);
+  magnet.y = clamp(p.y + dragDY, fy * 0.5, H - fy * 0.5);
+});
+
+function endDrag() {
+  if (!dragging) return;
+  dragging = false;
+  canvas.style.cursor = 'crosshair';
+  if (magnet.x < rackW + 34) startDock();
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+document.getElementById('btnSprinkle').addEventListener('click', () => {
+  const x = rackW + 40 + Math.random() * Math.max(60, W - rackW - 80);
+  const y = 40 + Math.random() * Math.max(60, H - 80);
+  sprinkleAt(x, y, 70, 54);
+  effects.push({ x: x, y: y, t: 0 });
+});
+
+document.getElementById('btnSweep').addEventListener('click', () => {
+  if (!sweep.active) { sweep.active = true; sweep.x = -90; sweep.dir = 1; }
+});
+
+document.getElementById('btnFlip').addEventListener('click', () => {
+  magnet.polarity *= -1;
+  flash = 1;
+  const k = REDUCED ? 0.3 : 1;
+  for (const f of filings) {
+    f.w += (Math.random() - 0.5) * 11 * k;
+    f.vx += (Math.random() - 0.5) * 12 * k;
+    f.vy += (Math.random() - 0.5) * 12 * k;
+  }
+});
+
+strInput.addEventListener('input', () => {
+  STR = strInput.value / 100;
+  strVal.textContent = STR.toFixed(1) + '×';
+});
+
+function update(dt) {
+  const raw = Math.hypot(magnet.x - pmx, magnet.y - pmy) / Math.max(dt, 1e-4);
+  mSpeed += (Math.min(raw, 4000) - mSpeed) * 0.25;
+  pmx = magnet.x; pmy = magnet.y;
+
+  if (dockAnim) {
+    dockAnim.t += dt * 2.6;
+    const t = Math.min(1, dockAnim.t);
+    const k = 1 - Math.pow(1 - t, 3);
+    magnet.x = dockAnim.fx + (rackW / 2 - dockAnim.fx) * k;
+    magnet.y = dockAnim.fy + (H * 0.46 - dockAnim.fy) * k;
+    magnet.angle = dockAnim.fa + angPi(-Math.PI / 2 - dockAnim.fa) * k;
+    if (t >= 1) dockAnim = null;
+  } else if (!magnet.docked) {
+    magnet.angle += angPi(0 - magnet.angle) * Math.min(1, 12 * dt);
+  }
+
+  if (sweep.active) {
+    const bw = 70;
+    sweep.x += sweep.dir * (W + 180) / 1.35 * dt;
+    for (const f of filings) {
+      const d = Math.abs(f.x - sweep.x);
+      if (d < bw * 0.7) {
+        const k = 1 - d / (bw * 0.7);
+        f.vx += sweep.dir * k * 95;
+        f.vy += (Math.random() - 0.5) * k * 70;
+        f.w += (Math.random() - 0.5) * k * 12;
+      }
+    }
+    if (sweep.x > W + 100) sweep.active = false;
+  }
+
+  const hl = magnet.len / 2;
+  const ca = Math.cos(magnet.angle), sa = Math.sin(magnet.angle);
+  const nX = magnet.x - ca * hl, nY = magnet.y - sa * hl;
+  const sX = magnet.x + ca * hl, sY = magnet.y + sa * hl;
+  const pol = magnet.polarity;
+  const jit = REDUCED ? 0.35 : 1;
+
+  for (const f of filings) {
+    let dxn = f.x - nX, dyn = f.y - nY;
+    let dxs = f.x - sX, dys = f.y - sY;
+    let dn2 = dxn * dxn + dyn * dyn;
+    let ds2 = dxs * dxs + dys * dys;
+    if (dn2 < 25) dn2 = 25;
+    if (ds2 < 25) ds2 = 25;
+    const dn = Math.sqrt(dn2), ds = Math.sqrt(ds2);
+    const invn = 1 / (dn2 * dn), invs = 1 / (ds2 * ds);
+    let bx = pol * POLE_Q * dxn * invn - POLE_Q * dxs * invs;
+    let by = pol * POLE_Q * dyn * invn - POLE_Q * dys * invs;
+    let mag = Math.hypot(bx, by);
+    if (mag > 5) { bx *= 5 / mag; by *= 5 / mag; mag = 5; }
+
+    const target = Math.atan2(by, bx);
+    const diff = wrapPi(target - f.a);
+    f.w += (diff * 46 - 2.4 * f.w) * dt;
+
+    const drive = Math.min(1, mag * 0.9 * STR);
+    const nearN = dn < ds;
+    const dp = nearN ? dn : ds;
+    const ddx = nearN ? dxn : dxs;
+    const ddy = nearN ? dyn : dys;
+    const ringR = 26;
+    let aStr = STR * 30 * Math.max(0, 1 - dp / 430);
+    if (dp < ringR) aStr = -STR * 26 * (1 - dp / ringR);
+    let vx = -ddx / dp * aStr * drive;
+    let vy = -ddy / dp * aStr * drive;
+    if (mag > 0.01) {
+      const crawl = STR * 6 * Math.min(1, mag) * drive;
+      vx += bx / mag * crawl;
+      vy += by / mag * crawl;
+    }
+    const follow = Math.min(1, 2.2 * dt);
+    f.vx += (vx - f.vx) * follow;
+    f.vy += (vy - f.vy) * follow;
+
+    if (mSpeed > 30) {
+      const mdx = f.x - magnet.x, mdy = f.y - magnet.y;
+      const md2 = mdx * mdx + mdy * mdy;
+      const R = 340;
+      if (md2 < R * R) {
+        const imp = (1 - Math.sqrt(md2) / R) * (mSpeed / 700) * jit;
+        f.w += (Math.random() - 0.5) * imp * 26;
+        f.vx += (Math.random() - 0.5) * imp * 60;
+        f.vy += (Math.random() - 0.5) * imp * 60;
+      }
+    }
+
+    f.a += f.w * dt;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+
+    if (f.x < 5) { f.x = 5; f.vx *= -0.3; }
+    else if (f.x > W - 5) { f.x = W - 5; f.vx *= -0.3; }
+    if (f.y < 5) { f.y = 5; f.vy *= -0.3; }
+    else if (f.y > H - 5) { f.y = H - 5; f.vy *= -0.3; }
+  }
+
+  for (let i = effects.length - 1; i >= 0; i--) {
+    effects[i].t += dt * 2;
+    if (effects[i].t >= 1) effects.splice(i, 1);
+  }
+  if (flash > 0) flash = Math.max(0, flash - dt * 2.4);
+}
+
+function drawFilings() {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#c9ccd1';
+  for (const f of filings) {
+    ctx.globalAlpha = f.al;
+    ctx.lineWidth = f.wd;
+    ctx.strokeStyle = f.col;
+    const c = Math.cos(f.a) * f.l * 0.5;
+    const s = Math.sin(f.a) * f.l * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(f.x - c, f.y - s);
+    ctx.lineTo(f.x + c, f.y + s);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawEffects() {
+  for (const e of effects) {
+    ctx.strokeStyle = 'rgba(201,204,209,' + ((1 - e.t) * 0.45).toFixed(3) + ')';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 6 + e.t * 46, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawSweep() {
+  const bw = 70, x = sweep.x;
+  const grad = ctx.createLinearGradient(x - bw / 2, 0, x + bw / 2, 0);
+  grad.addColorStop(0, 'rgba(190,215,255,0)');
+  grad.addColorStop(0.5, 'rgba(190,215,255,0.20)');
+  grad.addColorStop(1, 'rgba(190,215,255,0)');
+  ctx.fillStyle = grad;
+  rr(x - bw / 2, 10, bw, H - 20, 12);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(230,240,255,0.30)';
+  ctx.fillRect(x + bw / 2 - 2, 12, 2, H - 24);
+  ctx.fillStyle = 'rgba(190,215,255,0.07)';
+  rr(x - bw / 2 - 22, 14, bw, H - 28, 12);
+  ctx.fill();
+}
+
+function drawRack() {
+  const g = ctx.createLinearGradient(0, 0, rackW, 0);
+  g.addColorStop(0, '#242a32');
+  g.addColorStop(1, '#1a1f25');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, rackW, H);
+  const sh = ctx.createLinearGradient(rackW, 0, rackW + 16, 0);
+  sh.addColorStop(0, 'rgba(0,0,0,0.4)');
+  sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(rackW, 0, 16, H);
+  ctx.fillStyle = 'rgba(176,141,63,0.5)';
+  ctx.fillRect(rackW - 2, 0, 2, H);
+  ctx.fillStyle = 'rgba(176,141,63,0.85)';
+  for (const [sx, sy] of [[11, 12], [rackW - 11, 12], [11, H - 12], [rackW - 11, H - 12]]) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(rackW / 2, H * 0.82);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = 'rgba(176,141,63,0.75)';
+  ctx.font = '650 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('R  A  C  K', 0, 0);
+  ctx.restore();
+  if (!magnet.docked && !dragging && !dockAnim) {
+    ctx.strokeStyle = 'rgba(201,204,209,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    rr(rackW / 2 - magnet.thick / 2, H * 0.46 - magnet.len / 2, magnet.thick, magnet.len, magnet.thick * 0.3);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function drawMagnet() {
+  const hl = magnet.len / 2, th = magnet.thick;
+  ctx.save();
+  ctx.translate(magnet.x, magnet.y);
+  ctx.rotate(magnet.angle);
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+  rr(-hl, -th / 2, magnet.len, th, th * 0.28);
+  ctx.fillStyle = '#111418';
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.save();
+  rr(-hl, -th / 2, magnet.len, th, th * 0.28);
+  ctx.clip();
+  const leftN = magnet.polarity > 0;
+  const lg = ctx.createLinearGradient(0, -th / 2, 0, th / 2);
+  if (leftN) { lg.addColorStop(0, '#c8493a'); lg.addColorStop(1, '#8c2b1e'); }
+  else { lg.addColorStop(0, '#3a6fa6'); lg.addColorStop(1, '#23456a'); }
+  ctx.fillStyle = lg;
+  ctx.fillRect(-hl, -th / 2, hl, th);
+  const rg = ctx.createLinearGradient(0, -th / 2, 0, th / 2);
+  if (leftN) { rg.addColorStop(0, '#3a6fa6'); rg.addColorStop(1, '#23456a'); }
+  else { rg.addColorStop(0, '#c8493a'); rg.addColorStop(1, '#8c2b1e'); }
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, -th / 2, hl, th);
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillRect(-hl, -th / 2, magnet.len, th * 0.34);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(-hl, th * 0.2, magnet.len, th * 0.3);
+  ctx.fillStyle = 'rgba(176,141,63,0.9)';
+  ctx.fillRect(-1.5, -th / 2, 3, th);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = '700 ' + Math.round(th * 0.42) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(leftN ? 'N' : 'S', -hl + th * 0.52, th * 0.03);
+  ctx.fillText(leftN ? 'S' : 'N', hl - th * 0.52, th * 0.03);
+  if (flash > 0) {
+    ctx.fillStyle = 'rgba(255,240,210,' + (flash * 0.5).toFixed(3) + ')';
+    ctx.fillRect(-hl, -th / 2, magnet.len, th);
+  }
+  ctx.restore();
+  rr(-hl, -th / 2, magnet.len, th, th * 0.28);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw() {
+  ctx.fillStyle = '#1d2126';
+  ctx.fillRect(0, 0, W, H);
+  if (feltPattern) { ctx.fillStyle = feltPattern; ctx.fillRect(0, 0, W, H); }
+  if (vign) { ctx.fillStyle = vign; ctx.fillRect(0, 0, W, H); }
+  drawFilings();
+  drawEffects();
+  if (sweep.active) drawSweep();
+  drawRack();
+  drawMagnet();
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0.001, 0.033);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+buildFelt();
+resize();
+window.addEventListener('resize', resize);
+scatter(700);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

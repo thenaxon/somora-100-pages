@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>The Tape That Thinks — a visual Turing machine</title>
+<style>
+:root{
+  --slate:#2E3A36; --slate2:#26302C; --chalk:#EDEDE4; --brass:#C9A24B;
+  --grid:#4A5750;
+  --mono:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --cell:46px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh;
+  background:radial-gradient(1100px 700px at 50% -8%, #37453F 0%, var(--slate) 52%, #222A27 100%);
+  color:var(--chalk);
+  font-family:var(--mono);
+  overflow-x:hidden;
+}
+.grain{
+  position:fixed; inset:0; z-index:60; pointer-events:none; opacity:.12; mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+}
+header{text-align:center; padding:30px 16px 4px}
+h1{
+  margin:0; font-size:clamp(26px,5vw,44px); font-weight:600; letter-spacing:.08em;
+  transform:rotate(-.6deg); text-shadow:0 0 16px rgba(237,237,228,.18);
+}
+.titleLine{width:min(340px,74%); height:14px; margin-top:4px}
+.titleLine path{fill:none; stroke:var(--brass); stroke-width:2.6; stroke-linecap:round;
+  stroke-dasharray:320; stroke-dashoffset:320; animation:draw 1s .35s ease forwards}
+.explainer{font-family:var(--sans); color:rgba(237,237,228,.72); max-width:600px;
+  margin:10px auto 0; font-size:14.5px; line-height:1.55}
+main{
+  max-width:1180px; margin:20px auto 34px; padding:0 14px;
+  display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start;
+}
+.panel{
+  background:rgba(0,0,0,.17);
+  border:1.5px solid rgba(237,237,228,.2);
+  border-radius:16px 11px 17px 10px / 11px 16px 10px 15px;
+  padding:16px;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.14);
+}
+.rulesPanel{grid-column:1 / -1}
+h2{margin:0 0 4px; font-size:15px; font-weight:600; letter-spacing:.16em}
+h2 .subtle{font-family:var(--sans); font-size:11.5px; letter-spacing:.02em; color:rgba(237,237,228,.5); font-weight:400}
+.sans{font-family:var(--sans)}
+.tabs{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px}
+button{
+  font-family:var(--mono); font-size:12.5px; letter-spacing:.06em; cursor:pointer;
+  background:transparent; color:rgba(237,237,228,.78);
+  border:1px solid var(--grid); padding:7px 13px;
+  border-radius:10px 7px 11px 8px / 8px 11px 7px 10px;
+  transition:background .15s,color .15s,border-color .15s;
+}
+button:hover:not(:disabled){background:rgba(237,237,228,.09); color:var(--chalk)}
+button:disabled{opacity:.35; cursor:default}
+.tab.active{background:var(--chalk); color:var(--slate); border-color:var(--chalk)}
+#progDesc{font-family:var(--sans); font-size:13px; color:rgba(237,237,228,.62); margin:2px 2px 8px; line-height:1.5}
+.stage{
+  position:relative; height:176px; margin:6px 0 2px; overflow:hidden;
+  border-bottom:1.5px dashed rgba(237,237,228,.18);
+}
+.head{
+  position:absolute; top:8px; left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; align-items:center; z-index:4; pointer-events:none;
+}
+.chip{
+  display:inline-block; font-size:13.5px; letter-spacing:.12em; padding:3px 12px;
+  border-radius:9px 6px 10px 7px / 7px 10px 6px 9px;
+  border:1.5px solid var(--c,var(--brass)); color:var(--chalk);
+  background:rgba(0,0,0,.3);
+  background:color-mix(in srgb, var(--c,var(--brass)) 32%, rgba(0,0,0,.28));
+  transition:background .3s,border-color .3s;
+}
+.pointer{
+  width:0; height:0; border:9px solid transparent; border-top:12px solid var(--brass);
+  margin-top:3px; filter:drop-shadow(0 0 4px rgba(201,162,75,.5));
+}
+.head.bump .pointer{animation:bump .3s ease}
+@keyframes bump{40%{transform:translateY(5px)}}
+.tapeWindow{position:absolute; left:0; right:0; top:80px; height:62px}
+.track{position:absolute; top:0; left:0; height:100%; transition:transform .3s ease; will-change:transform}
+.cell{
+  position:absolute; top:0; height:100%; width:var(--cell); margin-left:-1px;
+  border:1px solid var(--grid); background:rgba(255,255,255,.02);
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; user-select:none; -webkit-user-select:none;
+}
+.cell .sym{font-size:20px; text-shadow:0 0 8px rgba(237,237,228,.25); transition:opacity .2s}
+.cell.blank .sym{opacity:.22}
+.cell.cur{
+  background:rgba(201,162,75,.07);
+  box-shadow:inset 0 0 0 1.5px var(--brass), inset 0 -16px 18px -13px rgba(201,162,75,.6);
+}
+.cell.flip .sym{animation:flip .32s ease}
+@keyframes flip{40%{transform:scale(1.5) rotate(-9deg); color:var(--brass)}}
+.thought{
+  min-height:22px; margin:10px 2px 10px; font-size:13.5px; font-style:italic;
+  color:rgba(237,237,228,.78);
+}
+.thought strong{color:var(--chalk); font-style:normal}
+.controls{display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+#btnRun.running{background:var(--brass); color:var(--slate); border-color:var(--brass)}
+.speed{display:flex; align-items:center; gap:8px; font-size:12px; color:rgba(237,237,228,.6)}
+input[type=range]{accent-color:var(--brass); width:110px}
+.tally{margin-left:auto; font-size:12px; letter-spacing:.1em; color:rgba(237,237,228,.55)}
+.celebrate{
+  position:absolute; left:0; right:0; bottom:8px; z-index:5;
+  display:flex; flex-direction:column; align-items:center; gap:1px; pointer-events:none;
+}
+.celebrate[hidden]{display:none}
+.celWord{font-size:clamp(24px,4vw,36px); letter-spacing:.35em; padding-left:.35em;
+  text-shadow:0 0 18px rgba(237,237,228,.4)}
+.celLine{width:min(250px,62%); height:16px}
+.celLine path{fill:none; stroke:var(--chalk); stroke-width:2.5; stroke-linecap:round;
+  stroke-dasharray:300; stroke-dashoffset:300}
+.celebrate.on .celLine path{animation:draw .7s .1s ease forwards}
+.celMsg{font-size:13px; color:rgba(237,237,228,.85)}
+.dust{position:absolute; width:5px; height:5px; border-radius:50%;
+  background:rgba(237,237,228,.85); pointer-events:none; animation:dust .95s ease-out forwards}
+@keyframes dust{to{transform:translate(var(--dx),50px); opacity:0}}
+@keyframes draw{to{stroke-dashoffset:0}}
+.loadrow{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px;
+  font-size:13px; color:rgba(237,237,228,.6)}
+.loadrow input{
+  background:rgba(0,0,0,.28); border:1px solid var(--grid); color:var(--chalk);
+  font-family:var(--mono); font-size:14px; letter-spacing:.18em; padding:7px 10px;
+  border-radius:8px; width:190px;
+}
+.loadrow input:focus{outline:none; border-color:var(--brass)}
+.graphPanel h2{margin-bottom:8px}
+#graph{width:100%; height:auto; display:block}
+.edge path{fill:none; stroke:rgba(237,237,228,.38); stroke-width:1.4; transition:stroke .2s,stroke-width .2s}
+.edge polygon{fill:rgba(237,237,228,.38); transition:fill .2s}
+.edge text{font-family:var(--mono); font-size:10px; fill:rgba(237,237,228,.75);
+  text-anchor:middle; paint-order:stroke; stroke:var(--slate); stroke-width:4px; transition:fill .2s}
+.edge.visited path{stroke:rgba(201,162,75,.42)}
+.edge.visited polygon{fill:rgba(201,162,75,.42)}
+.edge.active path{stroke:var(--brass); stroke-width:2.6; stroke-dasharray:6 5; animation:flow .5s linear infinite}
+.edge.active polygon{fill:var(--brass)}
+.edge.active text{fill:var(--brass)}
+@keyframes flow{to{stroke-dashoffset:-11}}
+.node circle{
+  fill:rgba(0,0,0,.25);
+  fill:color-mix(in srgb, var(--c,#888) 26%, rgba(0,0,0,.25));
+  stroke:var(--c,#888); stroke-width:1.6; transition:stroke-width .2s;
+}
+.node.cur circle{stroke-width:3.4; filter:drop-shadow(0 0 6px var(--c,#888))}
+.node text{fill:var(--chalk); font-family:var(--mono); font-size:12px; text-anchor:middle; dominant-baseline:central}
+.legend{font-size:12px; color:rgba(237,237,228,.55); margin:10px 2px 0; line-height:1.5}
+.rulesWrap{overflow-x:auto; margin-top:10px; padding-bottom:4px}
+.rulesGrid{display:grid; gap:8px; grid-template-columns:64px repeat(var(--syms,3),minmax(212px,1fr)); min-width:100%}
+.rHead{text-align:center; font-size:17px; padding:4px 0 7px; color:rgba(237,237,228,.85);
+  border-bottom:1.5px solid rgba(237,237,228,.25)}
+.rState{display:flex; align-items:center}
+.rCell{display:flex; gap:6px; align-items:end}
+.rCell label{display:flex; flex-direction:column; gap:3px; flex:1; font-size:9.5px;
+  letter-spacing:.14em; color:rgba(237,237,228,.5)}
+.rCell select{
+  width:100%; background:rgba(0,0,0,.3); color:var(--chalk); border:1px solid var(--grid);
+  border-radius:7px; font-family:var(--mono); font-size:13px; padding:5px 4px;
+}
+.rCell select:focus{outline:none; border-color:var(--brass)}
+.rulesFoot{margin-top:12px; display:flex; justify-content:flex-end}
+footer{text-align:center; font-family:var(--sans); font-size:12px; color:rgba(237,237,228,.4);
+  padding:0 16px 34px}
+@media (max-width:920px){
+  main{grid-template-columns:1fr}
+}
+@media (max-width:520px){
+  :root{--cell:40px}
+  .rulesGrid{grid-template-columns:54px repeat(var(--syms,3),minmax(96px,1fr))}
+  .rCell{flex-direction:column; align-items:stretch}
+  .rCell label{font-size:9px}
+  .tally{margin-left:0; width:100%}
+}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<header>
+  <h1>The Tape That Thinks</h1>
+  <svg class="titleLine" viewBox="0 0 300 14" aria-hidden="true"><path d="M8 8 C 60 3, 110 12, 160 7 S 260 5, 292 9"/></svg>
+  <p class="explainer">A Turing machine you can poke: rewrite its rules, scribble on its tape, and watch each thought travel as a lit path through its state graph.</p>
+</header>
+<main>
+  <section class="panel machine">
+    <div class="tabs">
+      <button class="tab active" data-prog="inc">binary increment</button>
+      <button class="tab" data-prog="pal">palindrome check</button>
+      <button class="tab" data-prog="bb">busy beaver · 3-state</button>
+    </div>
+    <p id="progDesc"></p>
+    <div class="stage" id="stage">
+      <div class="head" id="head">
+        <span class="chip" id="chip">A</span>
+        <span class="pointer"></span>
+      </div>
+      <div class="tapeWindow"><div class="track" id="track"></div></div>
+      <div class="celebrate" id="celebrate" hidden>
+        <div class="celWord" id="celWord">HALT</div>
+        <svg class="celLine" viewBox="0 0 250 16" aria-hidden="true"><path d="M8 9 C 55 3, 100 14, 140 7 S 225 5, 242 9"/></svg>
+        <div class="celMsg sans" id="celMsg"></div>
+      </div>
+    </div>
+    <div class="thought sans" id="thought"></div>
+    <div class="controls">
+      <button id="btnStep">step</button>
+      <button id="btnRun">run</button>
+      <button id="btnReset">reset</button>
+      <label class="speed sans">speed
+        <input type="range" id="speed" min="1" max="16" value="4">
+        <span id="speedVal">4/s</span>
+      </label>
+      <span class="tally" id="tally">0 steps</span>
+    </div>
+    <div class="loadrow sans">
+      <label for="tapeIn">initial tape</label>
+      <input id="tapeIn" spellcheck="false" autocomplete="off">
+      <button id="btnLoad">load</button>
+    </div>
+  </section>
+  <aside class="panel graphPanel">
+    <h2>the thought</h2>
+    <svg id="graph" viewBox="0 0 340 244"></svg>
+    <p class="legend sans">each step lights the edge the machine just walked — brass is the live thought, warm edges are the path so far.</p>
+  </aside>
+  <section class="panel rulesPanel">
+    <h2>rule table <span class="subtle">— state × symbol → write · move · next</span></h2>
+    <div class="rulesWrap"><div id="rules" class="rulesGrid"></div></div>
+    <div class="rulesFoot"><button id="btnRules">restore program rules</button></div>
+  </section>
+</main>
+<footer>piece 060 · the tape that thinks · a chalk-and-slate Turing toy</footer>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const PAL=["#D64545","#4E7E96","#6E8E5A","#D9A441"];
+const HALTC="#D9A441", REJC="#9AA096";
+const PROGRAMS={
+  inc:{
+    desc:"Walks to the far end of a binary number, then carries leftward — watch 1011 become 1100.",
+    input:"1011", alphabet:["0","1","#"], blank:"#", start:"A", states:["S","A"],
+    rules:{
+      S:{0:["0","R","S"],1:["1","R","S"],"#":["#","L","A"]},
+      A:{0:["1","R","HALT"],1:["0","L","A"],"#":["1","R","HALT"]}
+    }
+  },
+  pal:{
+    desc:"Eats one symbol from each end per round trip. Halts proud on a palindrome, grumpy on one that is not.",
+    input:"10011001", alphabet:["0","1","#"], blank:"#", start:"q0",
+    states:["q0","q1","q2","q3","q4","q5"],
+    rules:{
+      q0:{0:["#","R","q1"],1:["#","R","q2"],"#":["#","S","HALT"]},
+      q1:{0:["0","R","q1"],1:["1","R","q1"],"#":["#","L","q3"]},
+      q2:{0:["0","R","q2"],1:["1","R","q2"],"#":["#","L","q4"]},
+      q3:{0:["#","L","q5"],1:["1","S","REJECT"],"#":["#","S","HALT"]},
+      q4:{0:["0","S","REJECT"],1:["#","L","q5"],"#":["#","S","HALT"]},
+      q5:{0:["0","L","q5"],1:["1","L","q5"],"#":["#","R","q0"]}
+    }
+  },
+  bb:{
+    desc:"Three states, two symbols, one halt: a tiny machine in the busy-beaver spirit that weaves left and right before it stops.",
+    input:"", alphabet:["0","1"], blank:"0", start:"A", states:["A","B","C"],
+    rules:{
+      A:{0:["1","R","B"],1:["1","R","HALT"]},
+      B:{0:["0","R","C"],1:["1","L","B"]},
+      C:{0:["1","L","A"],1:["1","R","HALT"]}
+    }
+  }
+};
+const MIN=-60, MAX=300;
+let progKey="inc", prog=null, defRules=null;
+let tape=new Map(), head=0, state="", halted=false, steps=0;
+let running=false, speed=4, timer=null, animDur=300;
+let lastEdge=null, cellW=46;
+const track=$("#track"), stage=$("#stage"), chip=$("#chip"), headEl=$("#head");
+const cells=[];
+
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function stateColor(s){
+  if(s==="HALT")return HALTC;
+  if(s==="REJECT")return REJC;
+  const i=prog.states.indexOf(s);
+  return PAL[(i<0?0:i)%PAL.length];
+}
+function symAt(i){return tape.has(i)?tape.get(i):prog.blank;}
+
+function buildCells(){
+  track.innerHTML=""; cells.length=0;
+  for(let i=MIN;i<MAX;i++){
+    const d=document.createElement("div");
+    d.className="cell";
+    const s=document.createElement("span");
+    s.className="sym";
+    d.appendChild(s);
+    d.addEventListener("click",()=>cycleCell(i));
+    track.appendChild(d);
+    cells.push(d);
+  }
+  measure();
+}
+function measure(){
+  cellW=window.innerWidth<520?40:46;
+  document.documentElement.style.setProperty("--cell",cellW+"px");
+  cells.forEach((d,k)=>d.style.left=(k*cellW)+"px");
+}
+function renderTape(){
+  cells.forEach((d,k)=>{
+    const i=MIN+k, v=symAt(i);
+    d.firstChild.textContent=v;
+    d.classList.toggle("blank",v===prog.blank);
+    d.classList.toggle("cur",i===head);
+  });
+}
+function updateCell(i){
+  const k=i-MIN;
+  if(k<0||k>=cells.length)return;
+  const d=cells[k], v=symAt(i);
+  d.firstChild.textContent=v;
+  d.classList.toggle("blank",v===prog.blank);
+}
+function flash(i){
+  const k=i-MIN;
+  if(k<0||k>=cells.length)return;
+  const d=cells[k];
+  d.classList.remove("flip"); void d.offsetWidth; d.classList.add("flip");
+  setTimeout(()=>d.classList.remove("flip"),360);
+}
+function setTrack(anim){
+  const half=stage.clientWidth/2;
+  const x=half-(head-MIN+0.5)*cellW;
+  track.style.transitionDuration=anim?animDur+"ms":"0ms";
+  track.style.transform="translateX("+x+"px)";
+}
+function cycleCell(i){
+  if(halted||running)return;
+  const al=prog.alphabet;
+  const cur=symAt(i);
+  const nx=al[(al.indexOf(cur)+1)%al.length];
+  tape.set(i,nx);
+  updateCell(i); flash(i);
+}
+
+function loadProgram(k){
+  progKey=k;
+  prog=clone(PROGRAMS[k]);
+  defRules=clone(prog.rules);
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.prog===k));
+  $("#progDesc").textContent=prog.desc;
+  $("#tapeIn").value=prog.input;
+  buildRules(); buildGraph(); resetMachine();
+}
+function resetMachine(){
+  if(timer){clearTimeout(timer); timer=null;}
+  running=false; updateRunBtn();
+  tape=new Map();
+  const al=prog.alphabet;
+  let idx=0;
+  for(const ch of $("#tapeIn").value){
+    if(al.includes(ch)) tape.set(idx++,ch);
+    else if(ch==="#"||ch===" ") idx++;
+  }
+  head=0; state=prog.start; halted=false; steps=0;
+  const cel=$("#celebrate");
+  cel.hidden=true; cel.classList.remove("on");
+  clearGraphGlow();
+  chip.textContent=state;
+  chip.style.setProperty("--c",stateColor(state));
+  $("#tally").textContent="0 steps";
+  $("#thought").innerHTML="ready — press <strong>step</strong> or <strong>run</strong>. click tape cells to scribble.";
+  $("#btnStep").disabled=false; $("#btnRun").disabled=false;
+  measure(); renderTape(); setTrack(false); setActiveNode(state);
+}
+
+function step(){
+  if(halted)return;
+  const sym=symAt(head);
+  const r=(prog.rules[state]||{})[sym];
+  if(!r){
+    finish("stuck","no rule for ("+state+", "+sym+") — the machine freezes mid-thought.");
+    return;
+  }
+  const w=r[0], mv=r[1], nx=r[2];
+  tape.set(head,w); updateCell(head); flash(head);
+  setActiveEdge(state,sym);
+  const from=state;
+  state=nx;
+  if(nx==="HALT"||nx==="REJECT") halted=true;
+  const oldHead=head;
+  head+= mv==="L"?-1: mv==="R"?1:0;
+  steps++;
+  headEl.classList.remove("bump"); void headEl.offsetWidth; headEl.classList.add("bump");
+  const ok=cells[oldHead-MIN];
+  if(ok) ok.classList.remove("cur");
+  const nk=head-MIN;
+  if(nk>=0&&nk<cells.length) cells[nk].classList.add("cur");
+  setTrack(true);
+  chip.textContent=state;
+  chip.style.setProperty("--c",stateColor(state));
+  setActiveNode(state);
+  const mvTxt= mv==="L"?"steps left": mv==="R"?"steps right":"stays put";
+  $("#thought").innerHTML="<strong>"+from+"</strong> reads \u201C"+sym+"\u201D → writes <strong>"+w+"</strong>, "+mvTxt+", becomes <strong>"+nx+"</strong>.";
+  $("#tally").textContent=steps+(steps===1?" step":" steps");
+  if(halted) finish(nx==="REJECT"?"reject":"halt");
+}
+function finish(kind,msg){
+  running=false; updateRunBtn();
+  if(timer){clearTimeout(timer); timer=null;}
+  $("#btnStep").disabled=true; $("#btnRun").disabled=true;
+  const cel=$("#celebrate");
+  cel.hidden=false;
+  cel.classList.remove("on"); void cel.offsetWidth; cel.classList.add("on");
+  $("#celWord").textContent= kind==="stuck"?"STUCK": kind==="reject"?"REJECTED":"HALT";
+  $("#celMsg").textContent= msg? msg :
+    kind==="reject" ?
+    "the ends did not match — gave up after "+steps+" steps."
+    : "after "+steps+" steps the tape reads \u201C"+tapeText()+"\u201D.";
+  dust();
+}
+function tapeText(){
+  let mn=Infinity,mx=-Infinity;
+  tape.forEach((v,k)=>{ if(v!==prog.blank){ if(k<mn)mn=k; if(k>mx)mx=k; } });
+  if(mx<mn) return prog.blank;
+  let s="";
+  for(let i=mn;i<=mx;i++) s+=symAt(i);
+  return s;
+}
+function dust(){
+  for(let n=0;n<18;n++){
+    const s=document.createElement("span");
+    s.className="dust";
+    s.style.left=(18+Math.random()*64)+"%";
+    s.style.bottom=(26+Math.random()*34)+"px";
+    s.style.setProperty("--dx",(Math.random()*90-45)+"px");
+    s.style.animationDelay=(Math.random()*0.3)+"s";
+    stage.appendChild(s);
+    setTimeout(()=>s.remove(),1500);
+  }
+}
+
+function updateRunBtn(){
+  const b=$("#btnRun");
+  b.textContent=running?"pause":"run";
+  b.classList.toggle("running",running);
+}
+function loop(){
+  if(!running)return;
+  const iv=1000/speed;
+  animDur=Math.min(300,Math.round(iv*0.72));
+  step();
+  if(halted){running=false; updateRunBtn(); return;}
+  timer=setTimeout(loop,iv);
+}
+$("#btnRun").addEventListener("click",()=>{
+  if(halted)return;
+  running=!running; updateRunBtn();
+  if(running) timer=setTimeout(loop,0);
+  else if(timer){clearTimeout(timer); timer=null;}
+});
+$("#btnStep").addEventListener("click",()=>step());
+$("#btnReset").addEventListener("click",()=>resetMachine());
+$("#btnLoad").addEventListener("click",()=>resetMachine());
+$("#tapeIn").addEventListener("keydown",e=>{if(e.key==="Enter")resetMachine();});
+$("#speed").addEventListener("input",e=>{
+  speed=+e.target.value;
+  $("#speedVal").textContent=speed+"/s";
+});
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,select,textarea"))return;
+  if(e.code==="Space"){e.preventDefault(); $("#btnRun").click();}
+  else if(e.key==="s"||e.key==="S"){step();}
+});
+window.addEventListener("resize",()=>{measure(); setTrack(false);});
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>loadProgram(b.dataset.prog)));
+
+function buildRules(){
+  const box=$("#rules");
+  box.innerHTML="";
+  box.style.setProperty("--syms",prog.alphabet.length);
+  const corner=document.createElement("div");
+  corner.className="rHead";
+  corner.textContent="state \u2193";
+  box.appendChild(corner);
+  prog.alphabet.forEach(sym=>{
+    const h=document.createElement("div");
+    h.className="rHead"; h.textContent=sym;
+    box.appendChild(h);
+  });
+  prog.states.forEach(st=>{
+    const lab=document.createElement("div");
+    lab.className="rState";
+    const c=document.createElement("span");
+    c.className="chip"; c.textContent=st;
+    c.style.setProperty("--c",stateColor(st));
+    lab.appendChild(c); box.appendChild(lab);
+    prog.alphabet.forEach(sym=>{
+      const cell=document.createElement("div");
+      cell.className="rCell";
+      const r=prog.rules[st][sym];
+      cell.appendChild(mk("write",prog.alphabet,r[0],v=>{r[0]=v; afterRuleEdit();}));
+      cell.appendChild(mk("move",["L","R","S"],r[1],v=>{r[1]=v; afterRuleEdit();}));
+      cell.appendChild(mk("next",[...prog.states,"HALT","REJECT"],r[2],v=>{r[2]=v; afterRuleEdit();}));
+      box.appendChild(cell);
+    });
+  });
+}
+function mk(name,opts,val,fn){
+  const l=document.createElement("label");
+  const s=document.createElement("span"); s.textContent=name;
+  const sel=document.createElement("select");
+  opts.forEach(o=>{
+    const op=document.createElement("option");
+    op.value=o; op.textContent=o;
+    if(o===val) op.selected=true;
+    sel.appendChild(op);
+  });
+  sel.addEventListener("change",()=>fn(sel.value));
+  l.append(s,sel);
+  return l;
+}
+function afterRuleEdit(){
+  buildGraph();
+  if(lastEdge){
+    const g=edgeEls[lastEdge];
+    if(g) g.classList.add("active","visited");
+  }
+  setActiveNode(state);
+}
+$("#btnRules").addEventListener("click",()=>{
+  prog.rules=clone(defRules);
+  buildRules(); afterRuleEdit();
+  $("#thought").innerHTML="rules restored to the program\u2019s defaults.";
+});
+
+let nodePos={}, edgeEls={};
+function buildGraph(){
+  const svg=$("#graph");
+  svg.innerHTML="";
+  const targets=new Set();
+  prog.states.forEach(st=>Object.values(prog.rules[st]||{}).forEach(r=>targets.add(r[2])));
+  const nodes=[...prog.states];
+  const hasH=targets.has("HALT"), hasR=targets.has("REJECT");
+  if(hasH) nodes.push("HALT");
+  if(hasR) nodes.push("REJECT");
+  nodePos={}; edgeEls={};
+  const mains=nodes.filter(n=>n!=="HALT"&&n!=="REJECT");
+  const n=mains.length;
+  mains.forEach((s,i)=>{
+    const t=n===1?0.5:i/(n-1);
+    const a=(168-156*t)*Math.PI/180;
+    nodePos[s]={x:170+126*Math.cos(a), y:126-62*Math.sin(a), r:20};
+  });
+  if(hasH) nodePos.HALT={x:170,y:216,r:17};
+  if(hasR) nodePos.REJECT={x:288,y:216,r:17};
+  const groups={};
+  prog.states.forEach(st=>{
+    const rules=prog.rules[st]||{};
+    Object.keys(rules).forEach(sym=>{
+      const r=rules[sym];
+      const key=st+"\u2192"+r[2];
+      (groups[key]=groups[key]||[]).push({from:st,sym:sym,w:r[0],mv:r[1],nx:r[2]});
+    });
+  });
+  Object.values(groups).forEach(list=>{
+    list.forEach((e,k)=>drawEdge(e,k-(list.length-1)/2,list.length));
+  });
+  nodes.forEach(drawNode);
+}
+function cub(a,b,c,d,t){
+  const u=1-t;
+  return {
+    x:u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,
+    y:u*u*u*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t*t*t*d.y
+  };
+}
+function arrow(ex,ey,tx,ty){
+  const L=Math.hypot(tx,ty)||1;
+  tx/=L; ty/=L;
+  const px=-ty, py=tx;
+  return ex+","+ey+" "+(ex-tx*9+px*4.5)+","+(ey-ty*9+py*4.5)+" "+(ex-tx*9-px*4.5)+","+(ey-ty*9-py*4.5);
+}
+function drawEdge(e,off,multi){
+  const NS="http://www.w3.org/2000/svg";
+  const g=document.createElementNS(NS,"g");
+  g.setAttribute("class","edge");
+  g.id="e_"+e.from+"__"+e.sym;
+  const p1=nodePos[e.from], p2=nodePos[e.nx];
+  let d, ax, lab;
+  if(e.from===e.nx){
+    const r=p1.r, dx=off*34;
+    const sx=p1.x-r*0.6+dx, sy=p1.y-r*0.8, ex=p1.x+r*0.6+dx, ey=p1.y-r*0.8;
+    const cy=p1.y-r*2.1-Math.abs(off)*14;
+    d="M "+sx+" "+sy+" C "+(p1.x-r*1.55+dx)+" "+cy+" "+(p1.x+r*1.55+dx)+" "+cy+" "+ex+" "+ey;
+    ax=arrow(ex,ey,ex-(p1.x+r*1.55+dx),ey-cy);
+    lab={x:p1.x+dx, y:cy-3};
+  }else{
+    const ddx=p2.x-p1.x, ddy=p2.y-p1.y;
+    const L=Math.hypot(ddx,ddy), ux=ddx/L, uy=ddy/L, px=-uy, py=ux;
+    const sx=p1.x+ux*(p1.r+2), sy=p1.y+uy*(p1.r+2);
+    const ex=p2.x-ux*(p2.r+6), ey=p2.y-uy*(p2.r+6);
+    const b=off*40+(multi>1?0:18);
+    const c1x=sx+(ex-sx)*0.28+px*b, c1y=sy+(ey-sy)*0.28+py*b;
+    const c2x=sx+(ex-sx)*0.72+px*b, c2y=sy+(ey-sy)*0.72+py*b;
+    d="M "+sx+" "+sy+" C "+c1x+" "+c1y+" "+c2x+" "+c2y+" "+ex+" "+ey;
+    ax=arrow(ex,ey,ex-c2x,ey-c2y);
+    const m=cub({x:sx,y:sy},{x:c1x,y:c1y},{x:c2x,y:c2y},{x:ex,y:ey},0.5);
+    lab={x:m.x+px*b*0.55, y:m.y+py*b*0.55};
+  }
+  const p=document.createElementNS(NS,"path");
+  p.setAttribute("d",d);
+  g.appendChild(p);
+  const poly=document.createElementNS(NS,"polygon");
+  poly.setAttribute("points",ax);
+  g.appendChild(poly);
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("x",lab.x); t.setAttribute("y",lab.y);
+  t.textContent=e.sym+"\u2192"+e.w+e.mv;
+  g.appendChild(t);
+  $("#graph").appendChild(g);
+  edgeEls[e.from+"|"+e.sym]=g;
+}
+function drawNode(s){
+  const NS="http://www.w3.org/2000/svg";
+  const p=nodePos[s];
+  const g=document.createElementNS(NS,"g");
+  g.setAttribute("class","node");
+  g.id="n_"+s;
+  const c=document.createElementNS(NS,"circle");
+  c.setAttribute("cx",p.x); c.setAttribute("cy",p.y); c.setAttribute("r",p.r);
+  c.style.setProperty("--c",stateColor(s));
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("x",p.x); t.setAttribute("y",p.y);
+  t.textContent= s==="HALT"?"H": s==="REJECT"?"\u2717": s;
+  g.append(c,t);
+  $("#graph").appendChild(g);
+}
+function setActiveEdge(f,s){
+  document.querySelectorAll(".edge.active").forEach(g=>g.classList.remove("active"));
+  const g=edgeEls[f+"|"+s];
+  if(g){g.classList.add("active","visited"); lastEdge=f+"|"+s;}
+}
+function setActiveNode(s){
+  document.querySelectorAll(".node.cur").forEach(g=>g.classList.remove("cur"));
+  const g=document.getElementById("n_"+s);
+  if(g) g.classList.add("cur");
+}
+function clearGraphGlow(){
+  document.querySelectorAll(".edge.active,.edge.visited").forEach(g=>g.classList.remove("active","visited"));
+  document.querySelectorAll(".node.cur").forEach(g=>g.classList.remove("cur"));
+  lastEdge=null;
+}
+
+buildCells();
+loadProgram("inc");
+</script>
+</body>
+</html>

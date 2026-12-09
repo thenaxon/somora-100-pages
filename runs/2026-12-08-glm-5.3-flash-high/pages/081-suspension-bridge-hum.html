@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Bridge That Sings Back</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#8E9BA4}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#3A3F45}
+canvas{position:fixed;inset:0;display:block;touch-action:none}
+.hud{position:fixed;top:16px;left:18px;pointer-events:none;user-select:none}
+.hud h1{margin:0;font-size:13px;font-weight:600;letter-spacing:.34em;color:#3A3F45}
+.hud p{margin:6px 0 0;font-size:10px;letter-spacing:.22em;color:#4d5860}
+.readout{position:fixed;top:18px;right:18px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.08em;color:#39424a;pointer-events:none;user-select:none;text-align:right}
+.hint{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);font-size:11px;letter-spacing:.18em;color:#4d5860;opacity:.85;transition:opacity 1.2s;pointer-events:none;white-space:nowrap}
+.hint.gone{opacity:0}
+.controls{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:10px 16px;background:rgba(200,210,216,.55);border:1px solid rgba(85,96,107,.35);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.controls label{display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.24em;color:#4d5860;user-select:none}
+input[type=range]{-webkit-appearance:none;appearance:none;width:110px;height:16px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(85,96,107,.55);border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#55606B;border:2px solid #AEB8C0;margin-top:-5.5px}
+input[type=range]::-moz-range-track{height:2px;background:rgba(85,96,107,.55)}
+input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:#55606B;border:2px solid #AEB8C0}
+#resonate{font-family:inherit;font-size:10px;letter-spacing:.26em;font-weight:600;color:#D9772E;background:transparent;border:1px solid #D9772E;border-radius:6px;padding:8px 14px;cursor:pointer;transition:background .25s,color .25s}
+#resonate.on{background:#D9772E;color:#22262B}
+.gertie{position:absolute;right:0;bottom:calc(100% + 8px);margin:0;font-size:10px;letter-spacing:.06em;color:#4d5860;opacity:0;transition:opacity .8s;white-space:nowrap}
+.gertie.show{opacity:.9}
+@media(max-width:620px){
+  .hud{top:12px;left:12px}
+  .hud h1{font-size:10px;letter-spacing:.26em}
+  .hud p{font-size:8px}
+  .readout{font-size:9px;top:14px;right:12px}
+  .hint{font-size:9px;bottom:66px}
+  .controls{gap:10px;padding:8px 10px;bottom:10px}
+  input[type=range]{width:70px}
+}
+</style>
+</head>
+<body>
+<canvas id="bridge"></canvas>
+<header class="hud">
+  <h1>THE BRIDGE THAT SINGS BACK</h1>
+  <p>STRAIT CROSSING No.7 &middot; MAIN SPAN 1,280 m &middot; TOWERS N-1 / N-2</p>
+</header>
+<div class="readout" id="readout">WIND 08 km/h &middot; DECK SWAY +0.00 m</div>
+<div class="hint" id="hint">DRAG A HANGER SIDEWAYS &mdash; RELEASE TO PLUCK</div>
+<div class="controls">
+  <p class="gertie" id="gertie">a nod to &ldquo;Galloping Gertie&rdquo;, 1940 &mdash; safely simulated, auto-damped</p>
+  <label>WIND<input id="wind" type="range" min="0" max="100" value="12"></label>
+  <label>FOG<input id="fog" type="range" min="0" max="100" value="35"></label>
+  <button id="resonate" type="button">RESONANCE</button>
+</div>
+<script>
+'use strict';
+const cv=document.getElementById('bridge'),cx=cv.getContext('2d');
+const windEl=document.getElementById('wind'),fogEl=document.getElementById('fog');
+const resBtn=document.getElementById('resonate'),readout=document.getElementById('readout');
+const hint=document.getElementById('hint'),gertie=document.getElementById('gertie');
+const PENT=[0,3,5,7,10,12,15,17,19,22,24];
+const NAMES=['E3','G3','A3','B3','D4','E4','G4','A4','B4','D5','E5'];
+let W=0,H=0,DPR=1,geo=null,spacing=30,hangers=[],ripples=[],blobs=[];
+let wind=.12,fog=.35,res=0,resTarget=0,resStart=0;
+let drag=null,labels=[],cableWaves=[];
+let audio=null,master=null,noiseGain=null,noiseFilter=null,rumbleGain=null;
+let tNow=0,lastFrame=0,lastHum=0,lastRead=0;
+
+function make(x,cy,len,maxLen){
+  const n=Math.max(0,Math.min(10,Math.round((1-len/maxLen)*10)));
+  const freq=164.81*Math.pow(2,PENT[n]/12);
+  return{x,top:cy,len,freq,name:NAMES[n],amp:0,t0:0,phase:0,vhz:2.2+4.5*(n/10)};
+}
+
+function cableY(x){
+  const g=geo;
+  if(x<=g.t1){
+    const u=Math.max(0,Math.min(1,(x-g.axL)/(g.t1-g.axL)));
+    return g.anchorY+(g.topY-g.anchorY)*u-Math.sin(u*Math.PI)*(g.topY-g.anchorY)*.05;
+  }
+  if(x>=g.t2){
+    const u=Math.max(0,Math.min(1,(x-g.t2)/(g.axR-g.t2)));
+    return g.topY+(g.anchorY-g.topY)*u-Math.sin(u*Math.PI)*(g.anchorY-g.topY)*.05;
+  }
+  const u=(x-g.t1)/(g.t2-g.t1);
+  return g.topY+(g.midY-g.topY)*4*u*(1-u);
+}
+
+function deckYAt(x,t){
+  const g=geo,eff=Math.min(1,wind+res*.95);
+  return g.deckY
+    +Math.sin(t*.62)*eff*eff*6
+    +Math.sin(t*2.1)*res*6
+    +Math.sin(x*.011-t*2)*res*9
+    +Math.sin(x*.02+t*1.2)*eff*2.4;
+}
+
+function cableOffset(x,t){
+  let o=0;
+  for(const w of cableWaves){
+    const dt=t-w.t0,d=x-w.x;
+    o+=Math.exp(-d*d/28800)*Math.exp(-dt*1.05)*w.amp*Math.cos(dt*13);
+  }
+  return o;
+}
+
+function build(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);
+  cv.width=W*DPR;cv.height=H*DPR;
+  cx.setTransform(DPR,0,0,DPR,0,0);
+  const deckY=H*.64,topY=Math.max(70,H*.15),t1=W*.25,t2=W*.75;
+  geo={deckY,topY,t1,t2,midY:deckY-H*.13,anchorY:deckY-H*.035,axL:-W*.02,axR:W*1.02};
+  spacing=Math.max(15,Math.min(38,W/42));
+  hangers=[];
+  const maxLen=deckY-topY,minLen=Math.max(14,H*.03);
+  const addRange=(a,b)=>{
+    for(let x=a+spacing*.5;x<b;x+=spacing){
+      const cy=cableY(x),len=deckY-cy;
+      if(len<minLen)continue;
+      hangers.push(make(x,cy,len,maxLen));
+    }
+  };
+  addRange(geo.axL,geo.t1-14);
+  addRange(geo.t1+14,geo.t2-14);
+  addRange(geo.t2+14,geo.axR);
+  hangers.sort((a,b)=>a.x-b.x);
+  ripples=[];
+  for(let i=0;i<34;i++)ripples.push({u:Math.random(),y:Math.random(),len:30+Math.random()*90,sp:8+Math.random()*22,dark:Math.random()<.5});
+  blobs=[];
+  const mkB=front=>({front,x0:Math.random()*W,
+    y:front?H*(.30+Math.random()*.45):H*(.35+Math.random()*.45),
+    r:Math.max(180,W*(.16+Math.random()*.22)),
+    sp:(Math.random()<.5?-1:1)*(5+Math.random()*11),
+    a:.10+Math.random()*.12});
+  for(let i=0;i<3;i++)blobs.push(mkB(false));
+  for(let i=0;i<2;i++)blobs.push(mkB(true));
+}
+
+function ensureAudio(){
+  if(audio)return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  audio=new AC();
+  master=audio.createGain();master.gain.value=.8;
+  const comp=audio.createDynamicsCompressor();
+  master.connect(comp);comp.connect(audio.destination);
+  const len=audio.sampleRate*2,buf=audio.createBuffer(1,len,audio.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  const src=audio.createBufferSource();src.buffer=buf;src.loop=true;
+  noiseFilter=audio.createBiquadFilter();noiseFilter.type='lowpass';noiseFilter.frequency.value=320;
+  noiseGain=audio.createGain();noiseGain.gain.value=0;
+  src.connect(noiseFilter);noiseFilter.connect(noiseGain);noiseGain.connect(master);
+  src.start();
+  const o1=audio.createOscillator();o1.type='sine';o1.frequency.value=52;
+  const o2=audio.createOscillator();o2.type='sine';o2.frequency.value=78;
+  rumbleGain=audio.createGain();rumbleGain.gain.value=0;
+  o1.connect(rumbleGain);o2.connect(rumbleGain);rumbleGain.connect(master);
+  o1.start();o2.start();
+}
+
+function pluckSound(freq,strength,vol){
+  if(!audio)return;
+  const t0=audio.currentTime,v=(vol===undefined?1:vol);
+  const g=audio.createGain();
+  const f=audio.createBiquadFilter();f.type='lowpass';
+  f.frequency.value=Math.min(freq*7,5200);f.Q.value=.7;
+  const o1=audio.createOscillator();o1.type='triangle';o1.frequency.value=freq;
+  const o2=audio.createOscillator();o2.type='sine';o2.frequency.value=freq*2.003;
+  const g2=audio.createGain();g2.gain.value=.35;
+  const a=.22*strength*v;
+  g.gain.setValueAtTime(.0001,t0);
+  g.gain.exponentialRampToValueAtTime(Math.max(a,.001),t0+.006);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+1.8+strength*1.6);
+  o1.connect(f);o2.connect(g2);g2.connect(f);f.connect(g);g.connect(master);
+  o1.start(t0);o2.start(t0);o1.stop(t0+3.6);o2.stop(t0+3.6);
+}
+
+function hum(freq){
+  if(!audio)return;
+  const t0=audio.currentTime;
+  const o=audio.createOscillator();o.type='sine';o.frequency.value=freq;
+  const g=audio.createGain();
+  g.gain.setValueAtTime(.0001,t0);
+  g.gain.linearRampToValueAtTime(.016,t0+.5);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+2.8);
+  o.connect(g);g.connect(master);
+  o.start(t0);o.stop(t0+3);
+}
+
+function sympathize(src,s){
+  for(const h of hangers){
+    if(h===src)continue;
+    const d=Math.abs(h.x-src.x);
+    let a=0;
+    if(d<spacing*2.8)a+=.3*s*Math.exp(-d/(spacing*1.5));
+    if(h.name===src.name&&d>spacing*4)a+=.16*s;
+    if(a>.02){h.amp=Math.min(.8,h.amp+a);h.t0=tNow;h.phase=0;}
+  }
+}
+
+function hangerAt(x,y,r){
+  const g=geo;
+  let best=-1,bd=1e9;
+  for(let i=0;i<hangers.length;i++){
+    const h=hangers[i],top=cableY(h.x);
+    if(y<top-24||y>g.deckY+24)continue;
+    const d=Math.abs(x-h.x);
+    if(d<r&&d<bd){bd=d;best=i;}
+  }
+  return best;
+}
+
+function cableHit(x,y){
+  for(let x0=Math.max(0,x-60);x0<Math.min(W,x+60);x0+=6){
+    if(Math.hypot(x-x0,y-cableY(x0))<10)return x0;
+  }
+  return -1;
+}
+
+function drawFog(t,mul,front){
+  for(const b of blobs){
+    if(b.front!==front)continue;
+    const span=W+b.r*2;
+    const x=((b.x0+t*b.sp)%span+span)%span-b.r;
+    const gr=cx.createRadialGradient(x,b.y,0,x,b.y,b.r);
+    gr.addColorStop(0,'rgba(206,214,219,'+(b.a*mul*fog*2.4).toFixed(3)+')');
+    gr.addColorStop(1,'rgba(206,214,219,0)');
+    cx.fillStyle=gr;
+    cx.fillRect(x-b.r,b.y-b.r,b.r*2,b.r*2);
+  }
+}
+
+function drawHangers(t,eff){
+  const lw=Math.max(1,W/900);
+  for(const h of hangers){
+    const topY=cableY(h.x)+cableOffset(h.x,t);
+    const botY=deckYAt(h.x,t);
+    const A=h.amp*Math.min(26,spacing*.95);
+    const dragB=(drag&&drag.i===h.idx)?drag.def:0;
+    const wob=A*Math.sin(6.283*h.vhz*(t-h.t0)+h.phase);
+    const windB=Math.sin(t*.8+h.x*.013)*eff*2.2;
+    const N=8;
+    cx.beginPath();
+    for(let k=0;k<=N;k++){
+      const s=k/N,m=Math.sin(Math.PI*s);
+      const px=h.x+m*(wob+windB)+dragB*m;
+      const py=topY+(botY-topY)*s;
+      if(k)cx.lineTo(px,py);else cx.moveTo(px,py);
+    }
+    const glow=Math.min(1,h.amp*1.6);
+    if(glow>.03){
+      cx.strokeStyle='rgba(92,200,215,'+(glow*.45).toFixed(3)+')';
+      cx.lineWidth=4.5;cx.stroke();
+    }
+    const r=Math.round(119-27*glow),g2=Math.round(130+70*glow),b2=Math.round(140+75*glow);
+    cx.strokeStyle='rgb('+r+','+g2+','+b2+')';
+    cx.lineWidth=lw;cx.stroke();
+  }
+}
+
+function drawDeck(t){
+  const g=geo,th=Math.max(7,H*.02),step=Math.max(9,W/110);
+  const pts=[];
+  for(let x=-4;x<=W+4;x+=step)pts.push([x,deckYAt(x,t)]);
+  pts.push([W+4,deckYAt(W+4,t)]);
+  cx.beginPath();
+  cx.moveTo(pts[0][0],pts[0][1]);
+  for(const p of pts)cx.lineTo(p[0],p[1]);
+  for(let i=pts.length-1;i>=0;i--)cx.lineTo(pts[i][0],pts[i][1]+th);
+  cx.closePath();
+  cx.fillStyle='#3A3F45';cx.fill();
+  cx.beginPath();
+  cx.moveTo(pts[0][0],pts[0][1]);
+  for(const p of pts)cx.lineTo(p[0],p[1]);
+  cx.strokeStyle='rgba(174,184,192,0.55)';cx.lineWidth=1.4;cx.stroke();
+  cx.beginPath();
+  cx.moveTo(pts[0][0],pts[0][1]+th*.5);
+  for(const p of pts)cx.lineTo(p[0],p[1]+th*.5);
+  cx.setLineDash([16,22]);
+  cx.strokeStyle='rgba(217,119,46,0.85)';cx.lineWidth=2;cx.stroke();
+  cx.setLineDash([]);
+}
+
+function drawCable(t){
+  const g=geo,pts=[];
+  for(let x=g.axL;x<=g.axR;x+=8)pts.push([x,cableY(x)+cableOffset(x,t)]);
+  cx.beginPath();
+  cx.moveTo(pts[0][0],pts[0][1]);
+  for(const p of pts)cx.lineTo(p[0],p[1]);
+  cx.strokeStyle='#55606B';cx.lineWidth=2.6;cx.stroke();
+  cx.strokeStyle='rgba(174,184,192,0.5)';cx.lineWidth=1;cx.stroke();
+}
+
+function drawTowers(t){
+  const g=geo,tw=Math.max(9,W*.011),twB=tw*1.7,bot=H*.99;
+  for(const x of[g.t1,g.t2]){
+    cx.beginPath();
+    cx.moveTo(x-twB,bot);cx.lineTo(x-tw,g.topY-10);
+    cx.lineTo(x+tw,g.topY-10);cx.lineTo(x+twB,bot);
+    cx.closePath();
+    cx.fillStyle='#55606B';cx.fill();
+    cx.strokeStyle='rgba(174,184,192,0.6)';cx.lineWidth=1.2;
+    cx.beginPath();cx.moveTo(x-tw+1,bot);cx.lineTo(x-tw+1,g.topY-10);cx.stroke();
+    cx.fillStyle='#47515A';
+    for(const u of[.42,.72]){
+      const y=g.topY+(g.deckY-g.topY)*u;
+      cx.fillRect(x-tw-3,y-4,tw*2+6,8);
+    }
+    const y2=g.deckY+(H-g.deckY)*.28;
+    cx.fillRect(x-twB-3,y2-5,twB*2+6,10);
+    const bl=.35+.65*Math.max(0,Math.sin(t*2.4+x));
+    cx.fillStyle='rgba(217,119,46,'+(bl*.25).toFixed(3)+')';
+    cx.beginPath();cx.arc(x,g.topY-16,9,0,7);cx.fill();
+    cx.fillStyle='rgba(217,119,46,'+bl.toFixed(3)+')';
+    cx.beginPath();cx.arc(x,g.topY-16,3,0,7);cx.fill();
+  }
+}
+
+function drawLabels(t){
+  cx.font='11px ui-monospace,Menlo,Consolas,monospace';
+  cx.textAlign='center';
+  labels=labels.filter(L=>t-L.t0<2.4);
+  for(const L of labels){
+    const a=1-(t-L.t0)/2.4;
+    cx.fillStyle='rgba(31,110,122,'+(a*.95).toFixed(3)+')';
+    cx.fillText(L.text,L.x,L.y-(t-L.t0)*12);
+  }
+}
+
+function draw(t){
+  const g=geo,eff=Math.min(1,wind+res*.95);
+  const sky=cx.createLinearGradient(0,0,0,g.deckY);
+  sky.addColorStop(0,'#C8D2D8');sky.addColorStop(1,'#8E9BA4');
+  cx.fillStyle=sky;cx.fillRect(0,0,W,H);
+  const wat=cx.createLinearGradient(0,g.deckY,0,H);
+  wat.addColorStop(0,'#8E9BA4');wat.addColorStop(1,'#5C6871');
+  cx.fillStyle=wat;cx.fillRect(0,g.deckY-2,W,H-g.deckY+2);
+  cx.lineWidth=1;
+  for(const r of ripples){
+    const y=g.deckY+8+Math.pow(r.y,1.4)*(H-g.deckY-16);
+    let x=(r.u*W+t*r.sp)%(W+r.len);
+    if(x<0)x+=W+r.len;
+    x-=r.len;
+    cx.strokeStyle=r.dark?'rgba(58,63,69,0.16)':'rgba(235,240,242,0.2)';
+    cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+r.len*.6,y);cx.stroke();
+  }
+  drawFog(t,1,false);
+  drawHangers(t,eff);
+  drawDeck(t);
+  drawCable(t);
+  drawTowers(t);
+  drawFog(t,.8,true);
+  cx.fillStyle='rgba(200,210,216,'+(fog*.3).toFixed(3)+')';
+  cx.fillRect(0,0,W,H);
+  drawLabels(t);
+}
+
+function updateAudio(t){
+  if(!audio)return;
+  const eff=Math.min(1,wind+res*.95),now=audio.currentTime;
+  noiseGain.gain.setTargetAtTime(eff*eff*.14+res*.08,now,.12);
+  noiseFilter.frequency.setTargetAtTime(260+eff*720,now,.12);
+  rumbleGain.gain.setTargetAtTime(res*.11*(.75+.25*Math.sin(t*3.1)),now,.12);
+}
+
+function updateReadout(t){
+  if(t-lastRead<.15)return;
+  lastRead=t;
+  const g=geo,ppm=(g.t2-g.t1)/1280;
+  const mid=g.t1+(g.t2-g.t1)*.5;
+  const sway=(deckYAt(mid,tNow)-g.deckY)/ppm*.15;
+  const eff=Math.min(1,wind+res*.95);
+  readout.textContent='WIND '+String(Math.round(eff*68)).padStart(2,'0')+' km/h \u00B7 DECK SWAY '
+    +(sway>=0?'+':'')+sway.toFixed(2)+' m';
+}
+
+function toggleRes(){
+  ensureAudio();
+  if(audio&&audio.state==='suspended')audio.resume();
+  resTarget=resTarget?0:1;
+  resStart=tNow;
+  resBtn.classList.toggle('on',!!resTarget);
+  gertie.classList.toggle('show',!!resTarget);
+  resBtn.blur();
+}
+
+resBtn.addEventListener('click',toggleRes);
+addEventListener('keydown',e=>{
+  if(e.code==='Space'&&document.activeElement!==resBtn){e.preventDefault();toggleRes();}
+});
+windEl.addEventListener('input',()=>{wind=windEl.value/100;});
+fogEl.addEventListener('input',()=>{fog=fogEl.value/100;});
+
+cv.addEventListener('pointerdown',e=>{
+  ensureAudio();
+  if(audio&&audio.state==='suspended')audio.resume();
+  const x=e.clientX,y=e.clientY,touch=e.pointerType==='touch';
+  const i=hangerAt(x,y,touch?spacing*1.5:spacing*.8);
+  if(i>=0){
+    drag={i,x0:x,def:0};
+    cv.setPointerCapture(e.pointerId);
+    return;
+  }
+  const cp=cableHit(x,y);
+  if(cp>=0){
+    cableWaves.push({x:cp,amp:20,t0:tNow});
+    pluckSound(82.4,.9);
+    for(const h of hangers)if(Math.abs(h.x-cp)<70){
+      h.amp=Math.min(.5,h.amp+.18);h.t0=tNow;h.phase=0;
+    }
+    labels.push({x:cp,y:cableY(cp)-16,text:'MAIN CABLE 82.4 Hz',t0:tNow});
+    hint.classList.add('gone');
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  if(drag){drag.def=Math.max(-46,Math.min(46,e.clientX-drag.x0));return;}
+  cv.style.cursor=hangerAt(e.clientX,e.clientY,spacing*.8)>=0?'grab':'default';
+});
+function endDrag(){
+  if(!drag)return;
+  if(drag.i<hangers.length){
+    const h=hangers[drag.i];
+    const s=Math.max(.14,Math.min(1,Math.abs(drag.def)/34));
+    h.amp=Math.max(h.amp,s*.95);
+    h.t0=tNow;h.phase=0;
+    pluckSound(h.freq,s);
+    sympathize(h,s);
+    labels.push({x:h.x,y:cableY(h.x)-16,text:h.name+' '+h.freq.toFixed(1)+' Hz',t0:tNow});
+  }
+  hint.classList.add('gone');
+  drag=null;
+}
+cv.addEventListener('pointerup',endDrag);
+cv.addEventListener('pointercancel',()=>{drag=null;});
+
+let rsz=null;
+addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(build,150);});
+
+setTimeout(()=>hint.classList.add('gone'),14000);
+
+function frame(now){
+  const t=now/1000;
+  const dt=Math.min(.05,t-lastFrame||.016);
+  lastFrame=t;tNow=t;
+  res+=(resTarget-res)*Math.min(1,dt*.55);
+  if(resTarget&&tNow-resStart>16)toggleRes();
+  if(drag&&drag.i>=hangers.length)drag=null;
+  const eff=Math.min(1,wind+res*.95);
+  if(eff>.3&&t-lastHum>1.6-eff){
+    lastHum=t;
+    const h=hangers[(Math.random()*hangers.length)|0];
+    if(h){
+      h.amp=Math.min(.5,h.amp+.08+eff*.14);
+      h.t0=t;h.phase=Math.random()*6.28;
+      if(eff>.55&&Math.random()<.5)hum(h.freq);
+    }
+  }
+  for(const h of hangers){
+    h.amp*=Math.exp(-dt/1.5);
+    if(h.amp<.004)h.amp=0;
+  }
+  cableWaves=cableWaves.filter(w=>t-w.t0<4);
+  draw(t);
+  updateAudio(t);
+  updateReadout(t);
+  requestAnimationFrame(frame);
+}
+
+build();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101113">
+<title>After the Rain, Already</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#101113}
+  body{animation:reveal 1.6s ease-out both}
+  @keyframes reveal{from{opacity:0}to{opacity:1}}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+  .hud{position:fixed;z-index:2;pointer-events:none;user-select:none;-webkit-user-select:none;
+       font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+       color:rgba(237,228,230,.6)}
+  #plate{top:14px;left:16px;font-size:10px;letter-spacing:.24em}
+  #coord{left:16px;bottom:14px;font-size:10px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+  #poem{left:50%;transform:translateX(-50%);bottom:38px;text-align:center;max-width:88%;
+        font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        font-weight:300;font-style:italic;font-size:clamp(10px,2.3vw,15px);
+        letter-spacing:.16em;line-height:1.7;color:rgba(245,235,230,.82);
+        text-shadow:0 1px 12px rgba(8,10,14,.9),0 0 2px rgba(8,10,14,.9)}
+  #rain{position:fixed;right:16px;bottom:11px;z-index:3;pointer-events:auto;cursor:pointer;
+        font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:10px;letter-spacing:.2em;
+        color:rgba(237,228,230,.72);background:rgba(16,18,22,.44);border:1px solid rgba(237,228,230,.26);
+        border-radius:2px;padding:7px 11px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+        transition:color .25s,border-color .25s}
+  #rain:hover{color:#fff;border-color:rgba(237,228,230,.6)}
+  #rain[aria-pressed="true"]{color:#5CC8D7;border-color:rgba(92,200,215,.55)}
+  @media (max-width:560px){
+    #plate{display:none}
+    #poem{bottom:44px}
+  }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A night street reflected in a rippling puddle"></canvas>
+<div id="plate" class="hud">AFTER THE RAIN, ALREADY &middot; &#8470;058</div>
+<div id="poem" class="hud">the whole street, upside down, in six inches of water</div>
+<div id="coord" class="hud">x &middot;&middot;&middot;&middot; &middot; y &middot;&middot;&middot;&middot; &middot; drops 0000</div>
+<button id="rain" aria-pressed="false">RAIN OFF</button>
+<script>
+'use strict';
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const scene=document.createElement('canvas'),sc=scene.getContext('2d');
+const rc=document.createElement('canvas'),rx=rc.getContext('2d',{willReadFrequently:true});
+const coordEl=document.getElementById('coord'),rainBtn=document.getElementById('rain');
+let W=0,H=0,dpr=1,S=0,ph=0,cs=3,gw=0,gh=0,Rh=0;
+const STRETCH=2.8;
+let A=null,B=null,img=null;
+let cnR=null,cnG=null,cnB=null,cmR=null,cmG=null,cmB=null,rowWob=null,colWob=null,vn=null,vm=null;
+let skyGrad=null,deepGrad=null,vigGrad=null,haloGrad=null;
+let backs=[],blds=[],wins=[],stars=[],clouds=[],rains=[],dstars=[],dclouds=[];
+let sign={x:0,y:0,w:0,h:0},moon={x:0,y:0,r:0},lamp={x:0,y:0},ant={x:0,top:0};
+let fpv=1,fcv=1;
+const flickP={v:1,mode:0,until:0},flickC={v:1,mode:0,until:0};
+let raining=false,rainAcc=0,dropCount=0,idleT=2.2;
+let lastDropX=-99,lastDropY=-99,resizeT=0,lastT=0;
+const TAU=Math.PI*2;
+const pad=(n,l)=>String(Math.max(0,Math.round(n))).padStart(l||4,'0');
+
+function build(){
+  W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  S=Math.max(60,Math.round(H*0.12));ph=H-S;
+  scene.width=Math.round(W*dpr);scene.height=Math.round(S*dpr);
+  cs=W>1100?4:3;
+  gw=Math.max(32,Math.ceil(W/cs));gh=Math.max(32,Math.ceil(ph/cs));
+  Rh=Math.min(gh-2,Math.round(S*STRETCH/cs));
+  A=new Float32Array(gw*gh);B=new Float32Array(gw*gh);
+  rc.width=gw;rc.height=gh;
+  img=rx.createImageData(gw,gh);
+  cnR=new Float32Array(gw);cnG=new Float32Array(gw);cnB=new Float32Array(gw);
+  cmR=new Float32Array(gw);cmG=new Float32Array(gw);cmB=new Float32Array(gw);
+  rowWob=new Float32Array(gh);colWob=new Float32Array(gw);
+  vn=new Float32Array(gh);vm=new Float32Array(gh);
+  rx.imageSmoothingEnabled=true;rx.imageSmoothingQuality='high';
+  skyGrad=sc.createLinearGradient(0,0,0,S);
+  skyGrad.addColorStop(0,'#5C4A62');skyGrad.addColorStop(0.45,'#8C6B8C');
+  skyGrad.addColorStop(0.8,'#B96F60');skyGrad.addColorStop(1,'#C97C5D');
+  deepGrad=rx.createLinearGradient(0,0,0,gh);
+  deepGrad.addColorStop(0,'#43354F');
+  deepGrad.addColorStop(Math.min(0.9,Rh/gh),'#5C4A62');
+  deepGrad.addColorStop(1,'#191C22');
+  vigGrad=ctx.createRadialGradient(W*0.5,S+ph*0.42,Math.min(W,ph)*0.28,W*0.5,S+ph*0.46,Math.max(W,ph)*0.78);
+  vigGrad.addColorStop(0,'rgba(6,8,11,0)');vigGrad.addColorStop(1,'rgba(6,8,11,0.44)');
+  genWorld();
+}
+
+function genWorld(){
+  stars=[];for(let i=0;i<30;i++)stars.push({x:Math.random()*W,y:Math.random()*S*0.45,r:0.5+Math.random()*0.9,p:Math.random()*TAU});
+  clouds=[];for(let i=0;i<3;i++)clouds.push({x:Math.random()*W,y:S*(0.12+Math.random()*0.32),w:W*(0.18+Math.random()*0.26),h:Math.max(3,S*0.05),v:(3+Math.random()*5)*(Math.random()<0.5?-1:1)});
+  backs=[];let x=-24;
+  while(x<W+40){const w=34+Math.random()*72,h=S*(0.5+Math.random()*0.44);backs.push({x,w,h});x+=w*(0.42+Math.random()*0.85);}
+  blds=[];x=-26;
+  while(x<W+30){const w=44+Math.random()*88,h=S*(0.26+Math.random()*0.4);blds.push({x,w,h});x+=w*(0.8+Math.random()*0.5);}
+  wins=[];
+  for(const b of blds){
+    const c=Math.floor((b.w-10)/9),r=Math.floor((b.h-10)/11);
+    for(let i=0;i<c;i++)for(let j=0;j<r;j++)if(Math.random()<0.22)
+      wins.push({x:b.x+7+i*9,y:S-6-b.h+8+j*11,p:Math.random()*TAU});
+  }
+  let sb=blds[0],bd=1e9,tall=blds[0];
+  for(const b of blds){
+    const d=Math.abs(b.x+b.w*0.5-W*0.62);
+    if(b.h>S*0.4&&d<bd){bd=d;sb=b;}
+    if(b.h>tall.h)tall=b;
+  }
+  const sw=Math.min(96,Math.max(44,W*0.16)),sh=S*0.32;
+  sign={x:sb.x+sb.w*0.5-sw*0.5,y:(S-6-sb.h)+sb.h*0.2,w:sw,h:sh};
+  moon={x:W*0.8,y:S*0.24,r:Math.max(5,S*0.075)};
+  lamp={x:W*0.11,y:(S-6)-S*0.56};
+  const hx=lamp.x+S*0.06,hy=lamp.y-2;
+  haloGrad=sc.createRadialGradient(hx,hy,0,hx,hy,S*0.52);
+  haloGrad.addColorStop(0,'rgba(236,180,120,0.5)');haloGrad.addColorStop(0.4,'rgba(236,180,120,0.16)');haloGrad.addColorStop(1,'rgba(236,180,120,0)');
+  ant={x:tall.x+tall.w*0.5,top:S-6-tall.h};
+  dstars=[];for(let i=0;i<44;i++)dstars.push({x:Math.random()*gw,y:Rh+3+Math.random()*Math.max(4,gh-Rh-6),p:Math.random()*TAU,w:Math.random()<0.3});
+  dclouds=[];
+  for(let i=0;i<2;i++)dclouds.push({x:Math.random()*gw,y:Rh+(gh-Rh)*(0.2+i*0.42),w:gw*(0.45+Math.random()*0.25),h:Math.max(4,(gh-Rh)*(0.1+i*0.05)),v:(1.2+Math.random()*1.4)*(i?-1:1)});
+  rains=[];for(let i=0;i<70;i++)rains.push({x:Math.random()*W,y:Math.random()*S,l:6+Math.random()*12,v:150+Math.random()*130});
+}
+
+function splash(cx,cy,r,s){
+  const rxi=Math.ceil(r),ix=Math.round(cx),iy=Math.round(cy),r2=r*r;
+  for(let dy=-rxi;dy<=rxi;dy++){
+    const yy=iy+dy;if(yy<2||yy>gh-3)continue;
+    for(let dx=-rxi;dx<=rxi;dx++){
+      const xx=ix+dx;if(xx<2||xx>gw-3)continue;
+      const d2=dx*dx+dy*dy;if(d2>r2)continue;
+      A[yy*gw+xx]+=s*(1-d2/r2);
+    }
+  }
+  dropCount++;
+}
+
+function stepWave(){
+  for(let y=1;y<gh-1;y++){
+    let i=y*gw+1;const end=y*gw+gw-1;
+    for(;i<end;i++){
+      const v=(A[i-1]+A[i+1]+A[i-gw]+A[i+gw])*0.5-B[i];
+      B[i]=v*0.981;
+    }
+  }
+  const t=A;A=B;B=t;
+}
+
+function stepFlick(f,t,buzzP){
+  if(t>f.until){
+    if(f.mode===0){
+      if(Math.random()<buzzP){f.mode=1;f.until=t+0.1+Math.random()*0.45;}
+      else f.until=t+0.3+Math.random()*2.2;
+    }else{f.mode=0;f.until=t+0.5+Math.random()*3;}
+  }
+  const tg=f.mode===0?1:(Math.random()<0.4?0.1+Math.random()*0.25:(Math.random()<0.1?0.03:0.75+Math.random()*0.25));
+  f.v+=(tg-f.v)*(f.mode===1?0.7:0.25);
+  return f.v;
+}
+
+function drawPerson(g,x,by,s,dir,t){
+  g.save();g.translate(x,by);g.scale(dir,1);
+  g.translate(0,Math.sin(t*4.6)*s*0.02);
+  g.fillStyle='#131419';
+  g.beginPath();
+  g.moveTo(-s*0.14,0);
+  g.quadraticCurveTo(-s*0.17,-s*0.42,-s*0.055,-s*0.6);
+  g.lineTo(s*0.055,-s*0.6);
+  g.quadraticCurveTo(s*0.17,-s*0.42,s*0.14,0);
+  g.closePath();g.fill();
+  g.beginPath();g.arc(s*0.01,-s*0.68,s*0.088,0,TAU);g.fill();
+  g.strokeStyle='#131419';g.lineWidth=Math.max(1,s*0.028);g.lineCap='round';
+  g.beginPath();g.moveTo(0,-s*0.52);g.lineTo(s*0.1,-s*0.98);g.stroke();
+  const cx=s*0.1,cy=-s*0.98,cr=s*0.46;
+  g.fillStyle='#C44536';
+  g.beginPath();g.moveTo(cx-cr,cy);
+  g.quadraticCurveTo(cx,cy-cr*1.3,cx+cr,cy);
+  g.closePath();g.fill();
+  g.beginPath();
+  for(let k=0;k<3;k++)g.arc(cx-cr+cr*(2*k+1)/3,cy,cr/3.2,0,Math.PI);
+  g.fill();
+  g.strokeStyle='rgba(255,183,160,0.38)';g.lineWidth=1;
+  g.beginPath();g.moveTo(cx-cr*0.9,cy-s*0.03);g.quadraticCurveTo(cx,cy-cr*1.26,cx+cr*0.9,cy-s*0.03);g.stroke();
+  g.restore();
+}
+
+function drawScene(t,dt){
+  sc.setTransform(dpr,0,0,dpr,0,0);
+  sc.fillStyle=skyGrad;sc.fillRect(0,0,W,S);
+  sc.fillStyle='#D8CDDD';
+  for(const st of stars){
+    const a=0.2+0.32*Math.sin(t*0.9+st.p);
+    if(a>0.05){sc.globalAlpha=a;sc.fillRect(st.x,st.y,st.r,st.r);}
+  }
+  sc.globalAlpha=1;
+  sc.save();
+  sc.shadowColor='rgba(240,224,205,0.75)';sc.shadowBlur=14;
+  sc.fillStyle='rgba(240,226,208,0.88)';
+  sc.beginPath();
+  sc.arc(moon.x,moon.y,moon.r,0,TAU);
+  sc.arc(moon.x+moon.r*0.44,moon.y-moon.r*0.2,moon.r*0.9,0,TAU);
+  sc.fill('evenodd');
+  sc.restore();
+  for(const c of clouds){
+    c.x+=c.v*dt;
+    if(c.x>W+c.w)c.x=-c.w;if(c.x<-c.w)c.x=W+c.w;
+    sc.fillStyle='rgba(64,50,76,0.32)';
+    sc.beginPath();sc.ellipse(c.x,c.y,c.w*0.5,c.h,0,0,TAU);sc.fill();
+    sc.fillStyle='rgba(96,76,104,0.2)';
+    sc.beginPath();sc.ellipse(c.x+c.w*0.18,c.y-c.h*0.5,c.w*0.3,c.h*0.7,0,0,TAU);sc.fill();
+  }
+  sc.fillStyle='#28232F';
+  for(const b of backs)sc.fillRect(b.x,S-6-b.h,b.w,b.h);
+  sc.fillStyle='#15171B';
+  for(const b of blds)sc.fillRect(b.x,S-6-b.h,b.w,b.h);
+  sc.fillRect(ant.x-0.7,ant.top-S*0.16,1.4,S*0.16);
+  const ba=0.35+0.4*Math.sin(t*2.2);
+  sc.fillStyle='rgba(196,69,54,'+ba.toFixed(3)+')';
+  sc.beginPath();sc.arc(ant.x,ant.top-S*0.16-2,1.7,0,TAU);sc.fill();
+  for(const w of wins){
+    sc.globalAlpha=0.3+0.28*Math.sin(t*0.7+w.p);
+    sc.fillStyle='#D9A05B';
+    sc.fillRect(w.x,w.y,3.4,4.6);
+  }
+  sc.globalAlpha=1;
+  sc.fillStyle='#55585C';sc.fillRect(0,S-6,W,4.5);
+  sc.fillStyle='#2E3134';sc.fillRect(0,S-1.5,W,1.5);
+  sc.strokeStyle='#101114';sc.lineWidth=2.5;sc.lineCap='round';
+  sc.beginPath();sc.moveTo(lamp.x,S-6);sc.lineTo(lamp.x,lamp.y);sc.lineTo(lamp.x+S*0.06,lamp.y-2);sc.stroke();
+  sc.fillStyle=haloGrad;
+  sc.fillRect(lamp.x+S*0.06-S*0.52,lamp.y-2-S*0.52,S*1.04,S*1.04);
+  sc.fillStyle='#F2C98F';
+  sc.beginPath();sc.arc(lamp.x+S*0.06,lamp.y-2,3,0,TAU);sc.fill();
+  sc.fillStyle='#0C0D11';sc.fillRect(sign.x,sign.y,sign.w,sign.h);
+  sc.lineWidth=1.5;
+  sc.strokeStyle='rgba(92,200,215,'+(0.2+0.75*fcv).toFixed(3)+')';
+  sc.shadowColor='#5CC8D7';sc.shadowBlur=8*fcv;
+  sc.strokeRect(sign.x+2.5,sign.y+2.5,sign.w-5,sign.h-5);
+  sc.textAlign='center';sc.textBaseline='middle';
+  sc.font='600 '+Math.round(sign.h*0.38)+'px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  sc.shadowColor='#E85D75';sc.shadowBlur=14*fpv;
+  sc.fillStyle='rgba(255,170,186,'+(0.18+0.82*fpv).toFixed(3)+')';
+  sc.fillText('OPEN',sign.x+sign.w*0.5,sign.y+sign.h*0.54);
+  sc.shadowBlur=0;
+  sc.fillStyle='rgba(255,224,230,'+(0.85*fpv).toFixed(3)+')';
+  sc.fillText('OPEN',sign.x+sign.w*0.5,sign.y+sign.h*0.54);
+  drawPerson(sc,W*0.5+W*0.34*Math.sin(t*0.055),S-6,S*0.34,Math.cos(t*0.055)>=0?1:-1,t);
+  if(raining){
+    sc.strokeStyle='rgba(205,216,228,0.24)';sc.lineWidth=1;
+    sc.beginPath();
+    for(const r of rains){
+      r.y+=r.v*dt;r.x-=r.v*dt*0.18;
+      if(r.y>S){r.y-=S+14;r.x=Math.random()*W;}
+      if(r.x<0)r.x+=W;
+      sc.moveTo(r.x,r.y);sc.lineTo(r.x+r.l*0.22,r.y+r.l);
+    }
+    sc.stroke();
+  }
+}
+
+function renderReflection(t,dt){
+  rx.setTransform(1,0,0,1,0,0);
+  rx.fillStyle=deepGrad;rx.fillRect(0,0,gw,gh);
+  for(const s of dstars){
+    const a=0.14+0.3*Math.sin(t*0.9+s.p);
+    if(a>0.04){rx.globalAlpha=a;rx.fillStyle=s.w?'#D8C2CE':'#C9C4DA';rx.fillRect(s.x,s.y,1,1);}
+  }
+  rx.globalAlpha=1;
+  for(const c of dclouds){
+    c.x+=c.v*dt;
+    if(c.x>gw+c.w)c.x=-c.w;if(c.x<-c.w)c.x=gw+c.w;
+    rx.fillStyle='rgba(46,38,58,0.38)';
+    rx.beginPath();rx.ellipse(c.x,c.y,c.w*0.5,c.h,0,0,TAU);rx.fill();
+  }
+  rx.setTransform(1/cs,0,0,-STRETCH/cs,0,S*STRETCH/cs);
+  rx.drawImage(scene,0,0,W,S);
+  rx.setTransform(1,0,0,1,0,0);
+}
+
+function composite(t){
+  const src=rx.getImageData(0,0,gw,gh).data,dst=img.data;
+  for(let y=0;y<gh;y++)rowWob[y]=Math.sin(y*0.11+t*1.9)*0.8+Math.sin(y*0.027-t*0.6)*1.3;
+  for(let x=0;x<gw;x++)colWob[x]=Math.sin(x*0.12-t*1.5)*0.55;
+  const ysr=Math.min(gh*0.8,Math.max(3,(S-sign.y-sign.h*0.5)*STRETCH/cs));
+  const ymr=Math.min(gh*0.85,Math.max(3,(S-moon.y)*STRETCH/cs));
+  const sg2=gh*0.05*gh*0.05,mg2=gh*0.03*gh*0.03,tn=gh*0.5,tm=gh*0.38;
+  for(let y=0;y<gh;y++){
+    const dN=y-ysr,dM=y-ymr;
+    let fN=dN>0?Math.exp(-dN/tn):Math.exp(dN*dN/(2*sg2))*0.7;
+    let fM=dM>0?Math.exp(-dM/tm):Math.exp(dM*dM/(2*mg2))*0.8;
+    vn[y]=fN*(0.82+0.18*Math.sin(y*0.31+t*2.4));
+    vm[y]=fM*(0.85+0.15*Math.sin(y*0.22-t*1.8));
+  }
+  const cx=(sign.x+sign.w*0.5)/cs,mx=moon.x/cs,lx=(lamp.x+S*0.06)/cs;
+  const sp=W*0.055/cs,scy=W*0.075/cs,sl=W*0.02/cs,sm=W*0.013/cs;
+  for(let x=0;x<gw;x++){
+    const gp=Math.exp(-0.5*((x-cx)/sp)*((x-cx)/sp));
+    const gc=Math.exp(-0.5*((x-cx)/scy)*((x-cx)/scy));
+    const gl=Math.exp(-0.5*((x-lx)/sl)*((x-lx)/sl));
+    const gm=Math.exp(-0.5*((x-mx)/sm)*((x-mx)/sm));
+    cnR[x]=gp*232*fpv*0.5+gc*92*fcv*0.32+gl*224*0.16;
+    cnG[x]=gp*93*fpv*0.5+gc*200*fcv*0.32+gl*170*0.16;
+    cnB[x]=gp*117*fpv*0.5+gc*215*fcv*0.32+gl*110*0.16;
+    cmR[x]=gm*226*0.5;cmG[x]=gm*214*0.46;cmB[x]=gm*198*0.42;
+  }
+  dst.set(src);
+  const rainBoost=raining?0.06:0;
+  for(let y=1;y<gh-1;y++){
+    const wx=rowWob[y],vN=vn[y],vM=vm[y]*0.7;
+    let i=y*gw+1,o=i*4;
+    const end=y*gw+gw-1;
+    for(let x=1;x<end;x++,i++,o+=4){
+      const gx=A[i-1]-A[i+1],gy=A[i-gw]-A[i+gw];
+      let sx=x+gx*3.2+wx+0.5,sy=y+gy*3.2+colWob[x]+0.5;
+      if(sx<1)sx=1;else if(sx>gw-2)sx=gw-2;
+      if(sy<1)sy=1;else if(sy>gh-2)sy=gh-2;
+      const si=(sy*gw+sx)<<2;
+      const m=1+gy*0.05;
+      let r=src[si]*m,g=src[si+1]*m,b=src[si+2]*m;
+      const ax=gx<0?-gx:gx,ay=gy<0?-gy:gy;
+      const e=(0.22+rainBoost+(ax+ay)*2.4);
+      const sN=vN*e,sM=vM*e;
+      r+=cnR[x]*sN+cmR[x]*sM;
+      g+=cnG[x]*sN+cmG[x]*sM;
+      b+=cnB[x]*sN+cmB[x]*sM;
+      let gl=gx*0.85+gy*0.5;
+      if(gl>0){gl=gl*gl*30;if(gl>70)gl=70;r+=gl;g+=gl;b+=gl*0.9;}
+      dst[o]=r;dst[o+1]=g;dst[o+2]=b;
+    }
+  }
+  rx.putImageData(img,0,0);
+}
+
+function present(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#101113';ctx.fillRect(0,0,W,H);
+  ctx.drawImage(scene,0,0,W,S);
+  ctx.drawImage(rc,0,S,W,ph);
+  ctx.fillStyle='#6A6E74';ctx.fillRect(0,S-1.5,W,1);
+  ctx.fillStyle='rgba(8,9,11,0.6)';ctx.fillRect(0,S+0.5,W,1.5);
+  ctx.fillStyle=vigGrad;ctx.fillRect(0,S,W,ph);
+}
+
+function loop(ts){
+  requestAnimationFrame(loop);
+  const t=ts*0.001;let dt=t-lastT;lastT=t;
+  if(dt<=0||dt>0.05)dt=Math.min(Math.max(dt,0.001),0.05);
+  fpv=Math.max(0,Math.min(1,stepFlick(flickP,t,0.28)*(0.93+0.07*Math.sin(t*43)+0.04*Math.sin(t*97))));
+  fcv=Math.max(0,Math.min(1,stepFlick(flickC,t,0.08)*(0.96+0.04*Math.sin(t*61))));
+  if(raining){
+    rainAcc+=dt*10;
+    while(rainAcc>1){
+      rainAcc--;
+      splash(4+Math.random()*(gw-8),4+Math.random()*(gh-8),1.5+Math.random()*1.3,-(1+Math.random()*0.8));
+    }
+  }
+  idleT-=dt;
+  if(idleT<0){idleT=2.5+Math.random()*4;splash(6+Math.random()*(gw-12),6+Math.random()*(gh-12),1.3,-0.7);}
+  stepWave();
+  drawScene(t,dt);
+  renderReflection(t,dt);
+  composite(t);
+  present();
+}
+
+function updCoord(x,y){
+  coordEl.textContent='x '+pad(x)+' \u00b7 y '+pad(y)+' \u00b7 drops '+pad(dropCount);
+}
+
+cv.addEventListener('pointermove',e=>{
+  updCoord(e.clientX,e.clientY);
+  if(e.clientY>S){
+    const lx=e.clientX/cs,ly=(e.clientY-S)/cs;
+    const dx=lx-lastDropX,dy=ly-lastDropY;
+    if(dx*dx+dy*dy>81){splash(lx,ly,1.6,-1);lastDropX=lx;lastDropY=ly;}
+  }
+});
+cv.addEventListener('pointerdown',e=>{
+  updCoord(e.clientX,e.clientY);
+  if(e.clientY>S){
+    const lx=e.clientX/cs,ly=(e.clientY-S)/cs;
+    splash(lx,ly,3.4,-3.6);
+    lastDropX=lx;lastDropY=ly;
+  }
+});
+cv.addEventListener('pointerleave',()=>{lastDropX=-99;lastDropY=-99;});
+addEventListener('keydown',e=>{
+  if(e.key==='r'||e.key==='R'){raining=!raining;rainBtn.textContent=raining?'RAIN ON':'RAIN OFF';rainBtn.setAttribute('aria-pressed',String(raining));}
+});
+rainBtn.addEventListener('click',()=>{
+  raining=!raining;
+  rainBtn.textContent=raining?'RAIN ON':'RAIN OFF';
+  rainBtn.setAttribute('aria-pressed',String(raining));
+});
+addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(build,150);});
+
+build();
+for(let i=0;i<5;i++)splash(Math.random()*gw,Math.random()*gh,1.6+Math.random(),-1.4);
+setTimeout(()=>{splash(gw*0.5,gh*0.42,4.5,-4);},700);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

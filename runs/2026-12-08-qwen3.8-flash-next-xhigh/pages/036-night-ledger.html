@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Night Ledger · Tabula Cæli Nocturna</title>
+<style>
+  :root{
+    --parchment:#e9dfc8;
+    --parchment-deep:#ddd0b2;
+    --ink:#3c372b;
+    --ink-faint:rgba(60,55,43,.55);
+    --gold:#b98a2e;
+    --blue:#33618e;
+    --page-bg:#d9cdae;
+    --card-bg:#efe6d1;
+    --card-edge:rgba(60,55,43,.35);
+    --shadow:rgba(60,55,43,.25);
+    --serif: ui-serif, Georgia, "Times New Roman", serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  }
+  body.night{
+    --parchment:#0e1a2e;
+    --parchment-deep:#0a1425;
+    --ink:#d3c8a8;
+    --ink-faint:rgba(211,200,168,.5);
+    --gold:#e0b04e;
+    --blue:#8fb3da;
+    --page-bg:#081120;
+    --card-bg:#0d192c;
+    --card-edge:rgba(211,200,168,.3);
+    --shadow:rgba(0,0,0,.5);
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{
+    background:var(--page-bg);
+    background-image:
+      radial-gradient(1200px 700px at 70% -10%, rgba(255,255,255,.18), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(0,0,0,.12), transparent 55%);
+    color:var(--ink);
+    font-family:var(--serif);
+    transition:background-color .8s ease, color .8s ease;
+    min-height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:clamp(14px,3vw,34px) clamp(10px,3vw,32px) 40px;
+  }
+  header{ text-align:center; margin-bottom:clamp(14px,2.5vw,26px); user-select:none; }
+  .overline{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.32em;
+    text-transform:uppercase;
+    color:var(--gold);
+  }
+  h1{
+    font-variant:small-caps;
+    font-weight:600;
+    letter-spacing:.06em;
+    font-size:clamp(30px,5.4vw,52px);
+    line-height:1.05;
+    margin:.12em 0 .08em;
+  }
+  h1 .amp{ color:var(--gold); font-style:italic; }
+  .sub{
+    font-style:italic;
+    font-size:clamp(13px,1.8vw,16px);
+    color:var(--ink-faint);
+  }
+  .rule{
+    width:min(420px,80%);
+    height:12px;
+    margin:10px auto 0;
+    position:relative;
+  }
+  .rule::before,.rule::after{
+    content:""; position:absolute; top:50%; height:1px; width:42%;
+    background:linear-gradient(90deg,transparent,var(--ink-faint));
+  }
+  .rule::before{ left:0; }
+  .rule::after{ right:0; transform:scaleX(-1); }
+  .rule .lozenge{
+    position:absolute; left:50%; top:50%; width:8px; height:8px;
+    transform:translate(-50%,-50%) rotate(45deg);
+    background:var(--gold);
+    box-shadow:0 0 0 3px var(--page-bg);
+  }
+
+  main{
+    width:100%;
+    max-width:1160px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:clamp(16px,2.6vw,30px);
+    align-items:start;
+  }
+  @media (min-width:980px){
+    main{ grid-template-columns:minmax(0,1fr) 336px; }
+  }
+
+  .map-col{ display:flex; flex-direction:column; align-items:center; min-width:0; }
+
+  .plate-wrap{
+    position:relative;
+    width:min(100%, 660px);
+    aspect-ratio:1/1;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 38% 30%, rgba(255,255,255,.28), transparent 55%),
+      radial-gradient(circle at 70% 78%, rgba(60,55,43,.12), transparent 60%),
+      var(--parchment);
+    box-shadow:
+      0 0 0 2px var(--ink),
+      0 0 0 7px var(--parchment),
+      0 0 0 8px var(--ink-faint),
+      0 0 0 14px var(--parchment-deep),
+      0 18px 40px -12px var(--shadow),
+      inset 0 0 60px rgba(60,55,43,.14);
+    transition:background .8s ease, box-shadow .8s ease;
+    touch-action:none;
+    user-select:none;
+    cursor:grab;
+  }
+  .plate-wrap.dragging{ cursor:grabbing; }
+  .plate-wrap canvas{
+    position:absolute; inset:0; width:100%; height:100%;
+    border-radius:50%;
+    display:block;
+  }
+  .compass{
+    position:absolute; inset:0; pointer-events:none;
+    font-variant:small-caps;
+    color:var(--gold);
+    transition:color .8s ease;
+  }
+  .compass span{
+    position:absolute; font-size:clamp(13px,2.2vw,18px);
+    text-shadow:0 1px 0 rgba(0,0,0,.12);
+  }
+  .compass .n{ top:2.2%; left:50%; transform:translateX(-50%); }
+  .compass .s{ bottom:2.2%; left:50%; transform:translateX(-50%); }
+  .compass .e{ left:2.4%; top:50%; transform:translateY(-50%); }
+  .compass .w{ right:2.4%; top:50%; transform:translateY(-50%); }
+  .compass .n::after{ content:"N"; }
+  .compass .s::after{ content:"S"; }
+  .compass .e::after{ content:"E"; }
+  .compass .w::after{ content:"W"; }
+  .compass .fleur{
+    top:0.4%; left:50%; transform:translateX(-50%);
+    font-size:clamp(9px,1.4vw,11px); letter-spacing:.12em; color:var(--ink-faint);
+  }
+
+  .deck{
+    width:min(100%,660px);
+    margin-top:clamp(14px,2.4vw,22px);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .scrub{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:10px 14px;
+    border:1px solid var(--card-edge);
+    border-radius:8px;
+    background:linear-gradient(rgba(255,255,255,.10), rgba(60,55,43,.05)), var(--card-bg);
+    box-shadow:0 4px 14px -8px var(--shadow);
+    transition:background .8s ease, border-color .8s ease;
+  }
+  .scrub label{
+    font-variant:small-caps; letter-spacing:.08em;
+    color:var(--ink-faint); font-size:14px;
+  }
+  input[type=range]{
+    flex:1 1 140px; min-width:120px;
+    -webkit-appearance:none; appearance:none;
+    height:26px; background:transparent; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;
+    background:linear-gradient(90deg,var(--ink-faint),var(--gold),var(--ink-faint));
+    border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:20px; height:20px; margin-top:-8.5px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #e9c979, var(--gold) 60%, #7a5a1c);
+    border:1.5px solid var(--ink);
+    box-shadow:0 2px 5px var(--shadow);
+  }
+  input[type=range]::-moz-range-track{
+    height:3px;
+    background:linear-gradient(90deg,var(--ink-faint),var(--gold),var(--ink-faint));
+    border-radius:2px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px; height:18px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #e9c979, var(--gold) 60%, #7a5a1c);
+    border:1.5px solid var(--ink);
+    box-shadow:0 2px 5px var(--shadow);
+  }
+  .date-out{
+    font-family:var(--mono); font-size:13px; letter-spacing:.04em;
+    min-width:112px; text-align:center;
+    padding:4px 9px;
+    border:1px solid var(--card-edge); border-radius:5px;
+    background:rgba(60,55,43,.06);
+  }
+  body.night .date-out{ background:rgba(211,200,168,.07); }
+  .rot-out{
+    font-family:var(--mono); font-size:11px; color:var(--ink-faint); min-width:64px;
+  }
+  .toggles{ display:flex; gap:8px; flex-wrap:wrap; }
+  button.t{
+    font-family:var(--serif); font-variant:small-caps; letter-spacing:.08em;
+    font-size:14px;
+    color:var(--ink);
+    background:var(--card-bg);
+    border:1px solid var(--card-edge);
+    border-radius:6px;
+    padding:7px 15px 6px;
+    cursor:pointer;
+    box-shadow:0 3px 10px -6px var(--shadow);
+    transition:all .25s ease;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  button.t .dot{
+    width:8px; height:8px; border-radius:50%;
+    border:1px solid var(--ink-faint);
+    background:transparent;
+    transition:all .25s ease;
+  }
+  button.t.on{ border-color:var(--gold); color:var(--gold); }
+  button.t.on .dot{ background:var(--gold); border-color:var(--gold); box-shadow:0 0 6px var(--gold); }
+  button.t:hover{ transform:translateY(-1px); }
+  button.t.ghost{ margin-left:auto; color:var(--ink-faint); }
+  button.t.ghost:hover{ color:var(--ink); }
+  .tip{
+    font-style:italic; font-size:12.5px; color:var(--ink-faint); text-align:center;
+  }
+  .tip b{ color:var(--gold); font-style:normal; font-weight:400; }
+
+  .card{
+    background:var(--card-bg);
+    border:1px solid var(--card-edge);
+    border-radius:8px;
+    padding:20px 20px 18px;
+    box-shadow:0 12px 30px -14px var(--shadow);
+    position:relative;
+    transition:background .8s ease, border-color .8s ease;
+  }
+  .card::before{
+    content:"";
+    position:absolute; inset:6px;
+    border:1px solid var(--card-edge);
+    border-radius:5px;
+    pointer-events:none;
+    opacity:.55;
+  }
+  .card > *{ position:relative; }
+  .card h2{
+    font-variant:small-caps; font-weight:600; letter-spacing:.05em;
+    font-size:clamp(22px,3.4vw,28px); color:var(--blue);
+    line-height:1.1;
+  }
+  .card .sub-line{
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--gold); margin-top:4px;
+  }
+  .myth{
+    margin-top:12px;
+    font-style:italic;
+    font-size:15px; line-height:1.55;
+  }
+  .myth::first-letter{
+    font-size:2.4em; float:left; line-height:.82;
+    padding:2px 7px 0 0;
+    color:var(--gold); font-variant:small-caps; font-style:normal;
+  }
+  table.stars{
+    width:100%; border-collapse:collapse; margin-top:14px;
+    font-family:var(--mono); font-size:11.5px;
+  }
+  table.stars th{
+    text-align:left; font-weight:400; color:var(--ink-faint);
+    border-bottom:1px solid var(--card-edge);
+    padding:3px 4px 5px; letter-spacing:.06em; font-size:10px;
+  }
+  table.stars td{ padding:4px 4px; border-bottom:1px dotted var(--card-edge); }
+  table.stars td.name{ font-family:var(--serif); font-size:13px; }
+  table.stars td.mag{ color:var(--gold); text-align:right; }
+  .divider{
+    margin:16px 0 12px; height:10px; position:relative;
+  }
+  .divider::before{
+    content:""; position:absolute; left:10%; right:10%; top:50%; height:1px;
+    background:var(--card-edge);
+  }
+  .divider .gem{
+    position:absolute; left:50%; top:50%; width:6px; height:6px;
+    transform:translate(-50%,-50%) rotate(45deg);
+    background:var(--gold);
+  }
+  .legend h3, .card .pinned-note{
+    font-variant:small-caps; letter-spacing:.1em; font-size:13px;
+    color:var(--ink-faint); font-weight:400; margin-bottom:8px;
+  }
+  .lg-row{ display:flex; align-items:center; gap:10px; font-size:13px; margin:6px 0; }
+  .lg-swatch{ flex:0 0 44px; height:12px; position:relative; }
+  .sw-fig::before{
+    content:""; position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px;
+    background:var(--blue);
+    background-image:repeating-linear-gradient(90deg,var(--blue) 0 7px,transparent 7px 11px);
+  }
+  .sw-grid::before{
+    content:""; position:absolute; inset:0 4px;
+    border-top:1px dashed var(--ink-faint);
+    border-bottom:1px dashed var(--ink-faint);
+  }
+  .mag-dots{ display:flex; gap:10px; align-items:flex-end; padding:0 4px; }
+  .mag-dots i{ background:var(--gold); border-radius:50%; display:block; box-shadow:0 0 4px rgba(185,138,46,.6); }
+  .card .empty-hint{ font-style:italic; color:var(--ink-faint); font-size:15px; line-height:1.6; }
+  .pin-flag{
+    position:absolute; top:-9px; right:16px;
+    font-family:var(--mono); font-size:9.5px; letter-spacing:.22em;
+    background:var(--gold); color:#f4ecd8;
+    padding:3px 8px 2px; border-radius:3px;
+    box-shadow:0 3px 8px -2px var(--shadow);
+    opacity:0; transform:translateY(4px);
+    transition:all .4s ease;
+  }
+  body.night .pin-flag{ color:#101c30; }
+  .card.pinned .pin-flag{ opacity:1; transform:none; }
+  footer{
+    margin-top:34px; text-align:center;
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.24em;
+    color:var(--ink-faint); text-transform:uppercase; user-select:none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="overline">Night Ledger · N&deg; 036</div>
+  <h1>Tabula C&aelig;li <span class="amp">&amp;</span> Nocturna</h1>
+  <div class="sub">an antique celestial atlas &mdash; turn the heavens by the date of the year</div>
+  <div class="rule"><span class="lozenge"></span></div>
+</header>
+
+<main>
+  <section class="map-col">
+    <div class="plate-wrap" id="plate" role="img"
+         aria-label="Circular celestial plate with a catalogue of named stars and twelve constellation figures. Drag to pan, scroll or pinch to zoom, click a constellation to pin its legend.">
+      <canvas id="sky"></canvas>
+      <div class="compass">
+        <span class="n"></span><span class="s"></span><span class="e"></span><span class="w"></span>
+        <span class="fleur">&#10022; ORIGO &#10022;</span>
+      </div>
+    </div>
+
+    <div class="deck">
+      <div class="scrub">
+        <label for="date">Date of observation</label>
+        <input type="range" id="date" min="0" max="364" step="1" value="302" aria-label="Day of the year">
+        <span class="date-out" id="dateOut">&mdash;</span>
+        <span class="rot-out" id="rotOut"></span>
+      </div>
+      <div class="toggles">
+        <button class="t on" id="tFig" aria-pressed="true"><span class="dot"></span>Figure lines</button>
+        <button class="t on" id="tGrid" aria-pressed="true"><span class="dot"></span>Coordinate grid</button>
+        <button class="t" id="tNight" aria-pressed="false"><span class="dot"></span>Night mode</button>
+        <button class="t ghost" id="tReset">Reset view</button>
+      </div>
+      <p class="tip"><b>&#10038;</b> drag to pan &nbsp;&middot;&nbsp; wheel or pinch to zoom &nbsp;&middot;&nbsp; click a constellation to pin its legend</p>
+    </div>
+  </section>
+
+  <aside class="card" id="card">
+    <span class="pin-flag">PINNED</span>
+    <div id="cardBody"></div>
+    <div class="divider"><span class="gem"></span></div>
+    <div class="legend">
+      <h3>Legend of the plate</h3>
+      <div class="lg-row"><span class="lg-swatch sw-fig"></span> figure of the constellation</div>
+      <div class="lg-row"><span class="lg-swatch sw-grid"></span> declination &amp; right-ascension grid</div>
+      <div class="lg-row">
+        <span class="lg-swatch mag-dots">
+          <i style="width:9px;height:9px"></i><i style="width:6px;height:6px"></i><i style="width:4px;height:4px"></i><i style="width:2.5px;height:2.5px"></i>
+        </span>
+        magnitude 0 &rarr; 4 (larger is brighter)
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>Engraved in a single file &middot; no foreign inks nor imports</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ------------------------------------------------------------------ *
+   *  CATALOGUE  —  named stars (approximate J2000 positions)          *
+   *  ra in hours, dec in degrees, mag = apparent visual magnitude      *
+   * ------------------------------------------------------------------ */
+  const STARS = [
+    {n:"Betelgeuse", c:"ori", ra:5.919, dec:7.407,  mag:0.50},
+    {n:"Rigel",      c:"ori", ra:5.242, dec:-8.202, mag:0.18},
+    {n:"Bellatrix",  c:"ori", ra:5.419, dec:6.350,  mag:1.64},
+    {n:"Alnitak",    c:"ori", ra:5.679, dec:-1.943, mag:1.74},
+    {n:"Alnilam",    c:"ori", ra:5.604, dec:-1.202, mag:1.69},
+    {n:"Mintaka",    c:"ori", ra:5.533, dec:-0.299, mag:2.23},
+    {n:"Saiph",      c:"ori", ra:5.796, dec:-9.670, mag:2.07},
+
+    {n:"Sirius",     c:"cma", ra:6.752, dec:-16.716,mag:-1.46},
+    {n:"Adhara",     c:"cma", ra:6.977, dec:-28.972,mag:1.50},
+    {n:"Wezen",      c:"cma", ra:7.140, dec:-26.393,mag:1.84},
+    {n:"Aludra",     c:"cma", ra:7.401, dec:-29.303,mag:2.45},
+
+    {n:"Pollux",     c:"gem", ra:7.755, dec:28.026, mag:1.14},
+    {n:"Castor",     c:"gem", ra:7.577, dec:31.888, mag:1.58},
+    {n:"Alhena",     c:"gem", ra:6.629, dec:16.399, mag:1.93},
+
+    {n:"Aldebaran",  c:"tau", ra:4.599, dec:16.509, mag:0.85},
+    {n:"Elnath",     c:"tau", ra:5.438, dec:28.608, mag:1.65},
+    {n:"Zeta Tauri", c:"tau", ra:5.627, dec:21.143, mag:3.02},
+
+    {n:"Regulus",    c:"leo", ra:10.139,dec:11.967, mag:1.35},
+    {n:"Denebola",   c:"leo", ra:11.818,dec:14.572, mag:2.11},
+    {n:"Algieba",    c:"leo", ra:10.333,dec:19.842, mag:2.08},
+    {n:"Zosma",      c:"leo", ra:11.235,dec:20.524, mag:2.56},
+
+    {n:"Dubhe",      c:"uma", ra:11.062,dec:61.751, mag:1.79},
+    {n:"Merak",      c:"uma", ra:11.031,dec:56.382, mag:2.37},
+    {n:"Phecda",     c:"uma", ra:11.897,dec:53.695, mag:2.44},
+    {n:"Megrez",     c:"uma", ra:12.257,dec:57.033, mag:3.32},
+    {n:"Alioth",     c:"uma", ra:12.900,dec:55.960, mag:1.77},
+    {n:"Mizar",      c:"uma", ra:13.399,dec:54.925, mag:2.04},
+    {n:"Alkaid",     c:"uma", ra:13.792,dec:49.313, mag:1.85},
+
+    {n:"Schedar",    c:"cas", ra:0.675, dec:56.537, mag:2.24},
+    {n:"Caph",       c:"cas", ra:0.153, dec:59.150, mag:2.28},
+    {n:"Tsih",       c:"cas", ra:0.945, dec:60.717, mag:2.35},
+    {n:"Ruchbah",    c:"cas", ra:1.430, dec:60.235, mag:2.68},
+    {n:"Segin",      c:"cas", ra:1.907, dec:63.670, mag:3.38},
+
+    {n:"Deneb",      c:"cyg", ra:20.690,dec:45.280, mag:1.25},
+    {n:"Sadr",       c:"cyg", ra:20.371,dec:40.257, mag:2.23},
+    {n:"Gienah",     c:"cyg", ra:20.770,dec:33.970, mag:2.46},
+    {n:"Albireo",    c:"cyg", ra:19.512,dec:27.960, mag:3.05},
+
+    {n:"Vega",       c:"lyr", ra:18.616,dec:38.784, mag:0.03},
+    {n:"Sheliak",    c:"lyr", ra:18.835,dec:33.363, mag:3.52},
+    {n:"Sulafat",    c:"lyr", ra:18.982,dec:32.690, mag:3.24},
+
+    {n:"Altair",     c:"aql", ra:19.846,dec:8.868,  mag:0.76},
+    {n:"Tarazed",    c:"aql", ra:19.771,dec:10.613, mag:2.72},
+
+    {n:"Antares",    c:"sco", ra:16.490,dec:-26.432,mag:1.09},
+    {n:"Shaula",     c:"sco", ra:17.560,dec:-37.104,mag:1.62},
+    {n:"Dschubba",   c:"sco", ra:16.005,dec:-22.622,mag:2.29},
+
+    {n:"Polaris",    c:"umi", ra:2.530, dec:89.264, mag:1.97},
+    {n:"Kochab",     c:"umi", ra:14.845,dec:74.155, mag:2.07}
+  ];
+  const STAR_BY_NAME = {};
+  STARS.forEach(s => STAR_BY_NAME[s.n] = s);
+
+  const CONS = {
+    ori:{ name:"Orion", epithet:"The Hunter · winter",
+      myth:"The great Hunter, set among the stars by Artemis herself; his belt of three lamps has guided every traveller who ever crossed a winter field by night.",
+      lines:[["Betelgeuse","Alnitak"],["Bellatrix","Mintaka"],["Mintaka","Alnilam"],["Alnilam","Alnitak"],["Alnitak","Saiph"],["Saiph","Rigel"],["Rigel","Mintaka"],["Betelgeuse","Bellatrix"]] },
+    cma:{ name:"Canis Major", epithet:"The Great Dog · follows the Hunter",
+      myth:"Sirius, the Dog Star, rose with the sun each July and heralded the flood of the Nile and the sweltering dog-days; the ancients sacrificed to her for a benign year.",
+      lines:[["Sirius","Aludra"],["Sirius","Adhara"],["Adhara","Wezen"],["Wezen","Aludra"]] },
+    gem:{ name:"Gemini", epithet:"The Twins · patrons of sailors",
+      myth:"Castor and Pollux, twin brothers — one mortal, one divine — refused to be parted and were set in the sky, where they appear by turns to guard mariners at sea.",
+      lines:[["Pollux","Castor"],["Castor","Alhena"],["Alhena","Pollux"]] },
+    tau:{ name:"Taurus", epithet:"The Bull · the Pleiades ride his shoulder",
+      myth:"Zeus, disguised as a white bull, carried Europa across the sea; the V of the Hyades forms his face and the red eye Aldebaran glares at the Hunter across the sky.",
+      lines:[["Zeta Tauri","Aldebaran"],["Aldebaran","Elnath"]] },
+    leo:{ name:"Leo", epithet:"The Nemean Lion · first labour",
+      myth:"The lion whose hide no blade could pierce, strangled by Heracles as the first of his labours; Juno, grateful to the beast, set it among the stars of the zodiac.",
+      lines:[["Regulus","Algieba"],["Algieba","Zosma"],["Zosma","Denebola"],["Denebola","Regulus"]] },
+    uma:{ name:"Ursa Major", epithet:"The Great Bear · the Wain",
+      myth:"The Wain of the northern mariners, called the Great Bear by the Greeks — a nymph transformed by jealous Hera, condemned to wheel forever about the pole, never bathing in the sea.",
+      lines:[["Dubhe","Merak"],["Merak","Phecda"],["Phecda","Megrez"],["Megrez","Dubhe"],["Megrez","Alioth"],["Alioth","Mizar"],["Mizar","Alkaid"]] },
+    cas:{ name:"Cassiopeia", epithet:"The Enthroned Queen",
+      myth:"The vain queen of Aethiopia, who boasted her beauty above the sea-nymphs; Poseidon set her on a throne in the sky to circle the pole head-down every night as her penance.",
+      lines:[["Caph","Schedar"],["Schedar","Tsih"],["Tsih","Ruchbah"],["Ruchbah","Segin"]] },
+    cyg:{ name:"Cygnus", epithet:"The Swan · the Northern Cross",
+      myth:"Zeus in the guise of a swan, gliding southward along the bright river of the Galaxy; at his heart burns Sadr, and his tail Deneb is the seal of the northern summer.",
+      lines:[["Deneb","Sadr"],["Sadr","Albireo"],["Gienah","Sadr"]] },
+    lyr:{ name:"Lyra", epithet:"The Lyre of Orpheus",
+      myth:"The lyre of Orpheus, whose playing moved stones and rivers; after his death the Muses hung the instrument in heaven, and Vega still rings clear above the summer dusk.",
+      lines:[["Vega","Sheliak"],["Sheliak","Sulafat"],["Sulafat","Vega"]] },
+    aql:{ name:"Aquila", epithet:"The Eagle · bearer of thunderbolts",
+      myth:"The eagle of Jupiter, carrier of his thunderbolts and of the boy Ganymede to the table of the gods; bright Altair flies southward beside the Swan each summer night.",
+      lines:[["Altair","Tarazed"]] },
+    sco:{ name:"Scorpius", epithet:"The Scorpion · anti-Orion",
+      myth:"The scorpion Gaia sent to slay Orion with a single sting; the two were placed at opposite ends of the sky, so the Hunter flees below the horizon as the Scorpion rises.",
+      lines:[["Dschubba","Antares"],["Antares","Shaula"]] },
+    umi:{ name:"Ursa Minor", epithet:"The Lesser Bear · the Phoenician Flight",
+      myth:"The lesser bear whose tail-tip is Polaris, the lodestar; it was the Pole Star of Phoenician navigators, who steered their keels by this small cart of faint suns.",
+      lines:[["Polaris","Kochab"]] }
+  };
+
+  /* ------------------------------------------------------------------ *
+   *  State                                                             *
+   * ------------------------------------------------------------------ */
+  const plate  = document.getElementById("plate");
+  const canvas = document.getElementById("sky");
+  const ctx    = canvas.getContext("2d");
+  const dateIn = document.getElementById("date");
+  const dateOut= document.getElementById("dateOut");
+  const rotOut = document.getElementById("rotOut");
+  const card   = document.getElementById("card");
+  const cardBody = document.getElementById("cardBody");
+
+  const TAU = Math.PI * 2;
+  const RAD = Math.PI / 180;
+  const DEC_SPAN = 135;               // pole (+90) at r=0, dec -45 at rim
+
+  let size = 0, dpr = 1, cx = 0, cy = 0, baseS = 100;
+  let view = { zoom:1, panX:0, panY:0 };
+  let rotDeg = 0;                     // sky rotation from date
+  let showFig = true, showGrid = true, night = false;
+  let pinned = "uma", hover = null;
+  let drawAnimStart = 0;
+  let meteors = [], lastMeteor = -1e9;
+
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  /* seeded field stars + foxing stains */
+  const rnd = mulberry32(1726);
+  const FIELD = [];
+  for (let i = 0; i < 150; i++){
+    FIELD.push({
+      r: Math.sqrt(rnd()) * 0.985,
+      a: rnd() * TAU,
+      s: 0.5 + rnd() * 0.9,
+      p: rnd() * TAU,
+      q: 0.35 + rnd() * 0.4
+    });
+  }
+  const STAINS = [];
+  for (let i = 0; i < 6; i++){
+    STAINS.push({ r: Math.sqrt(rnd())*0.92, a: rnd()*TAU, rad: 14 + rnd()*46, o: 0.03 + rnd()*0.035 });
+  }
+
+  /* parchment grain tile */
+  const grain = document.createElement("canvas");
+  grain.width = grain.height = 140;
+  (function(){
+    const g = grain.getContext("2d");
+    const img = g.createImageData(140,140);
+    const r2 = mulberry32(99);
+    for (let i = 0; i < img.data.length; i += 4){
+      const v = 118 + r2()*96;
+      img.data[i] = img.data[i+1] = img.data[i+2] = v;
+      img.data[i+3] = r2() < 0.5 ? 0 : 30 + r2()*50;
+    }
+    g.putImageData(img,0,0);
+  })();
+  let grainPattern = null;
+
+  /* ------------------------------------------------------------------ *
+   *  Projection: polar, pole-centred, unit disc (rim = r 1)            *
+   * ------------------------------------------------------------------ */
+  function project(ra, dec){
+    const r = (90 - dec) / DEC_SPAN;
+    const th = (ra * 15 - rotDeg) * RAD;
+    return { x: r * Math.cos(th), y: r * Math.sin(th) };
+  }
+  const toScreen = p => ({ x: cx + (p.x * baseS * view.zoom) + view.panX,
+                           y: cy + (p.y * baseS * view.zoom) + view.panY });
+  const toWorld  = (sx, sy) => ({ x: (sx - cx - view.panX) / (baseS * view.zoom),
+                                  y: (sy - cy - view.panY) / (baseS * view.zoom) });
+
+  function membersOf(k){ return STARS.filter(s => s.c === k); }
+  function centroid(k){
+    const m = membersOf(k);
+    let x = 0, y = 0;
+    m.forEach(s => { const p = project(s.ra, s.dec); x += p.x; y += p.y; });
+    return { x: x / m.length, y: y / m.length };
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Formatting                                                        *
+   * ------------------------------------------------------------------ */
+  function fmtRA(ra){
+    let h = Math.floor(ra), m = Math.round((ra - h) * 60);
+    if (m === 60){ m = 0; h++; }
+    return String(h).padStart(2,"0") + "h " + String(m).padStart(2,"0") + "m";
+  }
+  function fmtDec(d){
+    const sgn = d < 0 ? "−" : "+";
+    const a = Math.abs(d);
+    let deg = Math.floor(a), m = Math.round((a - deg) * 60);
+    if (m === 60){ m = 0; deg++; }
+    return sgn + deg + "° " + String(m).padStart(2,"0") + "′";
+  }
+  function dayToDate(days){
+    const y = new Date().getFullYear();
+    return new Date(y, 0, 1 + days);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Palette (read live so night-mode transitions work)                *
+   * ------------------------------------------------------------------ */
+  const PAL = {
+    ink:  ()  => getComputedStyle(document.body).getPropertyValue("--ink").trim(),
+    gold: ()  => getComputedStyle(document.body).getPropertyValue("--gold").trim(),
+    blue: ()  => getComputedStyle(document.body).getPropertyValue("--blue").trim(),
+    parch:()  => getComputedStyle(document.body).getPropertyValue("--parchment").trim()
+  };
+  function rgba(hex, a){
+    const h = hex.replace("#","");
+    const v = h.length === 3 ? h.split("").map(c=>c+c).join("") : h;
+    const n = parseInt(v, 16);
+    return "rgba(" + ((n>>16)&255) + "," + ((n>>8)&255) + "," + (n&255) + "," + a + ")";
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Drawing helpers                                                   *
+   * ------------------------------------------------------------------ */
+  function penSegment(a, b, progress, seed, color, width){
+    /* hand-inked wobbly line, revealed up to `progress` (0..1) */
+    if (progress <= 0) return;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const N = 16;
+    const upto = progress * N;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++){
+      if (i > upto) break;
+      let t = i / N;
+      if (i > upto) t = upto / N;
+      const wob = (i === 0 || i === N) ? 0 : Math.sin(t * 9.4 + seed * 7.3) * 1.05 + Math.sin(t * 23 + seed) * 0.4;
+      const x = a.x + dx * t + nx * wob;
+      const y = a.y + dy * t + ny * wob;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+
+  function drawStar(p, r, color, glow, alpha){
+    ctx.globalAlpha = alpha;
+    if (glow){
+      ctx.shadowColor = color;
+      ctx.shadowBlur = r * 3.4;
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, TAU);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    /* four fine rays on the brightest suns */
+    if (r > 3.4){
+      ctx.strokeStyle = rgba(color, 0.55);
+      ctx.lineWidth = 0.8;
+      const L = r * 2.6;
+      ctx.beginPath();
+      ctx.moveTo(p.x - L, p.y); ctx.lineTo(p.x + L, p.y);
+      ctx.moveTo(p.x, p.y - L); ctx.lineTo(p.x, p.y + L);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function rimText(text, rU, centerAngle, sizePx, color, flip){
+    ctx.fillStyle = color;
+    ctx.font = sizePx + "px " + "ui-serif, Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const rPx = rU * baseS * view.zoom;
+    const step = (sizePx * 0.78) / Math.max(rPx, 1);
+    const chars = [...text];
+    chars.forEach((ch, i) => {
+      const a = centerAngle + (i - (chars.length - 1) / 2) * step;
+      const x = cx + Math.sin(a) * rPx;
+      const y = cy - Math.cos(a) * rPx;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(flip ? a + Math.PI : a);
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Main render                                                       *
+   * ------------------------------------------------------------------ */
+  function draw(now){
+    const ink  = PAL.ink(), gold = PAL.gold(), blue = PAL.blue();
+    const S = baseS * view.zoom;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    /* --- clip to the plate disc --- */
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseS + 12, 0, TAU);
+    ctx.clip();
+
+    /* parchment / navy ground with grain */
+    if (!grainPattern) grainPattern = ctx.createPattern(grain, "repeat");
+    ctx.globalAlpha = night ? 0.05 : 0.07;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(cx - baseS - 14, cy - baseS - 14, (baseS + 14) * 2, (baseS + 14) * 2);
+    ctx.globalAlpha = 1;
+
+    /* age stains */
+    STAINS.forEach(st => {
+      const x = cx + Math.sin(st.a) * st.r * S, y = cy - Math.cos(st.a) * st.r * S;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, st.rad);
+      g.addColorStop(0, rgba(night ? "#c8b98a" : "#6b5a34", st.o));
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, st.rad, 0, TAU); ctx.fill();
+    });
+
+    /* --- coordinate grid --- */
+    if (showGrid){
+      ctx.strokeStyle = rgba(ink, night ? 0.28 : 0.3);
+      ctx.fillStyle   = rgba(ink, night ? 0.55 : 0.5);
+      ctx.lineWidth = 1;
+      [60, 30, 0, -30].forEach(dec => {
+        const r = (90 - dec) / DEC_SPAN * S;
+        ctx.setLineDash(dec === 0 ? [] : [3, 4]);
+        ctx.beginPath(); ctx.arc(cx + view.panX, cy + view.panY, r, 0, TAU); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      /* meridians + hour labels, rotating with the sky */
+      for (let h = 0; h < 24; h += 2){
+        const th = (h * 15 - rotDeg) * RAD;
+        ctx.strokeStyle = rgba(ink, 0.18);
+        ctx.beginPath();
+        ctx.moveTo(cx + view.panX, cy + view.panY);
+        ctx.lineTo(cx + view.panX + Math.cos(th) * S, cy + view.panY + Math.sin(th) * S);
+        ctx.stroke();
+        ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillStyle = rgba(ink, night ? 0.5 : 0.45);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(h + "h",
+          cx + view.panX + Math.cos(th) * (S + 13),
+          cy + view.panY + Math.sin(th) * (S + 13));
+      }
+      /* dec labels along the fixed north ray */
+      ctx.font = "9.5px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillStyle = rgba(ink, night ? 0.5 : 0.42);
+      [60, 30, 0, -30].forEach(dec => {
+        const r = (90 - dec) / DEC_SPAN * S;
+        ctx.fillText((dec >= 0 ? "+" : "−") + Math.abs(dec) + "°",
+          cx + view.panX + 14, cy + view.panY - r);
+      });
+      /* pole cross */
+      const pc = toScreen({ x:0, y:0 });
+      ctx.strokeStyle = rgba(gold, 0.8); ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pc.x - 6, pc.y); ctx.lineTo(pc.x + 6, pc.y);
+      ctx.moveTo(pc.x, pc.y - 6); ctx.lineTo(pc.x, pc.y + 6);
+      ctx.stroke();
+    }
+
+    /* --- field stars (twinkle at night) --- */
+    FIELD.forEach(f => {
+      const th = f.a - rotDeg * RAD;
+      const x = cx + view.panX + Math.cos(th) * f.r * S;
+      const y = cy + view.panY + Math.sin(th) * f.r * S;
+      let a = f.q;
+      if (night) a = f.q * (0.55 + 0.45 * Math.sin(now / 620 + f.p));
+      ctx.globalAlpha = Math.max(a, 0.08);
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.arc(x, y, f.s, 0, TAU); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    /* --- figure lines --- */
+    if (showFig){
+      Object.keys(CONS).forEach(k => {
+        const c = CONS[k];
+        const pts = c.lines.map(seg => [
+          project(STAR_BY_NAME[seg[0]].ra, STAR_BY_NAME[seg[0]].dec),
+          project(STAR_BY_NAME[seg[1]].ra, STAR_BY_NAME[seg[1]].dec)
+        ]);
+        if (k !== pinned){
+          const faded = (k === hover);
+          pts.forEach((seg, i) => {
+            const a = toScreen(seg[0]), b = toScreen(seg[1]);
+            penSegment(a, b, 1, i + k.length,
+              faded ? rgba(blue, 0.75) : rgba(ink, night ? 0.34 : 0.32),
+              faded ? 1.5 : 1.1);
+          });
+        }
+      });
+      /* pinned figure draws itself, pen-stroke, sequential */
+      if (pinned){
+        const c = CONS[pinned];
+        const nSeg = c.lines.length;
+        const total = 260 * nSeg;                       /* ms */
+        const prog = Math.min(1, (now - drawAnimStart) / (total + 400));
+        c.lines.forEach((seg, i) => {
+          const a = toScreen(project(STAR_BY_NAME[seg[0]].ra, STAR_BY_NAME[seg[0]].dec));
+          const b = toScreen(project(STAR_BY_NAME[seg[1]].ra, STAR_BY_NAME[seg[1]].dec));
+          const sp = Math.min(1, Math.max(0, prog * (nSeg + 1) - i));
+          const e = sp >= 1 ? 1 : 1 - Math.pow(1 - sp, 3);  /* ease-out */
+          penSegment(a, b, e, i + pinned.length * 3, rgba(blue, 0.92), 2.3);
+          if (sp >= 0.02 && sp <= 1){                     /* pen nib spark */
+            if (sp < 1){
+              const t = e;
+              ctx.fillStyle = rgba(gold, 0.9);
+              ctx.beginPath();
+              ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 1.6, 0, TAU);
+              ctx.fill();
+            }
+          }
+        });
+      }
+    }
+
+    /* --- named stars --- */
+    STARS.forEach(s => {
+      const p = toScreen(project(s.ra, s.dec));
+      const onPick = (pinned && s.c === pinned) || (hover && s.c === hover);
+      let r = Math.max(1.3, Math.min(6.2, 5.6 - s.mag * 1.05));
+      if (onPick) r *= 1.15;
+      let alpha = 1;
+      if (night) alpha = 0.72 + 0.28 * Math.sin(now / (500 + (s.mag + 2) * 130) + s.ra * 9);
+      drawStar(p, r, gold, night, alpha);
+      if (onPick){
+        ctx.strokeStyle = rgba(blue, 0.85);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r + 3.5, 0, TAU); ctx.stroke();
+      }
+    });
+
+    /* --- constellation names + coordinates --- */
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    Object.keys(CONS).forEach(k => {
+      if (!showFig && k !== pinned) return;
+      const cd = centroid(k);
+      const p = toScreen(cd);
+      const on = (k === pinned || k === hover);
+      ctx.font = "small-caps " + (on ? "bold " : "") + Math.round(Math.max(11, Math.min(15, baseS * 0.045))) + "px ui-serif, Georgia, serif";
+      ctx.fillStyle = rgba(blue, on ? 0.95 : (night ? 0.55 : 0.5));
+      ctx.fillText(CONS[k].name, p.x, p.y - 12);
+    });
+    if (pinned && showFig){
+      ctx.font = "9px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillStyle = rgba(ink, 0.55);
+      membersOf(pinned).forEach(s => {
+        const p = toScreen(project(s.ra, s.dec));
+        ctx.fillText(fmtRA(s.ra) + " " + fmtDec(s.dec), p.x, p.y + 11);
+      });
+    }
+
+    /* --- shooting stars --- */
+    for (let i = meteors.length - 1; i >= 0; i--){
+      const m = meteors[i];
+      const t = (now - m.t0) / m.dur;
+      if (t >= 1){ meteors.splice(i, 1); continue; }
+      const ease = 1 - Math.pow(1 - t, 2);
+      const hx = cx + m.sx + Math.cos(m.a) * m.len * ease;
+      const hy = cy + m.sy + Math.sin(m.a) * m.len * ease;
+      const tx = hx - Math.cos(m.a) * m.tail, ty = hy - Math.sin(m.a) * m.tail;
+      const fade = Math.sin(t * Math.PI);
+      const g = ctx.createLinearGradient(tx, ty, hx, hy);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(1, rgba(gold, 0.95 * fade));
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.fillStyle = rgba("#ffffff", fade);
+      ctx.beginPath(); ctx.arc(hx, hy, 1.8, 0, TAU); ctx.fill();
+    }
+
+    ctx.restore(); /* un-clip */
+
+    /* --- rim ring + ticks --- */
+    ctx.strokeStyle = rgba(ink, night ? 0.75 : 0.85);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(cx, cy, baseS + 11, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, baseS + 2, 0, TAU); ctx.stroke();
+    for (let d = 0; d < 360; d += 2){
+      const major = d % 10 === 0;
+      const th = (d - 90) * RAD;
+      const r1 = baseS + 3, r2 = baseS + (major ? 9 : 5.5);
+      ctx.strokeStyle = rgba(ink, major ? (night ? 0.7 : 0.75) : (night ? 0.35 : 0.4));
+      ctx.lineWidth = major ? 1.1 : 0.7;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(th) * r1, cy + Math.sin(th) * r1);
+      ctx.lineTo(cx + Math.cos(th) * r2, cy + Math.sin(th) * r2);
+      ctx.stroke();
+    }
+
+    /* --- engraved rim titles --- */
+    rimText("TABULA · CÆLI · NOCTVRNA", 1.0, 0, Math.max(9, baseS * 0.032), rgba(gold, 0.8), false);
+    rimText("PLATE XXXVI · SUB SIGNO NAXON", 1.0, Math.PI, Math.max(8, baseS * 0.026), rgba(ink, 0.55), true);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Meteor spawner (night mode: one streak per minute)                *
+   * ------------------------------------------------------------------ */
+  function maybeMeteor(now){
+    if (!night) return;
+    if (now - lastMeteor > 60000){
+      lastMeteor = now;
+      const a = Math.PI * (0.12 + Math.random() * 0.5);      /* down-and-right-ish */
+      meteors.push({
+        sx: (Math.random() * 2 - 1) * baseS * 0.6,
+        sy: -baseS * (0.2 + Math.random() * 0.6),
+        x: 0, a: a + (Math.random() - 0.5) * 0.5,
+        len: baseS * (0.9 + Math.random() * 0.9),
+        tail: baseS * (0.16 + Math.random() * 0.12),
+        t0: now, dur: 900 + Math.random() * 500
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Hit testing                                                       *
+   * ------------------------------------------------------------------ */
+  function distSeg(px, py, ax, ay, bx, by){
+    const dx = bx - ax, dy = by - ay;
+    const L2 = dx * dx + dy * dy;
+    let t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  }
+  function hitTest(mx, my){
+    const w = toWorld(mx, my);
+    const S = baseS * view.zoom;
+    const tol = 13 / S, tolStar = 15 / S;
+    let best = null, bestD = Infinity;
+    Object.keys(CONS).forEach(k => {
+      CONS[k].lines.forEach(seg => {
+        const a = project(STAR_BY_NAME[seg[0]].ra, STAR_BY_NAME[seg[0]].dec);
+        const b = project(STAR_BY_NAME[seg[1]].ra, STAR_BY_NAME[seg[1]].dec);
+        const d = distSeg(w.x, w.y, a.x, a.y, b.x, b.y);
+        if (d < tol && d < bestD){ bestD = d; best = k; }
+      });
+      membersOf(k).forEach(s => {
+        const p = project(s.ra, s.dec);
+        const d = Math.hypot(w.x - p.x, w.y - p.y);
+        if (d < tolStar && d < bestD){ bestD = d; best = k; }
+      });
+    });
+    return best;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Card                                                              *
+   * ------------------------------------------------------------------ */
+  function renderCard(){
+    if (!pinned){
+      card.classList.remove("pinned");
+      cardBody.innerHTML =
+        '<p class="empty-hint">The plate awaits a constellation. Click a figure upon the sky and its legend — stars, coordinates and the tale attached to it — will be pinned here.</p>';
+      return;
+    }
+    card.classList.add("pinned");
+    const c = CONS[pinned];
+    const rows = membersOf(pinned)
+      .slice().sort((x, y) => x.mag - y.mag)
+      .map(s => "<tr><td class=\"name\">" + s.n + "</td><td>" + fmtRA(s.ra) +
+                "</td><td>" + fmtDec(s.dec) + "</td><td class=\"mag\">" +
+                (s.mag >= 0 ? " " : "") + s.mag.toFixed(2) + "</td></tr>").join("");
+    cardBody.innerHTML =
+      "<h2>" + c.name + "</h2>" +
+      "<div class=\"sub-line\">" + c.epithet + "</div>" +
+      "<p class=\"myth\">" + c.myth + "</p>" +
+      "<table class=\"stars\"><thead><tr><th>star</th><th>ra</th><th>dec</th><th style=\"text-align:right\">mag</th></tr></thead><tbody>" +
+      rows + "</tbody></table>";
+  }
+  function pin(k){
+    pinned = k;
+    drawAnimStart = performance.now();
+    renderCard();
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Pointer interaction: drag / wheel / pinch / click                  *
+   * ------------------------------------------------------------------ */
+  const pointers = new Map();
+  let moved = false, lastPinchD = 0, lastPinchMid = null;
+
+  plate.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    plate.setPointerCapture(e.pointerId);
+    const r = plate.getBoundingClientRect();
+    pointers.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top });
+    moved = false;
+    if (pointers.size === 2){
+      const [p1, p2] = [...pointers.values()];
+      lastPinchD = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      lastPinchMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    }
+    plate.classList.add("dragging");
+  });
+
+  plate.addEventListener("pointermove", e => {
+    const r = plate.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (!pointers.has(e.pointerId)){
+      const k = hitTest(mx, my);
+      if (k !== hover){ hover = k; plate.style.cursor = k ? "pointer" : "grab"; }
+      return;
+    }
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, { x: mx, y: my });
+
+    if (pointers.size === 1){
+      const dx = mx - prev.x, dy = my - prev.y;
+      if (Math.abs(mx - prev.x) + Math.abs(my - prev.y) > 1) moved = true;
+      view.panX += dx; view.panY += dy;
+      clampPan();
+    } else if (pointers.size === 2){
+      moved = true;
+      const [p1, p2] = [...pointers.values()];
+      const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      if (lastPinchD > 0) zoomAt(mid.x, mid.y, d / lastPinchD);
+      if (lastPinchMid){ view.panX += mid.x - lastPinchMid.x; view.panY += mid.y - lastPinchMid.y; }
+      lastPinchD = d; lastPinchMid = mid;
+      clampPan();
+    }
+  });
+
+  function endPointer(e){
+    if (!pointers.has(e.pointerId)) return;
+    const wasSingle = pointers.size === 1;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) lastPinchD = 0, lastPinchMid = null;
+    if (pointers.size === 0){
+      plate.classList.remove("dragging");
+      if (!wasSingle) return;
+      const r = plate.getBoundingClientRect();
+      const k = hitTest(e.clientX - r.left, e.clientY - r.top);
+      if (!moved){
+        if (k) pin(k); else if (pinned) { pinned = null; renderCard(); }
+      }
+    }
+  }
+  plate.addEventListener("pointerup", endPointer);
+  plate.addEventListener("pointercancel", endPointer);
+  plate.addEventListener("lostpointercapture", endPointer);
+
+  function clampPan(){
+    const lim = baseS * (view.zoom + 0.6);
+    view.panX = Math.max(-lim, Math.min(lim, view.panX));
+    view.panY = Math.max(-lim, Math.min(lim, view.panY));
+  }
+  function zoomAt(px, py, f){
+    const nz = Math.max(0.65, Math.min(4.2, view.zoom * f));
+    f = nz / view.zoom;
+    const w = toWorld(px, py);
+    view.zoom = nz;
+    view.panX = px - cx - w.x * baseS * nz;
+    view.panY = py - cy - w.y * baseS * nz;
+    clampPan();
+  }
+  plate.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = plate.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.00125));
+  }, { passive:false });
+
+  /* ------------------------------------------------------------------ *
+   *  Controls                                                          *
+   * ------------------------------------------------------------------ */
+  function applyDate(){
+    const days = +dateIn.value;
+    rotDeg = days * (360 / 365.25);
+    const d = dayToDate(days);
+    dateOut.textContent = d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+    rotOut.textContent = "↻ " + Math.round(rotDeg) + "°";
+  }
+  dateIn.addEventListener("input", applyDate);
+
+  document.getElementById("tFig").addEventListener("click", function(){
+    showFig = !showFig; this.classList.toggle("on", showFig); this.setAttribute("aria-pressed", showFig);
+  });
+  document.getElementById("tGrid").addEventListener("click", function(){
+    showGrid = !showGrid; this.classList.toggle("on", showGrid); this.setAttribute("aria-pressed", showGrid);
+  });
+  document.getElementById("tNight").addEventListener("click", function(){
+    night = !night;
+    this.classList.toggle("on", night); this.setAttribute("aria-pressed", night);
+    document.body.classList.toggle("night", night);
+    if (night) lastMeteor = performance.now() - 54000;   /* first streak soon */
+  });
+  document.getElementById("tReset").addEventListener("click", () => {
+    view.zoom = 1; view.panX = 0; view.panY = 0;
+  });
+
+  /* ------------------------------------------------------------------ *
+   *  Size / loop                                                       *
+   * ------------------------------------------------------------------ */
+  function resize(){
+    const w = plate.clientWidth;
+    if (!w) return;
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    size = w;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(w * dpr);
+    cx = w / 2; cy = w / 2;
+    baseS = (w / 2) - 26;                       /* leave room for rim + tick labels */
+    grainPattern = null;
+  }
+  window.addEventListener("resize", resize);
+
+  function loop(now){
+    maybeMeteor(now);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  /* init */
+  (function init(){
+    const today = dayToDate(0);
+    const doy = Math.floor((Date.now() - new Date(today.getFullYear(), 0, 0)) / 86400000);
+    dateIn.value = String(Math.min(364, Math.max(0, doy)));
+    resize();
+    applyDate();
+    renderCard();
+    drawAnimStart = performance.now() + 300;
+    requestAnimationFrame(loop);
+  })();
+})();
+</script>
+</body>
+</html>

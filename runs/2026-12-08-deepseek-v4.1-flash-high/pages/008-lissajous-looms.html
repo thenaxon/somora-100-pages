@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Lissajous Looms — 008</title>
+<style>
+  :root{
+    --midnight:#0B132B;
+    --ink:#060B1C;
+    --blue:#5BC0EB;
+    --lemon:#FDE74C;
+    --chartreuse:#9BC53D;
+    --vermilion:#E55934;
+    --dim:rgba(91,192,235,.35);
+    --line:rgba(91,192,235,.16);
+    --panel:#0E1937;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 800px at 18% 10%, rgba(91,192,235,.10), transparent 60%),
+      radial-gradient(900px 700px at 92% 96%, rgba(229,89,52,.08), transparent 65%),
+      var(--midnight);
+    color:#DCE9FF;
+    font-family:system-ui,-apple-system,sans-serif;
+    overflow:hidden;
+    height:100vh;
+    height:100dvh;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* faint woven backdrop */
+  body::before{
+    content:"";
+    position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(91,192,235,.045) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(91,192,235,.045) 0 1px, transparent 1px 4px);
+    mask-image:radial-gradient(circle at 30% 40%, rgba(0,0,0,.9), transparent 75%);
+    -webkit-mask-image:radial-gradient(circle at 30% 40%, rgba(0,0,0,.9), transparent 75%);
+  }
+  .frame{
+    position:relative;z-index:1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 340px;
+    height:100%;
+    height:100dvh;
+    gap:0;
+  }
+
+  /* ---------- LOOM ---------- */
+  .loom{
+    position:relative;
+    min-width:0;
+    min-height:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:18px;
+    overflow:hidden;
+    touch-action:none;
+    cursor:crosshair;
+  }
+  .stage{
+    position:absolute;
+    inset:18px;
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:
+      0 0 0 1px rgba(91,192,235,.20),
+      0 0 60px rgba(91,192,235,.14);
+    background:#070D20;
+  }
+  .stage canvas{
+    position:absolute;
+    inset:0;
+    display:block;
+    width:100%;
+    height:100%;
+  }
+  #bgcv{pointer-events:none}
+  .loom .tag{
+    position:absolute;left:26px;top:24px;
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:10.5px;letter-spacing:.34em;
+    color:var(--blue);text-transform:uppercase;
+    opacity:.85;pointer-events:none;
+    text-shadow:0 0 12px rgba(91,192,235,.6);
+  }
+  .loom .tag b{color:var(--lemon);font-weight:600}
+  .loom .hint{
+    position:absolute;left:26px;bottom:22px;right:26px;
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:10.5px;letter-spacing:.14em;
+    color:rgba(220,233,255,.5);
+    pointer-events:none;
+    display:flex;gap:18px;flex-wrap:wrap;
+    text-transform:uppercase;
+  }
+  .loom .hint span{display:inline-flex;align-items:center;gap:7px}
+  .loom .hint i{
+    width:6px;height:6px;border-radius:50%;
+    background:var(--chartreuse);
+    box-shadow:0 0 8px var(--chartreuse);
+    display:inline-block;
+  }
+  .loom .hint span:nth-child(2) i{background:var(--lemon);box-shadow:0 0 8px var(--lemon)}
+  .loom .hint span:nth-child(3) i{background:var(--vermilion);box-shadow:0 0 8px var(--vermilion)}
+
+  /* corners */
+  .corner{position:absolute;width:22px;height:22px;border:1px solid var(--dim);pointer-events:none;opacity:.8}
+  .corner.tl{left:12px;top:12px;border-right:0;border-bottom:0}
+  .corner.tr{right:12px;top:12px;border-left:0;border-bottom:0}
+  .corner.bl{left:12px;bottom:12px;border-right:0;border-top:0}
+  .corner.br{right:12px;bottom:12px;border-left:0;border-top:0}
+
+  /* ---------- PANEL ---------- */
+  .panel{
+    position:relative;
+    border-left:1px solid var(--line);
+    background:
+      linear-gradient(180deg, rgba(14,25,55,.92), rgba(11,19,43,.98));
+    padding:26px 24px 22px;
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+    overflow-y:auto;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(91,192,235,.3) transparent;
+  }
+  .panel::before{
+    content:"";position:absolute;left:-1px;top:0;bottom:0;width:1px;
+    background:linear-gradient(180deg,transparent,var(--blue),transparent);
+    opacity:.5;
+  }
+  .panel::-webkit-scrollbar{width:6px}
+  .panel::-webkit-scrollbar-thumb{background:rgba(91,192,235,.28);border-radius:3px}
+
+  .masthead{display:flex;flex-direction:column;gap:6px}
+  .kicker{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:9.5px;letter-spacing:.42em;color:var(--vermilion);
+    text-transform:uppercase;
+  }
+  h1{
+    margin:0;font-size:clamp(26px,2.4vw,34px);
+    font-weight:700;letter-spacing:-.02em;line-height:1;
+    color:#F2F7FF;
+  }
+  h1 em{
+    font-style:normal;
+    background:linear-gradient(90deg,var(--blue),var(--lemon));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .sub{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:10.5px;letter-spacing:.08em;color:rgba(220,233,255,.58);
+    line-height:1.7;
+  }
+
+  .readout-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:10px;overflow:hidden;
+  }
+  .cell{
+    background:rgba(6,11,28,.6);
+    padding:11px 13px;
+    display:flex;flex-direction:column;gap:5px;
+  }
+  .cell .k{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:8.5px;letter-spacing:.26em;color:rgba(91,192,235,.62);
+    text-transform:uppercase;
+  }
+  .cell .v{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:16px;font-weight:500;color:var(--lemon);
+    letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .cell .v.blue{color:var(--blue)}
+  .cell .v.green{color:var(--chartreuse)}
+  .cell .v.orange{color:var(--vermilion)}
+
+  .section-label{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:9px;letter-spacing:.3em;color:rgba(220,233,255,.42);
+    text-transform:uppercase;
+    display:flex;align-items:center;gap:10px;
+  }
+  .section-label::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  /* dial */
+  .dial-wrap{
+    display:flex;align-items:center;gap:30px;
+    padding:6px 4px 2px;
+  }
+  .dial{
+    position:relative;width:118px;height:118px;flex:none;
+    cursor:grab;touch-action:none;
+    user-select:none;
+  }
+  .dial:active{cursor:grabbing}
+  .dial svg{width:100%;height:100%;display:block;overflow:visible}
+  .dial .phase-text{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:2px;pointer-events:none;
+  }
+  .dial .phase-text b{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:20px;color:#F2F7FF;font-weight:500;
+    font-variant-numeric:tabular-nums;
+  }
+  .dial .phase-text small{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:8px;letter-spacing:.24em;color:rgba(91,192,235,.7);
+  }
+  .dial-legend{display:flex;flex-direction:column;gap:9px;font-family:ui-monospace,Menlo,monospace}
+  .dial-legend div{font-size:9.5px;letter-spacing:.06em;color:rgba(220,233,255,.55);display:flex;gap:9px;align-items:center}
+  .dial-legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .dial-legend .a i{background:var(--blue);box-shadow:0 0 9px var(--blue)}
+  .dial-legend .b i{background:var(--lemon);box-shadow:0 0 9px var(--lemon)}
+  .dial-legend .c i{background:var(--vermilion);box-shadow:0 0 9px var(--vermilion)}
+
+  /* sliders */
+  .ctrl{display:flex;flex-direction:column;gap:9px}
+  .ctrl-top{display:flex;justify-content:space-between;align-items:baseline}
+  .ctrl-top .lbl{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:10px;letter-spacing:.18em;color:rgba(220,233,255,.78);
+    text-transform:uppercase;
+  }
+  .ctrl-top .val{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:12px;color:var(--lemon);font-variant-numeric:tabular-nums;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:22px;background:transparent;cursor:pointer;margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--blue) 0%, var(--blue) var(--p,50%), rgba(91,192,235,.16) var(--p,50%), rgba(91,192,235,.16) 100%);
+  }
+  input[type=range]::-moz-range-track{
+    height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--blue) 0%, var(--blue) var(--p,50%), rgba(91,192,235,.16) var(--p,50%), rgba(91,192,235,.16) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;
+    background:var(--lemon);border:2px solid var(--midnight);
+    margin-top:-5.5px;
+    box-shadow:0 0 12px rgba(253,231,76,.8),0 0 0 1px rgba(253,231,76,.4);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:14px;height:14px;border-radius:50%;
+    background:var(--lemon);border:2px solid var(--midnight);
+    box-shadow:0 0 12px rgba(253,231,76,.8),0 0 0 1px rgba(253,231,76,.4);
+  }
+
+  /* buttons */
+  .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;
+    padding:13px 8px;border-radius:9px;cursor:pointer;
+    background:rgba(91,192,235,.05);
+    border:1px solid rgba(91,192,235,.30);
+    color:#DCE9FF;
+    transition:all .18s ease;
+    position:relative;overflow:hidden;
+  }
+  button:hover{background:rgba(91,192,235,.14);border-color:rgba(91,192,235,.6);color:#fff}
+  button:active{transform:translateY(1px)}
+  button.accent{border-color:rgba(253,231,76,.5);color:var(--lemon);background:rgba(253,231,76,.05)}
+  button.accent:hover{background:rgba(253,231,76,.14);box-shadow:0 0 24px rgba(253,231,76,.2)}
+  button.danger{border-color:rgba(229,89,52,.45);color:#F2A38C;background:rgba(229,89,52,.06)}
+  button.danger:hover{background:rgba(229,89,52,.16);border-color:rgba(229,89,52,.8);color:#fff}
+  button.active{border-color:var(--vermilion);color:var(--vermilion);background:rgba(229,89,52,.12)}
+
+  .foot{
+    margin-top:auto;padding-top:14px;border-top:1px solid var(--line);
+    font-family:ui-monospace,Menlo,monospace;
+    font-size:8.5px;letter-spacing:.18em;color:rgba(220,233,255,.3);
+    display:flex;justify-content:space-between;text-transform:uppercase;
+  }
+
+  /* ---------- MOBILE ---------- */
+  @media (max-width:760px){
+    body{overflow:auto;height:auto;min-height:100dvh}
+    .frame{
+      grid-template-columns:1fr;
+      grid-template-rows:minmax(360px,62dvh) auto;
+      height:auto;min-height:100dvh;
+    }
+    .loom{padding:12px;min-height:340px}
+    .stage{inset:12px}
+    .loom .hint{font-size:9px;gap:12px}
+    .loom .tag{font-size:9px;left:20px;top:18px}
+    .panel{
+      border-left:0;border-top:1px solid var(--line);
+      padding:20px 18px 24px;
+      overflow:visible;
+      gap:17px;
+    }
+    .panel::before{
+      left:0;right:0;top:-1px;bottom:auto;width:auto;height:1px;
+      background:linear-gradient(90deg,transparent,var(--blue),transparent);
+    }
+    .readout-grid{grid-template-columns:1fr 1fr 1fr 1fr}
+    .cell{padding:9px 10px}
+    .cell .v{font-size:14px}
+    .readout-grid .cell:nth-child(even) .k{}
+    .dial-wrap{gap:22px}
+    .dial{width:104px;height:104px}
+    h1{font-size:28px}
+  }
+  @media (max-width:400px){
+    .readout-grid{grid-template-columns:1fr 1fr}
+    .dial-legend div{font-size:9px}
+    .loom .hint{gap:10px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <section class="loom" id="loom" aria-label="Lissajous loom canvas">
+    <div class="stage" id="stage">
+      <canvas id="bgcv" aria-hidden="true"></canvas>
+      <canvas id="cv"></canvas>
+    </div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="tag">Loom <b>— 008</b> · Harmonic Weave</div>
+    <div class="hint">
+      <span><i></i>Drag to tune</span>
+      <span><i></i>Tap to stamp</span>
+      <span><i></i>Dial = phase</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="masthead">
+      <div class="kicker">Oscilloscope Ballet</div>
+      <h1>Lissajous <em>Looms</em></h1>
+      <div class="sub">Two sine waves, one beam,<br>a fabric of light.</div>
+    </div>
+
+    <div class="readout-grid">
+      <div class="cell"><div class="k">Ratio X</div><div class="v blue" id="rX">3</div></div>
+      <div class="cell"><div class="k">Ratio Y</div><div class="v green" id="rY">2</div></div>
+      <div class="cell"><div class="k">Phase</div><div class="v orange" id="rP">π/2</div></div>
+      <div class="cell"><div class="k">Weave</div><div class="v" id="rW">0</div></div>
+    </div>
+
+    <div class="section-label">Phase Dial</div>
+    <div class="dial-wrap">
+      <div class="dial" id="dial" title="Drag to adjust phase">
+        <svg viewBox="0 0 118 118" id="dialSvg">
+          <circle cx="59" cy="59" r="49" fill="none" stroke="rgba(91,192,235,.18)" stroke-width="1"/>
+          <circle cx="59" cy="59" r="49" fill="none" stroke="rgba(91,192,235,.10)" stroke-width="7" stroke-dasharray="1 4"/>
+          <g id="ticks"></g>
+          <circle cx="59" cy="59" r="34" fill="rgba(6,11,28,.65)" stroke="rgba(91,192,235,.22)" stroke-width="1"/>
+          <line id="needle" x1="59" y1="59" x2="59" y2="18" stroke="#FDE74C" stroke-width="2.5" stroke-linecap="round"/>
+          <circle id="knob" cx="59" cy="18" r="4.5" fill="#FDE74C"/>
+          <circle cx="59" cy="59" r="3" fill="#5BC0EB"/>
+        </svg>
+        <div class="phase-text">
+          <b id="dialVal">90°</b>
+          <small>PHASE</small>
+        </div>
+      </div>
+      <div class="dial-legend">
+        <div class="a"><i></i>sine · x axis</div>
+        <div class="b"><i></i>sine · y axis</div>
+        <div class="c"><i></i>beam · additive</div>
+      </div>
+    </div>
+
+    <div class="section-label">Ratio &amp; Weave Controls</div>
+
+    <div class="ctrl">
+      <div class="ctrl-top"><span class="lbl">Frequency X</span><span class="val" id="fxVal">3</span></div>
+      <input type="range" id="fx" min="1" max="12" step="1" value="3">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span class="lbl">Frequency Y</span><span class="val" id="fyVal">2</span></div>
+      <input type="range" id="fy" min="1" max="12" step="1" value="2">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span class="lbl">Thread Decay</span><span class="val" id="dcyVal">0.018</span></div>
+      <input type="range" id="dcy" min="0" max="0.12" step="0.002" value="0.018">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top"><span class="lbl">Beam Gain</span><span class="val" id="gainVal">0.42</span></div>
+      <input type="range" id="gain" min="0.08" max="1" step="0.01" value="0.42">
+    </div>
+
+    <div class="btn-row">
+      <button id="stampBtn" class="accent">Stamp Filament</button>
+      <button id="clearBtn" class="danger">Clear Loom</button>
+    </div>
+    <div class="btn-row">
+      <button id="autoBtn">Auto Drift</button>
+      <button id="randomBtn">New Figure</button>
+    </div>
+
+    <div class="foot">
+      <span>Lissajous Loom</span>
+      <span id="fps">— fps</span>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const bgcv = document.getElementById('bgcv');
+  const bgctx = bgcv.getContext('2d');
+  const loom = document.getElementById('loom');
+  const stage = document.getElementById('stage');
+
+  const COLORS = {
+    blue:[91,192,235],
+    lemon:[253,231,76],
+    chartreuse:[155,197,61],
+    vermilion:[229,89,52],
+    midnight:[11,19,43]
+  };
+
+  const state = {
+    fx: 3,
+    fy: 2,
+    phase: Math.PI/2,      // radians
+    decay: 0.018,
+    gain: 0.42,
+    auto: false,
+    autoT: 0,
+    drift: 0,
+    stampFlash: 0
+  };
+
+  let W = 0, H = 0, DPR = 1;
+  let cx = 0, cy = 0, R = 0;
+  let stampCount = 0;
+
+  // ---------- resize ----------
+  function resize(){
+    const rect = stage.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, Math.round(rect.width));
+    H = Math.max(1, Math.round(rect.height));
+    [cv, bgcv].forEach((c)=>{
+      c.width = Math.round(W * DPR);
+      c.height = Math.round(H * DPR);
+    });
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    bgctx.setTransform(DPR,0,0,DPR,0,0);
+    cx = W/2; cy = H/2;
+    R = Math.min(W,H) * 0.40;
+    clearTrails();
+    drawStaticGrid();
+    seedFaint();
+  }
+
+  function clearTrails(){
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0,0,W,H);
+    ctx.globalAlpha = 1;
+  }
+
+  function makeGridLayer(o){
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(0,0,W,H);
+    o.fillStyle = '#070D20';
+    o.fillRect(0,0,W,H);
+    const g = o.createRadialGradient(cx,cy,0, cx,cy,Math.max(W,H)*0.75);
+    g.addColorStop(0,'rgba(17,30,64,0.95)');
+    g.addColorStop(0.6,'rgba(10,17,38,1)');
+    g.addColorStop(1,'rgba(4,8,19,1)');
+    o.fillStyle = g;
+    o.fillRect(0,0,W,H);
+
+    // polar scope rings
+    o.strokeStyle = 'rgba(91,192,235,0.09)';
+    o.lineWidth = 1;
+    for(let i=1;i<=4;i++){
+      o.beginPath();
+      o.arc(cx,cy,R*i/4,0,Math.PI*2);
+      o.stroke();
+    }
+    // spokes
+    o.strokeStyle = 'rgba(91,192,235,0.06)';
+    for(let a=0;a<12;a++){
+      const ang = a*Math.PI/6;
+      o.beginPath();
+      o.moveTo(cx + Math.cos(ang)*R*0.1, cy + Math.sin(ang)*R*0.1);
+      o.lineTo(cx + Math.cos(ang)*R, cy + Math.sin(ang)*R);
+      o.stroke();
+    }
+    // axis ticks
+    o.strokeStyle = 'rgba(91,192,235,0.24)';
+    for(let a=0;a<48;a++){
+      const ang = a*Math.PI/24;
+      const r1 = R*0.985, r2 = R*(a%4===0?0.955:0.972);
+      o.beginPath();
+      o.moveTo(cx+Math.cos(ang)*r1, cy+Math.sin(ang)*r1);
+      o.lineTo(cx+Math.cos(ang)*r2, cy+Math.sin(ang)*r2);
+      o.stroke();
+    }
+    // faint center cross
+    o.strokeStyle = 'rgba(253,231,76,0.07)';
+    o.beginPath(); o.moveTo(cx-R,cy); o.lineTo(cx+R,cy); o.stroke();
+    o.beginPath(); o.moveTo(cx,cy-R); o.lineTo(cx,cy+R); o.stroke();
+  }
+
+  function drawStaticGrid(){
+    makeGridLayer(bgctx);
+  }
+
+  // ---------- drawing ----------
+  let t = 0;
+  let last = performance.now();
+  let acc = 0;
+  let fpsSmooth = 60;
+  const fpsEl = document.getElementById('fps');
+
+  // The live Lissajous accumulates on a transparent canvas above the static
+  // scope grid. Each frame we erase a small fraction of the trail alpha with
+  // destination-out, so repeated passes build a luminous woven fabric while
+  // the background grid stays permanently visible.
+
+  function fade(){
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,' + Math.min(0.5, state.decay).toFixed(3) + ')';
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // period of a Lissajous with integer freqs; phase changes shape but close loop
+  function pointAt(theta, fx, fy, phase, scale){
+    return [
+      cx + Math.sin(theta*fx + phase) * scale,
+      cy + Math.sin(theta*fy) * scale
+    ];
+  }
+
+  // per-frame live draw: draw a chunk of parameter space
+  function drawLive(dt){
+    const steps = 220;
+    // speed of parametric travel
+    const speed = 0.85;
+    const span = speed * dt * Math.max(state.fx,state.fy) * 0.9;
+
+    const t0 = t;
+    const t1 = t + span;
+
+    const pt = (th) => pointAt(th, state.fx, state.fy, state.phase + state.drift*0, R);
+
+    // draw several offset ghost passes for a rich thread bundle (weave)
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const gain = state.gain;
+
+    // soft halo
+    ctx.strokeStyle = 'rgba(40,120,190,' + (0.06*gain).toFixed(4) + ')';
+    ctx.lineWidth = 14;
+    strokeRange(t0,t1,steps,pt);
+
+    // blue thread
+    ctx.strokeStyle = 'rgba(91,192,235,' + (0.30*gain).toFixed(4) + ')';
+    ctx.lineWidth = 3.4;
+    strokeRange(t0,t1,steps,pt);
+
+    // chartreuse secondary (offset phase tiny) — gives woven cross threads
+    const pt2 = (th) => pointAt(th, state.fx, state.fy, state.phase + 0.13, R*0.992);
+    ctx.strokeStyle = 'rgba(155,197,61,' + (0.10*gain).toFixed(4) + ')';
+    ctx.lineWidth = 2.0;
+    strokeRange(t0,t1,steps,pt2);
+
+    // hot lemon core
+    ctx.strokeStyle = 'rgba(253,231,76,' + (0.16*gain).toFixed(4) + ')';
+    ctx.lineWidth = 1.2;
+    strokeRange(t0,t1,steps,pt);
+
+    // white-hot head point
+    const head = pt(t1);
+    radialDot(head[0], head[1], 9, 'rgba(253,231,76,0.9)');
+    radialDot(head[0], head[1], 4, 'rgba(255,255,255,0.95)');
+
+    // secondary head for the chartreuse ghost
+    const h2 = pt2(t1);
+    radialDot(h2[0], h2[1], 5, 'rgba(155,197,61,0.6)');
+
+    t = t1;
+  }
+
+  function strokeRange(a,b,steps,pt){
+    ctx.beginPath();
+    for(let i=0;i<=steps;i++){
+      const th = a + (b-a)*(i/steps);
+      const p = pt(th);
+      if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
+    }
+    ctx.stroke();
+  }
+
+  function radialDot(x,y,r,color){
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,color);
+    g.addColorStop(0.4,color.replace(/[\d.]+\)$/,'0.35)'));
+    g.addColorStop(1,'rgba(253,231,76,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // persistent stamp: sample full figure and additively paint it once
+  function stampFigure(px, py, hue){
+    const scale = R * 0.92;
+    const N = 1400;
+    const fx = state.fx, fy = state.fy, ph = state.phase;
+    const rgb = hue;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // broad glow
+    ctx.strokeStyle = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',0.045)';
+    ctx.lineWidth = 10;
+    traceFull(fx,fy,ph,scale,N);
+
+    ctx.strokeStyle = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',0.16)';
+    ctx.lineWidth = 2.4;
+    traceFull(fx,fy,ph,scale,N);
+
+    ctx.strokeStyle = 'rgba(' + Math.min(255,rgb[0]+80) + ',' + Math.min(255,rgb[1]+80) + ',' + Math.min(255,rgb[2]+60) + ',0.22)';
+    ctx.lineWidth = 0.9;
+    traceFull(fx,fy,ph,scale,N);
+
+    // stamp resonance ripples at tap point
+    for(let k=0;k<3;k++){
+      const rr = 18 + k*26;
+      ctx.strokeStyle = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + (0.25 - k*0.07).toFixed(2) + ')';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(px,py,rr,0,Math.PI*2);
+      ctx.stroke();
+    }
+    state.stampFlash = 1;
+    stampCount++;
+    rW.textContent = stampCount;
+  }
+
+  function traceFull(fx,fy,ph,scale,N){
+    ctx.beginPath();
+    const TAU = Math.PI*2;
+    const P = 1 / gcd(fx,fy); // one period in theta parametrization (integer freqs)
+    for(let i=0;i<=N;i++){
+      const th = (i/N) * TAU * P;
+      const x = cx + Math.sin(th*fx + ph)*scale;
+      const y = cy + Math.sin(th*fy)*scale;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=b; b=a%b; a=t; } return a||1; }
+
+  // faint pre-drawn figure so the loom reads immediately; the live beam then builds on it
+  function seedFaint(){
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(91,192,235,0.12)';
+    ctx.lineWidth = 1.4;
+    traceFull(state.fx, state.fy, state.phase, R*0.92, 1400);
+  }
+
+  // ---------- main loop ----------
+  function loop(now){
+    const dt = Math.min(0.05, (now - last)/1000) || 0.016;
+    last = now;
+    fpsSmooth += ((1/dt) - fpsSmooth) * 0.08;
+
+    fade();
+
+    // auto drift: slowly rotate phase, subtly modulate freqs? phase only for stability
+    if(state.auto){
+      state.autoT += dt;
+      state.phase += dt * 0.35;
+      if(state.phase > Math.PI*2) state.phase -= Math.PI*2;
+      updatePhaseUI();
+    }
+    state.drift = Math.sin(now*0.0005) * 0.0; // reserved
+
+    drawLive(dt);
+
+    // stamp flash fade
+    if(state.stampFlash > 0){
+      state.stampFlash = Math.max(0, state.stampFlash - dt*1.5);
+    }
+
+    // update fps text occasionally
+    acc += dt;
+    if(acc > 0.4){
+      fpsEl.textContent = Math.round(fpsSmooth) + ' fps';
+      acc = 0;
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- UI plumbing ----------
+  const rX = document.getElementById('rX');
+  const rY = document.getElementById('rY');
+  const rP = document.getElementById('rP');
+  const rW = document.getElementById('rW');
+  const fxVal = document.getElementById('fxVal');
+  const fyVal = document.getElementById('fyVal');
+  const dcyVal = document.getElementById('dcyVal');
+  const gainVal = document.getElementById('gainVal');
+  const dialVal = document.getElementById('dialVal');
+  const needle = document.getElementById('needle');
+  const knob = document.getElementById('knob');
+  const dial = document.getElementById('dial');
+
+  const fxSlider = document.getElementById('fx');
+  const fySlider = document.getElementById('fy');
+  const dcySlider = document.getElementById('dcy');
+  const gainSlider = document.getElementById('gain');
+
+  function phaseLabel(p){
+    // normalized 0..2pi, show as fraction of pi
+    let v = p % (Math.PI*2);
+    if(v < 0) v += Math.PI*2;
+    const frac = v / Math.PI; // 0..2
+    const map = {
+      0:'0', 0.25:'π/4', 0.5:'π/2', 0.75:'3π/4',
+      1:'π', 1.25:'5π/4', 1.5:'3π/2', 1.75:'7π/4', 2:'2π'
+    };
+    const rounded = Math.round(frac*4)/4;
+    if(map[rounded] !== undefined && Math.abs(frac-rounded) < 0.02) return map[rounded];
+    return frac.toFixed(2) + 'π';
+  }
+
+  function updatePhaseUI(){
+    let v = state.phase % (Math.PI*2);
+    if(v<0) v += Math.PI*2;
+    const deg = v * 180/Math.PI;
+    dialVal.textContent = Math.round(deg) + '°';
+    rP.textContent = phaseLabel(state.phase);
+    // rotate needle: 0 at top, clockwise
+    const len = 41;
+    const x2 = 59 + Math.cos(v - Math.PI/2)*len;
+    const y2 = 59 + Math.sin(v - Math.PI/2)*len;
+    needle.setAttribute('x2', x2.toFixed(2));
+    needle.setAttribute('y2', y2.toFixed(2));
+    knob.setAttribute('cx', x2.toFixed(2));
+    knob.setAttribute('cy', y2.toFixed(2));
+  }
+
+  function syncSliders(){
+    fxSlider.value = state.fx;
+    fySlider.value = state.fy;
+    dcySlider.value = state.decay;
+    gainSlider.value = state.gain;
+    fxVal.textContent = state.fx;
+    fyVal.textContent = state.fy;
+    dcyVal.textContent = state.decay.toFixed(3);
+    gainVal.textContent = state.gain.toFixed(2);
+    rX.textContent = state.fx;
+    rY.textContent = state.fy;
+    setFill(fxSlider, (state.fx-1)/11);
+    setFill(fySlider, (state.fy-1)/11);
+    setFill(dcySlider, state.decay/0.12);
+    setFill(gainSlider, (state.gain-0.08)/0.92);
+    updatePhaseUI();
+  }
+
+  function setFill(el, p){
+    el.style.setProperty('--p', (Math.max(0,Math.min(1,p))*100).toFixed(1)+'%');
+  }
+
+  fxSlider.addEventListener('input', ()=>{
+    state.fx = +fxSlider.value;
+    fxVal.textContent = state.fx;
+    rX.textContent = state.fx;
+    setFill(fxSlider,(state.fx-1)/11);
+  });
+  fySlider.addEventListener('input', ()=>{
+    state.fy = +fySlider.value;
+    fyVal.textContent = state.fy;
+    rY.textContent = state.fy;
+    setFill(fySlider,(state.fy-1)/11);
+  });
+  dcySlider.addEventListener('input', ()=>{
+    state.decay = +dcySlider.value;
+    dcyVal.textContent = state.decay.toFixed(3);
+    setFill(dcySlider, state.decay/0.12);
+  });
+  gainSlider.addEventListener('input', ()=>{
+    state.gain = +gainSlider.value;
+    gainVal.textContent = state.gain.toFixed(2);
+    setFill(gainSlider,(state.gain-0.08)/0.92);
+  });
+
+  // dial interaction
+  let dialing = false;
+  function dialFromEvent(e){
+    const r = dial.getBoundingClientRect();
+    const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left - r.width/2;
+    const y = (e.touches ? e.touches[0].clientY : e.clientY) - r.top - r.height/2;
+    let ang = Math.atan2(y, x) + Math.PI/2; // 0 at top
+    if(ang < 0) ang += Math.PI*2;
+    state.phase = ang;
+    updatePhaseUI();
+  }
+  dial.addEventListener('pointerdown', (e)=>{
+    dialing = true;
+    dial.setPointerCapture(e.pointerId);
+    dialFromEvent(e);
+    e.preventDefault();
+  });
+  dial.addEventListener('pointermove', (e)=>{
+    if(!dialing) return;
+    dialFromEvent(e);
+  });
+  dial.addEventListener('pointerup', ()=>{ dialing = false; });
+  dial.addEventListener('pointercancel', ()=>{ dialing = false; });
+
+  // build dial ticks
+  (function buildTicks(){
+    const g = document.getElementById('ticks');
+    for(let i=0;i<24;i++){
+      const a = i/24*Math.PI*2 - Math.PI/2;
+      const major = i%4===0;
+      const r1 = 49, r2 = major?41:45;
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1', (59+Math.cos(a)*r1).toFixed(2));
+      line.setAttribute('y1', (59+Math.sin(a)*r1).toFixed(2));
+      line.setAttribute('x2', (59+Math.cos(a)*r2).toFixed(2));
+      line.setAttribute('y2', (59+Math.sin(a)*r2).toFixed(2));
+      line.setAttribute('stroke', major ? 'rgba(91,192,235,.55)' : 'rgba(91,192,235,.18)');
+      line.setAttribute('stroke-width', major ? '1.4' : '0.8');
+      g.appendChild(line);
+    }
+  })();
+
+  // ---------- loom drag to change frequencies ----------
+  let dragging = false;
+  let dragStart = null;
+  let moved = false;
+
+  loom.addEventListener('pointerdown', (e)=>{
+    if(e.target.closest('.panel')) return;
+    dragging = true;
+    moved = false;
+    dragStart = {
+      x: e.clientX, y: e.clientY,
+      fx: state.fx, fy: state.fy
+    };
+    loom.setPointerCapture(e.pointerId);
+  });
+
+  loom.addEventListener('pointermove', (e)=>{
+    if(!dragging || !dragStart) return;
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    if(Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+
+    const rect = loom.getBoundingClientRect();
+    // horizontal drag -> X frequency, vertical -> Y frequency
+    const nx = clamp(dragStart.fx + Math.round(dx / (rect.width*0.06)), 1, 12);
+    const ny = clamp(dragStart.fy - Math.round(dy / (rect.height*0.09)), 1, 12);
+    if(nx !== state.fx || ny !== state.fy){
+      state.fx = nx; state.fy = ny;
+      syncSliders();
+    }
+  });
+
+  function endDrag(e){
+    if(!dragging) return;
+    dragging = false;
+    if(!moved){
+      // treat as tap -> stamp persistent filament at pointer
+      const rect = stage.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const hues = [COLORS.lemon, COLORS.blue, COLORS.chartreuse, COLORS.vermilion];
+      const hue = hues[Math.floor(Math.random()*hues.length)];
+      stampFigure(px, py, hue);
+      flashStampUI();
+    }
+    dragStart = null;
+  }
+  loom.addEventListener('pointerup', endDrag);
+  loom.addEventListener('pointercancel', ()=>{ dragging=false; dragStart=null; });
+
+  function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+
+  function flashStampUI(){
+    const b = document.getElementById('stampBtn');
+    b.style.boxShadow = '0 0 30px rgba(253,231,76,.55)';
+    setTimeout(()=>{ b.style.boxShadow=''; }, 220);
+  }
+
+  // buttons
+  document.getElementById('stampBtn').addEventListener('click', ()=>{
+    const hues = [COLORS.lemon, COLORS.blue, COLORS.chartreuse, COLORS.vermilion];
+    stampFigure(cx, cy, hues[Math.floor(Math.random()*hues.length)]);
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', ()=>{
+    clearTrails();
+    t = 0;
+    stampCount = 0;
+    rW.textContent = '0';
+  });
+
+  const autoBtn = document.getElementById('autoBtn');
+  autoBtn.addEventListener('click', ()=>{
+    state.auto = !state.auto;
+    autoBtn.classList.toggle('active', state.auto);
+  });
+
+  document.getElementById('randomBtn').addEventListener('click', ()=>{
+    state.fx = 1 + Math.floor(Math.random()*10);
+    state.fy = 1 + Math.floor(Math.random()*10);
+    if(state.fx === state.fy && state.fx>1) state.fy = Math.max(1,state.fx-2);
+    state.phase = Math.random()*Math.PI*2;
+    t = 0;
+    syncSliders();
+  });
+
+  // ---------- keyboard a11y ----------
+  window.addEventListener('keydown', (e)=>{
+    if(e.target.tagName === 'INPUT') return;
+    if(e.key === 'c' || e.key === 'C'){
+      clearTrails(); t=0;
+    } else if(e.key === ' '){
+      e.preventDefault();
+      stampFigure(cx, cy, COLORS.lemon);
+    } else if(e.key === 'a' || e.key === 'A'){
+      state.auto = !state.auto;
+      autoBtn.classList.toggle('active', state.auto);
+    }
+  });
+
+  // ---------- resize observer ----------
+  let rzT = null;
+  if('ResizeObserver' in window){
+    const ro = new ResizeObserver(()=>{
+      clearTimeout(rzT);
+      rzT = setTimeout(()=>{ resize(); }, 90);
+    });
+    ro.observe(loom);
+  } else {
+    window.addEventListener('resize', ()=>{ resize(); });
+  }
+
+  // ---------- boot ----------
+  function boot(){
+    resize();
+    // gentle opening phase sweep
+    state.phase = Math.PI/2;
+    syncSliders();
+    requestAnimationFrame(loop);
+  }
+  boot();
+
+  // expose for debugging? no. keep clean.
+})();
+</script>
+</body>
+</html>

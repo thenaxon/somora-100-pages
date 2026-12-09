@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave Set</title>
+<style>
+  :root{ --deep:#0c2d48; --mid:#2a7fa8; --foam:#e8f4f8; --sun:#f2d59a; --coral:#e07a5f; }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    background:var(--deep);
+    overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  #sea{ position:fixed; inset:0; display:block; cursor:crosshair; touch-action:none; }
+  .bar{
+    position:fixed; top:0; left:0; right:0; z-index:5;
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:10px 14px;
+    background:rgba(12,45,72,.78);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    border-bottom:1px solid rgba(232,244,248,.16);
+  }
+  .brand{
+    font-family:'Arial Black',Impact,sans-serif; font-weight:900;
+    font-size:13px; letter-spacing:.18em; color:var(--foam); white-space:nowrap;
+  }
+  .brand b{ color:var(--sun); font-weight:900; }
+  #headline{
+    flex:1 1 150px; min-width:130px;
+    font-size:16px; font-weight:600; color:var(--foam);
+    background:rgba(232,244,248,.08);
+    border:1px solid rgba(232,244,248,.25);
+    border-radius:999px; padding:9px 16px; outline:none;
+  }
+  #headline::placeholder{ color:rgba(232,244,248,.45); }
+  #headline:focus{ border-color:var(--sun); background:rgba(232,244,248,.12); }
+  .chips{ display:flex; gap:6px; }
+  .chip{
+    font:700 12px/1 system-ui,sans-serif;
+    letter-spacing:.08em; text-transform:uppercase;
+    color:var(--foam); background:transparent;
+    border:1px solid rgba(232,244,248,.3); border-radius:999px;
+    padding:8px 13px; cursor:pointer; touch-action:manipulation;
+    -webkit-user-select:none; user-select:none;
+    transition:background .25s,color .25s,border-color .25s,transform .15s;
+  }
+  .chip:hover{ border-color:var(--foam); transform:translateY(-1px); }
+  .chip.on{ background:var(--sun); border-color:var(--sun); color:var(--deep); }
+  .hint{
+    position:fixed; z-index:4; left:0; right:0; bottom:12px;
+    text-align:center; font-size:12px; font-weight:500; letter-spacing:.08em;
+    color:rgba(232,244,248,.55); pointer-events:none;
+    transition:opacity 1.2s; padding:0 16px;
+  }
+  .hint.gone{ opacity:0; }
+  @media (max-width:430px){
+    .brand{ display:none; }
+    .bar{ padding:8px 10px; gap:8px; }
+    .chip{ padding:8px 10px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sea"></canvas>
+<header class="bar">
+  <div class="brand">WAVE<b>·</b>SET</div>
+  <input id="headline" type="text" value="WAVE SET" maxlength="22" placeholder="type a headline&hellip;" aria-label="Headline word">
+  <nav class="chips" aria-label="Swell presets">
+    <button class="chip on" data-preset="calm">calm</button>
+    <button class="chip" data-preset="chop">chop</button>
+    <button class="chip" data-preset="storm">storm</button>
+  </nav>
+</header>
+<div class="hint" id="hint">type to reshape the swell &middot; move or tap the water to ripple the letters</div>
+<script>
+(function(){
+'use strict';
+var TAU = Math.PI * 2;
+var canvas = document.getElementById('sea');
+var ctx = canvas.getContext('2d');
+var input = document.getElementById('headline');
+var hint = document.getElementById('hint');
+var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var COL = { deep:'#0c2d48', mid:'#2a7fa8', foam:'#e8f4f8', sun:'#f2d59a', coral:'#e07a5f' };
+var RGB = { foam:'232,244,248', sun:'242,213,154', coral:'224,122,95' };
+var UI = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+var HEAD = "'Arial Black', Impact, sans-serif";
+
+var PRESETS = {
+  calm:  { a:[13, 5.5, 2.2, 0.9], f:[0.0042, 0.009, 0.018, 0.034], s:[0.55, 0.85, 1.2, 1.7] },
+  chop:  { a:[22, 10, 4.5, 1.8],  f:[0.0068, 0.015, 0.03, 0.058],  s:[0.95, 1.6, 2.3, 3.1] },
+  storm: { a:[36, 18, 8.5, 4],    f:[0.006, 0.0135, 0.028, 0.055], s:[1.5, 2.3, 3.3, 4.5] }
+};
+var HARM = 4;
+var WORDS = ['spray','salt','foam','brine','tide','mist','wake','gull','kelp','drift',
+             'surf','reef','shoal','crest','swell','salty','sea','wave','break','sprinkle'];
+
+var W = 0, H = 0, DPR = 1;
+var cur = { a: PRESETS.calm.a.slice(), f: PRESETS.calm.f.slice(), s: PRESETS.calm.s.slice() };
+var tgt = PRESETS.calm;
+var phases = [Math.random()*TAU, Math.random()*TAU, Math.random()*TAU, Math.random()*TAU];
+var sA = 1;
+var state = { text:'WAVE SET', letters:[], headSize:64 };
+var ripples = [];
+var foam = { rows: [] };
+var skyGrad = null, sunGrad = null, vign = null, grain = null;
+var tPrev = performance.now()/1000, t = 0;
+
+function ampSum(){ var s = 0; for (var i = 0; i < HARM; i++) s += cur.a[i]; return s * sA; }
+function wave(x, time){
+  var y = 0;
+  for (var i = 0; i < HARM; i++) y += cur.a[i]*sA * Math.sin(x*cur.f[i] + time*cur.s[i] + phases[i]);
+  return y;
+}
+function slope(x, time){ var e = 8; return (wave(x+e, time) - wave(x-e, time)) / (2*e); }
+
+function ripplesAt(x, y){
+  var dy = 0, tilt = 0;
+  for (var i = 0; i < ripples.length; i++){
+    var r = ripples[i];
+    var dx = x - r.x, dyy = y - r.y;
+    var d = Math.sqrt(dx*dx + dyy*dyy) || 1;
+    var ring = Math.exp(-((d - r.r)*(d - r.r)) / 9800);
+    var v = r.amp * ring * r.env;
+    dy += v;
+    tilt += (dx/d) * v * 0.006;
+  }
+  return { dy: dy, tilt: tilt };
+}
+
+function buildGradients(){
+  skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrad.addColorStop(0, COL.deep);
+  skyGrad.addColorStop(0.5, '#1e6187');
+  skyGrad.addColorStop(0.75, COL.mid);
+  skyGrad.addColorStop(1, '#0a2438');
+  sunGrad = ctx.createRadialGradient(W*0.78, H*0.16, 0, W*0.78, H*0.16, Math.max(W, H)*0.5);
+  sunGrad.addColorStop(0, 'rgba(242,213,154,0.20)');
+  sunGrad.addColorStop(1, 'rgba(242,213,154,0)');
+  vign = ctx.createRadialGradient(W/2, H*0.5, Math.min(W, H)*0.3, W/2, H*0.5, Math.max(W, H)*0.72);
+  vign.addColorStop(0, 'rgba(4,16,28,0)');
+  vign.addColorStop(1, 'rgba(4,16,28,0.42)');
+}
+
+function buildGrain(){
+  var c = document.createElement('canvas');
+  c.width = c.height = 140;
+  var g = c.getContext('2d');
+  var id = g.createImageData(140, 140);
+  for (var i = 0; i < id.data.length; i += 4){
+    var v = (Math.random()*255) | 0;
+    id.data[i] = v; id.data[i+1] = v; id.data[i+2] = v;
+    id.data[i+3] = Math.random() < 0.5 ? 14 : 0;
+  }
+  g.putImageData(id, 0, 0);
+  grain = ctx.createPattern(c, 'repeat');
+}
+
+function layoutHeadline(){
+  var txt = state.text.replace(/\s+/g, ' ').trim().toUpperCase();
+  state.letters = [];
+  if (!txt) return;
+  var size = Math.max(28, Math.min(W*0.135, H*0.17, 128));
+  var total = 0, ws = [];
+  for (var k = 0; k < 5; k++){
+    ctx.font = '900 ' + size + 'px ' + HEAD;
+    ws = []; total = 0;
+    for (var i = 0; i < txt.length; i++){
+      var w = ctx.measureText(txt[i]).width + (txt[i] === ' ' ? size*0.32 : size*0.028);
+      ws.push(w); total += w;
+    }
+    if (total <= W*0.92 || size <= 22) break;
+    size *= (W*0.92) / total;
+  }
+  state.headSize = size;
+  var x = W/2 - total/2;
+  var arr = [];
+  for (var j = 0; j < txt.length; j++){
+    arr.push({ ch: txt[j], cx: x + ws[j]/2, w: ws[j] });
+    x += ws[j];
+  }
+  state.letters = arr;
+}
+
+function buildLetters(text){
+  var arr = [], i;
+  for (i = 0; i < text.length; i++){
+    var w = ctx.measureText(text[i]).width;
+    arr.push({ ch: text[i], w: w, track: w * 0.06 });
+  }
+  return arr;
+}
+
+function setupFoam(){
+  var rows = [];
+  var yF = [0.56, 0.665, 0.775, 0.885];
+  var base = Math.max(11, Math.min(W*0.02, 19));
+  var M = 200;
+  for (var r = 0; r < 4; r++){
+    var size = base * (0.8 + r*0.14);
+    var n = Math.max(3, Math.round(W / (size*6.5)));
+    var words = [];
+    for (var i = 0; i < n; i++){
+      var text = WORDS[(Math.random()*WORDS.length) | 0];
+      var wgt = Math.random() < 0.5 ? 600 : 800;
+      var wsize = size * (0.85 + Math.random()*0.35);
+      ctx.font = wgt + ' ' + wsize + 'px ' + UI;
+      var wpx = ctx.measureText(text).width;
+      var roll = Math.random();
+      words.push({
+        text: text, wpx: wpx, size: wsize, wgt: wgt,
+        letters: buildLetters(text),
+        x0: (i + Math.random()*0.7) / n * (W + M),
+        ph: Math.random()*TAU,
+        col: roll < 0.12 ? 'sun' : (roll < 0.2 ? 'coral' : 'foam'),
+        alpha: 0.35 + Math.random()*0.45
+      });
+    }
+    rows.push({
+      words: words, y: H*yF[r], off: 0,
+      drift: 4 + Math.random()*9,
+      amp: size*0.85, freq: 0.012 + Math.random()*0.012,
+      spd: 0.8 + r*0.4, ph: Math.random()*TAU
+    });
+  }
+  foam.rows = rows;
+}
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W*DPR);
+  canvas.height = Math.round(H*DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  sA = Math.max(0.55, Math.min(1.5, H/760));
+  layoutHeadline();
+  setupFoam();
+  buildGradients();
+}
+
+var LINES = [
+  { y:0.33, sc:1.6,  al:0.05, sp:0.5 },
+  { y:0.47, sc:1.25, al:0.08, sp:0.7 },
+  { y:0.60, sc:0.9,  al:0.06, sp:0.9 },
+  { y:0.72, sc:0.7,  al:0.09, sp:1.1 }
+];
+
+function drawLines(){
+  ctx.lineWidth = 1.25;
+  for (var li = 0; li < LINES.length; li++){
+    var L = LINES[li];
+    ctx.strokeStyle = 'rgba(232,244,248,' + L.al + ')';
+    ctx.beginPath();
+    var amp = ampSum() * 0.55 * L.sc;
+    var first = true;
+    for (var x = -10; x <= W + 10; x += 10){
+      var y = H*L.y +
+        Math.sin(x*cur.f[0]*1.4 + t*cur.s[0]*L.sp) * amp * 0.5 +
+        Math.sin(x*cur.f[2] + t*cur.s[2]*L.sp + 2) * amp * 0.25;
+      if (first){ ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawHeadline(){
+  var L = state.letters;
+  if (!L.length) return;
+  var size = state.headSize;
+  ctx.font = '900 ' + size + 'px ' + HEAD;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  var baseY = H * 0.4;
+  var as = ampSum() || 1;
+  for (var i = 0; i < L.length; i++){
+    if (L[i].ch === ' ') continue;
+    var x = L[i].cx;
+    var h = wave(x, t);
+    var sl = slope(x, t);
+    var rot = Math.atan(sl * 0.7);
+    var bob = Math.sin(t*2.1 + i*0.6) * size * 0.045;
+    var y = baseY + h + bob;
+    var n = Math.max(-1, Math.min(1, h / as));
+    var rp = ripplesAt(x, y);
+    y += rp.dy;
+    var sy = 1 + n*0.24 + Math.abs(rp.dy)*0.002;
+    var sx = 1 - n*0.12;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot + rp.tilt);
+    ctx.scale(sx, sy);
+    ctx.fillStyle = 'rgba(8,26,42,0.5)';
+    ctx.fillText(L[i].ch, size*0.03, size*0.05);
+    ctx.fillStyle = n > 0.5 ? COL.sun : COL.foam;
+    ctx.fillText(L[i].ch, 0, 0);
+    ctx.restore();
+  }
+}
+
+function drawFoam(){
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  var M = 200, wrapW = W + M;
+  for (var ri = 0; ri < foam.rows.length; ri++){
+    var row = foam.rows[ri];
+    for (var wi = 0; wi < row.words.length; wi++){
+      var w = row.words[wi];
+      var px = ((w.x0 + row.off) % wrapW + wrapW) % wrapW - M/2;
+      if (px < -160 || px > W + 160) continue;
+      ctx.font = w.wgt + ' ' + w.size + 'px ' + UI;
+      ctx.fillStyle = 'rgba(' + RGB[w.col] + ',' + w.alpha + ')';
+      var cursor = px - w.wpx/2;
+      for (var li = 0; li < w.letters.length; li++){
+        var l = w.letters[li];
+        var cx = cursor + l.w/2;
+        var yBase = row.y +
+          row.amp * Math.sin(cx*row.freq + t*row.spd + w.ph) +
+          Math.sin(t*2.4 + cx*0.02 + w.ph) * w.size * 0.12;
+        var sl = row.amp * row.freq * Math.cos(cx*row.freq + t*row.spd + w.ph);
+        var rp = ripplesAt(cx, yBase);
+        ctx.save();
+        ctx.translate(cx, yBase + rp.dy*0.7);
+        ctx.rotate(Math.atan(sl)*0.5 + rp.tilt*0.7);
+        ctx.fillText(l.ch, 0, 0);
+        ctx.restore();
+        cursor += l.w + l.track;
+      }
+    }
+  }
+}
+
+function render(){
+  ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = sunGrad; ctx.fillRect(0, 0, W, H);
+  drawLines();
+  drawFoam();
+  drawHeadline();
+  ctx.fillStyle = vign; ctx.fillRect(0, 0, W, H);
+  if (grain){ ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
+}
+
+function frame(nowMs){
+  var now = nowMs / 1000;
+  var dt = Math.min(0.05, now - tPrev);
+  tPrev = now;
+  var ts = reduceMotion ? 0.25 : 1;
+  t += dt * ts;
+
+  var k = Math.min(1, dt * 3);
+  for (var i = 0; i < HARM; i++){
+    cur.a[i] += (tgt.a[i] - cur.a[i]) * k;
+    cur.f[i] += (tgt.f[i] - cur.f[i]) * k;
+    cur.s[i] += (tgt.s[i] - cur.s[i]) * k;
+  }
+
+  for (var j = foam.rows.length - 1; j >= 0; j--){
+    foam.rows[j].off -= foam.rows[j].drift * dt * ts;
+  }
+
+  for (var ri = ripples.length - 1; ri >= 0; ri--){
+    var r = ripples[ri];
+    r.age = now - r.t0;
+    r.r = r.age * 300;
+    r.env = Math.exp(-r.age * 1.25);
+    if (r.age > 3.2) ripples.splice(ri, 1);
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+function addRipple(x, y, amp){
+  ripples.push({ x: x, y: y, t0: performance.now()/1000, amp: amp, r: 0, env: 1, age: 0 });
+  if (ripples.length > 24) ripples.shift();
+}
+
+var hintGone = false;
+function fadeHint(){
+  if (hintGone) return;
+  hintGone = true;
+  hint.classList.add('gone');
+}
+
+var lastRx = -1e3, lastRy = -1e3, lastRT = 0;
+window.addEventListener('pointermove', function(e){
+  if (e.target.closest && e.target.closest('.bar')) return;
+  var now = performance.now() / 1000;
+  var dx = e.clientX - lastRx, dy = e.clientY - lastRy;
+  var d2 = dx*dx + dy*dy;
+  if (d2 > 28*28 || (now - lastRT > 0.18 && d2 > 64)){
+    addRipple(e.clientX, e.clientY, 9);
+    lastRx = e.clientX; lastRy = e.clientY; lastRT = now;
+    fadeHint();
+  }
+}, { passive: true });
+
+window.addEventListener('pointerdown', function(e){
+  if (e.target.closest && e.target.closest('.bar')) return;
+  addRipple(e.clientX, e.clientY, 24);
+  fadeHint();
+});
+
+input.addEventListener('input', function(){
+  state.text = input.value;
+  layoutHeadline();
+  fadeHint();
+});
+
+var chips = document.querySelectorAll('.chip');
+chips.forEach(function(b){
+  b.addEventListener('click', function(){
+    chips.forEach(function(c){ c.classList.toggle('on', c === b); });
+    tgt = PRESETS[b.dataset.preset];
+    fadeHint();
+  });
+});
+
+window.addEventListener('resize', resize);
+
+buildGrain();
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

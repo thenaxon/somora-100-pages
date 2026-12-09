@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Sixteen graduated pendulums released together — a travelling wave of brass bobs and dotted arc trails.">
+<title>Pendulum Wave</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#14181d;
+    color:#9aa5b1;
+    font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    height:100vh;height:100dvh;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .frame{height:100%;display:flex;flex-direction:column}
+  .stage{position:relative;flex:1;min-height:0}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .vignette{
+    position:absolute;inset:0;pointer-events:none;z-index:1;
+    background:
+      radial-gradient(120% 85% at 50% 0%,rgba(232,217,168,.055),rgba(232,217,168,0) 40%),
+      radial-gradient(150% 130% at 50% 118%,rgba(0,0,0,.52),rgba(0,0,0,0) 58%);
+  }
+  .brand{position:absolute;top:14px;left:16px;z-index:3;pointer-events:none}
+  .brand h1{
+    font-size:12px;font-weight:600;letter-spacing:.34em;text-transform:uppercase;
+    color:#c9a24b;text-shadow:0 1px 8px rgba(0,0,0,.6);
+  }
+  .brand p{font-size:10px;letter-spacing:.14em;color:#5a6470;margin-top:5px}
+  .hud{
+    position:absolute;right:14px;bottom:12px;z-index:3;pointer-events:none;
+    display:flex;flex-direction:column;gap:3px;text-align:right;
+    font-size:10.5px;letter-spacing:.06em;color:#6b7683;
+    text-shadow:0 1px 6px rgba(0,0,0,.8);
+  }
+  .hud #hudB{color:#8d97a3}
+  .controls{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+    gap:10px 24px;
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:#10141a;border-top:1px solid #232a32;
+  }
+  .group{display:flex;align-items:center;gap:8px}
+  .lbl{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#5a6470}
+  button{
+    font:inherit;font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:#9aa5b1;background:transparent;border:1px solid #333d48;border-radius:3px;
+    padding:7px 14px;cursor:pointer;
+    transition:color .15s,border-color .15s,background .15s,box-shadow .15s;
+  }
+  button:hover{border-color:#5a6470;color:#e8d9a8}
+  button:focus-visible{outline:1px solid #c9a24b;outline-offset:2px}
+  button.on{
+    color:#e8d9a8;border-color:#c9a24b;background:rgba(201,162,75,.08);
+    box-shadow:inset 0 0 14px rgba(201,162,75,.12);
+  }
+  #start{min-width:88px}
+  #stop{min-width:76px}
+  @keyframes attn{
+    0%,100%{box-shadow:0 0 0 0 rgba(201,162,75,0)}
+    50%{box-shadow:0 0 14px 1px rgba(201,162,75,.28)}
+  }
+  #start.attn{animation:attn 2.6s ease-in-out infinite;border-color:#c9a24b;color:#e8d9a8}
+  @media (prefers-reduced-motion:reduce){#start.attn{animation:none}}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    width:150px;height:2px;background:#2c343d;border-radius:2px;
+    accent-color:#c9a24b;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:12px;height:12px;border-radius:50%;
+    background:#c9a24b;border:1px solid #8a6f2f;cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;
+    background:#c9a24b;border:1px solid #8a6f2f;cursor:pointer;
+  }
+  input[type=range]:focus-visible{outline:1px solid #c9a24b;outline-offset:4px}
+  .readout{font-size:10.5px;color:#c9a24b;min-width:44px;text-align:right;letter-spacing:.06em}
+  .switch{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;position:relative}
+  .switch input{position:absolute;opacity:0;width:1px;height:1px}
+  .switch .track{
+    width:30px;height:16px;border:1px solid #333d48;border-radius:9px;
+    position:relative;transition:border-color .18s;flex:none;
+  }
+  .switch .track::after{
+    content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;
+    background:#5a6470;transition:transform .18s,background .18s;
+  }
+  .switch input:checked + .track{border-color:#c9a24b}
+  .switch input:checked + .track::after{transform:translateX(14px);background:#c9a24b}
+  .switch input:focus-visible + .track{outline:1px solid #c9a24b;outline-offset:2px}
+  @media (max-width:640px){
+    .brand p{display:none}
+    .brand h1{font-size:10px;letter-spacing:.26em}
+    .controls{gap:8px 14px;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+    button{padding:6px 10px;letter-spacing:.12em}
+    #start{min-width:70px}#stop{min-width:62px}
+    input[type=range]{width:104px}
+    .hud{font-size:9.5px;right:10px;bottom:8px}
+  }
+</style>
+</head>
+<body>
+<main class="frame">
+  <section class="stage" id="stage" aria-label="Pendulum wave stage">
+    <canvas id="cv"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="brand" aria-hidden="true">
+      <h1>Pendulum Wave</h1>
+      <p>№ 028 · sixteen graduated lengths · released together</p>
+    </div>
+    <div class="hud" aria-hidden="true">
+      <span id="hudA">t 000.0s · ready</span>
+      <span id="hudB">press start — or space — to release</span>
+    </div>
+  </section>
+  <footer class="controls">
+    <div class="group" role="group" aria-label="Transport">
+      <button type="button" id="start" class="attn">start</button>
+      <button type="button" id="stop">stop</button>
+    </div>
+    <div class="group" role="group" aria-label="Pattern presets">
+      <span class="lbl">pattern</span>
+      <button type="button" data-preset="single" class="on" aria-pressed="true">single</button>
+      <button type="button" data-preset="double" aria-pressed="false">double</button>
+      <button type="button" data-preset="chaos" aria-pressed="false">chaos</button>
+    </div>
+    <div class="group">
+      <label class="lbl" for="spread">spread</label>
+      <input type="range" id="spread" min="0" max="150" step="1" value="100">
+      <span class="readout" id="spreadVal">100%</span>
+    </div>
+    <div class="group">
+      <label class="switch" title="Toggle dotted arc trails">
+        <input type="checkbox" id="trails" checked>
+        <span class="track" aria-hidden="true"></span>
+        <span class="lbl">trails</span>
+      </label>
+    </div>
+  </footer>
+</main>
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const NB = 16;
+const T_REV = 32;            // seconds for every pendulum to re-align (single/double)
+const TRAIL = 110;           // dots kept per bob
+const CHAOS = [21,37,25,41,28,34,44,23,39,30,45,26,36,32,42,20];
+const PRESET = {
+  single: i => 20 + i,
+  double: i => 20 + 2 * i,
+  chaos:  i => CHAOS[i]
+};
+const $ = id => document.getElementById(id);
+const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const hudA = $('hudA'), hudB = $('hudB');
+const startBtn = $('start'), stopBtn = $('stop');
+const spreadEl = $('spread'), spreadVal = $('spreadVal'), trailsEl = $('trails');
+const presetBtns = Array.from(document.querySelectorAll('[data-preset]'));
+
+let W = 0, H = 0, dpr = 1;
+let mode = 'single', spread = 1, trailsOn = true;
+let running = false, started = false, simT = 0;
+let dragIdx = -1, hoverIdx = -1, dragTheta = 0, defAmp = 0.12;
+let pivotY = 54, U = 400, gpx = 1, bobR = 8, minLen = 16, Lbar = 0;
+
+const px = new Float64Array(NB);
+const L = new Float64Array(NB);
+const Llaw = new Float64Array(NB);
+const phase = new Float64Array(NB);
+const amp = new Float64Array(NB);
+const manual = new Array(NB).fill(false);
+const hist = Array.from({ length: NB }, () => []);
+const pos = Array.from({ length: NB }, () => [0, 0]);
+amp.fill(defAmp);
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const cyc = k => PRESET[mode](k);
+
+function updateG(){
+  let cm = Infinity;
+  for (let k = 0; k < NB; k++){ const c = cyc(k); if (c < cm) cm = c; }
+  gpx = 4 * Math.PI * Math.PI * U * cm * cm / (T_REV * T_REV);
+}
+
+function layout(){
+  const M = clamp(W * 0.055, 18, 64);
+  const spacing = (W - 2 * M) / (NB - 1);
+  pivotY = clamp(H * 0.09, 26, 54);
+  bobR = Math.min(clamp(spacing * 0.26, 4.5, 12), H * 0.03);
+  U = Math.max(H - pivotY - (H * 0.055 + 14) - bobR, H * 0.25);
+  minLen = Math.max(14, U * 0.09);
+  for (let k = 0; k < NB; k++) px[k] = M + spacing * k;
+  defAmp = clamp(0.72 * spacing / U, 0.045, 0.30);
+  if (!started) amp.fill(defAmp);
+  updateG();
+}
+
+function retune(){
+  let cm = Infinity;
+  for (let k = 0; k < NB; k++) cm = Math.min(cm, cyc(k));
+  let m = 0;
+  for (let k = 0; k < NB; k++){
+    Llaw[k] = U * Math.pow(cm / cyc(k), 2);
+    m += Llaw[k];
+  }
+  Lbar = m / NB;
+  for (let k = 0; k < NB; k++){
+    if (manual[k]) continue;
+    L[k] = clamp(Lbar + spread * (Llaw[k] - Lbar), minLen, U * 1.02);
+  }
+  updateG();
+}
+
+function resize(){
+  const r = stage.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cv.width = Math.max(1, Math.round(W * dpr));
+  cv.height = Math.max(1, Math.round(H * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  layout();
+  retune();
+  for (let k = 0; k < NB; k++) hist[k].length = 0;
+  computePos();
+}
+
+function theta(k){
+  return k === dragIdx ? dragTheta : amp[k] * Math.cos(phase[k]);
+}
+function computePos(){
+  for (let k = 0; k < NB; k++){
+    const th = theta(k);
+    pos[k][0] = px[k] + L[k] * Math.sin(th);
+    pos[k][1] = pivotY + L[k] * Math.cos(th);
+  }
+}
+
+function step(dt){
+  simT += dt;
+  for (let k = 0; k < NB; k++){
+    if (k === dragIdx) continue;
+    phase[k] += Math.sqrt(gpx / L[k]) * dt;
+    if (phase[k] > TAU) phase[k] %= TAU;
+  }
+}
+function pushTrails(){
+  for (let k = 0; k < NB; k++){
+    const h = hist[k];
+    h.push(pos[k][0], pos[k][1]);
+    if (h.length > TRAIL * 2) h.splice(0, h.length - TRAIL * 2);
+  }
+}
+
+function draw(){
+  ctx.fillStyle = '#14181d';
+  ctx.fillRect(0, 0, W, H);
+  drawArcs();
+  if (trailsOn) drawTrails();
+  drawWires();
+  drawBeam();
+  drawBobs();
+}
+
+function drawArcs(){
+  const g = defAmp + 0.12;
+  ctx.strokeStyle = '#2c343d';
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 0; k < NB; k++){
+    const a0 = Math.PI / 2 - g, a1 = Math.PI / 2 + g;
+    ctx.moveTo(px[k] + L[k] * Math.cos(a0), pivotY + L[k] * Math.sin(a0));
+    ctx.arc(px[k], pivotY, L[k], a0, a1);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawTrails(){
+  const B = 12;
+  for (let b = 0; b < B; b++){
+    const f = b / (B - 1);
+    ctx.globalAlpha = 0.05 + 0.40 * Math.pow(f, 1.6);
+    const r = 0.9 + 1.1 * f;
+    ctx.beginPath();
+    let any = false;
+    for (let k = 0; k < NB; k++){
+      const h = hist[k], n = h.length >> 1;
+      if (!n) continue;
+      for (let j = 0; j < n; j++){
+        const bj = Math.min(B - 1, (Math.pow((j + 1) / n, 1.35) * B) | 0);
+        if (bj !== b) continue;
+        const x = h[j * 2], y = h[j * 2 + 1];
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, TAU);
+        any = true;
+      }
+    }
+    if (any){ ctx.fillStyle = '#c9a24b'; ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawWires(){
+  ctx.strokeStyle = '#5a6470';
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let k = 0; k < NB; k++){
+    ctx.moveTo(px[k], pivotY);
+    ctx.lineTo(pos[k][0], pos[k][1]);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawBeam(){
+  const bh = 9;
+  const gr = ctx.createLinearGradient(0, pivotY - bh, 0, pivotY + bh);
+  gr.addColorStop(0, '#252d37');
+  gr.addColorStop(0.5, '#1a2129');
+  gr.addColorStop(1, '#11161c');
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, pivotY - bh, W, bh * 2);
+  ctx.fillStyle = 'rgba(232,217,168,0.06)';
+  ctx.fillRect(0, pivotY - bh, W, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, pivotY + bh - 1, W, 1);
+  for (let k = 0; k < NB; k++){
+    ctx.beginPath(); ctx.arc(px[k], pivotY, 3.2, 0, TAU);
+    ctx.fillStyle = '#3a444f'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px[k], pivotY, 1.5, 0, TAU);
+    ctx.fillStyle = '#14181d'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px[k], pivotY, 0.7, 0, TAU);
+    ctx.fillStyle = 'rgba(201,162,75,0.9)'; ctx.fill();
+  }
+}
+
+function drawBobs(){
+  for (let k = 0; k < NB; k++){
+    const x = pos[k][0], y = pos[k][1];
+    const hot = (k === dragIdx || k === hoverIdx);
+    const r = bobR * (hot ? 1.14 : 1);
+    const gr = ctx.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.12, x, y, r * 1.02);
+    gr.addColorStop(0, '#e8d9a8');
+    gr.addColorStop(0.42, '#c9a24b');
+    gr.addColorStop(1, '#6b551f');
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,13,0.6)';
+    ctx.lineWidth = 1; ctx.stroke();
+    if (hot){
+      ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, TAU);
+      ctx.strokeStyle = 'rgba(232,217,168,0.75)';
+      ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+}
+
+let lastA = '', lastB = '';
+function hud(){
+  const st = running ? 'released' : started ? 'held' : 'ready';
+  let a = 't ' + simT.toFixed(1).padStart(5, '0') + 's · ' + st;
+  a += mode === 'chaos'
+    ? ' · aperiodic'
+    : ' · align ' + ((T_REV - (simT % T_REV)) % T_REV).toFixed(1) + 's';
+  const idx = dragIdx >= 0 ? dragIdx : hoverIdx;
+  let b;
+  if (idx >= 0){
+    const T = TAU * Math.sqrt(L[idx] / gpx);
+    b = 'P' + String(idx + 1).padStart(2, '0') +
+        ' · L ' + (L[idx] / U).toFixed(3) + 'm · T ' + T.toFixed(2) + 's' +
+        (manual[idx] ? ' · tuned' : '');
+  } else {
+    b = started ? 'drag a bob to retune' : 'press start — or space — to release';
+  }
+  if (a !== lastA){ hudA.textContent = a; lastA = a; }
+  if (b !== lastB){ hudB.textContent = b; lastB = b; }
+}
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (running){ step(dt); computePos(); pushTrails(); }
+  draw();
+  hud();
+  requestAnimationFrame(frame);
+}
+
+function syncBtns(){
+  startBtn.classList.toggle('on', running);
+  stopBtn.classList.toggle('on', !running && started);
+}
+function onStart(){
+  startBtn.classList.remove('attn');
+  if (started && !running){
+    running = true;
+  } else {
+    phase.fill(0);
+    amp.fill(defAmp);
+    simT = 0;
+    running = true;
+    started = true;
+    for (let k = 0; k < NB; k++) hist[k].length = 0;
+  }
+  syncBtns();
+}
+function onStop(){
+  if (!started) return;
+  running = false;
+  syncBtns();
+}
+startBtn.addEventListener('click', onStart);
+stopBtn.addEventListener('click', onStop);
+
+function setMode(m){
+  mode = m;
+  manual.fill(false);
+  spread = 1;
+  spreadEl.value = '100';
+  spreadVal.textContent = '100%';
+  retune();
+  presetBtns.forEach(b => {
+    const on = b.dataset.preset === m;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+presetBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.preset)));
+
+spreadEl.addEventListener('input', () => {
+  spread = spreadEl.value / 100;
+  spreadVal.textContent = spreadEl.value + '%';
+  retune();
+});
+
+trailsEl.addEventListener('change', () => {
+  trailsOn = trailsEl.checked;
+  if (!trailsOn) for (let k = 0; k < NB; k++) hist[k].length = 0;
+});
+
+function evPos(e){
+  const r = cv.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+function hit(x, y){
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < NB; k++){
+    const dx = x - pos[k][0], dy = y - pos[k][1];
+    const d = Math.hypot(dx, dy);
+    if (d < bd){ bd = d; best = k; }
+  }
+  return bd <= Math.max(bobR + 9, 16) ? best : -1;
+}
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = evPos(e);
+  const k = hit(x, y);
+  if (k < 0) return;
+  dragIdx = k;
+  manual[k] = true;
+  dragTheta = theta(k);
+  cv.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+cv.addEventListener('pointermove', e => {
+  const [x, y] = evPos(e);
+  if (dragIdx >= 0){
+    const dx = x - px[dragIdx], dy = y - pivotY;
+    L[dragIdx] = clamp(Math.hypot(dx, dy), minLen, U * 1.02);
+    dragTheta = clamp(Math.atan2(dx, dy), -0.85, 0.85);
+    computePos();
+  } else if (e.pointerType === 'mouse'){
+    hoverIdx = hit(x, y);
+  }
+  cv.style.cursor = dragIdx >= 0 ? 'grabbing' : hoverIdx >= 0 ? 'grab' : 'default';
+});
+function endDrag(){
+  if (dragIdx < 0) return;
+  const k = dragIdx;
+  dragIdx = -1;
+  amp[k] = Math.max(0.02, Math.abs(dragTheta));
+  phase[k] = dragTheta >= 0 ? 0 : Math.PI;
+  hoverIdx = -1;
+}
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('pointerleave', () => { if (dragIdx < 0) hoverIdx = -1; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.target !== document.body) return;
+  if (e.code === 'Space'){
+    e.preventDefault();
+    if (running) onStop(); else onStart();
+  }
+  else if (e.key === 't' || e.key === 'T'){
+    trailsEl.checked = !trailsEl.checked;
+    trailsEl.dispatchEvent(new Event('change'));
+  }
+  else if (e.key === '1') setMode('single');
+  else if (e.key === '2') setMode('double');
+  else if (e.key === '3') setMode('chaos');
+});
+
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+window.addEventListener('resize', resize);
+resize();
+setMode('single');
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

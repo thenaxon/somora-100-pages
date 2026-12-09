@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gravity Well Pool</title>
+<style>
+  :root{
+    --space:#0B0E14;
+    --ink:#F2E9DC;
+    --gold:#E8C15A;
+    --orange:#D97B4F;
+    --red:#B84A3A;
+    --glow:#4E6E8E;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--space);
+    color:var(--ink);
+    font-family:'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  header{
+    flex:0 0 auto;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:4px 16px;
+    padding:8px 14px;
+    border-bottom:1px solid rgba(78,110,142,.35);
+    font-size:11px;
+    letter-spacing:.14em;
+    white-space:nowrap;
+  }
+  header .val{color:var(--gold)}
+  header .sep{color:var(--glow)}
+  header .hint{margin-left:auto;color:rgba(242,233,220,.42);letter-spacing:.1em}
+  #stage{flex:1 1 auto;position:relative;min-height:0;background:var(--space);touch-action:none}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  canvas.grabbing{cursor:grabbing}
+  footer{
+    flex:0 0 auto;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px 22px;
+    padding:9px 14px;
+    border-top:1px solid rgba(78,110,142,.35);
+    font-size:11px;
+    letter-spacing:.12em;
+  }
+  label{display:flex;align-items:center;gap:10px;cursor:pointer}
+  input[type=range]{
+    -webkit-appearance:none;
+    appearance:none;
+    width:150px;
+    height:2px;
+    background:rgba(78,110,142,.6);
+    border-radius:1px;
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    background:var(--gold);
+    border:1px solid var(--space);
+    box-shadow:0 0 6px rgba(232,193,90,.6);
+    cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;
+    background:var(--gold);border:1px solid var(--space);cursor:pointer;
+  }
+  input[type=range]::-moz-range-track{height:2px;background:rgba(78,110,142,.6)}
+  #trailsToggle{position:absolute;opacity:0;pointer-events:none}
+  .switch{
+    width:34px;height:16px;flex:0 0 auto;
+    border:1px solid rgba(78,110,142,.7);
+    border-radius:9px;
+    position:relative;
+    transition:background .2s,border-color .2s;
+  }
+  .switch::after{
+    content:'';
+    position:absolute;top:2px;left:2px;
+    width:10px;height:10px;border-radius:50%;
+    background:rgba(242,233,220,.45);
+    transition:left .2s,background .2s,box-shadow .2s;
+  }
+  #trailsToggle:checked + .switch{background:rgba(78,110,142,.3);border-color:var(--glow)}
+  #trailsToggle:checked + .switch::after{left:20px;background:var(--gold);box-shadow:0 0 6px rgba(232,193,90,.7)}
+  .maxed{color:var(--red) !important}
+  @media (max-width:360px){
+    header{gap:4px 10px;font-size:10px}
+    header .hint{display:none}
+    footer{gap:6px 14px;font-size:10px}
+    input[type=range]{width:110px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <span>BALLS <span class="val" id="ballCount">0</span>/60</span>
+  <span class="sep">·</span>
+  <span>WELL MASS <span class="val" id="massReadout">1200</span></span>
+  <span class="hint">DRAG WELL · DOUBLE-TAP TO SPAWN</span>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<footer>
+  <label>MASS
+    <input type="range" id="massSlider" min="200" max="3000" step="20" value="1200">
+    <span id="massVal">1200</span>
+  </label>
+  <label>TRAILS
+    <input type="checkbox" id="trailsToggle" checked>
+    <span class="switch" aria-hidden="true"></span>
+  </label>
+</footer>
+<script>
+'use strict';
+
+const TAU = Math.PI * 2;
+const MAX_BALLS = 60;
+const K = 12000;          // gravity constant
+const SOFT = 2600;        // softening term so force stays finite at center
+const WALL_E = 0.9;       // wall restitution
+const BALL_E = 0.92;      // ball-ball restitution
+const MAX_SPEED = 900;
+
+const RAMP = ['#E8C15A', '#E8C15A', '#D97B4F', '#D97B4F', '#B84A3A', '#F2E9DC'];
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const stage = document.getElementById('stage');
+const ballCountEl = document.getElementById('ballCount');
+const massReadoutEl = document.getElementById('massReadout');
+const massValEl = document.getElementById('massVal');
+const massSlider = document.getElementById('massSlider');
+const trailsToggle = document.getElementById('trailsToggle');
+
+const well = { x: 0, y: 0, mass: 1200 };
+const balls = [];
+let cw = 0, ch = 0;
+let maxFlash = 0;
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = stage.getBoundingClientRect();
+  cw = Math.max(1, rect.width);
+  ch = Math.max(1, rect.height);
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  well.x = clamp(well.x || cw / 2, 30, cw - 30);
+  well.y = clamp(well.y || ch / 2, 30, ch - 30);
+}
+window.addEventListener('resize', resize);
+
+function spawn(x, y) {
+  if (balls.length >= MAX_BALLS) {
+    maxFlash = 1;
+    return false;
+  }
+  const r = 5 + Math.random() * 4;
+  balls.push({
+    x: x, y: y,
+    vx: (Math.random() - 0.5) * 140,
+    vy: (Math.random() - 0.5) * 140,
+    r: r,
+    color: RAMP[(Math.random() * RAMP.length) | 0]
+  });
+  return true;
+}
+
+function initBalls() {
+  balls.length = 0;
+  let tries = 0;
+  while (balls.length < 24 && tries < 500) {
+    tries++;
+    const r = 5 + Math.random() * 4;
+    const x = r + 8 + Math.random() * (cw - 2 * r - 16);
+    const y = r + 8 + Math.random() * (ch - 2 * r - 16);
+    if (Math.hypot(x - well.x, y - well.y) < 70) continue;
+    let ok = true;
+    for (const b of balls) {
+      if (Math.hypot(x - b.x, y - b.y) < r + b.r + 2) { ok = false; break; }
+    }
+    if (ok) spawn(x, y);
+  }
+}
+
+function step(dt) {
+  for (const b of balls) {
+    const dx = well.x - b.x, dy = well.y - b.y;
+    const d2 = dx * dx + dy * dy + SOFT;
+    const inv = 1 / Math.sqrt(d2);
+    const a = K * well.mass / d2;
+    b.vx += dx * inv * a * dt;
+    b.vy += dy * inv * a * dt;
+
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > MAX_SPEED) {
+      b.vx *= MAX_SPEED / sp;
+      b.vy *= MAX_SPEED / sp;
+    }
+
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    if (b.x < b.r) { b.x = b.r; b.vx = -b.vx * WALL_E; }
+    else if (b.x > cw - b.r) { b.x = cw - b.r; b.vx = -b.vx * WALL_E; }
+    if (b.y < b.r) { b.y = b.r; b.vy = -b.vy * WALL_E; }
+    else if (b.y > ch - b.r) { b.y = ch - b.r; b.vy = -b.vy * WALL_E; }
+  }
+
+  for (let i = 0; i < balls.length; i++) {
+    const a = balls[i];
+    for (let j = i + 1; j < balls.length; j++) {
+      const b = balls[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const min = a.r + b.r + 0.5;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min || d2 === 0) continue;
+      const d = Math.sqrt(d2);
+      const nx = dx / d, ny = dy / d;
+      const ma = a.r * a.r, mb = b.r * b.r;
+      const overlap = min - d;
+      const push = overlap / (ma + mb);
+      a.x -= nx * push * mb; a.y -= ny * push * mb;
+      b.x += nx * push * ma; b.y += ny * push * ma;
+      const rvn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rvn < 0) {
+        const imp = -(1 + BALL_E) * rvn / (1 / ma + 1 / mb);
+        a.vx -= imp * nx / ma; a.vy -= imp * ny / ma;
+        b.vx += imp * nx / mb; b.vy += imp * ny / mb;
+      }
+    }
+  }
+}
+
+function render(now) {
+  ctx.fillStyle = trailsToggle.checked ? 'rgba(11,14,20,0.14)' : '#0B0E14';
+  ctx.fillRect(0, 0, cw, ch);
+
+  const glowR = 26 + well.mass / 38;
+  const g = ctx.createRadialGradient(well.x, well.y, 2, well.x, well.y, glowR);
+  g.addColorStop(0, 'rgba(78,110,142,0.55)');
+  g.addColorStop(0.35, 'rgba(78,110,142,0.18)');
+  g.addColorStop(1, 'rgba(78,110,142,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(well.x, well.y, glowR, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = '#0B0E14';
+  ctx.beginPath();
+  ctx.arc(well.x, well.y, 9, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#4E6E8E';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(well.x, well.y, 10, 0, TAU);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.setLineDash([2, 5]);
+  ctx.lineDashOffset = -now * 0.012;
+  ctx.strokeStyle = 'rgba(78,110,142,0.6)';
+  ctx.beginPath();
+  ctx.arc(well.x, well.y, glowR * 0.55, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.lineWidth = 1;
+  for (const b of balls) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, TAU);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242,233,220,0.85)';
+    ctx.stroke();
+  }
+}
+
+function updateHUD() {
+  ballCountEl.textContent = balls.length;
+  if (balls.length >= MAX_BALLS) {
+    ballCountEl.classList.add('maxed');
+  } else {
+    ballCountEl.classList.remove('maxed');
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  let dt = Math.min((now - last) / 1000, 1 / 30);
+  last = now;
+  const sub = dt / 2;
+  step(sub);
+  step(sub);
+  render(now);
+  if (maxFlash > 0) {
+    maxFlash = Math.max(0, maxFlash - dt * 3);
+  }
+  requestAnimationFrame(frame);
+}
+
+let dragging = false, dragMoved = false;
+let dragStartX = 0, dragStartY = 0;
+let lastTapT = 0, lastTapX = 0, lastTapY = 0;
+
+function eventPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  const p = eventPos(e);
+  if (Math.hypot(p.x - well.x, p.y - well.y) < Math.max(30, 26 + well.mass / 38)) {
+    dragging = true;
+    dragMoved = false;
+    dragStartX = p.x;
+    dragStartY = p.y;
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('grabbing');
+  }
+});
+
+canvas.addEventListener('pointermove', function (e) {
+  if (!dragging) return;
+  const p = eventPos(e);
+  if (Math.hypot(p.x - dragStartX, p.y - dragStartY) > 3) dragMoved = true;
+  well.x = clamp(p.x, 12, cw - 12);
+  well.y = clamp(p.y, 12, ch - 12);
+});
+
+function endDrag(e) {
+  if (!dragging) return;
+  dragging = false;
+  canvas.classList.remove('grabbing');
+  if (!dragMoved) registerTap(e);
+}
+
+function registerTap(e) {
+  const p = eventPos(e);
+  const t = performance.now();
+  if (t - lastTapT < 350 && Math.hypot(p.x - lastTapX, p.y - lastTapY) < 28) {
+    lastTapT = 0;
+    if (Math.hypot(p.x - well.x, p.y - well.y) > 16) {
+      spawn(p.x, p.y);
+      updateHUD();
+    }
+  } else {
+    lastTapT = t;
+    lastTapX = p.x;
+    lastTapY = p.y;
+  }
+}
+
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', function () {
+  dragging = false;
+  canvas.classList.remove('grabbing');
+});
+canvas.addEventListener('dblclick', function (e) { e.preventDefault(); });
+canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+massSlider.addEventListener('input', function () {
+  well.mass = +massSlider.value;
+  massValEl.textContent = well.mass;
+  massReadoutEl.textContent = well.mass;
+});
+
+resize();
+initBalls();
+updateHUD();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

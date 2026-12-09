@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>REGOLITH · SEL-018</title>
+<style>
+  :root{
+    --grey:#8E8C86; --sh:#3E3D3A; --hi:#C9C6BE; --sky:#0A0A0C; --orange:#E07B2E;
+    --mono: ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans: "Helvetica Neue",Helvetica,Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--sky)}
+  body{font-family:var(--mono);-webkit-user-select:none;user-select:none}
+  canvas#scene{position:fixed;inset:0;display:block;cursor:crosshair;touch-action:none}
+
+  #frame{position:fixed;inset:10px;border:1px solid rgba(142,140,134,.12);pointer-events:none;z-index:4}
+
+  header{position:fixed;top:22px;left:0;right:0;text-align:center;pointer-events:none;z-index:5}
+  header h1{font-family:var(--sans);font-weight:600;font-size:clamp(17px,2.6vw,28px);
+    letter-spacing:.42em;text-indent:.42em;color:var(--hi);text-transform:uppercase}
+  header p{margin-top:6px;font-size:9.5px;letter-spacing:.28em;text-indent:.28em;color:var(--orange)}
+
+  #log{position:fixed;top:20px;left:20px;z-index:5;max-width:calc(100vw - 40px);
+    background:rgba(10,10,12,.66);border:1px solid rgba(142,140,134,.22);padding:10px 13px 11px;overflow:hidden}
+  .log-head{font-size:9.5px;letter-spacing:.22em;color:var(--orange);margin-bottom:8px;white-space:nowrap}
+  .log-head::before{content:"";display:inline-block;width:6px;height:6px;background:var(--orange);margin-right:8px;vertical-align:1px}
+  .log-head #clock{float:right;color:var(--grey);letter-spacing:.08em}
+  #entries{list-style:none;min-height:9.2em}
+  #entries li{font-size:10.5px;line-height:1.84;color:var(--hi);white-space:nowrap;letter-spacing:.03em}
+  #entries li:nth-child(1){opacity:1}
+  #entries li:nth-child(2){opacity:.78}
+  #entries li:nth-child(3){opacity:.58}
+  #entries li:nth-child(4){opacity:.4}
+  #entries li:nth-child(5){opacity:.26}
+  .caret{display:inline-block;width:7px;height:11px;background:var(--orange);margin-left:3px;vertical-align:-1px;animation:blink .9s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  footer{position:fixed;left:0;right:0;bottom:22px;display:flex;justify-content:center;align-items:center;
+    gap:20px;flex-wrap:wrap;z-index:5;pointer-events:none}
+  #bar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;row-gap:10px;
+    background:rgba(12,12,14,.82);border:1px solid rgba(142,140,134,.28);padding:11px 20px;pointer-events:auto}
+  .ctl{display:flex;align-items:center;gap:10px}
+  .ctl label{font-size:9px;letter-spacing:.2em;color:var(--orange)}
+  .ctl output{font-size:10.5px;color:var(--hi);min-width:52px;letter-spacing:.05em}
+  .sep{width:1px;height:22px;background:rgba(142,140,134,.3)}
+  #hint{font-size:9px;letter-spacing:.24em;color:var(--grey);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  input[type=range]{appearance:none;-webkit-appearance:none;width:120px;height:2px;background:rgba(142,140,134,.45);outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;background:var(--orange);border-radius:0;cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;background:var(--orange);border:none;border-radius:0;cursor:pointer}
+
+  .corner{position:fixed;bottom:26px;font-size:9px;letter-spacing:.18em;color:rgba(142,140,134,.6);z-index:5;pointer-events:none}
+  #scale{left:24px}
+  #scale .rule{display:inline-block;width:84px;height:5px;border-left:1px solid rgba(142,140,134,.6);
+    border-right:1px solid rgba(142,140,134,.6);border-bottom:1px solid rgba(142,140,134,.6);margin-right:8px;vertical-align:2px}
+  #fig{right:24px}
+
+  @media (max-width:700px){
+    header{left:20px;right:auto;text-align:left}
+    header h1{letter-spacing:.3em;text-indent:0}
+    header p{letter-spacing:.18em;text-indent:0}
+    #log{top:76px}
+    #entries li{font-size:9.5px}
+    #hint,#scale,#fig{display:none}
+    input[type=range]{width:96px}
+    #bar{gap:12px;padding:9px 14px}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="frame"></div>
+
+<header>
+  <h1>Regolith</h1>
+  <p>SEL-018 · CRATER FIELD · INTERACTION STUDY 3B</p>
+</header>
+
+<aside id="log">
+  <div class="log-head">MISSION LOG<span id="clock">T+00:00.0</span></div>
+  <ol id="entries"></ol>
+</aside>
+
+<footer>
+  <div id="bar">
+    <div class="ctl">
+      <label>IMPACTOR MASS</label>
+      <input type="range" id="mass" min="1" max="100" value="34">
+      <output id="massOut">034 KG</output>
+    </div>
+    <div class="sep"></div>
+    <div class="ctl">
+      <label>LIGHT AZIMUTH</label>
+      <input type="range" id="light" min="0" max="360" value="145">
+      <output id="lightOut">145°</output>
+    </div>
+    <div class="sep"></div>
+    <div id="hint">CLICK SURFACE TO IMPACT</div>
+  </div>
+</footer>
+
+<div class="corner" id="scale"><span class="rule"></span>100 KM</div>
+<div class="corner" id="fig">FIG. 018 / REGOLITH</div>
+
+<script>
+(()=>{
+'use strict';
+const TAU=Math.PI*2;
+const scene=document.getElementById('scene');
+const ctx=scene.getContext('2d');
+const moonCan=document.createElement('canvas');
+const mctx=moonCan.getContext('2d');
+const massIn=document.getElementById('mass'),lightIn=document.getElementById('light');
+const massOut=document.getElementById('massOut'),lightOut=document.getElementById('lightOut');
+const clockEl=document.getElementById('clock');
+const entriesEl=document.getElementById('entries');
+
+let vw,vh,dpr,dprS,R,Rd,M,c0,cx,cy;
+let H,Z,SZx,SZy,ALB,SPK,img;
+let dirty=true,impCount=0;
+const craters=[],streaks=[],particles=[],flashes=[],riseAnims=[];
+let stars=[];
+const t0=performance.now();
+let last=t0;
+
+const light={x:0,y:0,z:0};
+
+/* ---------- noise ---------- */
+function h2(x,y){
+  let n=Math.imul(x|0,374761393)+Math.imul(y|0,668265263);
+  n=Math.imul(n^(n>>>13),1274126177);
+  n^=n>>>16;
+  return (n>>>0)/4294967296;
+}
+function vnoise(x,y){
+  const xi=Math.floor(x),yi=Math.floor(y);
+  const fx=x-xi,fy=y-yi;
+  const ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+  const a=h2(xi,yi),b=h2(xi+1,yi),c=h2(xi,yi+1),d=h2(xi+1,yi+1);
+  return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy;
+}
+function fbm(x,y,oct){
+  let s=0,amp=0.5,f=1,norm=0;
+  for(let k=0;k<oct;k++){s+=amp*vnoise(x*f,y*f);norm+=amp;amp*=0.5;f*=2.03;}
+  return s/norm;
+}
+function gauss(){return Math.random()+Math.random()+Math.random()-1.5;}
+
+/* ---------- field build ---------- */
+function buildField(){
+  const N=M*M;
+  H=new Float32Array(N);Z=new Float32Array(N);
+  SZx=new Float32Array(N);SZy=new Float32Array(N);
+  ALB=new Float32Array(N);SPK=new Float32Array(N);
+  img=mctx.createImageData(M,M);
+  const Rd2=Rd*Rd;
+  for(let j=0;j<M;j++){
+    const dy=j-c0,dy2=dy*dy;
+    for(let i=0;i<M;i++){
+      const idx=j*M+i,dx=i-c0;
+      const r2=dx*dx+dy2;
+      let z=0;
+      if(r2<Rd2)z=Math.sqrt(Rd2-r2);
+      Z[idx]=z;
+      const zc=Math.max(z,Rd*0.07);
+      let sx=-dx/zc;if(sx>5.5)sx=5.5;else if(sx<-5.5)sx=-5.5;
+      let sy=-dy/zc;if(sy>5.5)sy=5.5;else if(sy<-5.5)sy=-5.5;
+      SZx[idx]=sx;SZy[idx]=sy;
+      H[idx]=(fbm(dx*0.013+11.7,dy*0.013+5.2,4)-0.5)*4.2
+            +(fbm(dx*0.0032+3.1,dy*0.0032+8.8,2)-0.5)*7.5;
+      let alb=0.9+0.16*fbm(dx*0.02+21.4,dy*0.02+13.3,2);
+      const mare=fbm(dx*0.0045+31.2,dy*0.0045+17.9,2);
+      if(mare<0.42)alb-=0.12*(0.42-mare)/0.42;
+      ALB[idx]=alb;
+      SPK[idx]=(h2(i*73+j*151,j*313+i*57)-0.5)*2;
+    }
+  }
+}
+
+/* ---------- stamping ---------- */
+function stampCraterF(fx,fy,a,depth,rim,wD,wR){
+  if(wD<=0&&wR<=0)return;
+  const bnd=Math.ceil(a*2.5);
+  const i0=Math.max(1,Math.floor(fx-bnd)),i1=Math.min(M-2,Math.ceil(fx+bnd));
+  const j0=Math.max(1,Math.floor(fy-bnd)),j1=Math.min(M-2,Math.ceil(fy+bnd));
+  const invA=1/a;
+  for(let j=j0;j<=j1;j++){
+    const dy=j-fy;
+    for(let i=i0;i<=i1;i++){
+      const dx=i-fx;
+      const t=Math.sqrt(dx*dx+dy*dy)*invA;
+      if(t>2.5)continue;
+      let dh=0;
+      if(t<1&&wD>0){const u=1-t*t;dh-=depth*Math.pow(u,1.3)*wD;}
+      const dt2=(t-0.94)/0.2;
+      dh+=rim*Math.exp(-dt2*dt2)*wR;
+      if(t>0.95&&wR>0){
+        const ang=Math.atan2(dy,dx);
+        const an=vnoise(Math.cos(ang)*2.1+9.4,Math.sin(ang)*2.1+4.7);
+        dh+=rim*0.6*Math.exp(-(t-0.95)*2.3)*(0.45+0.75*an)*wR;
+      }
+      if(dh)H[j*M+i]+=dh;
+    }
+  }
+}
+function stampStreakF(fx0,fy0,fx1,fy1,amp,w){
+  const ddx=fx1-fx0,ddy=fy1-fy0;
+  const len=Math.sqrt(ddx*ddx+ddy*ddy);
+  if(len<0.5)return;
+  const steps=Math.max(2,Math.ceil(len*1.4));
+  const rad=Math.max(0.8,w);
+  for(let s=0;s<=steps;s++){
+    const tt=s/steps;
+    const px=fx0+ddx*tt,py=fy0+ddy*tt;
+    const fall=amp*(1-tt*0.5);
+    const i0=Math.max(1,Math.floor(px-rad)),i1=Math.min(M-2,Math.ceil(px+rad));
+    const j0=Math.max(1,Math.floor(py-rad)),j1=Math.min(M-2,Math.ceil(py+rad));
+    const r2=rad*rad;
+    for(let j=j0;j<=j1;j++){
+      for(let i=i0;i<=i1;i++){
+        const d2=(i-px)*(i-px)+(j-py)*(j-py);
+        if(d2<r2)H[j*M+i]+=fall*(1-Math.sqrt(d2)/rad)*0.9;
+      }
+    }
+  }
+}
+function restamp(){
+  for(const c of craters)
+    stampCraterF(c0+c.u*Rd,c0+c.v*Rd,c.ar*Rd,c.dr*Rd,c.rr*Rd,1,1);
+  for(const s of streaks)
+    stampStreakF(c0+s.u0*Rd,c0+s.v0*Rd,c0+s.u1*Rd,c0+s.v1*Rd,s.ar*Rd,s.wr*Rd);
+}
+
+/* ---------- shading ---------- */
+function renderMoon(){
+  const d=img.data;
+  const Lx=light.x,Ly=light.y,Lz=light.z;
+  const edge=(Rd+1.5)*(Rd+1.5);
+  for(let j=1;j<M-1;j++){
+    const dy=j-c0,dy2=dy*dy,row=j*M,up=(j-1)*M,dn=(j+1)*M;
+    for(let i=1;i<M-1;i++){
+      const idx=row+i;
+      const dx=i-c0,r2=dx*dx+dy2;
+      const o=idx*4;
+      if(r2>=edge){d[o+3]=0;continue;}
+      const r=Math.sqrt(r2);
+      let al=Rd-r+0.5;if(al>1)al=1;else if(al<0)al=0;
+      if(al<=0){d[o+3]=0;continue;}
+      const gx=SZx[idx]+1.7*(H[idx+1]-H[idx-1]);
+      const gy=SZy[idx]+1.7*(H[dn+i]-H[up+i]);
+      const inv=1/Math.sqrt(gx*gx+gy*gy+1);
+      const nx=-gx*inv,ny=-gy*inv;
+      let dd=nx*Lx+ny*Ly+inv*Lz;
+      if(dd<0)dd=0;
+      const bk=-(nx*Lx+ny*Ly);
+      let t=0.10+dd*0.98+(bk>0?bk*0.10*inv:0);
+      if(t>1)t=1;
+      let rC,gC,bC;
+      if(t<0.52){const u=t/0.52;rC=62+80*u;gC=61+79*u;bC=58+76*u;}
+      else{const u=(t-0.52)/0.48;rC=142+59*u;gC=140+58*u;bC=134+56*u;}
+      const m=ALB[idx]*(0.42+0.58*(Z[idx]/Rd));
+      const sp=SPK[idx]*5;
+      d[o]=rC*m+sp;d[o+1]=gC*m+sp;d[o+2]=bC*m+sp;
+      d[o+3]=al*255;
+    }
+  }
+  mctx.putImageData(img,0,0);
+}
+
+/* ---------- impacts ---------- */
+function craterParams(q,Rd){
+  const a=Rd*(0.045+0.115*Math.pow(q,0.7));
+  return {a,depth:a*0.22+1.5,rim:a*0.13+1.0};
+}
+function seed(u,v,q){
+  const p=craterParams(q,Rd);
+  stampCraterF(c0+u*Rd,c0+v*Rd,p.a,p.depth,p.rim,1,1);
+  craters.push({u,v,ar:p.a/Rd,dr:p.depth/Rd,rr:p.rim/Rd});
+}
+function spawnEjecta(fx,fy,a,q){
+  const aCss=a/dprS;
+  const n=12+Math.floor(Math.random()*19);
+  const azBase=Math.atan2(-light.y,-light.x);
+  for(let k=0;k<n;k++){
+    const az=Math.random()<0.75?azBase+gauss()*0.85:Math.random()*TAU;
+    const sp=(aCss*2.4+38)*(0.45+Math.random()*0.85)*(0.7+q*0.6);
+    const gx=(fx-c0)/dprS+Math.cos(az)*aCss*0.8;
+    const gy=(fy-c0)/dprS+Math.sin(az)*aCss*0.8;
+    particles.push({
+      gx,gy,vx:Math.cos(az)*sp,vy:Math.sin(az)*sp,
+      z:2,vz:90+Math.random()*170,
+      psx:gx,psy:gy-1.1,pr2:Math.hypot(gx,gy-1.1),
+      startgx:gx,startgy:gy,t0:performance.now(),
+      amp:0.9+Math.random()*1.5,w:1+aCss*0.022
+    });
+  }
+}
+function fmtClock(){
+  const s=(performance.now()-t0)/1000;
+  const mm=String(Math.floor(s/60)).padStart(2,'0');
+  const ss=String(Math.floor(s%60)).padStart(2,'0');
+  return mm+':'+ss+'.'+Math.floor((s%1)*10);
+}
+function pushLog(text){
+  const li=document.createElement('li');
+  const txt=document.createElement('span');
+  const caret=document.createElement('span');
+  caret.className='caret';
+  li.appendChild(txt);li.appendChild(caret);
+  entriesEl.prepend(li);
+  while(entriesEl.children.length>5)entriesEl.lastChild.remove();
+  let k=0;
+  const iv=setInterval(()=>{
+    k+=2;
+    txt.textContent=text.slice(0,k);
+    if(k>=text.length){clearInterval(iv);caret.remove();}
+  },16);
+}
+function doImpact(u,v){
+  const m=+massIn.value,q=m/100;
+  const p=craterParams(q,Rd);
+  const fx=c0+u*Rd,fy=c0+v*Rd;
+  craters.push({u,v,ar:p.a/Rd,dr:p.depth/Rd,rr:p.rim/Rd});
+  riseAnims.push({fx,fy,a:p.a,depth:p.depth,rim:p.rim,t0:performance.now(),lastD:0,lastR:0,spawned:false,q});
+  flashes.push({x:u*R,y:v*R,t0:performance.now(),r:(p.a/dprS)*1.6+9});
+  impCount++;
+  const lat=-v*90,lon=u*90;
+  const latS=Math.abs(lat).toFixed(1)+'\u00B0'+(lat>=0?'N':'S');
+  const lonS=Math.abs(lon).toFixed(1)+'\u00B0'+(lon>=0?'E':'W');
+  const kg=String(Math.round(2+q*98)).padStart(3,'0');
+  const diam=String(Math.round(10+q*130+Math.random()*18)).padStart(3,'0');
+  pushLog('IMP-'+String(impCount).padStart(3,'0')+' '+fmtClock()+' '+latS+' '+lonS+' M'+kg+' \u00D8'+diam+'M');
+}
+
+/* ---------- layout ---------- */
+function resize(){
+  vw=innerWidth;vh=innerHeight;
+  dpr=Math.min(devicePixelRatio||1,2);
+  scene.width=Math.round(vw*dpr);scene.height=Math.round(vh*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  cx=vw/2;cy=vh*0.47;
+  R=Math.max(80,Math.min(vw*0.44,vh*0.32,430));
+  dprS=Math.min(dpr,380/R);
+  Rd=R*dprS;
+  M=Math.ceil(Rd*2)+4;
+  c0=M/2;
+  moonCan.width=M;moonCan.height=M;
+  buildField();
+  restamp();
+  dirty=true;
+  stars=[];
+  const n=Math.round(Math.min(140,Math.max(40,vw*vh/22000)));
+  for(let k=0;k<n;k++)stars.push({
+    x:Math.random()*vw,y:Math.random()*vh,
+    r:Math.random()<0.85?1:1.5,
+    a:0.04+Math.random()*0.2,ph:Math.random()*TAU
+  });
+}
+
+/* ---------- light ---------- */
+function setLight(){
+  const a=(+lightIn.value)*Math.PI/180;
+  const lx=Math.cos(a),ly=Math.sin(a),lz=0.62;
+  const il=1/Math.hypot(lx,ly,lz);
+  light.x=lx*il;light.y=ly*il;light.z=lz*il;
+  dirty=true;
+  lightOut.textContent=String(lightIn.value).padStart(3,'0')+'\u00B0';
+}
+function updMass(){
+  const q=(+massIn.value)/100;
+  massOut.textContent=String(Math.round(2+q*98)).padStart(3,'0')+' KG';
+}
+
+/* ---------- main loop ---------- */
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(0.05,(now-last)/1000)||0.016;
+  last=now;
+
+  for(let k=riseAnims.length-1;k>=0;k--){
+    const A=riseAnims[k];
+    const p=Math.min(1,(now-A.t0)/380);
+    const sD=1-Math.pow(1-p,3);
+    const sR=1-Math.pow(1-Math.min(1,p*1.35),3);
+    stampCraterF(A.fx,A.fy,A.a,A.depth,A.rim,sD-A.lastD,sR-A.lastR);
+    A.lastD=sD;A.lastR=sR;
+    dirty=true;
+    if(!A.spawned&&p>0.45){A.spawned=true;spawnEjecta(A.fx,A.fy,A.a,A.q);}
+    if(p>=1)riseAnims.splice(k,1);
+  }
+  if(dirty){renderMoon();dirty=false;}
+
+  ctx.fillStyle='#0A0A0C';
+  ctx.fillRect(0,0,vw,vh);
+  for(const s of stars){
+    ctx.globalAlpha=s.a*(0.75+0.25*Math.sin(now*0.0004+s.ph));
+    ctx.fillStyle='#C9C6BE';
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  }
+  ctx.globalAlpha=1;
+  ctx.drawImage(moonCan,cx-R,cy-R,R*2,R*2);
+
+  ctx.globalCompositeOperation='lighter';
+  for(let k=flashes.length-1;k>=0;k--){
+    const f=flashes[k];
+    const p=(now-f.t0)/260;
+    if(p>=1){flashes.splice(k,1);continue;}
+    const rr=f.r*(0.4+p*1.1);
+    const al=Math.pow(1-p,2);
+    const g=ctx.createRadialGradient(cx+f.x,cy+f.y,0,cx+f.x,cy+f.y,rr);
+    g.addColorStop(0,'rgba(255,214,170,'+(0.85*al)+')');
+    g.addColorStop(0.45,'rgba(224,123,46,'+(0.5*al)+')');
+    g.addColorStop(1,'rgba(224,123,46,0)');
+    ctx.fillStyle=g;
+    ctx.fillRect(cx+f.x-rr,cy+f.y-rr,rr*2,rr*2);
+  }
+  ctx.globalCompositeOperation='source-over';
+
+  ctx.lineWidth=1.2;
+  ctx.lineCap='round';
+  for(let k=particles.length-1;k>=0;k--){
+    const p=particles[k];
+    p.vz-=680*dt;
+    p.z+=p.vz*dt;
+    p.gx+=p.vx*dt;
+    p.gy+=p.vy*dt;
+    const sy=p.gy-p.z*0.55;
+    const rr=Math.hypot(p.gx,sy);
+    if(rr<R-1&&p.pr2<R-1){
+      ctx.strokeStyle='rgba(206,203,195,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(cx+p.psx,cy+p.psy);
+      ctx.lineTo(cx+p.gx,cy+sy);
+      ctx.stroke();
+    }
+    p.psx=p.gx;p.psy=sy;p.pr2=rr;
+    if((p.z<=0&&p.vz<0)||now-p.t0>3000){
+      stampStreakF(c0+p.startgx*dprS,c0+p.startgy*dprS,c0+p.gx*dprS,c0+p.gy*dprS,p.amp,p.w);
+      streaks.push({u0:p.startgx/R,v0:p.startgy/R,u1:p.gx/R,v1:p.gy/R,ar:p.amp/Rd,wr:p.w/Rd});
+      dirty=true;
+      particles.splice(k,1);
+    }
+  }
+
+  const ct='T+'+fmtClock();
+  if(clockEl.textContent!==ct)clockEl.textContent=ct;
+}
+
+/* ---------- init ---------- */
+setLight();
+updMass();
+resize();
+seed(-0.44,-0.20,0.50);
+seed(0.28,0.36,0.38);
+seed(0.10,-0.42,0.22);
+dirty=true;
+pushLog('SYS OPTICS ONLINE \u2014 AWAITING IMPACT');
+
+massIn.addEventListener('input',updMass);
+lightIn.addEventListener('input',setLight);
+addEventListener('resize',resize);
+scene.addEventListener('pointerdown',e=>{
+  const x=e.clientX-cx,y=e.clientY-cy;
+  if(Math.hypot(x,y)>R)return;
+  doImpact(x/R,y/R);
+});
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

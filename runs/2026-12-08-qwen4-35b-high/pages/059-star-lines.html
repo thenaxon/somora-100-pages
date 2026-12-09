@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Star Lines</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: #060a14;
+    font-family: Georgia, 'Times New Roman', serif;
+    color: #e8ecf7;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ---------- top bar ---------- */
+  #bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    background: linear-gradient(180deg, rgba(6,10,20,.92), rgba(6,10,20,.55) 70%, transparent);
+    z-index: 20;
+    pointer-events: none;
+  }
+  #bar > * { pointer-events: auto; }
+  #brand {
+    font-style: italic;
+    font-size: 17px;
+    letter-spacing: .06em;
+    color: #e8c15a;
+    white-space: nowrap;
+    text-shadow: 0 0 12px rgba(232,193,90,.35);
+  }
+  #count {
+    font-size: 12.5px;
+    letter-spacing: .12em;
+    color: #7f8ba3;
+    font-style: normal;
+    white-space: nowrap;
+  }
+  #spacer { flex: 1; }
+  #bar button {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 12.5px;
+    letter-spacing: .1em;
+    color: #9aa7bf;
+    background: rgba(26,36,56,.35);
+    border: 1px solid rgba(74,107,140,.4);
+    border-radius: 3px;
+    padding: 5px 11px;
+    cursor: pointer;
+    transition: color .3s, border-color .3s, background .3s;
+    white-space: nowrap;
+  }
+  #bar button:hover {
+    color: #e8c15a;
+    border-color: rgba(232,193,90,.55);
+    background: rgba(232,193,90,.06);
+  }
+  #bar button.on {
+    color: #e8c15a;
+    border-color: rgba(232,193,90,.7);
+  }
+
+  /* ---------- catalogue panel ---------- */
+  #catalogue {
+    position: fixed;
+    top: 46px; right: 0;
+    width: min(320px, 86vw);
+    max-height: calc(100% - 46px);
+    overflow-y: auto;
+    background: rgba(8,12,24,.94);
+    border-left: 1px solid rgba(74,107,140,.35);
+    border-bottom: 1px solid rgba(74,107,140,.35);
+    z-index: 19;
+    transform: translateX(102%);
+    transition: transform .45s cubic-bezier(.22,.8,.3,1);
+    padding: 18px 20px 24px;
+  }
+  #catalogue.open { transform: translateX(0); }
+  #catalogue h2 {
+    font-weight: normal;
+    font-style: italic;
+    font-size: 15px;
+    letter-spacing: .08em;
+    color: #e8c15a;
+    border-bottom: 1px solid rgba(74,107,140,.35);
+    padding-bottom: 9px;
+    margin-bottom: 6px;
+  }
+  #catalogue .empty {
+    font-style: italic;
+    font-size: 13.5px;
+    color: #55617a;
+    padding: 14px 0 6px;
+    line-height: 1.6;
+  }
+  .figrow {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 11px 6px 10px;
+    border-bottom: 1px dotted rgba(74,107,140,.28);
+    cursor: pointer;
+    transition: background .25s;
+  }
+  .figrow:hover { background: rgba(232,193,90,.05); }
+  .figrow .no {
+    font-size: 11px;
+    color: #4a6b8c;
+    letter-spacing: .1em;
+    min-width: 34px;
+  }
+  .figrow .nm {
+    font-style: italic;
+    font-size: 16px;
+    color: #e8ecf7;
+    text-shadow: 0 0 10px rgba(232,193,90,.25);
+  }
+  .figrow .stars {
+    margin-left: auto;
+    font-size: 11px;
+    color: #55617a;
+  }
+
+  /* ---------- plaque ---------- */
+  #plaque {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3,5,11,.55);
+    backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .4s;
+    padding: 24px;
+  }
+  #plaque.show { opacity: 1; pointer-events: auto; }
+  #plaque .card {
+    width: min(430px, 100%);
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(232,193,90,.07), transparent 60%),
+      #0a101f;
+    border: 1px solid rgba(232,193,90,.45);
+    border-radius: 4px;
+    padding: 34px 34px 28px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(0,0,0,.7), inset 0 0 40px rgba(26,36,56,.5);
+    transform: translateY(10px) scale(.98);
+    transition: transform .4s cubic-bezier(.22,.8,.3,1);
+    position: relative;
+  }
+  #plaque.show .card { transform: translateY(0) scale(1); }
+  #plaque .card::before, #plaque .card::after {
+    content: "";
+    position: absolute;
+    left: 14px; right: 14px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(232,193,90,.4), transparent);
+  }
+  #plaque .card::before { top: 9px; }
+  #plaque .card::after { bottom: 9px; }
+  #plaque .entry {
+    font-size: 11px;
+    letter-spacing: .28em;
+    color: #4a6b8c;
+    margin-bottom: 14px;
+  }
+  #plaque .pname {
+    font-style: italic;
+    font-size: clamp(26px, 6vw, 34px);
+    color: #e8c15a;
+    letter-spacing: .04em;
+    text-shadow: 0 0 22px rgba(232,193,90,.4);
+    margin-bottom: 16px;
+  }
+  #plaque .ptext {
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: #aeb8cc;
+    font-style: italic;
+  }
+  #plaque .pclose {
+    margin-top: 22px;
+    font-size: 11px;
+    letter-spacing: .22em;
+    color: #55617a;
+  }
+
+  /* ---------- hint ---------- */
+  #hint {
+    position: fixed;
+    bottom: 18px;
+    left: 0; right: 0;
+    text-align: center;
+    font-style: italic;
+    font-size: 13px;
+    color: #4a5570;
+    letter-spacing: .05em;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 1.2s;
+  }
+
+  canvas { position: fixed; inset: 0; display: block; cursor: crosshair; }
+
+  @media (max-width: 560px) {
+    #brand { display: none; }
+    #bar { gap: 8px; padding: 0 10px; }
+    #bar button { padding: 5px 8px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sky"></canvas>
+
+<div id="bar">
+  <div id="brand">Star Lines</div>
+  <div id="count"></div>
+  <div id="spacer"></div>
+  <button id="btnShuffle" title="Reseed the sky">Shuffle sky</button>
+  <button id="btnClear">Clear lines</button>
+  <button id="btnCat">Catalogue</button>
+</div>
+
+<div id="catalogue">
+  <h2>Figures of the Quiet Meridian</h2>
+  <div id="catList"><div class="empty">No figures yet.<br>Join three or more stars in a loop, returning to the first, and a name will be set to it.</div></div>
+</div>
+
+<div id="plaque">
+  <div class="card">
+    <div class="entry" id="plEntry"></div>
+    <div class="pname" id="plName"></div>
+    <div class="ptext" id="plText"></div>
+    <div class="pclose">click anywhere to return to the sky</div>
+  </div>
+</div>
+
+<div id="hint">click a star, then another, to draw · close a loop to name a figure</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas = document.getElementById("sky");
+  var ctx = canvas.getContext("2d");
+  var countEl = document.getElementById("count");
+  var hintEl = document.getElementById("hint");
+  var catalogueEl = document.getElementById("catalogue");
+  var catList = document.getElementById("catList");
+  var plaqueEl = document.getElementById("plaque");
+
+  var W = 0, H = 0, DPR = 1;
+
+  /* ---------------- fictional catalogue ---------------- */
+  var CATALOG = [
+    ["The Inkwell", "Recorded by the night observer as a pool from which all unfinished letters are drawn. Its deepest star has not brightened in nine generations."],
+    ["The Paper Crane", "A figure said to carry a single folded wish across the meridian each winter. Chartists are warned not to follow it home."],
+    ["The Quiet Engine", "The observatory's most reliable figure; it has never once been seen to stop. Its purpose remains a matter of gentle disagreement."],
+    ["The Moth Keeper", "She keeps something, though the catalogue declines to say what. The stars near her are always slightly out of order."],
+    ["The Long Answer", "Drawn by a hand uncertain of the question. Those who trace it report a feeling of almost remembering a word."],
+    ["The Orchard Gate", "Five lights standing in a row, patient as fruit. The observer notes that no one has walked through it, but everyone means to."],
+    ["The Sleeping Compass", "It points nowhere in particular and is therefore trusted completely. Navigation without hurry."],
+    ["The Kite With No String", "The only figure permitted to drift. Its chart entry is a single line: still above us."],
+    ["The Borrowed Hour", "A clockwise figure that runs, by tradition, a few minutes slow. Watch it long enough and you may agree with the tradition."],
+    ["The Ferryman's Lamp", "Held above dark water in the observer's margin notes. The stars do not blink at the same time; the lamp does."],
+    ["The Second Thursday", "Named for the day it was finally finished, which was not the first. The catalogue insists this is the important detail."],
+    ["The Listener", "The smallest figure and the oldest name. Whatever it turns toward, the night briefly leans closer."]
+  ];
+
+  /* ---------------- state ---------------- */
+  var stars = [];       // {nx, ny, size, phase, speed}
+  var edges = [];       // {a, b, birth, fig}
+  var figures = [];     // {no, name, text, ids, edgeIdx, born}
+  var selection = -1;
+  var pathIds = [];     // star indices in order of current path
+  var mouse = { x: -999, y: -999, on: false };
+  var haze = null;
+  var startT = performance.now();
+  var hintFaded = false;
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  /* ---------------- sky generation ---------------- */
+  function makeStars() {
+    var n = Math.round(Math.min(240, Math.max(70, (W * H) / 8200)));
+    stars = [];
+    for (var i = 0; i < n; i++) {
+      stars.push({
+        nx: Math.random(),
+        ny: Math.random(),
+        size: Math.random() < 0.06 ? rnd(2.0, 3.1) : rnd(0.6, 1.7),
+        phase: rnd(0, Math.PI * 2),
+        speed: rnd(0.4, 1.6)
+      });
+    }
+  }
+
+  function makeHaze() {
+    var off = document.createElement("canvas");
+    off.width = W; off.height = H;
+    var o = off.getContext("2d");
+    o.clearRect(0, 0, W, H);
+    var blobs = 4;
+    for (var i = 0; i < blobs; i++) {
+      var x = rnd(0, W), y = rnd(0, H), r = rnd(W * 0.18, W * 0.42);
+      var g = o.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(26,36,56,0.55)");
+      g.addColorStop(1, "rgba(26,36,56,0)");
+      o.fillStyle = g;
+      o.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    haze = off;
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    makeHaze();
+  }
+
+  function sx(s) { return s.nx * W; }
+  function sy(s) { return s.ny * H; }
+
+  /* ---------------- helpers ---------------- */
+  function edgeKey(a, b) { return a < b ? a + "-" + b : b + "-" + a; }
+  function hasEdge(a, b) {
+    var k = edgeKey(a, b);
+    for (var i = 0; i < edges.length; i++) if (edgeKey(edges[i].a, edges[i].b) === k) return true;
+    return false;
+  }
+  function starAt(x, y) {
+    var best = -1, bd = 1e9;
+    var rad = (W < 600 ? 22 : 15);
+    for (var i = 0; i < stars.length; i++) {
+      var dx = sx(stars[i]) - x, dy = sy(stars[i]) - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < rad && d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function fadeHint() {
+    if (!hintFaded) { hintFaded = true; hintEl.style.opacity = "0"; }
+  }
+
+  /* ---------------- interaction ---------------- */
+  function clickStar(i) {
+    fadeHint();
+    if (selection === -1) {
+      selection = i;
+      pathIds = [i];
+      return;
+    }
+    if (i === selection) {
+      selection = -1;
+      pathIds = [];
+      return;
+    }
+    if (i === pathIds[0] && pathIds.length >= 3) {
+      closeFigure();
+      return;
+    }
+    if (hasEdge(selection, i)) {
+      // duplicate line — restart path at new star
+      selection = i;
+      pathIds = [i];
+      return;
+    }
+    // if the clicked star is already in the path (not the start) -> restart there
+    var inPath = pathIds.indexOf(i);
+    if (inPath !== -1) {
+      selection = i;
+      pathIds = [i];
+      return;
+    }
+    edges.push({ a: selection, b: i, birth: now(), fig: -1 });
+    pathIds.push(i);
+    selection = i;
+  }
+
+  function now() { return (performance.now() - startT) / 1000; }
+
+  function closeFigure() {
+    var ids = pathIds.slice();
+    var myEdges = [];
+    for (var p = 0; p < ids.length; p++) {
+      var a = ids[p], b = ids[(p + 1) % ids.length];
+      for (var e = 0; e < edges.length; e++) {
+        if (edgeKey(edges[e].a, edges[e].b) === edgeKey(a, b)) {
+          edges[e].fig = figures.length;
+          myEdges.push(e);
+          break;
+        }
+      }
+    }
+    var entry = CATALOG[figures.length % CATALOG.length];
+    var round = Math.floor(figures.length / CATALOG.length);
+    var name = entry[0] + (round > 0 ? " II" : "");
+    figures.push({
+      no: figures.length + 1,
+      name: name,
+      text: entry[1],
+      ids: ids,
+      edgeIdx: myEdges,
+      born: now()
+    });
+    selection = -1;
+    pathIds = [];
+    renderCatalogue();
+    updateCount();
+  }
+
+  function clearLines() {
+    edges = [];
+    figures = [];
+    selection = -1;
+    pathIds = [];
+    renderCatalogue();
+    updateCount();
+  }
+
+  function shuffleSky() {
+    makeStars();
+    clearLines();
+    hintEl.style.opacity = "0";
+    hintFaded = true;
+  }
+
+  /* ---------------- UI ---------------- */
+  function updateCount() {
+    countEl.textContent = stars.length + " stars · " + figures.length + (figures.length === 1 ? " figure" : " figures");
+  }
+
+  function renderCatalogue() {
+    if (!figures.length) {
+      catList.innerHTML = '<div class="empty">No figures yet.<br>Join three or more stars in a loop, returning to the first, and a name will be set to it.</div>';
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < figures.length; i++) {
+      var f = figures[i];
+      html += '<div class="figrow" data-i="' + i + '">' +
+        '<span class="no">№ ' + (f.no < 10 ? "0" + f.no : f.no) + '</span>' +
+        '<span class="nm">' + f.name + '</span>' +
+        '<span class="stars">' + f.ids.length + ' stars</span></div>';
+    }
+    catList.innerHTML = html;
+  }
+
+  function showPlaque(i) {
+    var f = figures[i];
+    if (!f) return;
+    document.getElementById("plEntry").textContent = "CATALOGUE OF THE QUIET MERIDIAN · ENTRY " + (f.no < 10 ? "0" + f.no : f.no);
+    document.getElementById("plName").textContent = f.name;
+    document.getElementById("plText").textContent = "“" + f.text + "”";
+    plaqueEl.classList.add("show");
+  }
+
+  document.getElementById("btnClear").addEventListener("click", clearLines);
+  document.getElementById("btnShuffle").addEventListener("click", shuffleSky);
+  document.getElementById("btnCat").addEventListener("click", function () {
+    var open = catalogueEl.classList.toggle("open");
+    this.classList.toggle("on", open);
+  });
+  catList.addEventListener("click", function (ev) {
+    var row = ev.target.closest ? ev.target.closest(".figrow") : null;
+    if (row) showPlaque(parseInt(row.getAttribute("data-i"), 10));
+  });
+  plaqueEl.addEventListener("click", function () { plaqueEl.classList.remove("show"); });
+
+  canvas.addEventListener("pointerdown", function (ev) {
+    var r = canvas.getBoundingClientRect();
+    var x = ev.clientX - r.left, y = ev.clientY - r.top;
+    var i = starAt(x, y);
+    if (i !== -1) clickStar(i);
+    else if (selection !== -1) { selection = -1; pathIds = []; }
+  });
+  canvas.addEventListener("pointermove", function (ev) {
+    var r = canvas.getBoundingClientRect();
+    mouse.x = ev.clientX - r.left;
+    mouse.y = ev.clientY - r.top;
+    mouse.on = true;
+    canvas.style.cursor = starAt(mouse.x, mouse.y) !== -1 ? "pointer" : "crosshair";
+  });
+  canvas.addEventListener("pointerleave", function () { mouse.on = false; });
+
+  window.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") {
+      if (plaqueEl.classList.contains("show")) plaqueEl.classList.remove("show");
+      else { selection = -1; pathIds = []; }
+    }
+  });
+
+  window.addEventListener("resize", resize);
+
+  /* ---------------- drawing ---------------- */
+  function pencilLine(x1, y1, x2, y2, alpha, seed, color, width) {
+    var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    var dx = x2 - x1, dy = y2 - y1;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var wob = Math.sin(seed * 12.9898) * Math.min(len * 0.045, 7);
+    var nx = -dy / len, ny = dx / len;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(mx + nx * wob, my + ny * wob, x2, y2);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    // background
+    var bg = ctx.createRadialGradient(W / 2, H * 0.35, 0, W / 2, H * 0.35, Math.max(W, H) * 0.9);
+    bg.addColorStop(0, "#0a101f");
+    bg.addColorStop(1, "#060a14");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    if (haze) ctx.drawImage(haze, 0, 0, W, H);
+
+    var i, e, s;
+
+    // edges
+    for (i = 0; i < edges.length; i++) {
+      e = edges[i];
+      var age = Math.min(1, (t - e.birth) / 1.0);
+      var ease = age * age * (3 - 2 * age);
+      var a = stars[e.a], b = stars[e.b];
+      if (e.fig >= 0) {
+        var f = figures[e.fig];
+        var breathe = 0.42 + 0.22 * Math.sin(t * 1.4 + f.born + i * 0.6);
+        var grow = Math.min(1, (t - f.born) / 1.6);
+        ctx.save();
+        ctx.shadowColor = "rgba(232,193,90,0.8)";
+        ctx.shadowBlur = 8 * grow;
+        pencilLine(sx(a), sy(a), sx(b), sy(b), breathe * ease, i * 3.7 + 1, "#e8c15a", 1.3);
+        ctx.restore();
+      } else {
+        pencilLine(sx(a), sy(a), sx(b), sy(b), 0.5 * ease, i * 3.7 + 1, "#4a6b8c", 1.2);
+      }
+    }
+
+    // selection preview
+    if (selection !== -1 && mouse.on) {
+      var ss = stars[selection];
+      ctx.save();
+      ctx.setLineDash([2, 5]);
+      pencilLine(sx(ss), sy(ss), mouse.x, mouse.y, 0.4, 42, "#8fa4c4", 1);
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // stars
+    for (i = 0; i < stars.length; i++) {
+      s = stars[i];
+      var tw = 0.65 + 0.35 * Math.sin(t * s.speed + s.phase);
+      var r = s.size * (0.8 + 0.3 * tw);
+      var x = sx(s), y = sy(s);
+      ctx.globalAlpha = 0.55 + 0.45 * tw;
+      ctx.fillStyle = "#e8ecf7";
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.size > 2) {
+        ctx.globalAlpha = 0.25 * tw;
+        ctx.strokeStyle = "#e8ecf7";
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x - r * 3.2, y); ctx.lineTo(x + r * 3.2, y);
+        ctx.moveTo(x, y - r * 3.2); ctx.lineTo(x, y + r * 3.2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // selection ring
+    if (selection !== -1) {
+      s = stars[selection];
+      var pr = 8 + 2.5 * Math.sin(t * 3.2);
+      ctx.strokeStyle = "#e8c15a";
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sx(s), sy(s), pr + stars[selection].size, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // vignette
+    var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, "rgba(6,10,20,0)");
+    vg.addColorStop(1, "rgba(2,4,9,0.55)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+
+    requestAnimationFrame(frame);
+  }
+
+  function frame() { draw(now()); }
+
+  /* ---------------- boot ---------------- */
+  resize();
+  makeStars();
+  updateCount();
+  renderCatalogue();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

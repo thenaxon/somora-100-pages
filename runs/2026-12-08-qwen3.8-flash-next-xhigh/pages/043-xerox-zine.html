@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XEROX ZINE — Issue 043</title>
+<style>
+  :root{
+    --paper:#f6f4ee;
+    --toner:#171717;
+    --pink:#ff5da2;
+    --blue:#3a5bd7;
+    --tape:rgba(226,220,178,.82);
+    --head:Impact, 'Arial Black', 'Franklin Gothic Bold', sans-serif;
+    --body:'Courier New', Courier, monospace;
+    --hand:'Segoe Print','Bradley Hand','Comic Sans MS',cursive;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    font-family:var(--body);
+    color:var(--toner);
+    background-color:#e7e4da;
+    background-image:
+      radial-gradient(rgba(23,23,23,.05) 1px, transparent 1.6px),
+      radial-gradient(rgba(23,23,23,.04) 1px, transparent 1.4px);
+    background-size:7px 7px, 11px 11px;
+    background-position:0 0, 4px 6px;
+    -webkit-font-smoothing:none;
+    overflow-x:hidden;
+  }
+
+  /* ============ TOOLBAR ============ */
+  .toolbar{
+    position:sticky;top:0;z-index:100;
+    display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;
+    padding:.55rem .8rem;
+    background:var(--toner);
+    border-bottom:3px solid var(--toner);
+    box-shadow:0 4px 0 rgba(23,23,23,.25);
+  }
+  .toolbar .brand{
+    font-family:var(--head);
+    color:var(--paper);
+    letter-spacing:.06em;
+    font-size:clamp(1rem,2.6vw,1.4rem);
+    margin-right:auto;
+    text-transform:uppercase;
+  }
+  .toolbar .brand b{color:var(--pink);}
+  .toolbar .brand i{color:var(--blue);font-style:normal;}
+  .tbtn{
+    font-family:var(--head);
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    font-size:clamp(.72rem,1.9vw,.9rem);
+    color:var(--toner);
+    background:var(--paper);
+    border:2px solid var(--toner);
+    padding:.42em .9em;
+    cursor:pointer;
+    transform:rotate(-1.2deg);
+    box-shadow:3px 3px 0 rgba(0,0,0,.55);
+    transition:transform .12s ease, background .12s ease, color .12s ease;
+    touch-action:manipulation;
+  }
+  .tbtn:nth-child(odd){transform:rotate(1.1deg);}
+  .tbtn:hover{background:var(--pink);color:var(--toner);transform:rotate(0deg) scale(1.05);}
+  .tbtn:active{transform:translate(2px,2px) rotate(0deg);box-shadow:1px 1px 0 rgba(0,0,0,.55);}
+  .tbtn.on{background:var(--blue);color:var(--paper);}
+  .hint{
+    font-family:var(--hand);
+    color:var(--paper);
+    opacity:.65;
+    font-size:.72rem;
+    width:100%;
+  }
+  @media (min-width:640px){.hint{width:auto;}}
+
+  /* ============ STAGE / SPREAD ============ */
+  .stage{
+    perspective:2400px;
+    padding:clamp(.6rem,2.5vw,2.2rem);
+    max-width:1280px;
+    margin:0 auto;
+  }
+  .spread{
+    position:relative;
+    display:grid;
+    transform-style:preserve-3d;
+    transition:transform .95s cubic-bezier(.65,0,.25,1);
+  }
+  .spread.flipped{transform:rotateY(-180deg);}
+  .face{
+    grid-area:1/1;
+    display:flex;
+    gap:0;
+    backface-visibility:hidden;
+    -webkit-backface-visibility:hidden;
+  }
+  .face.back{transform:rotateY(180deg);}
+  .page{
+    position:relative;
+    flex:1 1 50%;
+    min-width:0;
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(rgba(23,23,23,.06) .8px, transparent 1.3px),
+      radial-gradient(rgba(23,23,23,.045) .8px, transparent 1.2px);
+    background-size:5px 5px, 9px 9px;
+    background-position:0 0, 3px 5px;
+    padding:clamp(1rem,3.2vw,2.4rem);
+    box-shadow:
+      0 2px 0 rgba(23,23,23,.15),
+      0 18px 30px -14px rgba(23,23,23,.45),
+      inset 0 0 60px rgba(23,23,23,.05);
+    overflow:hidden;
+    border:1px solid #d8d4c6;
+  }
+  body.negative .face{filter:invert(1) hue-rotate(180deg) contrast(1.08);}
+
+  /* fold + staples */
+  .face.front .page-left{border-right:none;}
+  .face.front .page-right{border-left:none;}
+  .fold{
+    position:absolute;top:2%;bottom:2%;left:50%;width:0;z-index:6;pointer-events:none;
+    border-left:2px dashed rgba(23,23,23,.35);
+  }
+  .fold::before,.fold::after{
+    content:"";position:absolute;left:-9px;width:18px;height:7px;
+    background:linear-gradient(180deg,#9a9a9a,#4c4c4c);
+    border-radius:2px;transform:rotate(90deg);
+    box-shadow:0 0 3px rgba(0,0,0,.5);
+  }
+  .fold::before{top:14%;}
+  .fold::after{bottom:14%;}
+
+  /* ============ MASTHEAD ============ */
+  .masthead{
+    display:flex;justify-content:space-between;align-items:baseline;
+    border-bottom:4px solid var(--toner);
+    padding-bottom:.35rem;margin-bottom:clamp(.8rem,2.5vw,1.4rem);
+    gap:.5rem;flex-wrap:wrap;
+  }
+  .masthead .title{
+    font-family:var(--head);
+    font-size:clamp(1.4rem,4.6vw,2.4rem);
+    letter-spacing:.04em;text-transform:uppercase;
+  }
+  .masthead .title em{font-style:normal;color:var(--pink);}
+  .masthead .issue{
+    font-family:var(--body);font-weight:bold;font-size:.75rem;
+    border:2px solid var(--toner);padding:.15em .5em;transform:rotate(2deg);
+    background:var(--paper);
+  }
+
+  /* ============ CUT-UP HEADLINE ============ */
+  .cut-zone{
+    position:relative;
+    border:3px dashed rgba(23,23,23,.35);
+    padding:clamp(.7rem,2.4vw,1.3rem);
+    margin-bottom:clamp(.9rem,3vw,1.5rem);
+    background:
+      repeating-linear-gradient(0deg, transparent 0 26px, rgba(58,91,215,.10) 26px 27px);
+  }
+  .cut-zone .zone-label{
+    position:absolute;top:-.75em;left:10px;
+    background:var(--paper);padding:0 .45em;
+    font-family:var(--hand);font-size:.75rem;color:var(--blue);
+    transform:rotate(-2deg);
+  }
+  .cut-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:.12em .3em;}
+  .frag{
+    display:inline-block;
+    font-family:var(--head);
+    text-transform:uppercase;
+    line-height:.95;
+    letter-spacing:.01em;
+    padding:.02em .18em .06em;
+    transition:transform .25s ease;
+    cursor:default;
+    user-select:none;
+  }
+  .frag.p1{color:var(--toner);background:var(--paper);border-bottom:4px solid var(--toner);}
+  .frag.p2{color:var(--paper);background:var(--toner);}
+  .frag.p3{color:var(--pink);background:var(--paper);text-shadow:2px 2px 0 rgba(23,23,23,.25);}
+  .frag.p4{color:var(--blue);background:var(--paper);border:2px solid var(--blue);}
+  .frag.p5{
+    color:var(--toner);
+    background:repeating-linear-gradient(135deg, var(--pink) 0 4px, #fff0f7 4px 8px);
+  }
+  .frag.f-a{font-family:var(--head);}
+  .frag.f-b{font-family:'Arial Black',var(--head);transform:skewX(-8deg);}
+  .frag.f-c{font-family:var(--body);font-weight:bold;letter-spacing:.15em;}
+  @keyframes pop{0%{transform:scale(.3) rotate(0);}60%{transform:scale(1.15) rotate(-3deg);}100%{transform:scale(1) rotate(var(--r,0deg));}}
+  .frag.pop{animation:pop .38s cubic-bezier(.3,1.6,.5,1) both;}
+
+  /* ============ HALFTONE BLOCKS ============ */
+  .halftone{
+    background-image:repeating-radial-gradient(circle at 50% 50%, var(--toner) 0 1.6px, transparent 1.9px 5.2px);
+    background-size:14px 14px;
+    transition:background-size .55s ease;
+  }
+  .halftone.pink{background-image:repeating-radial-gradient(circle at 50% 50%, var(--pink) 0 1.8px, transparent 2.1px 5.4px);}
+  .halftone.blue{background-image:repeating-radial-gradient(circle at 50% 50%, var(--blue) 0 1.8px, transparent 2.1px 5.4px);}
+  .block:hover .halftone,
+  .halftone:hover{background-size:26px 26px;}
+
+  .ht-band{
+    height:clamp(34px,7vw,58px);
+    margin:clamp(.7rem,2.4vw,1.2rem) 0;
+    border-top:2px solid var(--toner);
+    border-bottom:2px solid var(--toner);
+    position:relative;
+  }
+  .ht-band span{
+    position:absolute;inset:0;display:grid;place-items:center;
+    font-family:var(--head);font-size:clamp(.9rem,3vw,1.5rem);
+    color:var(--paper);background:rgba(23,23,23,.82);
+    width:fit-content;padding:.1em .6em;margin:auto;
+    letter-spacing:.12em;transform:rotate(-1deg);
+    clip-path:polygon(2% 0,100% 4%,97% 100%,0 92%);
+  }
+
+  /* ============ TAPED BLOCKS ============ */
+  .block{
+    position:relative;
+    background:var(--paper);
+    border:2px solid var(--toner);
+    padding:clamp(.8rem,2.6vw,1.25rem);
+    margin:clamp(1rem,3.4vw,1.8rem) 0 clamp(1.4rem,4vw,2.2rem);
+    box-shadow:4px 5px 0 rgba(23,23,23,.18);
+  }
+  .block p{
+    font-family:var(--body);
+    font-size:clamp(.72rem,2vw,.86rem);
+    line-height:1.55;
+  }
+  .block p b{background:var(--pink);padding:0 .2em;}
+  .block p i{background:rgba(58,91,215,.25);font-style:normal;padding:0 .2em;}
+  .block::before,.block::after{
+    content:"";position:absolute;width:clamp(52px,10vw,78px);height:clamp(18px,3vw,24px);
+    background:var(--tape);
+    border-left:1px dashed rgba(23,23,23,.22);
+    border-right:1px dashed rgba(23,23,23,.22);
+    box-shadow:0 1px 3px rgba(23,23,23,.25);
+  }
+  .block::before{top:-11px;left:-8%;transform:rotate(-7deg);}
+  .block::after{bottom:-11px;right:-6%;transform:rotate(5deg);}
+  .block.r1{transform:rotate(-1.4deg);}
+  .block.r2{transform:rotate(1.1deg);}
+  .block.r3{transform:rotate(-.7deg);}
+  .block.r4{transform:rotate(1.8deg);}
+  .block h3{
+    font-family:var(--head);text-transform:uppercase;
+    font-size:clamp(1rem,3.4vw,1.5rem);letter-spacing:.03em;
+    margin-bottom:.4em;
+  }
+  .block h3 .hl{background:var(--blue);color:var(--paper);padding:0 .25em;}
+
+  /* ============ QUOTE ============ */
+  .quote{
+    font-family:var(--head);
+    text-transform:uppercase;
+    font-size:clamp(1.5rem,6vw,3rem);
+    line-height:1;
+    margin:clamp(1rem,3vw,1.6rem) 0;
+    color:var(--toner);
+    transform:rotate(-1.5deg);
+  }
+  .quote .mk{background:var(--pink);color:var(--toner);padding:0 .12em;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
+  .quote .bl{color:var(--blue);}
+  .quote small{
+    display:block;font-family:var(--hand);font-size:.9rem;
+    text-transform:none;color:var(--blue);margin-top:.6em;transform:rotate(1deg);
+  }
+
+  /* ============ MARGIN SCRIBBLES ============ */
+  .scribble{
+    position:absolute;z-index:5;
+    font-family:var(--hand);
+    color:var(--blue);
+    font-size:clamp(.68rem,1.9vw,.85rem);
+    line-height:1.25;
+    pointer-events:none;
+    text-shadow:0 0 1px rgba(58,91,215,.3);
+    max-width:38%;
+  }
+  .scribble.pink{color:var(--pink);}
+  .scribble.dark{color:var(--toner);}
+  .s1{top:6%;right:4%;transform:rotate(6deg);}
+  .s2{top:38%;left:2%;transform:rotate(-4deg);}
+  .s3{bottom:12%;right:3%;transform:rotate(-3deg);}
+  .s4{bottom:4%;left:4%;transform:rotate(2deg);}
+  .s5{top:18%;right:6%;transform:rotate(-7deg);}
+
+  /* ============ STAMPS & STICKERS (draggable) ============ */
+  .sticker{
+    position:absolute;z-index:20;
+    cursor:grab;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+    filter:drop-shadow(2px 3px 0 rgba(23,23,23,.3));
+    transition:transform .15s ease, filter .15s ease;
+  }
+  .sticker:hover{filter:drop-shadow(3px 5px 0 rgba(23,23,23,.35));}
+  .sticker.dragging{cursor:grabbing;transform:scale(1.08) rotate(0deg)!important;filter:drop-shadow(5px 9px 4px rgba(23,23,23,.35));}
+  .stamp-round{
+    width:clamp(78px,15vw,108px);height:clamp(78px,15vw,108px);
+    border:4px double var(--toner);border-radius:50%;
+    display:grid;place-content:center;text-align:center;
+    background:var(--paper);
+    transform:rotate(-12deg);
+  }
+  .stamp-round b{
+    font-family:var(--head);font-size:clamp(.8rem,2.4vw,1.05rem);
+    letter-spacing:.06em;text-transform:uppercase;color:var(--toner);
+  }
+  .stamp-round small{
+    font-family:var(--body);font-weight:bold;font-size:.55rem;letter-spacing:.18em;
+    color:var(--pink);display:block;margin-top:.2em;
+  }
+  .stamp-rect{
+    font-family:var(--head);text-transform:uppercase;
+    font-size:clamp(.8rem,2.4vw,1.1rem);letter-spacing:.1em;
+    color:var(--blue);border:3px solid var(--blue);
+    padding:.3em .7em;background:rgba(246,244,238,.9);
+    transform:rotate(7deg);
+  }
+  .sticker.star{
+    font-family:var(--head);font-size:clamp(1rem,3vw,1.4rem);
+    color:var(--paper);background:var(--pink);
+    padding:.45em .55em .45em .9em;transform:rotate(-9deg);
+    clip-path:polygon(0 20%,15% 0,100% 0,100% 80%,85% 100%,0 100%);
+    letter-spacing:.08em;
+  }
+  .sticker.dot{
+    width:clamp(56px,11vw,74px);height:clamp(56px,11vw,74px);border-radius:50%;
+    background:var(--blue);color:var(--paper);
+    display:grid;place-content:center;text-align:center;
+    font-family:var(--head);font-size:clamp(.75rem,2.2vw,1rem);
+    transform:rotate(11deg);letter-spacing:.05em;
+  }
+  .sticker-note{
+    position:absolute;z-index:21;bottom:6px;right:8px;
+    font-family:var(--hand);font-size:.6rem;color:rgba(23,23,23,.5);
+    pointer-events:none;
+  }
+
+  /* ============ BACK PAGE ============ */
+  .face.back{gap:0;}
+  .face.back .page{flex:1 1 50%;}
+  .back-head{
+    font-family:var(--head);text-transform:uppercase;
+    font-size:clamp(1.8rem,7vw,3.6rem);line-height:.92;
+    margin-bottom:.6em;
+  }
+  .back-head .n{color:var(--paper);background:var(--toner);padding:0 .15em;}
+  .orb{
+    width:clamp(120px,26vw,190px);height:clamp(120px,26vw,190px);
+    border-radius:50%;
+    margin:clamp(.8rem,3vw,1.4rem) auto;
+    background:
+      repeating-radial-gradient(circle at 42% 38%, var(--toner) 0 2.2px, transparent 2.5px 6px),
+      radial-gradient(circle at 42% 38%, var(--pink) 0 30%, var(--paper) 75%);
+    background-size:12px 12px, 100% 100%;
+    border:3px solid var(--toner);
+    transition:background-size .6s ease;
+  }
+  .orb:hover{background-size:22px 22px, 100% 100%;}
+  .colophon{font-size:.72rem;line-height:1.7;margin-top:1.2em;opacity:.85;}
+  .colophon b{background:var(--toner);color:var(--paper);padding:0 .3em;}
+  .back-list{list-style:none;margin:1em 0;}
+  .back-list li{
+    font-family:var(--body);font-size:clamp(.7rem,2vw,.82rem);
+    border-bottom:1px dashed rgba(23,23,23,.4);
+    padding:.35em .1em;display:flex;gap:.5em;align-items:baseline;
+  }
+  .back-list li::before{content:"✂";color:var(--pink);font-size:.9em;}
+  .vert-band{
+    writing-mode:vertical-rl;
+    font-family:var(--head);letter-spacing:.3em;text-transform:uppercase;
+    font-size:clamp(.8rem,2.4vw,1.2rem);
+    color:var(--paper);background:var(--toner);
+    padding:.6em .35em;position:absolute;top:12%;right:10px;
+  }
+
+  /* ============ SMEAR BAND ============ */
+  .smear{
+    position:fixed;top:28%;left:-60%;width:55%;height:min(150px,24vh);
+    z-index:60;pointer-events:none;opacity:0;
+    background:linear-gradient(90deg,
+      transparent 0%,
+      rgba(23,23,23,.10) 18%,
+      rgba(23,23,23,.24) 42%,
+      rgba(23,23,23,.34) 52%,
+      rgba(23,23,23,.18) 70%,
+      transparent 100%);
+    filter:blur(14px);
+    transform:skewX(-22deg) rotate(-2.5deg);
+    mix-blend-mode:multiply;
+  }
+  .smear.run{animation:smearRun .85s cubic-bezier(.4,0,.5,1) both;}
+  @keyframes smearRun{
+    0%{left:-60%;opacity:0;}
+    12%{opacity:1;}
+    85%{opacity:1;}
+    100%{left:115%;opacity:0;}
+  }
+
+  /* ============ RESPONSIVE ============ */
+  @media (max-width:860px){
+    .face{flex-direction:column;}
+    .face .page{flex:1 1 auto;}
+    .fold{display:none;}
+    .face.front .page-left{border-right:1px solid #d8d4c6;border-bottom:none;}
+    .face.front .page-right{border-left:1px solid #d8d4c6;border-top:none;}
+    .page{min-height:60vh;}
+    .scribble{max-width:46%;}
+  }
+  @media (max-width:420px){
+    .toolbar{padding:.45rem .5rem;gap:.35rem;}
+    .stage{padding:.4rem;}
+    .page{padding:.85rem;}
+    .sticker-note{display:none;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .spread,.frag,.sticker,.halftone,.orb{transition:none!important;}
+    .smear.run{animation:none;opacity:0;}
+    .frag.pop{animation:none;}
+  }
+</style>
+</head>
+<body>
+
+  <nav class="toolbar" aria-label="zine controls">
+    <span class="brand"><b>XEROX</b>✕ZINE <i>№043</i></span>
+    <button class="tbtn" id="btn-cut">✂ Cut-Up</button>
+    <button class="tbtn" id="btn-neg">◐ Negative</button>
+    <button class="tbtn" id="btn-back">↻ Back Side</button>
+    <span class="hint">keys: [C] cut-up · [I] invert · [B] back · drag the stickers</span>
+  </nav>
+
+  <div class="stage">
+    <div class="spread" id="spread">
+
+      <!-- ================= FRONT ================= -->
+      <div class="face front">
+        <section class="page page-left" id="page-left">
+          <header class="masthead">
+            <h1 class="title">Xerox<em>✕</em>Zine</h1>
+            <span class="issue">ISSUE 043 — copy 2 of 99</span>
+          </header>
+
+          <div class="cut-zone">
+            <span class="zone-label">cut here, paste anywhere ↓</span>
+            <div class="cut-line" id="cutline" aria-live="polite"></div>
+          </div>
+
+          <div class="ht-band halftone"><span>PHOTOSTAT REVOLT</span></div>
+
+          <article class="block r1">
+            <h3>We broke into <span class="hl">the copy room</span></h3>
+            <p>
+              The machine jams if you feed it <b>two futures at once</b>.
+              So we fed it nine hundred. Every smudge is a signature, every
+              streak of toner a <i>refused receipt</i>. This page cost 5 cents.
+              The idea cost everything.
+            </p>
+          </article>
+
+          <p class="scribble s1 dark">★ no photocopy,<br>no future!!</p>
+          <p class="scribble s2">cut along the dotted<br>line →→→ or don't</p>
+
+          <div class="sticker star" style="top:46%;left:70%;transform:rotate(-9deg);" tabindex="0" aria-label="DIY sticker">★DIY</div>
+
+          <footer style="margin-top:auto;">
+            <p style="font-size:.65rem;letter-spacing:.2em;">— REPEAT UNTIL TONER RUNS OUT —</p>
+          </footer>
+        </section>
+
+        <section class="page page-right" id="page-right">
+          <header class="masthead">
+            <span class="issue" style="transform:rotate(-2deg);">PAGE 02</span>
+            <h2 class="title" style="font-size:clamp(1rem,3.4vw,1.6rem);">TONER <em>&amp;</em> TEETH</h2>
+          </header>
+
+          <blockquote class="quote">
+            <span class="mk">cut up</span> the <span class="bl">headline</span>,
+            spit out the <span class="mk">machine</span>.
+            <small>— scrawled on the back of a library card</small>
+          </blockquote>
+
+          <article class="block r3">
+            <h3>Field manual §4</h3>
+            <p>
+              Fold, staple, run. If a page reads <b>too clean</b>, feed it back
+              through the glass at an angle. Legibility is a rumor;
+              <i>contrast is law</i>. We shoot everything at 600 dpi and
+              trust the drum to lie beautifully.
+            </p>
+          </article>
+
+          <div class="ht-band halftone blue"><span>REPEAT · REPEAT · REPEAT</span></div>
+
+          <article class="block r2">
+            <h3>Contents, probably</h3>
+            <p>
+              03 — interview with a jam tray<br>
+              07 — 100 uses for highlighter pink<br>
+              12 — the blue marker manifesto<br>
+              43 — <b>this spread, still warm</b>
+            </p>
+          </article>
+
+          <p class="scribble s3 pink">staples are just<br>earrings for paper</p>
+          <p class="scribble s4 dark">← pull toner,<br>not punches</p>
+
+          <div class="sticker stamp-round" style="top:24%;right:6%;" tabindex="0" aria-label="toner test stamp">
+            <span><b>Toner<br>Test</b><small>OK 600dpi</small></span>
+          </div>
+          <div class="sticker dot" style="bottom:16%;left:8%;" tabindex="0" aria-label="paste sticker">PASTE&nbsp;ME</div>
+
+          <span class="sticker-note">✋ drag me</span>
+        </section>
+
+        <div class="fold" aria-hidden="true"></div>
+      </div>
+
+      <!-- ================= BACK ================= -->
+      <div class="face back">
+        <section class="page page-left">
+          <header class="masthead">
+            <h2 class="title">The <em>back</em> page</h2>
+            <span class="issue">verso / flip back</span>
+          </header>
+          <h3 class="back-head"><span class="n">TURNED</span><br>OVER</h3>
+          <div class="orb" role="img" aria-label="halftone orb portrait"></div>
+          <p class="scribble s5 dark">the other side is<br>always the rough draft</p>
+          <div class="sticker stamp-rect" style="bottom:10%;left:8%;" tabindex="0" aria-label="not approved stamp">NOT&nbsp;APPROVED</div>
+        </section>
+        <section class="page page-right">
+          <header class="masthead">
+            <h2 class="title" style="font-size:clamp(1rem,3.4vw,1.5rem);">COPY&nbsp;<em>✕</em>&nbsp;PASTE</h2>
+            <span class="issue" style="transform:rotate(3deg);">PAGE 03</span>
+          </header>
+          <ul class="back-list">
+            <li>smear band: honest toner, no filters</li>
+            <li>dots: repeating-radial, no sprites</li>
+            <li>tape: translucent yellow, torn by hand</li>
+            <li>fonts: Impact, Courier, and whatever the marker said</li>
+            <li>price: five cents, paid in jam trays</li>
+          </ul>
+          <div class="ht-band halftone pink"><span>THE END IS A REPRINT</span></div>
+          <p class="colophon">
+            Set in <b>Impact</b>, <b>Arial Black</b>, <b>Courier New</b> and a
+            hand-print marker on <b>xerox #f6f4ee</b> stock, inked in
+            <b>toner #171717</b>, <b>highlighter #ff5da2</b> and
+            <b>marker #3a5bd7</b>. Photocopied in one pass, folded once,
+            distributed by hand. <br><br>
+            — issue 043 of 100. go make your own.
+          </p>
+          <div class="vert-band" aria-hidden="true">XEROX · ZINE · 043</div>
+        </section>
+      </div>
+
+    </div><!-- /spread -->
+  </div><!-- /stage -->
+
+  <div class="smear" id="smear" aria-hidden="true"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var FRAGMENTS = [
+    'CUT UP','PASTE IT','NO FUTURE','XEROX YOURSELF','TONER TEETH',
+    'RIOT MIMEO','REPEAT','PHOTOSTAT','SMUDGE','REBEL SCALE',
+    'JAM TRAY','600 DPI','FOLD · STAPLE','COPY CULT','HAND-MARKED',
+    'BLACK BLOOD','PAPER CUT','OVERCLOCKED','GLUED WRONG','STILL WARM'
+  ];
+
+  var cutline = document.getElementById('cutline');
+  var smear   = document.getElementById('smear');
+  var spread  = document.getElementById('spread');
+  var btnCut  = document.getElementById('btn-cut');
+  var btnNeg  = document.getElementById('btn-neg');
+  var btnBack = document.getElementById('btn-back');
+
+  function rand(n){ return Math.floor(Math.random()*n); }
+  function pick(arr){ return arr[rand(arr.length)]; }
+
+  function shuffle(arr){
+    var a = arr.slice(), i, j, t;
+    for(i = a.length-1; i > 0; i--){ j = rand(i+1); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  /* ---------- cut-up headline ---------- */
+  function renderCutline(first){
+    var chosen = shuffle(FRAGMENTS).slice(0, 6);
+    cutline.innerHTML = '';
+    chosen.forEach(function(text, i){
+      var s = document.createElement('span');
+      s.className = 'frag p' + (1 + rand(5)) + ' f-' + pick(['a','a','b','c']);
+      s.textContent = text;
+      var rot = (Math.random()*10 - 5);
+      var size = (Math.random() < .3) ? 'clamp(1.1rem,4vw,2rem)'
+                : (Math.random() < .5) ? 'clamp(1.5rem,6.5vw,3.1rem)'
+                : 'clamp(1.9rem,8vw,4rem)';
+      s.style.setProperty('--r', rot.toFixed(1) + 'deg');
+      s.style.transform = 'rotate(' + rot.toFixed(1) + 'deg)';
+      s.style.fontSize = size;
+      if(!first){
+        s.classList.add('pop');
+        s.style.animationDelay = (i * 55) + 'ms';
+        s.addEventListener('animationend', function(){ s.classList.remove('pop'); }, {once:true});
+      }
+      cutline.appendChild(s);
+    });
+  }
+  renderCutline(true);
+
+  /* ---------- photocopy smear ---------- */
+  var smearTimer = null;
+  function runSmear(){
+    clearTimeout(smearTimer);
+    smear.classList.remove('run');
+    void smear.offsetWidth;
+    smear.classList.add('run');
+    smearTimer = setTimeout(function(){ smear.classList.remove('run'); }, 1000);
+  }
+
+  /* ---------- toolbar ---------- */
+  function cutUp(){
+    renderCutline(false);
+    runSmear();
+    btnCut.blur();
+  }
+  btnCut.addEventListener('click', cutUp);
+
+  btnNeg.addEventListener('click', function(){
+    document.body.classList.toggle('negative');
+    btnNeg.classList.toggle('on');
+    btnNeg.blur();
+  });
+
+  btnBack.addEventListener('click', function(){
+    spread.classList.toggle('flipped');
+    btnBack.classList.toggle('on');
+    btnBack.textContent = spread.classList.contains('flipped') ? '↺ Front Side' : '↻ Back Side';
+    btnBack.blur();
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var k = e.key.toLowerCase();
+    if(k === 'c') cutUp();
+    else if(k === 'i') btnNeg.click();
+    else if(k === 'b') btnBack.click();
+  });
+
+  /* ---------- draggable stickers & stamps ---------- */
+  function makeDraggable(el){
+    var dragging = false, startX = 0, startY = 0, baseL = 0, baseT = 0, host = null;
+
+    el.addEventListener('pointerdown', function(e){
+      if(spread.classList.contains('flipped')) return;
+      host = el.offsetParent || el.parentElement;
+      dragging = true;
+      el.classList.add('dragging');
+      startX = e.clientX; startY = e.clientY;
+      baseL = el.offsetLeft; baseT = el.offsetTop;
+      try{ el.setPointerCapture(e.pointerId); }catch(_){}
+      e.preventDefault();
+    });
+
+    el.addEventListener('pointermove', function(e){
+      if(!dragging || !host) return;
+      var scale = host.getBoundingClientRect().width / (host.offsetWidth || 1);
+      var nx = baseL + (e.clientX - startX) / (scale || 1);
+      var ny = baseT + (e.clientY - startY) / (scale || 1);
+      nx = Math.max(-20, Math.min(nx, host.offsetWidth  - el.offsetWidth  + 20));
+      ny = Math.max(-20, Math.min(ny, host.offsetHeight - el.offsetHeight + 20));
+      el.style.left = nx + 'px';
+      el.style.top  = ny + 'px';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    });
+
+    function stop(e){
+      if(!dragging) return;
+      dragging = false;
+      el.classList.remove('dragging');
+      try{ el.releasePointerCapture(e.pointerId); }catch(_){}
+    }
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+
+    el.addEventListener('keydown', function(e){
+      var step = e.shiftKey ? 18 : 6;
+      var x = el.offsetLeft, y = el.offsetTop, hit = true;
+      if(e.key === 'ArrowLeft') x -= step;
+      else if(e.key === 'ArrowRight') x += step;
+      else if(e.key === 'ArrowUp') y -= step;
+      else if(e.key === 'ArrowDown') y += step;
+      else hit = false;
+      if(hit){
+        host = el.offsetParent || el.parentElement;
+        el.style.left = x + 'px';
+        el.style.top  = y + 'px';
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        e.preventDefault();
+      }
+    });
+  }
+
+  var stickers = document.querySelectorAll('.sticker');
+  for(var i = 0; i < stickers.length; i++) makeDraggable(stickers[i]);
+
+  /* double-click a sticker -> little stamp thud */
+  for(var j = 0; j < stickers.length; j++){
+    (function(el){
+      el.addEventListener('dblclick', function(){
+        el.animate(
+          [{transform:'scale(1.25) rotate(4deg)'},{transform:'scale(1)'}],
+          {duration:280, easing:'cubic-bezier(.3,1.6,.5,1)'}
+        );
+      });
+    })(stickers[j]);
+  }
+})();
+</script>
+</body>
+</html>

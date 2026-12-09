@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Kaleida</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #0d0b14;
+    font-family: Optima, Candara, 'Segoe UI', sans-serif;
+    color: #efe9dc;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #view {
+    position: fixed;
+    inset: 0;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  .brand {
+    position: fixed;
+    top: 14px;
+    left: 18px;
+    font-size: 11px;
+    letter-spacing: 0.55em;
+    text-transform: uppercase;
+    color: rgba(239, 233, 220, 0.4);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .hint {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: rgba(239, 233, 220, 0.35);
+    pointer-events: none;
+    z-index: 5;
+    animation: hintfade 7s ease forwards;
+    text-align: center;
+  }
+  @keyframes hintfade {
+    0%   { opacity: 0; }
+    12%  { opacity: 1; }
+    70%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .frozen-tag {
+    position: fixed;
+    top: 14px;
+    right: 18px;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #f2a33c;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .frozen-tag.on { opacity: 0.85; }
+
+  .toolbar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 9px 16px;
+    max-width: calc(100% - 20px);
+    background: rgba(13, 11, 20, 0.72);
+    border: 1px solid rgba(239, 233, 220, 0.14);
+    border-radius: 999px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sep {
+    width: 1px;
+    height: 20px;
+    background: rgba(239, 233, 220, 0.14);
+  }
+
+  label, .lbl {
+    font-size: 9px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(239, 233, 220, 0.55);
+  }
+
+  #axes {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 92px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(239, 233, 220, 0.22);
+    outline: none;
+    accent-color: #e0355f;
+    cursor: pointer;
+  }
+  #axes::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #efe9dc;
+    border: 2px solid #0d0b14;
+    box-shadow: 0 0 6px rgba(239, 233, 220, 0.5);
+    cursor: pointer;
+  }
+  #axes::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #efe9dc;
+    border: 2px solid #0d0b14;
+    box-shadow: 0 0 6px rgba(239, 233, 220, 0.5);
+    cursor: pointer;
+  }
+
+  #axenum {
+    font-size: 12px;
+    min-width: 2ch;
+    text-align: center;
+    color: #efe9dc;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button.btn {
+    font-family: inherit;
+    font-size: 9px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(239, 233, 220, 0.75);
+    background: transparent;
+    border: 1px solid rgba(239, 233, 220, 0.25);
+    border-radius: 999px;
+    padding: 6px 13px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+  button.btn:hover {
+    color: #efe9dc;
+    border-color: rgba(239, 233, 220, 0.6);
+    box-shadow: 0 0 10px rgba(239, 233, 220, 0.15);
+  }
+  button.btn:active { transform: translateY(1px); }
+
+  .dots {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .dot:hover { transform: scale(1.18); }
+  .dot.active {
+    border-color: #efe9dc;
+    box-shadow: 0 0 10px currentColor;
+    transform: scale(1.12);
+  }
+
+  @media (max-width: 560px) {
+    .toolbar { gap: 10px; padding: 8px 12px; border-radius: 22px; }
+    .sep { display: none; }
+    #axes { width: 72px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="view"></canvas>
+
+<div class="brand">Kaleida</div>
+<div class="hint" id="hint">draw to bloom &mdash; hold still to freeze the spin</div>
+<div class="frozen-tag" id="frozenTag">frozen</div>
+
+<div class="toolbar" id="toolbar">
+  <div class="group">
+    <span class="lbl">Axes</span>
+    <input type="range" id="axes" min="3" max="12" step="1" value="8" aria-label="Symmetry axes">
+    <span id="axenum">8</span>
+  </div>
+  <div class="sep"></div>
+  <div class="group dots" id="dots" role="group" aria-label="Ink palette"></div>
+  <div class="sep"></div>
+  <div class="group">
+    <button class="btn" id="shuffle" type="button">Shuffle</button>
+    <button class="btn" id="clear" type="button">Clear</button>
+    <button class="btn" id="save" type="button">Save PNG</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var view = document.getElementById('view');
+  var ctx = view.getContext('2d');
+  var ink = document.createElement('canvas');
+  var ictx = ink.getContext('2d');
+
+  var dpr = 1, W = 0, H = 0, CX = 0, CY = 0;
+  var axes = 8;
+  var rot = 0;
+  var frozen = false;
+  var drawing = false;
+  var last = null;
+  var pressTimer = null;
+  var MAX_SEGMENTS = 16000;
+
+  var segments = []; // {x0,y0,x1,y1,c,w} stored in CSS pixels relative to centre
+
+  var PALETTES = [
+    ['#e0355f', '#f2a33c', '#2fb086', '#3f6fd8', '#efe9dc'],
+    ['#ff5c8a', '#ffd166', '#7ce0b8', '#8ab6ff', '#f6f1e6'],
+    ['#c2274d', '#e07b28', '#1d8f6a', '#2b4fa8', '#d9d0bd'],
+    ['#e0355f', '#8a4fd8', '#3cb8d8', '#f2a33c', '#efe9dc'],
+    ['#ff7a4d', '#e8d44d', '#4dd88a', '#4d8ae8', '#f0e2e8']
+  ];
+  var colors = PALETTES[0].slice();
+  var activeColor = 0;
+
+  var dotsEl = document.getElementById('dots');
+  var axesEl = document.getElementById('axes');
+  var axenumEl = document.getElementById('axenum');
+  var frozenTag = document.getElementById('frozenTag');
+  var hintEl = document.getElementById('hint');
+
+  function buildDots() {
+    dotsEl.innerHTML = '';
+    for (var i = 0; i < colors.length; i++) {
+      (function (idx) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dot' + (idx === activeColor ? ' active' : '');
+        b.style.background = colors[idx];
+        b.style.color = colors[idx];
+        b.setAttribute('aria-label', 'ink ' + (idx + 1));
+        b.addEventListener('click', function () { pickColor(idx); });
+        dotsEl.appendChild(b);
+      })(i);
+    }
+  }
+
+  function pickColor(idx) {
+    activeColor = idx;
+    var dots = dotsEl.children;
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('active', i === idx);
+    }
+    if (hintEl) hintEl.style.display = 'none';
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    CX = W / 2;
+    CY = H / 2;
+
+    view.width = Math.round(W * dpr);
+    view.height = Math.round(H * dpr);
+    view.style.width = W + 'px';
+    view.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ink.width = view.width;
+    ink.height = view.height;
+    ictx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ictx.clearRect(0, 0, W, H);
+    redrawInk();
+  }
+
+  function strokeSegment(seg) {
+    var K = axes;
+    var TAU = Math.PI * 2;
+    ictx.lineCap = 'round';
+    ictx.lineJoin = 'round';
+    ictx.strokeStyle = seg.c;
+    ictx.globalCompositeOperation = 'lighter';
+    ictx.shadowColor = seg.c;
+    ictx.shadowBlur = Math.min(6, seg.w * 1.6);
+    ictx.lineWidth = seg.w;
+
+    for (var i = 0; i < K; i++) {
+      var a = (i * TAU) / K;
+      var ca = Math.cos(a), sa = Math.sin(a);
+      var x0 = seg.x0, y0 = seg.y0, x1 = seg.x1, y1 = seg.y1;
+
+      ictx.beginPath();
+      ictx.moveTo(CX + x0 * ca - y0 * sa, CY + x0 * sa + y0 * ca);
+      ictx.lineTo(CX + x1 * ca - y1 * sa, CY + x1 * sa + y1 * ca);
+      ictx.stroke();
+
+      ictx.beginPath();
+      ictx.moveTo(CX + x0 * ca + y0 * sa, CY + x0 * sa - y0 * ca);
+      ictx.lineTo(CX + x1 * ca + y1 * sa, CY + x1 * sa - y1 * ca);
+      ictx.stroke();
+    }
+    ictx.shadowBlur = 0;
+    ictx.globalCompositeOperation = 'source-over';
+  }
+
+  function addSegment(x0, y0, x1, y1) {
+    var seg = {
+      x0: x0 - CX, y0: y0 - CY,
+      x1: x1 - CX, y1: y1 - CY,
+      c: colors[activeColor],
+      w: 2.2 + Math.random() * 2.4
+    };
+    segments.push(seg);
+    if (segments.length > MAX_SEGMENTS) segments.splice(0, segments.length - MAX_SEGMENTS);
+    strokeSegment(seg);
+  }
+
+  function redrawInk() {
+    ictx.clearRect(0, 0, W, H);
+    for (var i = 0; i < segments.length; i++) strokeSegment(segments[i]);
+  }
+
+  function frame() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#0d0b14';
+    ctx.fillRect(0, 0, W, H);
+
+    var g = ctx.createRadialGradient(CX, CY, Math.min(W, H) * 0.1, CX, CY, Math.max(W, H) * 0.75);
+    g.addColorStop(0, 'rgba(63, 111, 216, 0.05)');
+    g.addColorStop(0.55, 'rgba(224, 53, 95, 0.02)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    if (!frozen) rot += 0.0026; // ~0.15 degrees per frame
+
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(rot);
+    ctx.drawImage(ink, -CX, -CY, W, H);
+    ctx.restore();
+
+    requestAnimationFrame(frame);
+  }
+
+  // ---- pointer interaction ----
+
+  function evPos(e) {
+    var r = view.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function startFreezeWatch() {
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () {
+      frozen = true;
+      frozenTag.classList.add('on');
+    }, 380);
+  }
+
+  function endFreezeWatch() {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    if (frozen) {
+      frozen = false;
+      frozenTag.classList.remove('on');
+    }
+  }
+
+  view.addEventListener('pointerdown', function (e) {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    view.setPointerCapture && view.setPointerCapture(e.pointerId);
+    drawing = true;
+    last = evPos(e);
+    startFreezeWatch();
+    addSegment(last.x, last.y, last.x + 0.01, last.y + 0.01);
+    if (hintEl) hintEl.style.display = 'none';
+  });
+
+  view.addEventListener('pointermove', function (e) {
+    if (!drawing) return;
+    e.preventDefault();
+    var p = evPos(e);
+    var dx = p.x - last.x, dy = p.y - last.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1.5) return;
+    addSegment(last.x, last.y, p.x, p.y);
+    last = p;
+  });
+
+  function endStroke() {
+    drawing = false;
+    last = null;
+    endFreezeWatch();
+  }
+  view.addEventListener('pointerup', endStroke);
+  view.addEventListener('pointercancel', endStroke);
+
+  // ---- toolbar ----
+
+  axesEl.addEventListener('input', function () {
+    axes = parseInt(axesEl.value, 10);
+    axenumEl.textContent = axes;
+  });
+
+  document.getElementById('shuffle').addEventListener('click', function () {
+    var baseHue = Math.random() * 360;
+    for (var i = 0; i < 5; i++) {
+      if (i === 4) {
+        colors[i] = '#efe9dc';
+      } else {
+        var h = (baseHue + i * (60 + Math.random() * 45)) % 360;
+        var s = 68 + Math.random() * 22;
+        var l = 48 + Math.random() * 14;
+        colors[i] = hslToHex(h, s, l);
+      }
+    }
+    buildDots();
+  });
+
+  document.getElementById('clear').addEventListener('click', function () {
+    segments = [];
+    ictx.clearRect(0, 0, W, H);
+  });
+
+  document.getElementById('save').addEventListener('click', function () {
+    var out = document.createElement('canvas');
+    out.width = view.width;
+    out.height = view.height;
+    var octx = out.getContext('2d');
+    octx.drawImage(view, 0, 0);
+    var a = document.createElement('a');
+    a.download = 'kaleida.png';
+    a.href = out.toDataURL('image/png');
+    a.click();
+  });
+
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    var k = function (n) { return (n + h / 30) % 12; };
+    var f = function (n) {
+      return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    };
+    var to = function (v) {
+      var x = Math.round(v * 255).toString(16);
+      return x.length < 2 ? '0' + x : x;
+    };
+    return '#' + to(f(0)) + to(f(8)) + to(f(4));
+  }
+
+  window.addEventListener('resize', resize);
+
+  buildDots();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

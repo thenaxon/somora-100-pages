@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spy Rotary — Field Cipher Wheel MK II</title>
+<style>
+:root{
+  --bakelite:#2e2620;
+  --bakelite-2:#332a21;
+  --bakelite-3:#241d15;
+  --ink:#241d15;
+  --brass:#c8a04b;
+  --brass-hi:#e6c87e;
+  --brass-lo:#8f6d2c;
+  --paper:#e8dfc9;
+  --stamp:#a8322d;
+  --sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:"Courier New",Courier,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  font-family:var(--sans);
+  color:var(--paper);
+  background:
+    radial-gradient(130% 95% at 50% -10%, #3d332700 0%, #00000055 100%),
+    radial-gradient(120% 90% at 50% 0%, #3a3128 0%, var(--bakelite) 48%, #211b14 100%) fixed;
+}
+body::after{
+  content:"";
+  position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>");
+}
+main{max-width:1120px;margin:0 auto;padding:14px clamp(10px,3vw,26px) 40px;position:relative;z-index:1}
+
+/* ---------- header ---------- */
+header{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:18px 4px 6px;border-bottom:1px solid #4a3b27;margin-bottom:18px;position:relative;
+}
+h1{
+  margin:0;font-size:clamp(1.5rem,4.6vw,2.5rem);font-weight:800;
+  letter-spacing:.22em;color:var(--paper);text-shadow:0 2px 0 #00000088,0 0 24px #c8a04b22;
+}
+h1 .thin{color:var(--brass);font-weight:300}
+.sub{margin:.45em 0 0;font-size:10.5px;letter-spacing:.28em;color:#a08a5e}
+.redact{display:inline-block;height:11px;width:64px;background:#17120d;border-radius:2px;vertical-align:2px;margin-left:10px;box-shadow:inset 0 1px 0 #ffffff10}
+.stamp{
+  flex:0 0 auto;text-align:center;font-weight:800;font-size:clamp(13px,2.4vw,17px);
+  letter-spacing:.24em;line-height:1.25;color:var(--stamp);
+  border:3px double var(--stamp);border-radius:4px;padding:8px 14px 7px;
+  transform:rotate(-7deg);opacity:.9;
+  text-shadow:0 0 1px var(--stamp);
+  -webkit-mask-image:radial-gradient(circle at 30% 20%,#0000 0 1.5px,#000 2px),radial-gradient(circle at 70% 65%,#0000 0 1px,#000 1.6px);
+  -webkit-mask-composite:source-over;mask-image:radial-gradient(circle at 30% 20%,#0000 0 1.5px,#000 2px),radial-gradient(circle at 70% 65%,#0000 0 1px,#000 1.6px);
+}
+
+/* ---------- dial ---------- */
+.dial-wrap{
+  display:flex;flex-direction:column;align-items:center;gap:13px;position:relative;
+  padding:20px 16px 16px;border:1px solid #4a3b27;border-radius:12px;
+  background:linear-gradient(#342b22,#28211a 70%,#221c15);
+  box-shadow:inset 0 1px 0 #ffffff10,inset 0 -18px 40px #00000044,0 14px 34px #00000077;
+}
+.dial-wrap::before{
+  content:"TYPE X-12 · ROTARY";position:absolute;top:8px;left:14px;
+  font-size:8.5px;letter-spacing:.3em;color:#7c6a48;
+}
+#dial{width:min(80vw,400px);height:auto;aspect-ratio:1/1;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#dial text{font-family:var(--mono);font-weight:700}
+.letter{fill:var(--paper);cursor:pointer}
+.letter.inn{fill:#d9b866}
+.letter.hl{fill:#d8564c;filter:drop-shadow(0 0 3px #a8322d)}
+#outerG,#innerG{transform-box:view-box;transform-origin:200px 200px;transition:transform .22s cubic-bezier(.34,1.5,.64,1)}
+#outerG.notr,#innerG.notr{transition:none}
+#hubG{pointer-events:none}
+.hud{
+  position:absolute;top:12px;left:50%;transform:translate(-50%,-8px) scale(.92);
+  opacity:0;transition:.18s ease;pointer-events:none;z-index:5;
+  background:linear-gradient(#3a2f24,#1c1610);border:1px solid var(--brass);border-radius:8px;
+  padding:6px 20px 8px;text-align:center;box-shadow:0 8px 22px #000b,inset 0 1px 0 #ffffff14;
+}
+.hud.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.hud b{display:block;font:26px/1.15 var(--mono);color:var(--brass-hi);letter-spacing:.12em}
+.hud i{font-style:normal;font-size:9px;letter-spacing:.3em;color:#a08a5e}
+
+.dial-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+.key-plate{
+  position:relative;min-width:132px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(#241d15,#171208);border:2px solid var(--brass-lo);border-radius:6px;
+  padding:9px 18px 10px;box-shadow:inset 0 0 14px #000c,0 3px 0 #0008;
+}
+.key-plate .hint{position:absolute;top:-8px;left:50%;transform:translateX(-50%);font-size:7.5px;letter-spacing:.3em;color:#8f7a52;background:var(--bakelite-2);padding:0 6px;border-radius:3px}
+.key-plate b{font:22px/1 var(--mono);color:var(--brass-hi);letter-spacing:.14em;display:block}
+.key-plate.pulse{animation:kpulse .35s ease}
+@keyframes kpulse{0%{transform:scale(1)}40%{transform:scale(1.07);border-color:var(--brass-hi)}100%{transform:scale(1)}}
+
+.btn{
+  background:linear-gradient(#3f352a,#2a221b);border:1px solid var(--brass-lo);color:var(--paper);
+  padding:9px 13px;border-radius:4px;cursor:pointer;
+  font:600 11px/1 var(--sans);letter-spacing:.14em;
+  box-shadow:0 2px 0 #00000099,inset 0 1px 0 #ffffff14;transition:border-color .15s,color .15s,transform .05s;
+}
+.btn:hover{border-color:var(--brass-hi);color:var(--brass-hi)}
+.btn:active{transform:translateY(1px)}
+.btn.sq{padding:9px 14px;font-size:13px;letter-spacing:0}
+.btn.on{background:linear-gradient(#e6c87e,#c8a04b 60%,#a8823a);color:#1c1712;border-color:#e6c87e;text-shadow:none}
+.mode-switch{display:flex;border:1px solid var(--brass-lo);border-radius:4px;overflow:hidden}
+.mode-switch .btn{border:none;border-radius:0;box-shadow:none}
+.tool-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+.hint-line{font-size:10px;letter-spacing:.16em;color:#9b8a67;text-align:center;max-width:520px;line-height:1.9}
+
+/* ---------- panes ---------- */
+.panes{display:grid;gap:16px;margin-top:18px}
+@media(min-width:880px){.panes{grid-template-columns:1fr 1fr}}
+.pane{
+  background:linear-gradient(#332a21,#2a231c);border:1px solid #4a3b27;border-radius:8px;padding:12px;
+  box-shadow:inset 0 1px 0 #ffffff0e,0 8px 22px #00000055;position:relative;
+}
+.pane::before,.pane::after{
+  content:"";position:absolute;top:-7px;width:64px;height:16px;
+  background:#d8c9a066;border:1px solid #b7a2702e;transform:rotate(-2deg);border-radius:1px;
+}
+.pane::before{left:22px}
+.pane::after{right:26px;transform:rotate(2.4deg)}
+.pane-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 3px 9px;gap:8px}
+.pane-head label,.pane-head span.lbl{font:700 10px var(--sans);letter-spacing:.22em;color:var(--brass)}
+.pane-head .note{font:10px var(--mono);letter-spacing:.14em;color:#8a764f}
+textarea,.cipher{
+  width:100%;min-height:172px;max-height:250px;overflow:auto;display:block;
+  background-color:var(--paper);
+  background-image:
+    radial-gradient(ellipse at 85% 8%, rgba(140,110,50,.16), transparent 46%),
+    radial-gradient(ellipse at 8% 92%, rgba(140,110,50,.13), transparent 40%),
+    repeating-linear-gradient(to bottom, transparent 0 25px, rgba(101,84,52,.17) 25px 26px);
+  border:1px solid #b7a98a;border-radius:3px;padding:11px 14px;
+  font:15px/26px var(--mono);color:var(--ink);white-space:pre-wrap;word-break:break-word;
+  box-shadow:inset 0 0 22px #6b562833;outline:none;resize:vertical;
+}
+textarea::placeholder{color:#8a7a55}
+.cipher{font-weight:700;letter-spacing:.05em;color:#1c1712;min-height:172px}
+
+/* ---------- ticker slot ---------- */
+.slot-lip{
+  height:13px;margin-top:12px;border-radius:5px 5px 0 0;position:relative;
+  background:linear-gradient(#e6c87e,#c8a04b 45%,#8a672a);border:1px solid #6b4f1d;
+  box-shadow:0 4px 8px #000000aa,inset 0 1px 0 #fff5;
+}
+.slot-lip::after{
+  content:"";position:absolute;left:9%;right:9%;top:4px;height:5px;border-radius:3px;
+  background:#100c07;box-shadow:inset 0 2px 4px #000,0 1px 0 #ffffff33;
+}
+.slot{
+  position:relative;height:114px;overflow:hidden;background:var(--bakelite-3);
+  border:1px solid #4a3b27;border-top:none;border-radius:0 0 6px 6px;
+  box-shadow:inset 0 10px 18px #00000088;
+}
+.tape{
+  position:absolute;left:0;right:0;top:0;min-height:100%;padding:8px 20px;
+  font:13px/22px var(--mono);color:var(--ink);white-space:pre-wrap;word-break:break-word;
+  background-color:var(--paper);
+  background-image:
+    radial-gradient(circle at 7px 11px, #2a231c 1.5px, transparent 2.3px),
+    radial-gradient(circle at calc(100% - 7px) 11px, #2a231c 1.5px, transparent 2.3px);
+  background-size:100% 22px;
+  transition:transform .14s ease-out;
+}
+.tc{animation:pop .13s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:none}}
+
+/* ---------- frequency panel ---------- */
+.panel{
+  margin-top:18px;background:linear-gradient(#332a21,#2a231c);border:1px solid #4a3b27;border-radius:8px;
+  padding:14px 16px 12px;box-shadow:inset 0 1px 0 #ffffff0e,0 8px 22px #00000055;
+}
+.panel.hidden{display:none}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.panel-head h3{margin:0;font:800 12px var(--sans);letter-spacing:.26em;color:var(--brass)}
+.legend{display:flex;align-items:center;gap:8px;font-size:9.5px;letter-spacing:.14em;color:#9b8a67}
+.lb{display:inline-block;width:12px;height:8px;border-radius:2px}
+.l1{background:linear-gradient(#c05a52,var(--stamp))}
+.l2{background:repeating-linear-gradient(45deg,#8f6d2c88 0 3px,#c8a04b55 3px 6px);border:1px solid #8f6d2c88}
+.chart{display:flex;gap:3px;height:158px;padding:4px 2px 0;align-items:stretch}
+.col{flex:1;position:relative;border-bottom:1px solid #5a4a30;min-width:0}
+.col .lt{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font:10px var(--mono);color:#a08a5e}
+.bar{position:absolute;bottom:0;left:14%;right:14%;border-radius:2px 2px 0 0;transition:height .3s ease}
+.bar.base{left:26%;right:26%;background:repeating-linear-gradient(45deg,#8f6d2c66 0 3px,#c8a04b3a 3px 6px);border:1px solid #8f6d2c44;border-bottom:none}
+.bar.live{background:linear-gradient(#c05a52,var(--stamp));box-shadow:0 0 8px #a8322d55}
+.chart-empty{position:absolute;inset:auto 0 40%;text-align:center;font:11px var(--mono);letter-spacing:.24em;color:#8a764f}
+.crack-wrap{display:grid;gap:8px;margin-top:24px}
+.cand{
+  display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;
+  background:#241d15;border:1px solid #4a3b27;border-radius:4px;color:var(--paper);
+  padding:8px 12px;font:600 11px var(--sans);letter-spacing:.1em;transition:border-color .15s;
+}
+.cand:hover{border-color:var(--brass)}
+.cand .cs{font-family:var(--mono);color:var(--brass-hi);min-width:118px;letter-spacing:.08em}
+.cand .cbar{flex:1;height:6px;background:#171208;border-radius:3px;overflow:hidden}
+.cand .cbar i{display:block;height:100%;background:linear-gradient(90deg,var(--brass-lo),var(--brass-hi));border-radius:3px}
+.cand .cm{font-family:var(--mono);color:#a08a5e;min-width:40px;text-align:right}
+.hint2{font:11px var(--mono);letter-spacing:.2em;color:#8a764f;padding:6px 2px}
+
+footer{margin-top:26px;text-align:center;font-size:9.5px;letter-spacing:.3em;color:#7c6a48;border-top:1px solid #3d3223;padding-top:14px}
+
+/* ---------- toast + modal ---------- */
+#msg{
+  position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);opacity:0;transition:.25s;z-index:70;
+  background:linear-gradient(#e6c87e,#c8a04b);color:#1c1712;font:700 11px var(--sans);letter-spacing:.18em;
+  padding:10px 18px;border-radius:4px;box-shadow:0 8px 24px #000b;pointer-events:none;
+}
+#msg.show{opacity:1;transform:translate(-50%,0)}
+.modal{position:fixed;inset:0;background:#000000b8;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal.hidden{display:none}
+.modal-card{
+  background:var(--paper);color:var(--ink);border-radius:6px;width:min(92vw,480px);padding:18px;
+  box-shadow:0 20px 60px #000;position:relative;border:1px solid #b7a98a;
+}
+.modal-card h4{margin:0 0 4px;font:800 12px var(--sans);letter-spacing:.24em}
+.modal-card p{margin:0 0 12px;font:11px var(--mono);color:#5d4f33}
+.modal-card textarea{min-height:130px;font-size:13px;line-height:20px;background-image:none}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+.modal-actions .btn{background:linear-gradient(#4a4033,#332b22)}
+
+@media(max-width:700px){
+  .stamp{padding:6px 10px;letter-spacing:.16em}
+  .sub{letter-spacing:.18em}
+  .slot{height:96px}
+  textarea,.cipher{min-height:140px}
+  .chart{height:120px}
+  .cand .cs{min-width:96px}
+}
+:focus-visible{outline:2px solid var(--brass-hi);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){
+  .tc{animation:none}
+  #outerG,#innerG,.tape,.hud,.bar{transition:none}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>SPY<span class="thin">ROTARY</span><span class="redact" aria-hidden="true"></span></h1>
+      <p class="sub">FIELD CIPHER WHEEL · MK II · SER. N° 75-0412 · SECTION X-12</p>
+    </div>
+    <div class="stamp" aria-hidden="true">TOP<br>SECRET</div>
+  </header>
+
+  <section class="dial-wrap">
+    <div class="hud" id="hud" aria-hidden="true"><b id="hudVal">SHIFT +03</b><i>WHEEL OFFSET</i></div>
+    <svg id="dial" viewBox="0 0 400 400" role="img" aria-label="Two-ring cipher wheel. Drag a ring or click a letter to set the Caesar shift.">
+      <defs>
+        <linearGradient id="brassV" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e9cd84"/><stop offset=".45" stop-color="#c8a04b"/><stop offset="1" stop-color="#8a672a"/>
+        </linearGradient>
+        <radialGradient id="hubG2" cx=".42" cy=".38" r=".8">
+          <stop offset="0" stop-color="#463a2c"/><stop offset=".7" stop-color="#2b241b"/><stop offset="1" stop-color="#1c1610"/>
+        </radialGradient>
+      </defs>
+      <circle cx="200" cy="200" r="196" data-ring="o" fill="#211b14" stroke="url(#brassV)" stroke-width="2.5"/>
+      <circle cx="200" cy="200" r="171" data-ring="o" fill="none" stroke="#1f1913" stroke-width="48"/>
+      <g id="outerG"></g>
+      <circle cx="200" cy="200" r="143" fill="none" stroke="url(#brassV)" stroke-width="2" style="pointer-events:none"/>
+      <circle cx="200" cy="200" r="120" data-ring="i" fill="none" stroke="#372d21" stroke-width="40"/>
+      <g id="innerG"></g>
+      <circle cx="200" cy="200" r="98.5" fill="none" stroke="url(#brassV)" stroke-width="1.6"/>
+      <g id="hubG">
+        <circle cx="200" cy="200" r="97" fill="url(#hubG2)" stroke="#5a4a30" stroke-width="1"/>
+        <text x="200" y="152" text-anchor="middle" font-size="9" fill="#a08a5e" letter-spacing="3">ALIGNMENT</text>
+        <text id="wA" x="200" y="182" text-anchor="middle" font-size="21" fill="#e8dfc9">A</text>
+        <text x="200" y="200" text-anchor="middle" font-size="15" fill="#c8a04b">&#8594;</text>
+        <text id="wB" x="200" y="222" text-anchor="middle" font-size="21" fill="#d8564c">D</text>
+        <text x="200" y="258" text-anchor="middle" font-size="8" fill="#7c6a48" letter-spacing="2">MK II</text>
+      </g>
+      <circle cx="200" cy="200" r="97" fill="#00000000"/>
+      <g id="screws" style="pointer-events:none"></g>
+      <path d="M200 40 L188 16 L212 16 Z" style="pointer-events:none" fill="#a8322d" stroke="#e8dfc9" stroke-width="1.2" stroke-linejoin="round"/>
+    </svg>
+    <div class="dial-controls">
+      <button class="btn sq" id="btnMinus" aria-label="Decrease shift">&#9664;</button>
+      <div class="key-plate" id="keyPlate" role="button" tabindex="0" aria-label="Hold to reveal shift value">
+        <span class="hint">HOLD</span><b id="keyTxt">A &#8594; D</b>
+      </div>
+      <button class="btn sq" id="btnPlus" aria-label="Increase shift">&#9654;</button>
+    </div>
+    <div class="tool-row">
+      <button class="btn" id="btnFreq" aria-pressed="false">FREQUENCY</button>
+      <button class="btn" id="btnPaste">PASTE INTERCEPT</button>
+      <button class="btn" id="btnReset">RESET</button>
+      <div class="mode-switch" role="group" aria-label="Operation mode">
+        <button class="btn on" data-mode="enc">ENCODE</button>
+        <button class="btn" data-mode="dec">DECODE</button>
+      </div>
+      <button class="btn" id="btnSnd" aria-pressed="true">SND ON</button>
+    </div>
+    <p class="hint-line">DRAG EITHER RING · CLICK A LETTER TO ALIGN IT UNDER THE RED INDEX · HOLD THE BRASS PLATE FOR THE SHIFT VALUE</p>
+  </section>
+
+  <section class="panes">
+    <div class="pane">
+      <div class="pane-head">
+        <label id="labelIn" for="plain">PLAINTEXT INPUT</label>
+        <span class="note">OP-01</span>
+      </div>
+      <textarea id="plain" spellcheck="false" placeholder="TYPE MESSAGE&#8230;">ENEMY CONVOY MOVES AT DAWN BRING THE MAPS TO THE FERRY</textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-head">
+        <span class="lbl" id="labelOut">CIPHER OUTPUT</span>
+        <span class="note">TT-75 · LIVE</span>
+      </div>
+      <div class="cipher" id="cipher" aria-live="polite"></div>
+      <div class="slot-lip" aria-hidden="true"></div>
+      <div class="slot" id="slot"><div class="tape" id="tape"></div></div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="freqPanel">
+    <div class="panel-head">
+      <h3>SIGNAL FREQUENCY</h3>
+      <span class="legend"><i class="lb l1"></i>INTERCEPT&nbsp;&nbsp;<i class="lb l2"></i>ENGLISH BASELINE</span>
+      <button class="btn" id="btnCrack">RUN CRACKER</button>
+    </div>
+    <div class="chart" id="chart"></div>
+    <div class="crack-wrap" id="crackOut"></div>
+  </section>
+
+  <footer>FORM 75-B · ROTARY SECTION · IF FOUND, RETURN BY COURIER · DESTROY AFTER READING</footer>
+</main>
+
+<div id="msg" role="status"></div>
+<div class="modal hidden" id="pasteModal">
+  <div class="modal-card">
+    <h4>PASTE INTERCEPT</h4>
+    <p>Clipboard unavailable from file:// — paste the intercept below and load it into the wheel.</p>
+    <textarea id="modalTa" spellcheck="false" placeholder="PASTE CIPHERTEXT&#8230;"></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">CANCEL</button>
+      <button class="btn on" id="modalLoad">LOAD</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var ALPH="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+var ENG=[8.167,1.492,2.782,4.253,12.702,2.228,2.015,6.094,6.966,0.153,0.772,4.025,2.406,6.749,7.507,1.929,0.095,5.987,6.327,9.056,2.758,0.978,2.360,0.150,1.974,0.074];
+var STEP=360/26, NS="http://www.w3.org/2000/svg";
+function $(id){return document.getElementById(id);}
+var svg=$("dial"), outerG=$("outerG"), innerG=$("innerG"), screws=$("screws");
+var inEl=$("plain"), outEl=$("cipher"), tape=$("tape"), slot=$("slot");
+var hud=$("hud"), hudVal=$("hudVal"), keyTxt=$("keyTxt"), keyPlate=$("keyPlate");
+var wA=$("wA"), wB=$("wB"), msgEl=$("msg");
+var chart=$("chart"), crackOut=$("crackOut"), freqPanel=$("freqPanel");
+
+var outerDeg=0, innerDeg=-3*STEP, shift=3;
+var mode="enc", soundOn=true, hudLock=false, dragging=false;
+var tapeText="", streamJob=null, hudTimer=null, msgTimer=null, lastSnd=0;
+
+/* ---------- audio ---------- */
+var ac=null;
+function acx(){
+  try{
+    if(!ac){var C=window.AudioContext||window.webkitAudioContext; if(!C)return null; ac=new C();}
+    if(ac.state==="suspended")ac.resume();
+    return ac;
+  }catch(e){return null;}
+}
+function click(kind){
+  if(!soundOn)return;
+  var c=acx(); if(!c)return;
+  var now=performance.now(); if(now-lastSnd<28)return; lastSnd=now;
+  var tick=kind==="tick";
+  var dur=tick?0.05:0.028;
+  var b=c.createBuffer(1,Math.floor(c.sampleRate*dur),c.sampleRate);
+  var d=b.getChannelData(0);
+  for(var i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,tick?3:7);
+  var s=c.createBufferSource(); s.buffer=b;
+  var f=c.createBiquadFilter(); f.type="bandpass"; f.frequency.value=tick?2700:1700; f.Q.value=tick?2.4:1.3;
+  var g=c.createGain(); g.gain.value=tick?0.5:0.2;
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+  if(tick){
+    var t=c.currentTime;
+    var o=c.createOscillator(); o.type="triangle";
+    o.frequency.setValueAtTime(1850,t); o.frequency.exponentialRampToValueAtTime(820,t+0.05);
+    var g2=c.createGain(); g2.gain.setValueAtTime(0.11,t); g2.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+    o.connect(g2); g2.connect(c.destination); o.start(t); o.stop(t+0.09);
+  }
+}
+
+/* ---------- build dial ---------- */
+function makeText(t){var e=document.createElementNS(NS,"text");for(var k in t)e.setAttribute(k,t[k]);return e;}
+function buildRing(g,ring,r,fs,cls){
+  for(var i=0;i<26;i++){
+    var t=makeText({x:200,y:200-r,"text-anchor":"middle","dominant-baseline":"central",
+      "font-size":fs,transform:"rotate("+(i*STEP)+" 200 200)","data-ring":ring,"data-i":i,"class":"letter "+cls});
+    t.textContent=ALPH[i]; g.appendChild(t);
+  }
+}
+buildRing(outerG,"o",171,17,"out");
+buildRing(innerG,"i",120,15,"inn");
+(function(){
+  for(var i=0;i<26;i++){
+    var l=document.createElementNS(NS,"line");
+    l.setAttribute("x1",200);l.setAttribute("y1",7);l.setAttribute("x2",200);l.setAttribute("y2",15);
+    l.setAttribute("stroke","#c8a04b");l.setAttribute("stroke-width",i%5===0?2:0.8);
+    l.setAttribute("opacity",i%5===0?0.9:0.45);
+    l.setAttribute("transform","rotate("+(i*STEP)+" 200 200)");
+    outerG.appendChild(l);
+  }
+  [45,135,225,315].forEach(function(a){
+    var gr=document.createElementNS(NS,"g");
+    gr.setAttribute("transform","rotate("+a+" 200 200)");
+    var c=document.createElementNS(NS,"circle");
+    c.setAttribute("cx",200);c.setAttribute("cy",14);c.setAttribute("r",4.6);
+    c.setAttribute("fill","url(#brassV)");c.setAttribute("stroke","#6b4f1d");c.setAttribute("stroke-width",0.8);
+    var s=document.createElementNS(NS,"line");
+    s.setAttribute("x1",196.5);s.setAttribute("y1",14);s.setAttribute("x2",203.5);s.setAttribute("y2",14);
+    s.setAttribute("stroke","#4a3416");s.setAttribute("stroke-width",1.3);
+    gr.appendChild(c);gr.appendChild(s);screws.appendChild(gr);
+  });
+})();
+
+/* ---------- state helpers ---------- */
+function mod26(n){return ((n%26)+26)%26;}
+function render(){
+  outerG.style.transform="rotate("+outerDeg+"deg)";
+  innerG.style.transform="rotate("+innerDeg+"deg)";
+  shift=mod26(Math.round((outerDeg-innerDeg)/STEP));
+  var L=ALPH[shift];
+  keyTxt.textContent=mode==="enc"?("A \u2192 "+L):(L+" \u2192 A");
+  hudVal.textContent="SHIFT +"+("0"+shift).slice(-2);
+  var oT=mod26(Math.round(outerDeg/STEP)), iT=mod26(Math.round(innerDeg/STEP));
+  wA.textContent=ALPH[oT];
+  wB.textContent=ALPH[iT];
+  var innerLetters=innerG.querySelectorAll(".letter");
+  for(var i=0;i<innerLetters.length;i++)innerLetters[i].classList.toggle("hl",i===iT);
+}
+function mapText(t,s){
+  return t.replace(/[A-Za-z]/g,function(c){
+    var up=c===c.toUpperCase();
+    var n=ALPH[mod26(ALPH.indexOf(c.toUpperCase())+s)];
+    return up?n:n.toLowerCase();
+  });
+}
+function update(fast){
+  var src=inEl.value;
+  outEl.textContent=mapText(src,mode==="enc"?shift:-shift);
+  renderFreq();
+  stream(outEl.textContent,!!fast);
+}
+function showHud(on){hud.classList.toggle("on",!!on);}
+function flashHud(){
+  showHud(true);
+  clearTimeout(hudTimer);
+  if(!hudLock&&!dragging)hudTimer=setTimeout(function(){showHud(false);},1300);
+}
+function pulseKey(){keyPlate.classList.remove("pulse");void keyPlate.offsetWidth;keyPlate.classList.add("pulse");}
+function msg(t){
+  msgEl.textContent=t;msgEl.classList.add("show");
+  clearTimeout(msgTimer);msgTimer=setTimeout(function(){msgEl.classList.remove("show");},1800);
+}
+function setShift(s){
+  outerDeg=Math.round(outerDeg/STEP)*STEP;
+  shift=mod26(s);
+  innerDeg=outerDeg-shift*STEP;
+  render();update(true);click("tick");flashHud();pulseKey();
+}
+
+/* ---------- ticker tape ---------- */
+function scrollTape(){
+  var ty=Math.min(0,slot.clientHeight-tape.scrollHeight-6);
+  tape.style.transform="translateY("+ty+"px)";
+}
+function stream(text,fast){
+  clearTimeout(streamJob);
+  if(!text){tape.innerHTML="";tapeText="";return;}
+  if(tapeText&&text.indexOf(tapeText)===0){print(text.slice(tapeText.length),fast?14:34,fast?3:1);return;}
+  tape.innerHTML="";tapeText="";print(text,12,4);
+}
+function print(chars,per,batch){
+  if(!chars.length)return;
+  var i=0;
+  if(chars.length>800)batch=chars.length;
+  function step(){
+    var s=chars.slice(i,i+batch),frag=document.createDocumentFragment();
+    for(var j=0;j<s.length;j++){
+      var sp=document.createElement("span");sp.className="tc";sp.textContent=s[j];frag.appendChild(sp);
+    }
+    tape.appendChild(frag);tapeText+=s;i+=s.length;scrollTape();
+    if(!dragging&&soundOn&&s.replace(/\s/g,"").length)click("key");
+    if(i<chars.length)streamJob=setTimeout(step,per);
+  }
+  step();
+}
+
+/* ---------- frequency ---------- */
+var cols=[],liveBars=[],baseBars=[];
+(function(){
+  for(var k=0;k<26;k++){
+    var col=document.createElement("div");col.className="col";
+    var b1=document.createElement("div");b1.className="bar base";
+    var b2=document.createElement("div");b2.className="bar live";
+    var lt=document.createElement("span");lt.className="lt";lt.textContent=ALPH[k];
+    col.appendChild(b1);col.appendChild(b2);col.appendChild(lt);chart.appendChild(col);
+    cols.push(col);liveBars.push(b2);baseBars.push(b1);
+  }
+  var e=document.createElement("div");e.className="chart-empty";e.id="chartEmpty";e.textContent="NO INTERCEPT";
+  chart.style.position="relative";chart.appendChild(e);
+})();
+function counts(t){
+  var c=new Array(26).fill(0),n=0,u=t.toUpperCase();
+  for(var i=0;i<u.length;i++){var k=ALPH.indexOf(u[i]);if(k>=0){c[k]++;n++;}}
+  return {c:c,n:n};
+}
+function cipherSide(){return mode==="enc"?outEl.textContent:inEl.value;}
+function renderFreq(){
+  var r=counts(cipherSide()),mx=13;
+  for(var k=0;k<26;k++){var p=r.n?r.c[k]/r.n*100:0;if(p>mx)mx=p;}
+  for(var j=0;j<26;j++){
+    liveBars[j].style.height=(r.n?(r.c[j]/r.n*100)/mx*100:0)+"%";
+    baseBars[j].style.height=ENG[j]/mx*100+"%";
+  }
+  document.getElementById("chartEmpty").style.display=r.n?"none":"block";
+}
+function cosine(a,b){
+  var d=0,na=0,nb=0;
+  for(var i=0;i<26;i++){d+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i];}
+  return (na&&nb)?d/Math.sqrt(na*nb):0;
+}
+function runCrack(){
+  var r=counts(cipherSide());
+  crackOut.innerHTML="";
+  if(r.n<12){
+    var h=document.createElement("div");h.className="hint2";h.textContent="NEED \u2265 12 LETTERS OF INTERCEPT TO CRACK";
+    crackOut.appendChild(h);return;
+  }
+  var rows=[];
+  for(var d=0;d<26;d++){
+    var dec=new Array(26).fill(0);
+    for(var i=0;i<26;i++)dec[mod26(i-d)]=r.c[i];
+    rows.push({d:d,s:cosine(dec,ENG)});
+  }
+  rows.sort(function(a,b){return b.s-a.s;});
+  rows.slice(0,5).forEach(function(row){
+    var pct=Math.round(row.s*100);
+    var btn=document.createElement("button");btn.className="cand";
+    btn.innerHTML='<span class="cs">SHIFT +'+("0"+row.d).slice(-2)+" \u00b7 "+ALPH[row.d]+
+      '</span><span class="cbar"><i style="width:'+pct+'%"></i></span><span class="cm">'+pct+'%</span>';
+    btn.addEventListener("click",function(){
+      setShift(row.d);
+      msg("CRACKER APPLIED SHIFT +"+("0"+row.d).slice(-2));
+    });
+    crackOut.appendChild(btn);
+  });
+}
+
+/* ---------- drag / click ---------- */
+function ang(e){
+  var r=svg.getBoundingClientRect();
+  var x=(e.clientX-r.left)/r.width*400-200;
+  var y=(e.clientY-r.top)/r.height*400-200;
+  return Math.atan2(x,-y)*180/Math.PI;
+}
+var drag=null;
+svg.addEventListener("pointerdown",function(e){
+  var el=e.target.closest?e.target.closest("[data-ring]"):null;
+  if(!el)return;
+  e.preventDefault();acx();
+  dragging=true;
+  try{svg.setPointerCapture(e.pointerId);}catch(err){}
+  drag={ring:el.getAttribute("data-ring"),a0:ang(e),
+    r0:el.getAttribute("data-ring")==="o"?outerDeg:innerDeg,
+    x0:e.clientX,y0:e.clientY,moved:0,tgt:e.target};
+  outerG.classList.add("notr");innerG.classList.add("notr");
+  showHud(true);
+});
+svg.addEventListener("pointermove",function(e){
+  if(!drag)return;
+  drag.moved=Math.max(drag.moved,Math.abs(e.clientX-drag.x0)+Math.abs(e.clientY-drag.y0));
+  var d=drag.r0+(ang(e)-drag.a0);
+  var snap=Math.round(d/STEP)*STEP;
+  var cur=drag.ring==="o"?outerDeg:innerDeg;
+  if(snap!==cur){
+    if(drag.ring==="o")outerDeg=snap;else innerDeg=snap;
+    click("tick");render();update(false);
+  }
+});
+function endDrag(e){
+  if(!drag)return;
+  outerG.classList.remove("notr");innerG.classList.remove("notr");
+  if(drag.moved<6&&drag.tgt.classList&&drag.tgt.classList.contains("letter")){
+    var i=+drag.tgt.getAttribute("data-i");
+    if(drag.tgt.getAttribute("data-ring")==="i")innerDeg=-i*STEP;
+    else innerDeg=outerDeg+i*STEP;
+    outerDeg=Math.round(outerDeg/STEP)*STEP;
+    click("tick");render();update(true);pulseKey();
+  }
+  if(!hudLock)showHud(false);
+  drag=null;dragging=false;
+}
+svg.addEventListener("pointerup",endDrag);
+svg.addEventListener("pointercancel",endDrag);
+
+/* ---------- controls ---------- */
+$("btnMinus").addEventListener("click",function(){setShift(shift-1);});
+$("btnPlus").addEventListener("click",function(){setShift(shift+1);});
+$("btnReset").addEventListener("click",function(){setShift(0);msg("WHEEL RESET TO ZERO");});
+keyPlate.addEventListener("pointerdown",function(){hudLock=true;acx();showHud(true);});
+["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+  keyPlate.addEventListener(ev,function(){hudLock=false;if(!dragging)showHud(false);});
+});
+keyPlate.addEventListener("keydown",function(e){
+  if(e.key==="Enter"||e.key===" "){e.preventDefault();hudLock=true;showHud(true);
+    setTimeout(function(){hudLock=false;if(!dragging)showHud(false);},1200);}
+});
+$("btnFreq").addEventListener("click",function(){
+  var open=freqPanel.classList.toggle("hidden")===false;
+  this.classList.toggle("on",open);
+  this.setAttribute("aria-pressed",open?"true":"false");
+  if(open)renderFreq();
+});
+$("btnCrack").addEventListener("click",runCrack);
+$("btnSnd").addEventListener("click",function(){
+  soundOn=!soundOn;
+  this.textContent=soundOn?"SND ON":"SND OFF";
+  this.classList.toggle("on",soundOn);
+  this.setAttribute("aria-pressed",soundOn?"true":"false");
+  if(soundOn)click("tick");
+});
+Array.prototype.forEach.call(document.querySelectorAll(".mode-switch .btn"),function(b){
+  b.addEventListener("click",function(){
+    mode=b.getAttribute("data-mode");
+    Array.prototype.forEach.call(document.querySelectorAll(".mode-switch .btn"),function(x){
+      x.classList.toggle("on",x===b);
+    });
+    $("labelIn").textContent=mode==="enc"?"PLAINTEXT INPUT":"CIPHERTEXT INPUT";
+    $("labelOut").textContent=mode==="enc"?"CIPHER OUTPUT":"DECODED OUTPUT";
+    inEl.placeholder=mode==="enc"?"TYPE MESSAGE\u2026":"PASTE OR TYPE INTERCEPT\u2026";
+    render();update(true);click("tick");
+  });
+});
+inEl.addEventListener("input",function(){update(false);});
+
+/* ---------- paste ---------- */
+var modal=$("pasteModal"),modalTa=$("modalTa");
+function openModal(){modal.classList.remove("hidden");modalTa.value="";setTimeout(function(){modalTa.focus();},30);}
+$("btnPaste").addEventListener("click",function(){
+  acx();
+  if(navigator.clipboard&&navigator.clipboard.readText){
+    navigator.clipboard.readText().then(function(t){
+      if(t&&t.trim()){inEl.value=t;update(true);msg("INTERCEPT LOADED FROM CLIPBOARD");}
+      else openModal();
+    },function(){openModal();});
+  }else openModal();
+});
+$("modalLoad").addEventListener("click",function(){
+  if(modalTa.value){inEl.value=modalTa.value;update(true);msg("INTERCEPT LOADED");}
+  modal.classList.add("hidden");
+});
+$("modalCancel").addEventListener("click",function(){modal.classList.add("hidden");});
+modal.addEventListener("click",function(e){if(e.target===modal)modal.classList.add("hidden");});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape")modal.classList.add("hidden");
+});
+
+/* ---------- boot ---------- */
+render();update(true);
+})();
+</script>
+</body>
+</html>

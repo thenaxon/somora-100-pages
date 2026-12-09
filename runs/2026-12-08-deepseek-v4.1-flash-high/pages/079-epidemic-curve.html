@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Epidemic Curve — No. 079</title>
+<style>
+  :root{
+    --paper:#FFF9F0;
+    --paper-2:#FFFCF7;
+    --ink:#222222;
+    --red:#D62828;
+    --navy:#003049;
+    --gold:#FCBF49;
+    --gold-ink:#B07A0C;
+    --line:rgba(34,34,34,.16);
+    --hair:rgba(34,34,34,.10);
+    --muted:rgba(34,34,34,.60);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    line-height:1.45;
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(rgba(0,48,73,.032) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,48,73,.032) 1px, transparent 1px);
+    background-size:24px 24px;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  ::selection{background:var(--gold);color:var(--navy)}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+  .page{
+    max-width:1200px;
+    margin:0 auto;
+    padding:clamp(16px,3vw,40px) clamp(14px,3vw,40px) 28px;
+  }
+
+  /* ---------- masthead ---------- */
+  .topline{
+    display:flex;
+    align-items:center;
+    gap:8px 16px;
+    flex-wrap:wrap;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--navy);
+  }
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+  .sq{width:9px;height:9px;background:var(--red);display:inline-block}
+  .topline .k2{color:var(--muted);letter-spacing:.10em}
+  .status{
+    margin-left:auto;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    padding:4px 10px;
+    border:1px solid var(--line);
+    border-radius:999px;
+    background:rgba(255,252,247,.7);
+    font-size:9.5px;
+    letter-spacing:.14em;
+    color:var(--navy);
+    white-space:nowrap;
+  }
+  .status .dot{width:7px;height:7px;border-radius:50%;background:var(--navy);flex:none}
+  .status.running .dot{background:var(--red);animation:pulse 1.3s ease-in-out infinite}
+  .status.paused .dot{background:var(--gold-ink)}
+  .status.ended .dot{background:var(--gold-ink);box-shadow:0 0 0 3px rgba(176,122,12,.14)}
+
+  .headline{
+    display:flex;
+    align-items:flex-end;
+    gap:clamp(16px,4vw,60px);
+    flex-wrap:wrap;
+    margin-top:clamp(14px,2.4vw,22px);
+  }
+  h1{
+    margin:0;
+    font-size:clamp(2.3rem,8vw,4.9rem);
+    line-height:.9;
+    letter-spacing:-.045em;
+    font-weight:800;
+    color:var(--navy);
+  }
+  h1 em{font-style:normal;color:var(--red)}
+  h1 .period{color:var(--red)}
+  .standfirst{
+    margin:0 0 6px;
+    flex:1 1 280px;
+    max-width:38ch;
+    font-size:clamp(.9rem,1.25vw,1rem);
+    line-height:1.52;
+    color:var(--muted);
+  }
+  .ruler{
+    margin-top:clamp(16px,2.4vw,22px);
+    height:7px;
+    border-bottom:1px solid rgba(0,48,73,.5);
+    background:repeating-linear-gradient(90deg, rgba(0,48,73,.42) 0 1px, transparent 1px 12px) left bottom / 100% 5px no-repeat;
+  }
+
+  /* ---------- workspace ---------- */
+  .workspace{
+    display:grid;
+    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+    gap:clamp(14px,2vw,24px);
+    margin-top:clamp(18px,2.6vw,28px);
+    align-items:stretch;
+  }
+  .card{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    background:var(--paper-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:clamp(14px,2vw,20px);
+  }
+  .card::before{
+    content:"";
+    position:absolute;
+    left:-1px; right:-1px; top:-1px;
+    height:3px;
+    border-radius:4px 4px 0 0;
+  }
+  .chart-card::before{background:var(--red)}
+  .pop-card::before{background:var(--navy)}
+
+  .card-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:12px;
+    margin-bottom:9px;
+  }
+  .card-titles{min-width:0}
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:3px;
+  }
+  h2{
+    margin:0;
+    font-size:1.06rem;
+    font-weight:700;
+    letter-spacing:-.015em;
+    color:var(--ink);
+  }
+  .day{display:flex;align-items:baseline;gap:5px;font-family:var(--mono);flex:none}
+  .day-num{
+    font-size:clamp(1.35rem,2.5vw,1.95rem);
+    font-weight:600;
+    line-height:1;
+    color:var(--red);
+    letter-spacing:-.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .day-lbl,.pop-lbl{
+    font-size:9px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+  .pop-total{display:flex;align-items:baseline;gap:5px;font-family:var(--mono);flex:none}
+  .pop-num{
+    font-size:clamp(1.35rem,2.5vw,1.95rem);
+    font-weight:600;
+    line-height:1;
+    color:var(--navy);
+    letter-spacing:-.02em;
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* legends */
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:7px 15px;
+    margin:0 0 9px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.02em;
+    color:var(--muted);
+  }
+  .key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .key i.line{display:inline-block;width:17px;height:0;border-top:2px solid var(--red)}
+  .key i.line.gold{border-color:#D89A1E}
+  .key i.line.navy{border-color:var(--navy);border-top-style:dashed}
+
+  /* chart */
+  .plot{position:relative;flex:1 1 auto;min-height:232px;margin-top:2px}
+  .plot canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .axis-note{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    margin-top:8px;
+    padding-top:6px;
+    border-top:1px solid var(--hair);
+    font-family:var(--mono);
+    font-size:8.5px;
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+
+  /* population grid */
+  .grid-frame{
+    width:100%;
+    max-width:430px;
+    margin:2px auto 0;
+    border:1px solid rgba(0,48,73,.16);
+    background:var(--paper);
+    padding:clamp(8px,1.3vw,12px);
+  }
+  .population{
+    width:100%;
+    aspect-ratio:1 / 1;
+    display:grid;
+    grid-template-columns:repeat(24,1fr);
+    grid-template-rows:repeat(24,1fr);
+    gap:2px;
+  }
+  .population .dot{
+    display:block;
+    width:100%;
+    height:100%;
+    border-radius:50%;
+    background:#C9D6DD;
+    transition:background-color .3s ease, box-shadow .3s ease;
+  }
+  .population .dot.i{
+    background:var(--red);
+    animation:infect .42s cubic-bezier(.2,.8,.35,1);
+  }
+  .population .dot.r{
+    background:var(--gold);
+    box-shadow:inset 0 0 0 1px rgba(0,48,73,.18);
+    animation:recover .45s ease;
+  }
+  .pop-legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 16px;
+    margin-top:11px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    color:var(--muted);
+  }
+  .sw{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+  .sw.s{background:#C9D6DD}
+  .sw.i{background:var(--red)}
+  .sw.r{background:var(--gold);box-shadow:inset 0 0 0 1px rgba(0,48,73,.18)}
+
+  /* ---------- stat strip ---------- */
+  .stats{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:1px;
+    margin-top:clamp(14px,2vw,22px);
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:4px;
+    overflow:hidden;
+  }
+  .stat{
+    background:var(--paper-2);
+    padding:clamp(10px,1.6vw,15px) clamp(11px,1.8vw,18px);
+    min-width:0;
+  }
+  .stat .lab{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-family:var(--mono);
+    font-size:8.5px;
+    letter-spacing:.15em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:5px;
+    white-space:nowrap;
+  }
+  .stat .lab::before{content:"";width:6px;height:6px;border-radius:50%;background:rgba(0,48,73,.4);flex:none}
+  .stat.inf .lab::before{background:var(--red)}
+  .stat.rec .lab::before{background:var(--gold)}
+  .stat.atk .lab::before{background:var(--ink)}
+  .stat .num{
+    font-family:var(--mono);
+    font-size:clamp(1.45rem,3.1vw,2.1rem);
+    line-height:1;
+    font-weight:600;
+    letter-spacing:-.03em;
+    color:var(--navy);
+    font-variant-numeric:tabular-nums;
+  }
+  .stat.inf .num{color:var(--red)}
+  .stat.rec .num{color:var(--gold-ink)}
+  .stat.atk .num{color:var(--ink)}
+
+  /* ---------- control deck ---------- */
+  .deck{
+    position:relative;
+    overflow:hidden;
+    margin-top:clamp(14px,2vw,22px);
+    padding:clamp(18px,2.6vw,28px);
+    border-radius:4px;
+    background:var(--navy);
+    color:var(--paper);
+  }
+  .deck::before,.deck::after{
+    content:"";
+    position:absolute;
+    border-radius:50%;
+    pointer-events:none;
+  }
+  .deck::before{width:280px;height:280px;right:-90px;top:-120px;border:1px solid rgba(252,191,73,.17)}
+  .deck::after{width:160px;height:160px;right:-8px;top:-62px;border:1px solid rgba(255,249,240,.10)}
+  .deck > *{position:relative;z-index:1}
+
+  .deck-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:16px;
+    flex-wrap:wrap;
+    margin-bottom:20px;
+  }
+  .deck .eyebrow{color:rgba(255,249,240,.55)}
+  .deck h2{color:var(--paper);font-size:clamp(1.15rem,2.2vw,1.45rem);letter-spacing:-.02em}
+  .r0{display:flex;align-items:baseline;gap:9px;font-family:var(--mono)}
+  .r0 .sym{font-size:11px;letter-spacing:.05em;color:rgba(255,249,240,.55)}
+  .r0 .val{
+    font-size:clamp(1.9rem,4vw,2.7rem);
+    line-height:.88;
+    font-weight:600;
+    color:var(--gold);
+    font-variant-numeric:tabular-nums;
+  }
+  .r0 .note{
+    font-size:8px;
+    line-height:1.3;
+    letter-spacing:.11em;
+    text-transform:uppercase;
+    color:rgba(255,249,240,.45);
+  }
+
+  .controls{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:clamp(16px,3vw,34px);
+  }
+  .control{min-width:0}
+  .ctrl-label{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:9px;
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:rgba(255,249,240,.68);
+    cursor:pointer;
+  }
+  .ctrl-label .val{
+    font-size:14px;
+    letter-spacing:0;
+    text-transform:none;
+    color:var(--gold);
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+  .ctrl-sub{
+    margin-top:8px;
+    font-family:var(--mono);
+    font-size:9px;
+    letter-spacing:.02em;
+    color:rgba(255,249,240,.45);
+  }
+
+  input[type="range"]{
+    --fill:var(--gold);
+    -webkit-appearance:none;
+    appearance:none;
+    display:block;
+    width:100%;
+    height:18px;
+    margin:0;
+    padding:0;
+    background:transparent;
+    cursor:ew-resize;
+    accent-color:var(--gold);
+  }
+  input[type="range"]:disabled{opacity:.38;cursor:not-allowed}
+  #trans{--fill:#D62828}
+  #rec{--fill:#FCBF49}
+  #cases{--fill:#FFF9F0}
+
+  input[type="range"]::-webkit-slider-runnable-track{
+    height:2px;
+    border-radius:2px;
+    background:linear-gradient(to right, var(--fill) 0 var(--pct,50%), rgba(255,249,240,.22) var(--pct,50%) 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    appearance:none;
+    width:15px;
+    height:15px;
+    margin-top:-6.5px;
+    border:0;
+    border-radius:50%;
+    background:var(--fill);
+    box-shadow:0 0 0 3px var(--navy), 0 0 0 4px rgba(255,249,240,.16);
+  }
+  input[type="range"]:focus-visible::-webkit-slider-thumb{
+    box-shadow:0 0 0 3px var(--navy), 0 0 0 5px var(--gold);
+  }
+  input[type="range"]::-moz-range-track{
+    height:2px;
+    border-radius:2px;
+    background:rgba(255,249,240,.22);
+  }
+  input[type="range"]::-moz-range-progress{
+    height:2px;
+    border-radius:2px;
+    background:var(--fill);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:15px;
+    height:15px;
+    border:0;
+    border-radius:50%;
+    background:var(--fill);
+    box-shadow:0 0 0 3px var(--navy), 0 0 0 4px rgba(255,249,240,.16);
+  }
+
+  .actions{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+    margin-top:22px;
+    padding-top:18px;
+    border-top:1px solid rgba(255,249,240,.16);
+  }
+  .btn{
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.11em;
+    text-transform:uppercase;
+    padding:12px 18px;
+    border-radius:2px;
+    border:1px solid transparent;
+    cursor:pointer;
+    transition:transform .15s ease, background-color .2s ease, color .2s ease;
+    white-space:nowrap;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--gold);color:var(--navy);font-weight:700}
+  .btn.primary:hover{background:#FFD066}
+  .btn.ghost{background:transparent;color:var(--paper);border-color:rgba(255,249,240,.34)}
+  .btn.ghost:hover{background:rgba(255,249,240,.08)}
+  .hint{
+    margin:0 0 0 auto;
+    max-width:46ch;
+    font-family:var(--mono);
+    font-size:9px;
+    line-height:1.55;
+    letter-spacing:.015em;
+    color:rgba(255,249,240,.5);
+  }
+
+  /* ---------- footer ---------- */
+  .foot{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    flex-wrap:wrap;
+    margin-top:16px;
+    font-family:var(--mono);
+    font-size:8.5px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(214,40,40,.45);opacity:1}
+    50%{box-shadow:0 0 0 5px rgba(214,40,40,0);opacity:.55}
+  }
+  @keyframes infect{
+    0%{transform:scale(.3)}
+    58%{transform:scale(1.22)}
+    100%{transform:scale(1)}
+  }
+  @keyframes recover{
+    0%{transform:scale(1.14)}
+    100%{transform:scale(1)}
+  }
+
+  @media (max-width:860px){
+    .workspace{grid-template-columns:1fr}
+    .plot{min-height:250px}
+  }
+  @media (max-width:640px){
+    .controls{grid-template-columns:1fr;gap:17px}
+    .stats{grid-template-columns:1fr 1fr}
+    .hint{margin-left:0;flex-basis:100%}
+    .headline{gap:10px}
+    .standfirst{flex-basis:100%}
+    .actions{gap:10px}
+    .btn{flex:1 1 auto;text-align:center}
+  }
+  @media (max-width:420px){
+    .topline .k2{display:none}
+    .status{margin-left:auto}
+    .legend{gap:6px 12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="masthead">
+    <div class="topline">
+      <span class="kicker"><span class="sq"></span>Public health briefing</span>
+      <span class="kicker k2">SIR model · 24 × 24 · No. 079</span>
+      <span class="status ready" id="status"><span class="dot"></span><span id="statusText" aria-live="polite">Ready</span></span>
+    </div>
+    <div class="headline">
+      <h1>Epidemic <em>Curve</em><span class="period">.</span></h1>
+      <p class="standfirst">A live SIR reconstruction of contagion in a population of 576. Tune transmission and recovery, then follow the outbreak curve against the path it would have taken without intervention.</p>
+    </div>
+    <div class="ruler" aria-hidden="true"></div>
+  </header>
+
+  <main class="workspace">
+
+    <section class="card chart-card" aria-label="Active cases over time">
+      <div class="card-head">
+        <div class="card-titles">
+          <div class="eyebrow">Time series</div>
+          <h2>Active cases</h2>
+        </div>
+        <div class="day"><span class="day-num" id="dayNum">000</span><span class="day-lbl">days</span></div>
+      </div>
+      <div class="legend">
+        <span class="key"><i class="line red"></i>Current infections</span>
+        <span class="key"><i class="line gold"></i>Recovered</span>
+        <span class="key"><i class="line navy"></i>No intervention</span>
+      </div>
+      <div class="plot">
+        <canvas id="chart" role="img" aria-label="Line chart of active infections over time"></canvas>
+      </div>
+      <div class="axis-note"><span>Share of population</span><span>Days since first case →</span></div>
+    </section>
+
+    <section class="card pop-card" aria-label="Population grid">
+      <div class="card-head">
+        <div class="card-titles">
+          <div class="eyebrow">Agent grid</div>
+          <h2>Population</h2>
+        </div>
+        <div class="pop-total"><span class="pop-num" id="popTotal">576</span><span class="pop-lbl">individuals</span></div>
+      </div>
+      <div class="grid-frame">
+        <div class="population" id="population" aria-hidden="true"></div>
+      </div>
+      <div class="pop-legend">
+        <span class="key"><i class="sw s"></i>Susceptible</span>
+        <span class="key"><i class="sw i"></i>Infectious</span>
+        <span class="key"><i class="sw r"></i>Recovered</span>
+      </div>
+    </section>
+
+  </main>
+
+  <section class="stats" aria-label="Current population counts">
+    <div class="stat sus"><div class="lab">Susceptible</div><div class="num" id="statS">573</div></div>
+    <div class="stat inf"><div class="lab">Infectious</div><div class="num" id="statI">3</div></div>
+    <div class="stat rec"><div class="lab">Recovered</div><div class="num" id="statR">0</div></div>
+    <div class="stat atk"><div class="lab">Attack rate</div><div class="num" id="statA">0.5%</div></div>
+  </section>
+
+  <section class="deck" aria-label="Simulation controls">
+    <div class="deck-head">
+      <div>
+        <div class="eyebrow">Live controls</div>
+        <h2>Adjust the outbreak</h2>
+      </div>
+      <div class="r0" title="Basic reproduction number: expected secondary cases per infection">
+        <span class="sym">R₀</span>
+        <span class="val" id="r0">3.6</span>
+        <span class="note">secondary<br>cases</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control">
+        <label class="ctrl-label" for="trans"><span>Transmission</span><span class="val" id="transVal">1.8%</span></label>
+        <input type="range" id="trans" min="0.2" max="3.5" step="0.1" value="1.8">
+        <div class="ctrl-sub">chance per contact, per day</div>
+      </div>
+      <div class="control">
+        <label class="ctrl-label" for="rec"><span>Recovery</span><span class="val" id="recVal">4.0%</span></label>
+        <input type="range" id="rec" min="2" max="12" step="0.5" value="4">
+        <div class="ctrl-sub" id="recSub">≈ 25-day infectious period</div>
+      </div>
+      <div class="control">
+        <label class="ctrl-label" for="cases"><span>Initial cases</span><span class="val" id="casesVal">3 seeds</span></label>
+        <input type="range" id="cases" min="1" max="12" step="1" value="3">
+        <div class="ctrl-sub">applies when you reset</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn primary" id="runBtn">Start simulation</button>
+      <button type="button" class="btn ghost" id="resetBtn">Reset</button>
+      <p class="hint">Move either rate while running. The dashed counterfactual begins beneath the live curve and splits away when you intervene.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Stochastic lattice SIR · illustrative model, not a forecast</span>
+    <span>File 079 / 100</span>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var COLS = 24, ROWS = 24, N = COLS * ROWS;
+  var CONTACTS = 8;
+  var P_LONG = 0.0015;
+  var TICK_MS = 95;
+  var MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+  function $(id){ return document.getElementById(id); }
+
+  var popEl = $('population');
+  var canvas = $('chart');
+  var ctx = canvas.getContext('2d');
+  var plotEl = document.querySelector('.plot');
+
+  var state = new Uint8Array(N);
+  var infTime = new Int16Array(N);
+  var prevState = new Uint8Array(N);
+  var bState = new Uint8Array(N);
+  var bTime = new Int16Array(N);
+  var dots = new Array(N);
+
+  var tickCount = 0;
+  var running = false;
+  var timerId = null;
+
+  var current = { p: 0.018, g: 0.04 };
+  var baseP = null, baseG = null, baseD = null;
+  var rngLive = makeRng(1), rngBase = makeRng(1);
+
+  var caseCount = 3;
+  var series = { active: [3], recovered: [0], base: [3] };
+
+  var transInput = $('trans');
+  var recInput = $('rec');
+  var casesInput = $('cases');
+  var transVal = $('transVal');
+  var recVal = $('recVal');
+  var recSub = $('recSub');
+  var casesVal = $('casesVal');
+  var r0El = $('r0');
+  var runBtn = $('runBtn');
+  var resetBtn = $('resetBtn');
+  var statusEl = $('status');
+  var statusText = $('statusText');
+  var dayNum = $('dayNum');
+  var statS = $('statS');
+  var statI = $('statI');
+  var statR = $('statR');
+  var statA = $('statA');
+
+  (function buildGrid(){
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < N; i++){
+      var d = document.createElement('span');
+      d.className = 'dot s';
+      d.setAttribute('aria-hidden', 'true');
+      frag.appendChild(d);
+      dots[i] = d;
+    }
+    popEl.appendChild(frag);
+  })();
+
+  function makeRng(seed){
+    var a = seed >>> 0;
+    return function(){
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function duration(g){
+    return Math.max(3, Math.round(1 / Math.max(g, 0.0001)));
+  }
+
+  function readInputs(){
+    current.p = parseFloat(transInput.value) / 100;
+    current.g = parseFloat(recInput.value) / 100;
+    caseCount = parseInt(casesInput.value, 10);
+  }
+
+  function paintRange(el){
+    var min = parseFloat(el.min);
+    var max = parseFloat(el.max);
+    var val = parseFloat(el.value);
+    var pct = ((val - min) / (max - min)) * 100;
+    el.style.setProperty('--pct', pct.toFixed(1) + '%');
+  }
+
+  function updateControls(){
+    transVal.textContent = (current.p * 100).toFixed(1) + '%';
+    recVal.textContent = (current.g * 100).toFixed(1) + '%';
+    recSub.textContent = '≈ ' + duration(current.g) + '-day infectious period';
+    casesVal.textContent = caseCount + (caseCount === 1 ? ' seed' : ' seeds');
+    var r0 = (CONTACTS * current.p + P_LONG) / current.g;
+    r0El.textContent = r0.toFixed(1);
+    paintRange(transInput);
+    paintRange(recInput);
+    paintRange(casesInput);
+  }
+
+  function countAll(){
+    var i = 0, r = 0;
+    for (var k = 0; k < N; k++){
+      if (state[k] === 1) i++;
+      else if (state[k] === 2) r++;
+    }
+    return { s: N - i - r, i: i, r: r };
+  }
+
+  function countInfected(st){
+    var c = 0;
+    for (var k = 0; k < N; k++) if (st[k] === 1) c++;
+    return c;
+  }
+
+  function setStatus(kind, text){
+    statusEl.className = 'status ' + kind;
+    statusText.textContent = text;
+  }
+
+  function updateReadouts(c){
+    c = c || countAll();
+    statS.textContent = c.s;
+    statI.textContent = c.i;
+    statR.textContent = c.r;
+    statA.textContent = (((c.i + c.r) / N) * 100).toFixed(1) + '%';
+    dayNum.textContent = String(tickCount).padStart(3, '0');
+  }
+
+  function seed(){
+    state.fill(0);
+    infTime.fill(0);
+    var D = duration(current.g);
+    var placed = 0, guard = 0;
+    while (placed < caseCount && guard < 5000){
+      guard++;
+      var idx = (Math.random() * N) | 0;
+      if (state[idx] === 0){
+        state[idx] = 1;
+        infTime[idx] = D;
+        placed++;
+      }
+    }
+    prevState.set(state);
+    for (var i = 0; i < N; i++){
+      dots[i].className = state[i] === 1 ? 'dot i' : 'dot s';
+    }
+  }
+
+  function updateDots(){
+    for (var i = 0; i < N; i++){
+      if (state[i] !== prevState[i]){
+        dots[i].className = 'dot ' + (state[i] === 1 ? 'i' : state[i] === 2 ? 'r' : 's');
+        prevState[i] = state[i];
+      }
+    }
+  }
+
+  function stopTimer(){
+    if (timerId !== null){
+      clearInterval(timerId);
+      timerId = null;
+    }
+    running = false;
+  }
+
+  function stepWorld(st, tm, p, D, rng){
+    var newly = [];
+    var travellers = [];
+    for (var idx = 0; idx < N; idx++){
+      if (st[idx] !== 1) continue;
+      tm[idx]--;
+      if (tm[idx] <= 0){
+        st[idx] = 2;
+        continue;
+      }
+      var x = idx % COLS;
+      var y = (idx / COLS) | 0;
+      for (var dy = -1; dy <= 1; dy++){
+        var ny = y + dy;
+        if (ny < 0 || ny >= ROWS) continue;
+        var rowBase = ny * COLS;
+        for (var dx = -1; dx <= 1; dx++){
+          if (dx === 0 && dy === 0) continue;
+          var nx = x + dx;
+          if (nx < 0 || nx >= COLS) continue;
+          var ni = rowBase + nx;
+          if (st[ni] === 0 && rng() < p) newly.push(ni);
+        }
+      }
+      if (rng() < P_LONG){
+        var ri = (rng() * N) | 0;
+        if (st[ri] === 0) travellers.push(ri);
+      }
+    }
+    for (var a = 0; a < newly.length; a++){
+      var na = newly[a];
+      if (st[na] === 0){ st[na] = 1; tm[na] = D; }
+    }
+    for (var b = 0; b < travellers.length; b++){
+      var nb = travellers[b];
+      if (st[nb] === 0){ st[nb] = 1; tm[nb] = D; }
+    }
+  }
+
+  function captureBase(){
+    baseP = current.p;
+    baseG = current.g;
+    baseD = duration(baseG);
+    bState.set(state);
+    bTime.set(infTime);
+    for (var i = 0; i < N; i++){
+      if (bState[i] === 1) bTime[i] = baseD;
+    }
+  }
+
+  function step(){
+    if (!running) return;
+    tickCount++;
+    var Dcur = duration(current.g);
+    stepWorld(state, infTime, current.p, Dcur, rngLive);
+    stepWorld(bState, bTime, baseP, baseD, rngBase);
+    var c = countAll();
+    var bI = countInfected(bState);
+    series.active.push(c.i);
+    series.recovered.push(c.r);
+    series.base.push(bI);
+    updateDots();
+    updateReadouts(c);
+    drawChart();
+    if (c.i === 0){
+      stopTimer();
+      setStatus('ended', 'Outbreak over');
+      runBtn.textContent = 'Run again';
+      casesInput.disabled = true;
+    }
+  }
+
+  function start(){
+    if (tickCount > 0 && countAll().i === 0){
+      resetRun();
+    }
+    if (tickCount === 0){
+      var D = duration(current.g);
+      for (var i = 0; i < N; i++){
+        if (state[i] === 1) infTime[i] = D;
+      }
+    }
+    if (baseP === null){
+      var seedNum = (Math.random() * 0xFFFFFFFF) >>> 0;
+      rngLive = makeRng(seedNum);
+      rngBase = makeRng(seedNum);
+      captureBase();
+    }
+    running = true;
+    timerId = setInterval(step, TICK_MS);
+    setStatus('running', 'Running');
+    runBtn.textContent = 'Pause';
+    casesInput.disabled = true;
+    drawChart();
+  }
+
+  function pause(){
+    stopTimer();
+    var c = countAll();
+    if (c.i === 0 && tickCount > 0){
+      setStatus('ended', 'Outbreak over');
+      runBtn.textContent = 'Run again';
+    } else {
+      setStatus('paused', 'Paused');
+      runBtn.textContent = 'Resume';
+    }
+    casesInput.disabled = tickCount > 0;
+  }
+
+  function resetRun(){
+    stopTimer();
+    readInputs();
+    tickCount = 0;
+    baseP = baseG = baseD = null;
+    bState.fill(0);
+    bTime.fill(0);
+    seed();
+    series = { active: [caseCount], recovered: [0], base: [caseCount] };
+    setStatus('ready', 'Ready');
+    runBtn.textContent = 'Start simulation';
+    casesInput.disabled = false;
+    updateControls();
+    updateReadouts();
+    drawChart();
+  }
+
+  /* ---------- chart ---------- */
+  function drawChart(){
+    var rect = plotEl.getBoundingClientRect();
+    var w = Math.max(1, rect.width);
+    var h = Math.max(1, rect.height);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var bw = Math.round(w * dpr);
+    var bh = Math.round(h * dpr);
+    if (canvas.width !== bw || canvas.height !== bh){
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var small = w < 420;
+    var m = { l: small ? 32 : 42, r: 10, t: 14, b: 24 };
+    var pw = Math.max(10, w - m.l - m.r);
+    var ph = Math.max(10, h - m.t - m.b);
+    var xMax = Math.max(120, Math.ceil((tickCount + 1) / 60) * 60);
+    var dayStep = xMax <= 120 ? 30 : xMax <= 240 ? 60 : xMax <= 480 ? 120 : 240;
+
+    function X(i){ return m.l + (i / xMax) * pw; }
+    function Y(v){ return m.t + ph * (1 - Math.min(v, N) / N); }
+
+    function strokeSeries(arr, color, width, dash){
+      if (arr.length < 2) return;
+      ctx.beginPath();
+      for (var i = 0; i < arr.length; i++){
+        var x = X(i), y = Y(arr[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.l, m.t, pw, ph);
+    ctx.clip();
+
+    ctx.lineWidth = 1;
+    for (var k = 0; k <= 4; k++){
+      var gy = Math.round(Y(N * k / 4)) + 0.5;
+      ctx.strokeStyle = k === 0 ? 'rgba(0,48,73,.26)' : 'rgba(34,34,34,.08)';
+      ctx.beginPath();
+      ctx.moveTo(m.l, gy);
+      ctx.lineTo(m.l + pw, gy);
+      ctx.stroke();
+    }
+
+    for (var d = dayStep; d <= xMax; d += dayStep){
+      var gx = Math.round(X(d)) + 0.5;
+      ctx.strokeStyle = 'rgba(34,34,34,.05)';
+      ctx.beginPath();
+      ctx.moveTo(gx, m.t);
+      ctx.lineTo(gx, m.t + ph);
+      ctx.stroke();
+    }
+
+    if (tickCount > 0){
+      var nx = X(tickCount);
+      ctx.setLineDash([2, 4]);
+      ctx.strokeStyle = 'rgba(0,48,73,.22)';
+      ctx.beginPath();
+      ctx.moveTo(nx, m.t);
+      ctx.lineTo(nx, m.t + ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    var A = series.active;
+
+    if (A.length > 1){
+      var grad = ctx.createLinearGradient(0, m.t, 0, m.t + ph);
+      grad.addColorStop(0, 'rgba(214,40,40,.24)');
+      grad.addColorStop(1, 'rgba(214,40,40,.02)');
+      ctx.beginPath();
+      ctx.moveTo(X(0), Y(0));
+      for (var ai = 0; ai < A.length; ai++) ctx.lineTo(X(ai), Y(A[ai]));
+      ctx.lineTo(X(A.length - 1), Y(0));
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    strokeSeries(series.base, 'rgba(0,48,73,.72)', 1.6, [5, 4]);
+    strokeSeries(series.recovered, '#D89A1E', 1.6, []);
+    strokeSeries(A, '#D62828', 2.2, []);
+
+    ctx.restore();
+
+    ctx.font = '10px ' + MONO;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,48,73,.52)';
+    for (var yk = 0; yk <= 4; yk++){
+      var yv = (100 * yk) / 4;
+      ctx.fillText(yk === 4 ? '100%' : String(yv), m.l - 6, Y(N * yk / 4));
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (var xd = 0; xd <= xMax; xd += dayStep){
+      ctx.fillText(String(xd), X(xd), m.t + ph + 8);
+    }
+
+    if (tickCount === 0){
+      ctx.font = '600 10px ' + MONO;
+      ctx.fillStyle = 'rgba(0,48,73,.30)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('START THE SIMULATION', m.l + pw / 2, m.t + ph / 2);
+    }
+
+    if (A.length > 0){
+      var lx = X(A.length - 1);
+      var ly = Y(A[A.length - 1]);
+      ctx.save();
+      ctx.shadowColor = 'rgba(214,40,40,.5)';
+      ctx.shadowBlur = 9;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#D62828';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#FFF9F0';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (baseP !== null && series.base.length > 0){
+      var bx = X(series.base.length - 1);
+      var by = Y(series.base[series.base.length - 1]);
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.6, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0,48,73,.75)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+
+    var peakI = 0, peakV = A.length ? A[0] : 0;
+    for (var pi = 1; pi < A.length; pi++){
+      if (A[pi] > peakV){ peakV = A[pi]; peakI = pi; }
+    }
+    if (peakV > 0 && A.length - 1 >= peakI + 6){
+      var px = X(peakI), py = Y(peakV);
+      ctx.beginPath();
+      ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0,48,73,.7)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      var label = 'peak ' + Math.round((peakV / N) * 100) + '%';
+      ctx.font = '10px ' + MONO;
+      var tw = ctx.measureText(label).width;
+      var tx = px + 8;
+      var ty = py - 8;
+      if (tx + tw > m.l + pw) tx = px - tw - 8;
+      if (ty < m.t + 8) ty = py + 14;
+      ctx.fillStyle = 'rgba(0,48,73,.72)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, tx, ty);
+    }
+  }
+
+  /* ---------- events ---------- */
+  transInput.addEventListener('input', function(){
+    readInputs();
+    updateControls();
+  });
+  recInput.addEventListener('input', function(){
+    readInputs();
+    updateControls();
+  });
+  casesInput.addEventListener('input', function(){
+    readInputs();
+    updateControls();
+  });
+  casesInput.addEventListener('change', function(){
+    if (!running && tickCount === 0) resetRun();
+  });
+  runBtn.addEventListener('click', function(){
+    if (running) pause();
+    else start();
+  });
+  resetBtn.addEventListener('click', function(){
+    resetRun();
+  });
+
+  if ('ResizeObserver' in window){
+    var ro = new ResizeObserver(function(){ drawChart(); });
+    ro.observe(plotEl);
+  } else {
+    window.addEventListener('resize', drawChart);
+  }
+
+  readInputs();
+  resetRun();
+  requestAnimationFrame(drawChart);
+})();
+</script>
+</body>
+</html>

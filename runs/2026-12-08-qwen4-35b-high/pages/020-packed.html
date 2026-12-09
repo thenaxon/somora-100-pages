@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Packed</title>
+<style>
+  :root{
+    --wall:#fbfaf7;
+    --ink:#1d1d1f;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--wall);
+    color:var(--ink);
+    font-family:Futura,'Century Gothic',sans-serif;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    text-align:center;
+    padding:30px 16px 16px;
+    user-select:none;
+  }
+  h1{
+    margin:0 0 7px;
+    font-size:clamp(19px,4.2vw,30px);
+    font-weight:500;
+    letter-spacing:.42em;
+    text-indent:.42em;
+    text-transform:uppercase;
+  }
+  .sub{
+    margin:0;
+    font-size:10px;
+    letter-spacing:.22em;
+    text-indent:.22em;
+    text-transform:uppercase;
+    color:rgba(29,29,31,.55);
+  }
+  .frame{
+    border:1px solid rgba(29,29,31,.4);
+    line-height:0;
+    margin:0 16px;
+    box-shadow:0 1px 0 rgba(29,29,31,.06),0 14px 34px -22px rgba(29,29,31,.28);
+    background:var(--wall);
+  }
+  canvas{
+    display:block;
+    touch-action:none;
+    cursor:crosshair;
+  }
+  .bar{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    gap:10px 16px;
+    padding:16px 16px 30px;
+    font-size:10px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    user-select:none;
+  }
+  #count{
+    min-width:88px;
+    text-align:center;
+    color:rgba(29,29,31,.75);
+    font-variant-numeric:tabular-nums;
+  }
+  .picker{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    padding:0 2px;
+  }
+  .swatch{
+    width:17px;
+    height:17px;
+    border-radius:50%;
+    border:1px solid rgba(29,29,31,.25);
+    padding:0;
+    cursor:pointer;
+    transition:transform .15s ease;
+  }
+  .swatch:hover{transform:scale(1.18)}
+  .swatch.sel{
+    outline:1.5px solid var(--ink);
+    outline-offset:2.5px;
+  }
+  .btn{
+    font-family:inherit;
+    font-size:10px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ink);
+    background:none;
+    border:1px solid rgba(29,29,31,.5);
+    border-radius:2px;
+    padding:7px 15px;
+    cursor:pointer;
+    transition:background .18s ease,color .18s ease;
+  }
+  .btn:hover{background:var(--ink);color:var(--wall)}
+  .btn:focus-visible,.swatch:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  @media (max-width:420px){
+    h1{letter-spacing:.3em;text-indent:.3em}
+    #count{min-width:0}
+    .bar{gap:9px 12px}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Packed</h1>
+    <p class="sub">a circle-packing studio &mdash; drop seeds, watch the plane fill</p>
+  </header>
+
+  <div class="frame" id="frame">
+    <canvas id="pad" aria-label="Circle packing canvas. Click or drag to seed circles."></canvas>
+  </div>
+
+  <div class="bar">
+    <span id="count">0 circles</span>
+    <div class="picker" id="picker" role="group" aria-label="Accent colour"></div>
+    <button class="btn" id="clear" type="button">Clear</button>
+    <button class="btn" id="save" type="button">Save PNG</button>
+  </div>
+
+<script>
+(function(){
+  'use strict';
+
+  var WALL = '#fbfaf7';
+  var INK  = '#1d1d1f';
+  var ACCENTS = ['#c0392b', '#2f6f6a', '#b98a2f', '#3f5b8c'];
+  var PAD = 2;
+  var MAX_CIRCLES = 520;
+  var SEED_GAP_CLICK = 9;
+  var SEED_GAP_DRAG  = 17;
+  var STIFF = 0.10;
+  var DAMP  = 0.62;
+
+  var canvas  = document.getElementById('pad');
+  var ctx     = canvas.getContext('2d');
+  var countEl = document.getElementById('count');
+  var picker  = document.getElementById('picker');
+
+  var accent  = ACCENTS[(Math.random() * ACCENTS.length) | 0];
+  var S = 0;
+  var circles = [];
+  var shownCount = -1;
+
+  ACCENTS.forEach(function(col){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (col === accent ? ' sel' : '');
+    b.style.background = col;
+    b.setAttribute('aria-label', 'Accent ' + col);
+    b.addEventListener('click', function(){
+      accent = col;
+      picker.querySelectorAll('.swatch').forEach(function(s){ s.classList.remove('sel'); });
+      b.classList.add('sel');
+    });
+    picker.appendChild(b);
+  });
+
+  function layout(){
+    var availW = Math.min(window.innerWidth - 34, 900);
+    var availH = window.innerHeight - 205;
+    S = Math.max(240, Math.min(availW, availH, 900));
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width  = Math.round(S * dpr);
+    canvas.height = Math.round(S * dpr);
+    canvas.style.width  = S + 'px';
+    canvas.style.height = S + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function seed(x, y, kick){
+    if (circles.length >= MAX_CIRCLES) return;
+    var u = x / S, v = y / S;
+    if (u < 0.01 || u > 0.99 || v < 0.01 || v > 0.99) return;
+    for (var i = 0; i < circles.length; i++){
+      var c = circles[i];
+      var dx = (c.u - u) * S, dy = (c.v - v) * S;
+      if (dx * dx + dy * dy < SEED_GAP_CLICK * SEED_GAP_CLICK && c.r < 6) return;
+    }
+    circles.push({ u: u, v: v, r: 1.4, vv: kick ? 3.1 : 2.3, accent: true, dead: false });
+  }
+
+  function pos(e){
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  var down = false, last = null;
+
+  canvas.addEventListener('pointerdown', function(e){
+    down = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    var p = pos(e);
+    seed(p.x, p.y, true);
+    last = p;
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', function(e){
+    if (!down) return;
+    var p = pos(e);
+    var dx = p.x - last.x, dy = p.y - last.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < SEED_GAP_DRAG) return;
+    var steps = Math.floor(d / SEED_GAP_DRAG);
+    var ux = dx / d, uy = dy / d;
+    for (var i = 1; i <= steps; i++){
+      seed(last.x + ux * SEED_GAP_DRAG * i, last.y + uy * SEED_GAP_DRAG * i, false);
+    }
+    last = p;
+  });
+
+  function release(){ down = false; }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+
+  function updateCount(){
+    if (circles.length === shownCount) return;
+    shownCount = circles.length;
+    countEl.textContent = shownCount + (shownCount === 1 ? ' circle' : ' circles');
+  }
+
+  function step(){
+    var n = circles.length;
+    var i, j, c, o, cx, cy, rm, dx, dy, d;
+
+    for (i = 0; i < n; i++){
+      c = circles[i];
+      cx = c.u * S;
+      cy = c.v * S;
+      rm = Math.min(cx - PAD, S - cx - PAD, cy - PAD, S - cy - PAD);
+      for (j = 0; j < n; j++){
+        if (j === i) continue;
+        o = circles[j];
+        if (o.dead) continue;
+        dx = o.u * S - cx;
+        dy = o.v * S - cy;
+        d = Math.sqrt(dx * dx + dy * dy) - o.r;
+        if (d < rm) rm = d;
+      }
+      if (rm < 0) rm = 0;
+      c.vv += (rm - c.r) * STIFF;
+      c.vv *= DAMP;
+      c.r += c.vv;
+      if (c.r < 0) { c.r = 0; c.vv = 0; }
+      if (Math.abs(c.r - rm) < 0.05 && Math.abs(c.vv) < 0.05){
+        c.r = rm;
+        c.vv = 0;
+      }
+      if (rm === 0 && c.r < 0.7) c.dead = true;
+    }
+
+    var removed = false;
+    for (i = 0; i < n; i++){
+      if (circles[i].dead){ circles.splice(i, 1); removed = true; i--; n--; }
+    }
+
+    ctx.fillStyle = WALL;
+    ctx.fillRect(0, 0, S, S);
+
+    for (i = 0; i < n; i++){
+      c = circles[i];
+      if (c.r < 0.35) continue;
+      cx = c.u * S;
+      cy = c.v * S;
+      var lw = Math.max(0.7, Math.min(3.4, c.r * 0.075)) + (c.accent ? 0.3 : 0);
+      ctx.beginPath();
+      ctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+      ctx.fillStyle = WALL;
+      ctx.fill();
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = c.accent ? accent : INK;
+      ctx.stroke();
+      if (c.accent){
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(1, c.r * 0.16), 0, Math.PI * 2);
+        ctx.fillStyle = accent;
+        ctx.fill();
+      }
+    }
+
+    if (removed) updateCount();
+    updateCount();
+  }
+
+  function loop(){
+    step();
+    requestAnimationFrame(loop);
+  }
+
+  document.getElementById('clear').addEventListener('click', function(){
+    circles = [];
+    shownCount = -1;
+    updateCount();
+  });
+
+  document.getElementById('save').addEventListener('click', function(){
+    var done = function(url, revoke){
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'packed.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (revoke) setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    };
+    if (canvas.toBlob){
+      canvas.toBlob(function(b){
+        if (b) done(URL.createObjectURL(b), true);
+        else done(canvas.toDataURL('image/png'), false);
+      }, 'image/png');
+    } else {
+      done(canvas.toDataURL('image/png'), false);
+    }
+  });
+
+  function autoSeed(){
+    var pts = [
+      [0.50, 0.40], [0.32, 0.58], [0.67, 0.60], [0.45, 0.74],
+      [0.62, 0.27], [0.27, 0.30], [0.76, 0.36], [0.18, 0.72]
+    ];
+    pts.forEach(function(p){
+      seed((p[0] + (Math.random() - 0.5) * 0.05) * S,
+           (p[1] + (Math.random() - 0.5) * 0.05) * S, true);
+    });
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  autoSeed();
+  loop();
+})();
+</script>
+</body>
+</html>

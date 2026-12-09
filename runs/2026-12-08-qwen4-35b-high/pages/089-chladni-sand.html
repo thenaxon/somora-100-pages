@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chladni Sand</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --plate:#b9bec4;
+    --sand:#3a3126;
+    --glow:#e8c15a;
+    --frame:#23262b;
+    --tone:#6fe3d4;
+    --bg:#14161a;
+    --ink:#c9cdd3;
+    --dim:#7c828b;
+    --line:#3a3f47;
+  }
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    background-image:radial-gradient(120% 90% at 50% -10%, #1d2026 0%, var(--bg) 60%);
+    color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    display:flex;justify-content:center;
+    padding:clamp(12px,3vw,36px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;gap:clamp(14px,2.4vw,22px)}
+  header{text-align:center}
+  h1{
+    font-size:clamp(15px,3.4vw,20px);
+    font-weight:600;
+    letter-spacing:.42em;
+    text-indent:.42em;
+    color:var(--plate);
+  }
+  .sub{margin-top:6px;font-size:10px;letter-spacing:.22em;text-indent:.22em;color:var(--dim);text-transform:uppercase}
+  .frame{
+    position:relative;
+    width:min(100%,520px);
+    background:var(--frame);
+    border-radius:14px;
+    padding:clamp(10px,2.4vw,16px);
+    box-shadow:
+      0 18px 50px rgba(0,0,0,.55),
+      inset 0 1px 0 rgba(255,255,255,.06),
+      inset 0 -2px 6px rgba(0,0,0,.5);
+  }
+  .screw{
+    position:absolute;width:9px;height:9px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #6b7178, #2b2e33 70%);
+    box-shadow:inset 0 0 2px rgba(0,0,0,.9),0 1px 1px rgba(255,255,255,.05);
+  }
+  .screw::after{content:"";position:absolute;left:1px;right:1px;top:4px;height:1px;background:rgba(0,0,0,.55);transform:rotate(38deg)}
+  .screw.tl{left:7px;top:7px}.screw.tr{right:7px;top:7px}
+  .screw.bl{left:7px;bottom:7px}.screw.br{right:7px;bottom:7px}
+  canvas{
+    display:block;width:100%;aspect-ratio:1/1;
+    border-radius:7px;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.4), inset 0 2px 14px rgba(0,0,0,.28);
+    touch-action:none;
+  }
+  .controls{width:min(100%,520px);display:flex;flex-direction:column;gap:clamp(10px,2vw,14px)}
+  .row{display:grid;grid-template-columns:64px 1fr 78px;align-items:center;gap:12px}
+  .row label{font-size:10px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+  .val{font-size:13px;color:var(--plate);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .val small{color:var(--dim);font-size:9px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;cursor:pointer;
+  }
+  input[type=range]:focus{outline:none}
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px;border-radius:2px;
+    background:linear-gradient(90deg,#31353c,var(--line));
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.6);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:16px;height:16px;margin-top:-6px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #dfe3e8, #9aa0a8 75%);
+    border:1px solid #14161a;
+    box-shadow:0 2px 5px rgba(0,0,0,.6),0 0 0 0 rgba(232,193,90,0);
+    transition:box-shadow .25s;
+  }
+  input[type=range]:active::-webkit-slider-thumb{box-shadow:0 2px 5px rgba(0,0,0,.6),0 0 0 6px rgba(232,193,90,.18)}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--line);box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
+  input[type=range]::-moz-range-thumb{
+    width:15px;height:15px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #dfe3e8, #9aa0a8 75%);
+    border:1px solid #14161a;box-shadow:0 2px 5px rgba(0,0,0,.6);
+  }
+  .resbar{display:flex;justify-content:space-between;align-items:baseline;font-size:10px;letter-spacing:.14em;color:var(--dim)}
+  #res{color:var(--dim);transition:color .3s,text-shadow .3s}
+  #res.on{color:var(--glow);text-shadow:0 0 12px rgba(232,193,90,.55)}
+  .btnrow{display:flex;gap:10px;margin-top:2px}
+  button{
+    flex:1;
+    font-family:inherit;font-size:11px;letter-spacing:.24em;text-indent:.24em;text-transform:uppercase;
+    color:var(--ink);background:var(--frame);
+    border:1px solid var(--line);border-radius:8px;
+    padding:11px 8px;cursor:pointer;
+    transition:border-color .25s,color .25s,box-shadow .25s,transform .05s;
+  }
+  button:hover{border-color:#565d66;color:#eef0f3}
+  button:active{transform:translateY(1px)}
+  #tone.on{
+    color:var(--tone);border-color:var(--tone);
+    box-shadow:0 0 16px rgba(111,227,212,.22),inset 0 0 10px rgba(111,227,212,.06);
+  }
+  footer{font-size:9px;letter-spacing:.2em;color:#565b63;text-align:center;text-transform:uppercase}
+  @media (max-width:380px){
+    .row{grid-template-columns:52px 1fr 64px;gap:8px}
+    .val{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>CHLADNI SAND</h1>
+    <p class="sub">nodal figures on a vibrating square plate</p>
+  </header>
+
+  <div class="frame">
+    <span class="screw tl"></span><span class="screw tr"></span>
+    <span class="screw bl"></span><span class="screw br"></span>
+    <canvas id="plate" aria-label="Chladni plate simulation"></canvas>
+  </div>
+
+  <section class="controls">
+    <div class="row">
+      <label for="freq">freq</label>
+      <input id="freq" type="range" min="40" max="1000" step="1" value="204">
+      <span class="val" id="freqVal">204 <small>Hz</small></span>
+    </div>
+    <div class="row">
+      <label for="mm">mode m</label>
+      <input id="mm" type="range" min="1" max="9" step="1" value="2">
+      <span class="val" id="mVal">2</span>
+    </div>
+    <div class="row">
+      <label for="nn">mode n</label>
+      <input id="nn" type="range" min="1" max="9" step="1" value="3">
+      <span class="val" id="nVal">3</span>
+    </div>
+    <div class="resbar">
+      <span>plate resonance f&#8239;=&#8239;80&#8239;&#8730;((m&#178;+n&#178;)/2)</span>
+      <span id="res">—</span>
+    </div>
+    <div class="btnrow">
+      <button id="tone" type="button">tone: off</button>
+      <button id="scatter" type="button">scatter</button>
+    </div>
+  </section>
+
+  <footer>drag the sliders &middot; sand falls to the still lines</footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var cv = document.getElementById("plate");
+  var ctx = cv.getContext("2d");
+  var freqEl = document.getElementById("freq");
+  var mEl = document.getElementById("mm");
+  var nEl = document.getElementById("nn");
+  var freqVal = document.getElementById("freqVal");
+  var mVal = document.getElementById("mVal");
+  var nVal = document.getElementById("nVal");
+  var resEl = document.getElementById("res");
+  var toneBtn = document.getElementById("tone");
+  var scatterBtn = document.getElementById("scatter");
+
+  var W = 0, DPR = 1;
+  var plateCv = document.createElement("canvas");
+  var glowCv = document.createElement("canvas");
+  var glowCtx = glowCv.getContext("2d");
+
+  var m = 2, n = 3, PI = Math.PI;
+  var grains = [];
+  var freq = 204, fRes = 204, matched = false, boost = 0;
+  var toneOn = false, ac = null, osc = null, gain = null;
+
+  var PROBES = [[1,0],[-1,0],[0,1],[0,-1],[0.7071,0.7071],[-0.7071,0.7071],[0.7071,-0.7071],[-0.7071,-0.7071]];
+
+  function field(x, y){
+    var a = Math.cos(m * PI * x) * Math.cos(n * PI * y);
+    var b = Math.cos(n * PI * x) * Math.cos(m * PI * y);
+    return a - b;
+  }
+
+  function resonance(){
+    return Math.round(80 * Math.sqrt((m * m + n * n) / 2));
+  }
+
+  function buildPlate(){
+    var w = cv.width, h = cv.height;
+    if (w <= 0 || h <= 0) return;
+    plateCv.width = w; plateCv.height = h;
+    var p = plateCv.getContext("2d");
+    var g = p.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, "#ccd1d7");
+    g.addColorStop(0.5, "#b9bec4");
+    g.addColorStop(1, "#9ea4ac");
+    p.fillStyle = g;
+    p.fillRect(0, 0, w, h);
+    var i;
+    for (i = 0; i < 260; i++){
+      p.globalAlpha = 0.045;
+      p.fillStyle = (i & 1) ? "#ffffff" : "#565b62";
+      p.fillRect(0, Math.random() * h, w, Math.max(1, h / 420));
+    }
+    p.globalAlpha = 1;
+    var v = p.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.74);
+    v.addColorStop(0, "rgba(20,22,26,0)");
+    v.addColorStop(1, "rgba(20,22,26,0.30)");
+    p.fillStyle = v;
+    p.fillRect(0, 0, w, h);
+    p.strokeStyle = "rgba(20,22,26,0.5)";
+    p.lineWidth = Math.max(1, w / 300);
+    p.strokeRect(p.lineWidth / 2, p.lineWidth / 2, w - p.lineWidth, h - p.lineWidth);
+  }
+
+  function buildGlow(){
+    var N = 170;
+    glowCv.width = N; glowCv.height = N;
+    var img = glowCtx.createImageData(N, N);
+    var d = img.data;
+    var strength = 0.42 + 0.58 * boost;
+    var th = 0.24;
+    for (var y = 0; y < N; y++){
+      var fy = (y + 0.5) / N;
+      for (var x = 0; x < N; x++){
+        var fx = (x + 0.5) / N;
+        var a = Math.abs(field(fx, fy));
+        if (a < th){
+          var t = 1 - a / th;
+          var al = t * t * 255 * strength;
+          var k = (y * N + x) * 4;
+          d[k] = 232; d[k + 1] = 193; d[k + 2] = 90;
+          d[k + 3] = al > 255 ? 255 : al;
+        }
+      }
+    }
+    glowCtx.putImageData(img, 0, 0);
+  }
+
+  function grainCount(){
+    var c = Math.round(cv.clientWidth * cv.clientWidth / 320);
+    return Math.max(700, Math.min(2200, c));
+  }
+
+  function makeGrain(){
+    return {
+      x: 0.02 + Math.random() * 0.96,
+      y: 0.02 + Math.random() * 0.96,
+      vx: (Math.random() - 0.5) * 0.004,
+      vy: (Math.random() - 0.5) * 0.004,
+      t: Math.random() < 0.14 ? 1 : 0
+    };
+  }
+
+  function syncGrains(){
+    var want = grainCount();
+    while (grains.length < want) grains.push(makeGrain());
+    if (grains.length > want) grains.length = want;
+  }
+
+  function scatter(){
+    for (var i = 0; i < grains.length; i++){
+      grains[i].x = 0.02 + Math.random() * 0.96;
+      grains[i].y = 0.02 + Math.random() * 0.96;
+      grains[i].vx = (Math.random() - 0.5) * 0.012;
+      grains[i].vy = (Math.random() - 0.5) * 0.012;
+    }
+  }
+
+  function burst(){
+    for (var i = 0; i < grains.length; i++){
+      grains[i].vx += (Math.random() - 0.5) * 0.007;
+      grains[i].vy += (Math.random() - 0.5) * 0.007;
+    }
+  }
+
+  function retune(){
+    matched = Math.abs(freq - fRes) <= 0.04 * fRes;
+    var target = matched ? 1 : 0;
+    resEl.textContent = matched ? "in resonance" : "detuned";
+    resEl.classList.toggle("on", matched);
+    if (target !== boost){
+      boost = target;
+      buildGlow();
+    } else if (boost){
+      buildGlow();
+    }
+    if (toneOn && osc){
+      osc.frequency.setTargetAtTime(freq, ac.currentTime, 0.03);
+    }
+  }
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var cssW = cv.clientWidth;
+    if (cssW <= 0) return;
+    W = Math.round(cssW * DPR);
+    cv.width = W;
+    cv.height = W;
+    buildPlate();
+    syncGrains();
+  }
+
+  function step(){
+    var i, g;
+    var gainK = 2.1 + 1.6 * boost;
+    var jitBase = 0.00075 * (1 + 0.7 * boost);
+    var vmax = 0.0105 + 0.002 * boost;
+    var lo = 0.012, hi = 0.988;
+
+    for (i = 0; i < grains.length; i++){
+      g = grains[i];
+      var amp = Math.abs(field(g.x, g.y));
+      var ax = 0, ay = 0;
+      if (amp > 0.014){
+        var ba = amp, bx = 0, by = 0;
+        for (var j = 0; j < 8; j++){
+          var e = 0.02;
+          var px = g.x + PROBES[j][0] * e;
+          var py = g.y + PROBES[j][1] * e;
+          var s = Math.abs(field(px, py));
+          if (s < ba){ ba = s; bx = PROBES[j][0] * e; by = PROBES[j][1] * e; }
+        }
+        if (bx !== 0 || by !== 0){
+          ax = bx * gainK;
+          ay = by * gainK;
+        }
+      }
+      var jit = jitBase * (0.3 + amp * 1.5);
+      g.vx = g.vx * 0.82 + ax + (Math.random() * 2 - 1) * jit;
+      g.vy = g.vy * 0.82 + ay + (Math.random() * 2 - 1) * jit;
+      var sp = Math.sqrt(g.vx * g.vx + g.vy * g.vy);
+      if (sp > vmax){ g.vx *= vmax / sp; g.vy *= vmax / sp; }
+      g.x += g.vx;
+      g.y += g.vy;
+      if (g.x < lo){ g.x = lo; g.vx *= -0.4; }
+      else if (g.x > hi){ g.x = hi; g.vx *= -0.4; }
+      if (g.y < lo){ g.y = lo; g.vy *= -0.4; }
+      else if (g.y > hi){ g.y = hi; g.vy *= -0.4; }
+    }
+
+    if (W > 0){
+      ctx.clearRect(0, 0, W, W);
+      ctx.drawImage(plateCv, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.5 + 0.5 * boost;
+      ctx.drawImage(glowCv, 0, 0, W, W);
+      ctx.globalAlpha = 1;
+      var ps = Math.max(1.4, W / 360);
+      var half = W / 2;
+      ctx.fillStyle = "#3a3126";
+      ctx.beginPath();
+      for (i = 0; i < grains.length; i++){
+        g = grains[i];
+        if (g.t === 0) ctx.rect(g.x * W - ps * 0.5, g.y * W - ps * 0.5, ps, ps);
+      }
+      ctx.fill();
+      ctx.fillStyle = "rgba(58,49,38,0.66)";
+      ctx.beginPath();
+      for (i = 0; i < grains.length; i++){
+        g = grains[i];
+        if (g.t === 1) ctx.rect(g.x * W - ps * 0.4, g.y * W - ps * 0.4, ps * 0.8, ps * 0.8);
+      }
+      ctx.fill();
+      ctx.fillStyle = "rgba(232,193,90," + (0.10 + 0.20 * boost) + ")";
+      ctx.beginPath();
+      for (i = 0; i < grains.length; i += 7){
+        g = grains[i];
+        ctx.rect(g.x * W - ps * 0.3, g.y * W - ps * 0.3, ps * 0.6, ps * 0.6);
+      }
+      ctx.fill();
+    }
+    requestAnimationFrame(step);
+  }
+
+  function fmtFreq(){
+    freqVal.innerHTML = freq + " <small>Hz</small>";
+  }
+
+  freqEl.addEventListener("input", function(){
+    freq = +freqEl.value;
+    fmtFreq();
+    retune();
+  });
+
+  function clampModes(changed){
+    if (m !== n) return false;
+    if (changed === "m"){
+      if (m < 9) m = n + 1; else m = n - 1;
+      mEl.value = m;
+    } else {
+      if (n < 9) n = m + 1; else n = m - 1;
+      nEl.value = n;
+    }
+    return true;
+  }
+
+  mEl.addEventListener("input", function(){
+    m = +mEl.value;
+    var moved = clampModes("m");
+    mVal.textContent = m;
+    fRes = resonance();
+    if (moved) burst();
+    buildGlow();
+    retune();
+  });
+
+  nEl.addEventListener("input", function(){
+    n = +nEl.value;
+    var moved = clampModes("n");
+    nVal.textContent = n;
+    fRes = resonance();
+    if (moved) burst();
+    buildGlow();
+    retune();
+  });
+
+  toneBtn.addEventListener("click", function(){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!ac){
+      ac = new AC();
+      osc = ac.createOscillator();
+      gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0;
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
+    }
+    if (ac.state === "suspended") ac.resume();
+    toneOn = !toneOn;
+    toneBtn.classList.toggle("on", toneOn);
+    toneBtn.textContent = toneOn ? "tone: on" : "tone: off";
+    var t = ac.currentTime;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(gain.gain.value, t);
+    gain.gain.linearRampToValueAtTime(toneOn ? 0.055 : 0, t + (toneOn ? 0.25 : 0.18));
+  });
+
+  scatterBtn.addEventListener("click", scatter);
+
+  window.addEventListener("resize", resize);
+  if (window.ResizeObserver){
+    new ResizeObserver(resize).observe(cv);
+  }
+
+  fRes = resonance();
+  freq = fRes;
+  freqEl.value = freq;
+  fmtFreq();
+  mVal.textContent = m;
+  nVal.textContent = n;
+  resize();
+  buildGlow();
+  retune();
+  syncGrains();
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

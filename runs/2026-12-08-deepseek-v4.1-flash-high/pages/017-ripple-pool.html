@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ripple Pool</title>
+<style>
+  :root{
+    --deep:#06283D;
+    --cyan:#47B5FF;
+    --foam:#DFF6FF;
+    --azure:#1363DF;
+    --teal:#256D85;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html, body{ height:100%; }
+
+  body{
+    margin:0;
+    background:var(--deep);
+    overflow:hidden;
+    color:var(--foam);
+    font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior:none;
+  }
+
+  #pool{
+    position:fixed;
+    inset:0;
+    display:block;
+    width:100%;
+    height:100%;
+    background:var(--deep);
+    touch-action:none;
+  }
+  body.fine #pool{ cursor:none; }
+
+  .glow{
+    position:fixed;
+    inset:-10%;
+    z-index:2;
+    pointer-events:none;
+    mix-blend-mode:screen;
+    opacity:.55;
+    background:
+      radial-gradient(60% 50% at 28% 16%, rgba(71,181,255,.16), transparent 70%),
+      radial-gradient(48% 42% at 78% 84%, rgba(19,99,223,.13), transparent 70%);
+    animation:drift 26s ease-in-out infinite alternate;
+    will-change:transform;
+  }
+  @keyframes drift{
+    0%{ transform:translate3d(-1.6%, -1.2%, 0) scale(1.02); }
+    50%{ transform:translate3d(1.6%, 1.6%, 0) scale(1.05); }
+    100%{ transform:translate3d(-1%, 2%, 0) scale(1.03); }
+  }
+
+  .frame{
+    position:fixed;
+    inset:0;
+    z-index:3;
+    pointer-events:none;
+    border:1px solid rgba(71,181,255,.10);
+    box-shadow:
+      inset 0 0 26px rgba(3,18,29,.55),
+      inset 0 0 130px rgba(3,18,29,.38);
+  }
+
+  .hud{
+    position:fixed;
+    top:14px;
+    top:max(14px, env(safe-area-inset-top));
+    left:14px;
+    left:max(14px, env(safe-area-inset-left));
+    z-index:6;
+    width:236px;
+    max-width:calc(100vw - 28px);
+    padding:14px 15px 13px;
+    border-radius:14px;
+    background:linear-gradient(158deg, rgba(9,46,70,.82), rgba(6,40,61,.60));
+    border:1px solid rgba(71,181,255,.20);
+    box-shadow:
+      0 22px 50px rgba(1,12,20,.45),
+      inset 0 1px 0 rgba(223,246,255,.08);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+    backdrop-filter:blur(12px) saturate(130%);
+    user-select:none;
+    -webkit-user-select:none;
+  }
+
+  .hud-top{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+  }
+
+  .hud h1{
+    margin:0;
+    display:flex;
+    align-items:center;
+    font-size:12.5px;
+    font-weight:600;
+    letter-spacing:.19em;
+    text-transform:uppercase;
+    white-space:nowrap;
+    color:var(--foam);
+  }
+
+  .hud h1 .dot{
+    flex:none;
+    width:6px;
+    height:6px;
+    margin-right:7px;
+    border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 10px rgba(71,181,255,.9);
+  }
+
+  .status{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:5px;
+    min-width:62px;
+    font:8px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    white-space:nowrap;
+    color:rgba(223,246,255,.35);
+  }
+  .status i{
+    width:5px;
+    height:5px;
+    border-radius:50%;
+    background:var(--cyan);
+    opacity:.35;
+    box-shadow:0 0 8px rgba(71,181,255,.7);
+    transition:opacity .4s ease;
+  }
+  .status.awake i{
+    opacity:1;
+    animation:pulse 1.7s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ transform:scale(.8); opacity:.6; }
+    50%{ transform:scale(1.25); opacity:1; }
+  }
+
+  .sub{
+    margin:5px 0 14px;
+    font:8px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.15em;
+    text-transform:uppercase;
+    color:rgba(223,246,255,.38);
+  }
+
+  .ctrl{ margin-top:12px; }
+
+  .line{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:3px;
+  }
+  .line label{
+    font:9px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:rgba(223,246,255,.55);
+  }
+  .line output{
+    font:10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.02em;
+    color:var(--cyan);
+  }
+
+  input[type="range"]{
+    -webkit-appearance:none;
+    appearance:none;
+    display:block;
+    width:100%;
+    height:16px;
+    margin:0;
+    padding:0;
+    background:transparent;
+    cursor:pointer;
+  }
+  input[type="range"]:focus{ outline:none; }
+
+  input[type="range"]::-webkit-slider-runnable-track{
+    height:3px;
+    border-radius:99px;
+    background:linear-gradient(90deg, rgba(71,181,255,.65), rgba(71,181,255,.15));
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    appearance:none;
+    width:11px;
+    height:11px;
+    margin-top:-4px;
+    border-radius:50%;
+    background:var(--foam);
+    border:1px solid rgba(6,40,61,.85);
+    box-shadow:0 0 0 3px rgba(71,181,255,.16), 0 0 10px rgba(71,181,255,.45);
+    transition:box-shadow .2s ease, transform .15s ease;
+  }
+  input[type="range"]:active::-webkit-slider-thumb{ transform:scale(1.12); }
+  input[type="range"]:focus-visible::-webkit-slider-thumb{
+    box-shadow:0 0 0 4px rgba(71,181,255,.35);
+  }
+
+  input[type="range"]::-moz-range-track{
+    height:3px;
+    border:0;
+    border-radius:99px;
+    background:linear-gradient(90deg, rgba(71,181,255,.65), rgba(71,181,255,.15));
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:11px;
+    height:11px;
+    border:1px solid rgba(6,40,61,.85);
+    border-radius:50%;
+    background:var(--foam);
+    box-shadow:0 0 0 3px rgba(71,181,255,.16), 0 0 10px rgba(71,181,255,.45);
+  }
+
+  .hud-foot{ margin-top:15px; }
+
+  #calm{
+    display:block;
+    width:100%;
+    padding:7px 8px 6px;
+    border-radius:8px;
+    border:1px solid rgba(71,181,255,.24);
+    background:rgba(71,181,255,.07);
+    color:rgba(223,246,255,.78);
+    font:9px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.17em;
+    text-transform:uppercase;
+    cursor:pointer;
+    transition:background .22s ease, border-color .22s ease, color .22s ease, transform .12s ease;
+  }
+  #calm:hover{
+    background:rgba(71,181,255,.16);
+    border-color:rgba(71,181,255,.45);
+    color:var(--foam);
+  }
+  #calm:active{ transform:translateY(1px); }
+  #calm:focus-visible{
+    outline:none;
+    box-shadow:0 0 0 2px rgba(71,181,255,.35);
+  }
+
+  .hint{
+    position:fixed;
+    left:50%;
+    bottom:14px;
+    bottom:max(14px, env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    z-index:5;
+    max-width:calc(100vw - 32px);
+    text-align:center;
+    pointer-events:none;
+    font:9px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing:.15em;
+    text-transform:uppercase;
+    color:rgba(223,246,255,.34);
+    text-shadow:0 1px 10px rgba(2,16,26,.9);
+  }
+
+  @media (max-width: 560px){
+    .hint{
+      font-size:8px;
+      letter-spacing:.11em;
+      bottom:12px;
+      bottom:max(12px, env(safe-area-inset-bottom));
+    }
+  }
+
+  @media (max-width: 380px){
+    .hud{
+      top:12px;
+      left:12px;
+      padding:12px 13px;
+      width:228px;
+    }
+    .hud h1{ font-size:11.5px; letter-spacing:.16em; }
+    .sub{ margin-bottom:11px; }
+    .ctrl{ margin-top:10px; }
+  }
+
+  @media (max-height: 480px){
+    .hud .sub{ display:none; }
+    .hud{ padding:11px 13px; }
+    .ctrl{ margin-top:9px; }
+    .hud-foot{ margin-top:11px; }
+    .hint{ display:none; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .glow{ animation:none; }
+    .status.awake i{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="pool" aria-label="Interactive ripple pool. Click to drop a stone, drag to draw a wake, double-click to calm the water."></canvas>
+
+<div class="glow" aria-hidden="true"></div>
+<div class="frame" aria-hidden="true"></div>
+
+<aside class="hud" aria-label="Ripple pool controls">
+  <div class="hud-top">
+    <h1><span class="dot"></span>Ripple Pool</h1>
+    <span class="status" id="status"><i></i><span id="statusText">still</span></span>
+  </div>
+  <p class="sub">a quiet tank of water &middot; no. 017</p>
+
+  <div class="ctrl">
+    <div class="line">
+      <label for="speed">Wave speed</label>
+      <output id="speedOut" for="speed">1.00&times;</output>
+    </div>
+    <input id="speed" type="range" min="0.60" max="1.50" step="0.05" value="1.00">
+  </div>
+
+  <div class="ctrl">
+    <div class="line">
+      <label for="damp">Damping</label>
+      <output id="dampOut" for="damp">0.992</output>
+    </div>
+    <input id="damp" type="range" min="0.900" max="0.999" step="0.001" value="0.992">
+  </div>
+
+  <div class="hud-foot">
+    <button id="calm" type="button">Calm the surface</button>
+  </div>
+</aside>
+
+<div class="hint">click / tap to drop a stone &middot; drag to draw a wake &middot; double-click to calm</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var finePointer = window.matchMedia('(pointer: fine)').matches;
+  if (finePointer) document.body.classList.add('fine');
+
+  var canvas = document.getElementById('pool');
+  var ctx = canvas.getContext('2d', { alpha: false });
+  var off = document.createElement('canvas');
+  var offCtx = off.getContext('2d');
+
+  var speedIn = document.getElementById('speed');
+  var dampIn = document.getElementById('damp');
+  var speedOut = document.getElementById('speedOut');
+  var dampOut = document.getElementById('dampOut');
+  var calmBtn = document.getElementById('calm');
+  var statusEl = document.getElementById('status');
+  var statusText = document.getElementById('statusText');
+
+  var S = {
+    gw: 0,
+    gh: 0,
+    cellX: 3,
+    cellY: 3,
+    cssW: 0,
+    cssH: 0,
+    cur: null,
+    prev: null,
+    baseR: null,
+    baseG: null,
+    baseB: null,
+    phase: null,
+    imgData: null,
+    time: 0,
+    c2: 0.18,
+    damp: 0.992,
+    calmSteps: 0,
+    peak: 0,
+    lastInteraction: 0,
+    nextAuto: 0,
+    nextStatus: 0,
+    splashes: [],
+    pointer: {
+      x: 0, y: 0,
+      cx: 0, cy: 0,
+      inside: false,
+      down: false,
+      id: -1,
+      lastX: 0, lastY: 0,
+      lastClick: 0,
+      clickX: 0, clickY: 0,
+      hasMove: false
+    }
+  };
+
+  function clamp(v, a, b){
+    return v < a ? a : (v > b ? b : v);
+  }
+
+  function smoothstep(a, b, x){
+    var t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function rand(a, b){
+    return a + Math.random() * (b - a);
+  }
+
+  function readControls(){
+    var sp = parseFloat(speedIn.value);
+    S.c2 = 0.105 + (sp - 0.60) * 0.19;
+    S.damp = parseFloat(dampIn.value);
+    speedOut.textContent = sp.toFixed(2) + '\u00D7';
+    dampOut.textContent = S.damp.toFixed(3);
+  }
+
+  speedIn.addEventListener('input', readControls);
+  dampIn.addEventListener('input', readControls);
+
+  function stoneRadius(){
+    return clamp(Math.min(S.cssW, S.cssH) * 0.036, 15, 38);
+  }
+
+  function addStone(cx, cy, amp, radius){
+    if (!S.cur) return;
+
+    var W = S.gw;
+    var H = S.gh;
+    var cur = S.cur;
+    var rx = Math.max(1.2, radius / S.cellX);
+    var ry = Math.max(1.2, radius / S.cellY);
+    var gx = cx / S.cellX;
+    var gy = cy / S.cellY;
+
+    var x0 = Math.max(1, Math.floor(gx - rx * 2.3));
+    var x1 = Math.min(W - 2, Math.ceil(gx + rx * 2.3));
+    var y0 = Math.max(1, Math.floor(gy - ry * 2.3));
+    var y1 = Math.min(H - 2, Math.ceil(gy + ry * 2.3));
+
+    for (var y = y0; y <= y1; y++){
+      var dy = (y - gy) / ry;
+      var row = y * W;
+      for (var x = x0; x <= x1; x++){
+        var dx = (x - gx) / rx;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > 5.3) continue;
+        cur[row + x] -= amp * Math.exp(-d2 * 1.9);
+      }
+    }
+  }
+
+  function addWake(x, y){
+    addStone(x, y, 0.26, clamp(Math.min(S.cssW, S.cssH) * 0.016, 7, 14));
+  }
+
+  function splash(x, y, r, now){
+    S.splashes.push({
+      x: x,
+      y: y,
+      r: r,
+      t: now,
+      grow: clamp(Math.min(S.cssW, S.cssH) * 0.14, 60, 140)
+    });
+    if (S.splashes.length > 16) S.splashes.shift();
+  }
+
+  function userStone(x, y, now){
+    S.calmSteps = 0;
+    var r = stoneRadius();
+    addStone(x, y, 1.25, r * 1.05);
+    splash(x, y, Math.max(7, r * 0.45), now);
+    S.lastInteraction = now;
+  }
+
+  function calmSurface(now){
+    S.calmSteps = 62;
+    S.lastInteraction = now;
+    S.nextAuto = now + 3600;
+  }
+
+  function seedSurface(){
+    if (!S.cur) return;
+    var w = S.cssW;
+    var h = S.cssH;
+    var R = stoneRadius();
+    addStone(w * 0.50, h * 0.44, 1.05, R * 1.05);
+    addStone(w * 0.50 + R * 2.6, h * 0.44 + R * 0.9, 0.52, R * 0.50);
+    addStone(w * 0.50 - R * 2.9, h * 0.44 - R * 0.6, 0.46, R * 0.45);
+  }
+
+  function autoDrop(now){
+    var x = S.cssW * rand(0.14, 0.86);
+    var y = S.cssH * rand(0.16, 0.82);
+    addStone(x, y, rand(0.25, 0.50), Math.max(8, stoneRadius() * 0.45));
+    S.nextAuto = now + rand(2600, 5200);
+  }
+
+  function resize(){
+    var w = Math.max(1, window.innerWidth);
+    var h = Math.max(1, window.innerHeight);
+
+    if (S.cur && S.cssW === w && S.cssH === h) return;
+
+    S.cssW = w;
+    S.cssH = h;
+
+    var budget = 160000;
+    var cell = Math.max(2.5, Math.sqrt((w * h) / budget));
+    var gw = Math.max(40, Math.round(w / cell));
+    var gh = Math.max(40, Math.round(h / cell));
+
+    S.gw = gw;
+    S.gh = gh;
+    S.cellX = w / gw;
+    S.cellY = h / gh;
+
+    off.width = gw;
+    off.height = gh;
+    offCtx = off.getContext('2d');
+    S.imgData = offCtx.createImageData(gw, gh);
+
+    var n = gw * gh;
+    S.cur = new Float32Array(n);
+    S.prev = new Float32Array(n);
+    S.baseR = new Uint8ClampedArray(n);
+    S.baseG = new Uint8ClampedArray(n);
+    S.baseB = new Uint8ClampedArray(n);
+    S.phase = new Float32Array(n);
+
+    var tileX = Math.max(7, Math.round(52 / S.cellX));
+    var tileY = Math.max(7, Math.round(52 / S.cellY));
+
+    for (var y = 0; y < gh; y++){
+      var v = gh > 1 ? y / (gh - 1) : 0;
+      var row = y * gw;
+      for (var x = 0; x < gw; x++){
+        var u = gw > 1 ? x / (gw - 1) : 0;
+        var i = row + x;
+
+        var dxc = u - 0.42;
+        var dyc = (v - 0.36) * 0.92;
+        var d = Math.sqrt(dxc * dxc + dyc * dyc);
+
+        var k = 1 - smoothstep(0.05, 1.15, d);
+        k = Math.pow(k, 1.25);
+
+        var r = 6 + 31 * k * 0.92;
+        var g = 40 + 69 * k * 0.92;
+        var b = 61 + 72 * k * 0.92;
+
+        var tone = smoothstep(0.10, 1.15, u * 0.55 + v * 0.45) * 0.13;
+        r += (19 - r) * tone;
+        g += (99 - g) * tone;
+        b += (223 - b) * tone;
+
+        if (x % tileX === 0 || y % tileY === 0){
+          r += (71 - r) * 0.07;
+          g += (181 - g) * 0.07;
+          b += (255 - b) * 0.07;
+        }
+
+        var vig = 0.66 + 0.34 * (1 - smoothstep(0.42, 1.28, d));
+        r *= vig;
+        g *= vig;
+        b *= vig;
+
+        S.baseR[i] = r;
+        S.baseG[i] = g;
+        S.baseB[i] = b;
+
+        var pr = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        pr -= Math.floor(pr);
+        S.phase[i] = pr;
+      }
+    }
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+    var backing = w * h * dpr * dpr;
+    var maxBacking = 4200000;
+    if (backing > maxBacking){
+      dpr *= Math.sqrt(maxBacking / backing);
+      if (dpr < 1) dpr = 1;
+    }
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    try { ctx.imageSmoothingQuality = 'high'; } catch(err){}
+
+    S.splashes.length = 0;
+    S.calmSteps = 0;
+    S.pointer.down = false;
+    S.pointer.inside = false;
+    S.pointer.hasMove = false;
+
+    seedSurface();
+
+    var now = performance.now();
+    S.lastInteraction = now;
+    S.nextAuto = now + 4200;
+    S.nextStatus = 0;
+  }
+
+  function stepSim(){
+    var W = S.gw;
+    var H = S.gh;
+    var cur = S.cur;
+    var prev = S.prev;
+    var c2 = S.c2;
+    var damp = S.damp;
+
+    for (var y = 1; y < H - 1; y++){
+      var i = y * W + 1;
+      for (var x = 1; x < W - 1; x++, i++){
+        var h = cur[i];
+        var lap = cur[i - 1] + cur[i + 1] + cur[i - W] + cur[i + W] - 4 * h;
+        var nv = h + (h - prev[i]) * damp + lap * c2;
+        if (nv > 4) nv = 4;
+        else if (nv < -4) nv = -4;
+        prev[i] = nv;
+      }
+    }
+
+    S.cur = prev;
+    S.prev = cur;
+
+    if (S.calmSteps > 0){
+      var f = 0.84;
+      var a = S.cur;
+      var b = S.prev;
+      for (var j = 0; j < a.length; j++){
+        a[j] *= f;
+        b[j] *= f;
+      }
+      S.calmSteps--;
+    }
+  }
+
+  function draw(now){
+    var W = S.gw;
+    var H = S.gh;
+    var cur = S.cur;
+    var data = S.imgData.data;
+    var bR = S.baseR;
+    var bG = S.baseG;
+    var bB = S.baseB;
+    var phase = S.phase;
+    var t = S.time;
+
+    var lx = -0.44 + 0.05 * Math.sin(t * 0.13);
+    var ly = -0.60 + 0.04 * Math.cos(t * 0.11);
+    var lz = 0.68;
+    var ll = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz);
+    lx *= ll; ly *= ll; lz *= ll;
+
+    var hx = lx;
+    var hy = ly;
+    var hz = lz + 1;
+    var hl = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz);
+    hx *= hl; hy *= hl; hz *= hl;
+
+    S.pointer.cx += (S.pointer.x - S.pointer.cx) * 0.30;
+    S.pointer.cy += (S.pointer.y - S.pointer.cy) * 0.30;
+
+    var peak = 0;
+    var p = 0;
+
+    for (var y = 0; y < H; y++){
+      var row = y * W;
+      for (var x = 0; x < W; x++, p++){
+        var i = row + x;
+        var h = cur[i];
+        var ah = h < 0 ? -h : h;
+        if (ah > peak) peak = ah;
+
+        var xm = x > 0 ? i - 1 : i;
+        var xp = x < W - 1 ? i + 1 : i;
+        var yu = y > 0 ? i - W : i;
+        var yd = y < H - 1 ? i + W : i;
+
+        var gx = (cur[xp] - cur[xm]) * 0.5;
+        var gy = (cur[yd] - cur[yu]) * 0.5;
+
+        var nx = -gx * 2.6;
+        var ny = -gy * 2.6;
+        var inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+        nx *= inv;
+        ny *= inv;
+        var nz = inv;
+
+        var diff = nx * lx + ny * ly + nz * lz;
+        if (diff < 0) diff = 0;
+        var tone = 0.74 + 0.50 * diff;
+
+        var r = bR[p] * tone;
+        var g = bG[p] * tone;
+        var b = bB[p] * tone;
+
+        var hd = nx * hx + ny * hy + nz * hz;
+        if (hd > 0){
+          var h2 = hd * hd;
+          var h4 = h2 * h2;
+          var h8 = h4 * h4;
+          var h16 = h8 * h8;
+          var h32 = h16 * h16;
+          var spec = h32 * h8 * h2;
+
+          var ph = phase[p] + t * 0.16 + h * 0.35;
+          ph -= Math.floor(ph);
+          var dp = ph > 0.5 ? ph - 0.5 : 0.5 - ph;
+          var glint = dp < 0.14 ? 1 - dp / 0.14 : 0;
+
+          var shine = spec * (0.65 + 1.5 * glint);
+          r += 148 * shine;
+          g += 164 * shine;
+          b += 170 * shine;
+        }
+
+        var lap = cur[xm] + cur[xp] + cur[yu] + cur[yd] - 4 * h;
+        var ca = (lap < 0 ? -lap : lap) * 0.55;
+        if (ca > 1) ca = 1;
+        r += 15 * ca;
+        g += 44 * ca;
+        b += 66 * ca;
+
+        var f = (h - 0.20) / 0.52;
+        if (f > 0){
+          if (f > 1) f = 1;
+          f = f * f * (3 - 2 * f);
+          var ff = f * 0.62;
+          r += (223 - r) * ff;
+          g += (246 - g) * ff;
+          b += (255 - b) * ff;
+        }
+
+        var o = p * 4;
+        data[o] = r;
+        data[o + 1] = g;
+        data[o + 2] = b;
+        data[o + 3] = 255;
+      }
+    }
+
+    S.peak = peak;
+
+    offCtx.putImageData(S.imgData, 0, 0);
+
+    ctx.imageSmoothingEnabled = true;
+    try { ctx.imageSmoothingQuality = 'high'; } catch(err){}
+    ctx.drawImage(off, 0, 0, S.cssW, S.cssH);
+
+    if (S.splashes.length){
+      ctx.globalCompositeOperation = 'lighter';
+      for (var si = 0; si < S.splashes.length; si++){
+        var s = S.splashes[si];
+        var age = (now - s.t) / 1000;
+        if (age < 0 || age > 0.95) continue;
+
+        var q = age / 0.95;
+        var rad = s.r + q * q * s.grow;
+        var alpha = (1 - q) * (1 - q) * 0.42;
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, rad, 0, TAU);
+        ctx.strokeStyle = 'rgba(223,246,255,' + alpha.toFixed(3) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        if (q > 0.12){
+          var rad2 = s.r * 0.55 + q * q * s.grow * 0.55;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, rad2, 0, TAU);
+          ctx.strokeStyle = 'rgba(71,181,255,' + (alpha * 0.5).toFixed(3) + ')';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      S.splashes = S.splashes.filter(function(v){ return (now - v.t) < 950; });
+    }
+
+    if (finePointer && S.pointer.inside){
+      var px = S.pointer.cx;
+      var py = S.pointer.cy;
+      var rr = S.pointer.down ? 13 : 17;
+
+      ctx.beginPath();
+      ctx.arc(px, py, rr, 0, TAU);
+      ctx.strokeStyle = 'rgba(223,246,255,' + (S.pointer.down ? '0.50' : '0.20') + ')';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(px, py, 1.3, 0, TAU);
+      ctx.fillStyle = 'rgba(223,246,255,0.62)';
+      ctx.fill();
+    }
+  }
+
+  function updateStatus(){
+    var label = 'still';
+    var awake = false;
+    if (S.peak > 0.42){
+      label = 'rippling';
+      awake = true;
+    } else if (S.peak > 0.08){
+      label = 'settling';
+      awake = true;
+    }
+    statusText.textContent = label;
+    statusEl.classList.toggle('awake', awake);
+  }
+
+  function getPos(e){
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function onPointerDown(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    var now = performance.now();
+    var pos = getPos(e);
+    var P = S.pointer;
+
+    if (now - P.lastClick < 330 && Math.hypot(pos.x - P.clickX, pos.y - P.clickY) < 34){
+      P.lastClick = 0;
+      P.down = false;
+      calmSurface(now);
+      e.preventDefault();
+      return;
+    }
+
+    P.lastClick = now;
+    P.clickX = pos.x;
+    P.clickY = pos.y;
+
+    P.down = true;
+    P.id = e.pointerId;
+    P.x = pos.x;
+    P.y = pos.y;
+    P.lastX = pos.x;
+    P.lastY = pos.y;
+    P.inside = true;
+
+    if (!P.hasMove){
+      P.cx = pos.x;
+      P.cy = pos.y;
+      P.hasMove = true;
+    }
+
+    userStone(pos.x, pos.y, now);
+
+    try { canvas.setPointerCapture(e.pointerId); } catch(err){}
+    e.preventDefault();
+  }
+
+  function onPointerMove(e){
+    var pos = getPos(e);
+    var P = S.pointer;
+
+    P.x = pos.x;
+    P.y = pos.y;
+    P.inside = true;
+
+    if (!P.hasMove){
+      P.cx = pos.x;
+      P.cy = pos.y;
+      P.hasMove = true;
+    }
+
+    if (P.down && e.pointerId === P.id){
+      var dx = pos.x - P.lastX;
+      var dy = pos.y - P.lastY;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist > 0.8){
+        var n = Math.ceil(dist / 5);
+        if (n > 24) n = 24;
+        for (var k = 1; k <= n; k++){
+          addWake(P.lastX + dx * k / n, P.lastY + dy * k / n);
+        }
+        P.lastX = pos.x;
+        P.lastY = pos.y;
+        S.lastInteraction = performance.now();
+      }
+      e.preventDefault();
+    }
+  }
+
+  function onPointerUp(e){
+    var P = S.pointer;
+    if (P.id !== -1 && e.pointerId !== P.id) return;
+
+    P.down = false;
+    P.id = -1;
+
+    try { canvas.releasePointerCapture(e.pointerId); } catch(err){}
+
+    if (e.pointerType !== 'mouse'){
+      P.inside = false;
+      P.hasMove = false;
+    }
+    S.lastInteraction = performance.now();
+  }
+
+  function onPointerLeave(){
+    if (!S.pointer.down){
+      S.pointer.inside = false;
+    }
+  }
+
+  calmBtn.addEventListener('click', function(){
+    calmSurface(performance.now());
+  });
+
+  canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
+  canvas.addEventListener('pointermove', onPointerMove, { passive: false });
+  canvas.addEventListener('pointerleave', onPointerLeave);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('blur', function(){ S.pointer.down = false; });
+
+  var resizeTimer = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 140);
+  });
+
+  var lastFrame = 0;
+  var acc = 0;
+  var STEP = 1000 / 60;
+
+  function frame(now){
+    if (!lastFrame) lastFrame = now;
+    var dt = now - lastFrame;
+    lastFrame = now;
+    if (dt > 64) dt = 64;
+    S.time += dt * 0.001;
+
+    acc += dt;
+    var steps = 0;
+    while (acc >= STEP && steps < 3){
+      stepSim();
+      acc -= STEP;
+      steps++;
+    }
+    if (steps === 3) acc = 0;
+
+    if (!reduceMotion && now > S.nextAuto && now - S.lastInteraction > 2400){
+      autoDrop(now);
+    }
+
+    draw(now);
+
+    if (now > S.nextStatus){
+      updateStatus();
+      S.nextStatus = now + 220;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  readControls();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

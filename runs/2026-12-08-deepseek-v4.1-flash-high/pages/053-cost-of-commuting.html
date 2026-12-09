@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Cost of Commuting — Field Notes 053</title>
+<meta name="description" content="A scrolling data story comparing commute time and monthly cost across eight cities, with a sticky chart, a metric toggle and a tiny car that brakes at every marker.">
+<style>
+:root{
+  --cream:#FFF8F0;
+  --paper:#FFFCF7;
+  --ink:#2B2D42;
+  --red:#EF233C;
+  --grey:#8D99AE;
+  --gold:#F7B32B;
+  --line:rgba(43,45,66,.14);
+  --muted:rgba(43,45,66,.64);
+  --faint:rgba(43,45,66,.36);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background-color:var(--cream);
+  background-image:
+    radial-gradient(circle at 8% -6%, rgba(247,179,43,.16), transparent 40%),
+    radial-gradient(circle at 96% 2%, rgba(141,153,174,.18), transparent 42%),
+    radial-gradient(rgba(43,45,66,.055) 1px, transparent 1.2px);
+  background-size:auto,auto,26px 26px;
+  color:var(--ink);
+  font-family:var(--serif);
+  -webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;
+  text-rendering:optimizeLegibility;
+  overflow-x:clip;
+}
+::selection{background:var(--gold);color:var(--ink)}
+button{font:inherit}
+.progress{
+  position:fixed;top:0;left:0;height:3px;width:0;
+  background:var(--red);z-index:100;transition:width .12s linear;
+}
+.masthead{
+  max-width:1240px;margin:0 auto;
+  padding:clamp(26px,4.5vw,58px) clamp(20px,4vw,52px) 0;
+}
+.kicker{
+  display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--muted);
+}
+.kicker .tag{display:flex;align-items:center;gap:9px;color:var(--ink)}
+.kicker .sq{width:7px;height:7px;background:var(--red);border-radius:1px;display:inline-block}
+.title{
+  font-family:var(--sans);font-weight:800;
+  font-size:clamp(42px,8.2vw,102px);
+  line-height:.92;letter-spacing:-.045em;
+  margin:.2em 0 .16em;max-width:14ch;
+}
+.title .accent{color:var(--red)}
+.title .dot{color:var(--gold)}
+.dek{
+  font-family:var(--serif);font-style:italic;
+  font-size:clamp(17px,1.8vw,21px);line-height:1.5;
+  color:rgba(43,45,66,.72);max-width:54ch;margin:0;
+}
+.meta{
+  display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:20px;
+  font-family:var(--mono);font-size:9px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--muted);
+}
+.meta span+span::before{content:"/";margin-right:12px;color:rgba(43,45,66,.28)}
+.ruler{
+  position:relative;height:13px;margin-top:26px;overflow:hidden;
+  border-top:1px solid rgba(43,45,66,.5);
+}
+.ruler::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:4px;
+  background-image:repeating-linear-gradient(90deg, rgba(43,45,66,.45) 0 1px, transparent 1px 12px);
+}
+.ruler::after{
+  content:"";position:absolute;top:0;left:0;right:0;height:9px;
+  background-image:repeating-linear-gradient(90deg, var(--red) 0 1px, transparent 1px 96px);
+}
+.layout{
+  max-width:1240px;margin:0 auto;
+  padding:clamp(18px,2.6vw,30px) clamp(20px,4vw,52px) 110px;
+  display:grid;
+  grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+  grid-template-areas:"lede panel" "story panel";
+  column-gap:clamp(36px,5vw,78px);
+  align-items:start;
+}
+.lede{grid-area:lede;padding-top:clamp(20px,3vw,34px)}
+.lede p{
+  margin:0 0 16px;font-size:clamp(17px,1.4vw,19px);line-height:1.66;
+  color:rgba(43,45,66,.86);max-width:55ch;
+}
+.lede p.lead{font-size:clamp(20px,1.8vw,24px);line-height:1.48;color:var(--ink)}
+.lede p.lead::first-letter{
+  float:left;font-family:var(--sans);font-weight:800;font-size:3.4em;
+  line-height:.74;padding:6px 10px 0 0;color:var(--red);
+}
+.cue{
+  display:flex;align-items:center;gap:10px;margin-top:26px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--muted);
+}
+.cue .rule{width:26px;height:1px;background:var(--gold)}
+.cue .arrow{color:var(--red);animation:nudge 1.8s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+.story{grid-area:story}
+.chapter{
+  border-top:1px solid var(--line);
+  padding:clamp(34px,4vw,50px) 0 8px;
+  position:relative;scroll-margin-top:100px;
+}
+.eyebrow{
+  display:flex;align-items:center;gap:11px;min-height:26px;
+  font-family:var(--mono);font-size:9px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--muted);
+}
+.eyebrow .num{
+  display:inline-grid;place-items:center;flex:none;
+  width:26px;height:26px;border:1px solid var(--line);border-radius:50%;
+  font-size:9px;letter-spacing:.02em;color:var(--muted);
+  background:rgba(255,252,247,.6);
+  transition:background .35s ease,color .35s ease,border-color .35s ease,transform .35s ease;
+}
+.chapter.active .num{background:var(--red);border-color:var(--red);color:#FFF8F0;transform:scale(1.06)}
+.eyebrow .place{color:var(--muted)}
+.eyebrow .rule{flex:1;height:1px;background:var(--line)}
+.eyebrow .idx{color:var(--faint)}
+.chapter h2{
+  font-family:var(--sans);font-weight:800;
+  font-size:clamp(30px,3.4vw,42px);line-height:1.02;letter-spacing:-.035em;
+  margin:13px 0 8px;
+}
+.chapter .statline{
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 8px;
+  font-family:var(--mono);font-size:11.5px;letter-spacing:.02em;
+  color:var(--muted);margin-bottom:16px;
+}
+.chapter .statline b{color:var(--red);font-weight:600;font-size:13px}
+.chapter .statline .sep{color:rgba(43,45,66,.25)}
+.chapter p{
+  margin:0 0 14px;font-size:17.5px;line-height:1.68;
+  color:rgba(43,45,66,.88);max-width:57ch;
+}
+.chapter .foot{
+  display:flex;align-items:center;gap:9px;margin-top:15px;
+  font-family:var(--mono);font-size:9px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);opacity:.8;
+}
+.chapter .foot::before{content:"";width:16px;height:1px;background:var(--gold)}
+.chapter.active .foot{opacity:1;color:rgba(43,45,66,.7)}
+.outro{
+  position:relative;overflow:hidden;margin-top:64px;
+  background:var(--ink);color:var(--cream);border-radius:18px;
+  padding:clamp(22px,3vw,32px);
+}
+.outro::after{
+  content:"60";position:absolute;right:-8px;bottom:-34px;
+  font-family:var(--mono);font-size:150px;line-height:1;
+  color:rgba(255,248,240,.045);pointer-events:none;letter-spacing:-.08em;
+}
+.outro .okick{
+  position:relative;display:flex;align-items:center;gap:9px;
+  font-family:var(--mono);font-size:9px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--gold);
+}
+.outro .okick::before{content:"";width:16px;height:1px;background:var(--gold)}
+.outro h2{
+  position:relative;font-family:var(--sans);font-weight:800;
+  font-size:clamp(25px,3vw,34px);line-height:1.06;letter-spacing:-.03em;
+  margin:12px 0 10px;max-width:16ch;color:var(--cream);
+}
+.outro p{
+  position:relative;font-size:16px;line-height:1.65;
+  color:rgba(255,248,240,.74);margin:0 0 12px;max-width:52ch;
+}
+.summary{
+  position:relative;display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(100px,1fr));
+  gap:12px;margin:20px 0 16px;
+}
+.cell{border-top:1px solid rgba(255,248,240,.22);padding-top:9px}
+.cell .lab{
+  font-family:var(--mono);font-size:8px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--grey);
+}
+.cell .val{
+  font-family:var(--mono);font-size:22px;color:var(--gold);
+  margin-top:4px;letter-spacing:-.03em;
+}
+.cell .sub{
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;
+  text-transform:uppercase;color:rgba(255,248,240,.5);margin-top:2px;
+}
+.outro .small{font-size:12px;color:rgba(255,248,240,.45);line-height:1.6;margin:0}
+.colophon{
+  display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:space-between;
+  margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);
+}
+.panel{grid-area:panel;align-self:stretch}
+.card{
+  position:sticky;top:22px;
+  background-color:var(--paper);
+  background-image:linear-gradient(90deg,var(--red) 0 60px,var(--gold) 60px 108px,rgba(43,45,66,.18) 108px 100%);
+  background-repeat:no-repeat;
+  background-size:100% 3px;
+  background-position:top left;
+  border:1px solid var(--line);border-radius:20px;
+  padding:21px 21px 15px;
+  box-shadow:0 34px 70px -46px rgba(43,45,66,.55),0 1px 0 rgba(255,255,255,.8) inset;
+  max-height:calc(100vh - 44px);
+  overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:thin;scrollbar-color:rgba(141,153,174,.5) transparent;
+}
+.card::-webkit-scrollbar{width:6px}
+.card::-webkit-scrollbar-thumb{background:rgba(141,153,174,.5);border-radius:99px}
+.panel-top{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin-bottom:14px;
+}
+.panel-title{
+  display:flex;align-items:center;gap:8px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--muted);
+}
+.panel-title::before{
+  content:"";width:6px;height:6px;border-radius:50%;
+  background:var(--red);box-shadow:0 0 0 3px rgba(239,35,60,.1);
+}
+.toggle{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;
+  width:130px;padding:3px;border:1px solid var(--line);
+  border-radius:999px;background:rgba(43,45,66,.04);flex:none;
+}
+.toggle button{
+  position:relative;z-index:2;border:0;background:transparent;
+  padding:6px 2px 5px;border-radius:999px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--muted);cursor:pointer;
+  transition:color .25s ease;
+}
+.toggle button[aria-pressed="true"]{color:#FFF8F0}
+.toggle .thumb{
+  position:absolute;z-index:1;top:3px;left:3px;
+  height:calc(100% - 6px);width:calc(50% - 3px);
+  background:var(--ink);border-radius:999px;
+  transition:transform .3s cubic-bezier(.4,0,.2,1);
+}
+.toggle[data-metric="cost"] .thumb{transform:translateX(100%)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.readout{margin:0 0 2px}
+.cityline{
+  display:flex;align-items:center;gap:8px;
+  font-family:var(--sans);font-weight:700;font-size:12px;letter-spacing:.01em;
+}
+.cityline .dot{
+  width:7px;height:7px;border-radius:50%;background:var(--red);
+  box-shadow:0 0 0 3px rgba(239,35,60,.12);flex:none;
+}
+.value-row{display:flex;align-items:baseline;gap:9px;margin-top:2px}
+.big-value{
+  font-family:var(--mono);font-size:clamp(48px,5.2vw,64px);
+  line-height:.98;font-weight:500;letter-spacing:-.055em;
+  font-variant-numeric:tabular-nums;
+}
+.unit{
+  font-family:var(--mono);font-size:9px;letter-spacing:.15em;
+  text-transform:uppercase;color:var(--muted);
+}
+.readout-sub{
+  font-family:var(--mono);font-size:9px;letter-spacing:.05em;
+  color:var(--muted);margin-top:7px;padding-bottom:9px;
+  border-bottom:1px solid var(--line);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+.gauge{position:relative;height:104px;margin-top:4px}
+.gridlines{position:absolute;inset:0;z-index:0;pointer-events:none}
+.grid-line{
+  position:absolute;top:26px;bottom:22px;width:0;
+  border-left:1px dashed rgba(43,45,66,.13);
+}
+.tick-label{
+  position:absolute;bottom:0;transform:translateX(-50%);
+  font-family:var(--mono);font-size:9px;color:var(--muted);
+  letter-spacing:.03em;white-space:nowrap;
+}
+.road{
+  position:absolute;left:0;right:0;bottom:22px;height:22px;
+  background:var(--ink);border-radius:999px;z-index:1;overflow:hidden;
+}
+.lane{
+  position:absolute;left:10px;right:10px;top:50%;
+  border-top:1px dashed rgba(255,248,240,.4);
+}
+.cityticks{position:absolute;inset:0;z-index:2;pointer-events:none}
+.city-tick{
+  position:absolute;bottom:22px;width:2px;height:22px;
+  background:rgba(255,248,240,.3);transform:translateX(-50%);
+  border-radius:1px;
+  transition:left .65s cubic-bezier(.3,.7,.2,1),background .3s ease,box-shadow .3s ease;
+}
+.city-tick.current{background:var(--gold);box-shadow:0 0 0 3px rgba(247,179,43,.16)}
+.marker{
+  position:absolute;bottom:60px;left:50%;z-index:4;
+  transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;
+  pointer-events:none;
+  transition:left .65s cubic-bezier(.3,.7,.2,1);
+}
+.flag{
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;font-weight:600;
+  background:var(--gold);color:var(--ink);padding:4px 8px;border-radius:5px;
+  box-shadow:0 2px 0 rgba(43,45,66,.16);line-height:1;white-space:nowrap;
+}
+.stem{width:0;height:16px;border-left:1.5px dashed var(--gold)}
+.marker.arriving .flag{animation:flagpop .5s cubic-bezier(.3,1.4,.5,1)}
+@keyframes flagpop{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}
+.car{
+  position:absolute;bottom:24px;left:5%;width:64px;height:36px;z-index:5;
+  transform:translateX(calc(-100% + 4px));will-change:left;
+}
+.car-svg{position:relative;display:block;width:64px;height:36px;overflow:visible}
+.puffs{position:absolute;left:0;bottom:11px;width:0;height:0}
+.puff{
+  position:absolute;left:0;bottom:0;border-radius:50%;
+  animation:puffOut 1s cubic-bezier(.15,.7,.3,1) forwards;
+  pointer-events:none;
+}
+@keyframes puffOut{
+  0%{transform:translate(0,0) scale(.35);opacity:.75}
+  70%{opacity:.35}
+  100%{transform:translate(var(--dx),var(--dy)) scale(var(--sc));opacity:0}
+}
+.bob{transition:transform .3s ease;transform-box:fill-box;transform-origin:50% 96%}
+.wheel{transform-box:fill-box;transform-origin:center}
+.brake-glow{opacity:0;transition:opacity .12s ease;filter:drop-shadow(0 0 4px rgba(239,35,60,.9))}
+.car.is-driving .wheel{animation:wheelSpin .42s linear infinite}
+.car.is-driving .bob{animation:carBob .22s ease-in-out infinite alternate}
+.car.is-braking .bob{transform:rotate(2deg)}
+.car.is-braking .brake-glow{opacity:1}
+@keyframes wheelSpin{to{transform:rotate(360deg)}}
+@keyframes carBob{from{transform:translateY(0)}to{transform:translateY(1.2px)}}
+.compare{margin-top:12px}
+.compare-head{
+  display:flex;justify-content:space-between;gap:12px;padding:0 6px 6px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--muted);
+}
+.bar-row{
+  width:100%;display:grid;grid-template-columns:82px minmax(0,1fr) 42px;
+  align-items:center;gap:10px;padding:4px 6px;min-height:28px;
+  border:0;border-radius:7px;background:transparent;color:inherit;
+  text-align:left;cursor:pointer;transition:background .25s ease;
+}
+.bar-row:hover{background:rgba(43,45,66,.04)}
+.bar-row.active{background:rgba(239,35,60,.06)}
+.bar-row:focus-visible{outline-offset:-2px}
+.bname{
+  font-family:var(--sans);font-size:11px;font-weight:600;letter-spacing:-.01em;
+  color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:color .25s ease;
+}
+.bar-row.active .bname{color:var(--ink)}
+.btrack{height:6px;border-radius:99px;background:rgba(43,45,66,.08);overflow:hidden}
+.bfill{
+  display:block;height:100%;width:0;border-radius:99px;background:var(--grey);
+  transition:width .75s cubic-bezier(.25,.7,.2,1),background .3s ease;
+}
+.bar-row.active .bfill{background:var(--red)}
+.bval{
+  font-family:var(--mono);font-size:9.5px;text-align:right;color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+.bar-row.active .bval{color:var(--red)}
+.card-foot{
+  font-family:var(--mono);font-size:8px;line-height:1.55;letter-spacing:.03em;
+  color:var(--muted);border-top:1px solid var(--line);margin-top:12px;padding-top:9px;
+}
+@media (max-width:1100px){
+  .layout{grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);column-gap:34px}
+}
+@media (max-width:960px){
+  .layout{display:block;padding-top:18px;padding-bottom:40px}
+  .lede,.story{max-width:700px;margin-left:auto;margin-right:auto}
+  .panel{position:fixed;left:10px;right:10px;bottom:10px;z-index:60;margin:0}
+  .card{
+    position:static;max-width:680px;width:100%;max-height:none;overflow:hidden;
+    margin:0 auto;padding:11px 13px 9px;border-radius:16px;
+    box-shadow:0 18px 50px -18px rgba(43,45,66,.45);
+  }
+  .panel-top{margin-bottom:0}
+  .panel-title{font-size:8.5px;letter-spacing:.14em}
+  .toggle{width:112px}
+  .toggle button{font-size:8px}
+  .readout{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:1px}
+  .value-row{margin-top:0}
+  .big-value{font-size:34px}
+  .unit{font-size:8px}
+  .readout-sub{display:none}
+  .cityline{font-size:11px}
+  .cityline .dot{width:6px;height:6px}
+  .gauge{height:98px;margin-top:1px}
+  .compare,.card-foot{display:none}
+  body{padding-bottom:200px}
+  .title{max-width:10ch}
+}
+@media (max-width:420px){
+  .masthead{padding-top:22px}
+  .title{font-size:clamp(38px,12vw,50px)}
+  .dek{font-size:16px}
+  .meta{gap:4px 12px}
+  .lede p.lead{font-size:18px}
+  .chapter p{font-size:16.5px}
+  .panel{left:8px;right:8px;bottom:8px}
+  .card{padding:10px 11px 8px}
+  .gauge{height:96px}
+  body{padding-bottom:194px}
+  .outro{padding:20px}
+}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<header class="masthead">
+  <div class="kicker">
+    <span class="tag"><i class="sq"></i>Field notes / 053</span>
+    <span>A data story in eight stops</span>
+  </div>
+  <h1 class="title">The Cost of <span class="accent">Commuting</span><span class="dot">.</span></h1>
+  <p class="dek">Eight cities, two numbers, and one small car trying to keep up. Scroll to ride along.</p>
+  <div class="meta">
+    <span>Eight cities</span>
+    <span>Time &amp; cost</span>
+    <span>One-way, weekday</span>
+  </div>
+  <div class="ruler" aria-hidden="true"></div>
+</header>
+
+<main class="layout">
+  <div class="lede">
+    <p class="lead">Every weekday morning, the world's cities run the same slow experiment: millions of people, all trying to be somewhere else at once. We counted two things in eight of them — the minutes each trip takes, and what that ride quietly costs.</p>
+    <p>The numbers are averages, the kind that hide a thousand bad mornings. But line them up and a pattern emerges: the cities that ask the most time are rarely the ones that ask the most money. Scroll, and the little car will show you where each one lands.</p>
+    <div class="cue"><span class="rule"></span>Scroll to drive<span class="arrow">↓</span></div>
+  </div>
+
+  <aside class="panel" aria-label="Commute comparison chart">
+    <div class="card">
+      <div class="panel-top">
+        <div class="panel-title">Commute index</div>
+        <div class="toggle" id="toggle" data-metric="time" role="group" aria-label="Choose metric">
+          <button type="button" id="btnTime" data-metric="time" aria-pressed="true">Time</button>
+          <button type="button" id="btnCost" data-metric="cost" aria-pressed="false">Cost</button>
+          <span class="thumb" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="readout" aria-live="polite">
+        <div class="cityline"><span class="dot"></span><span id="readCity">New York</span></div>
+        <div class="value-row"><span class="big-value" id="readValue">41</span><span class="unit" id="readUnit">minutes</span></div>
+        <div class="readout-sub" id="readSub">No. 4 of 8 · −1 min vs average</div>
+      </div>
+
+      <div class="gauge" id="gauge" aria-hidden="true">
+        <div class="gridlines" id="gridlines"></div>
+        <div class="road"><span class="lane"></span></div>
+        <div class="cityticks" id="cityticks"></div>
+        <div class="marker" id="marker">
+          <span class="flag" id="flag">NYC</span>
+          <span class="stem"></span>
+        </div>
+        <div class="car" id="car">
+          <div class="puffs" id="puffs"></div>
+          <svg class="car-svg" viewBox="0 0 64 36" aria-hidden="true">
+            <ellipse cx="32" cy="33.4" rx="28" ry="2.6" fill="rgba(43,45,66,.22)"/>
+            <g class="bob">
+              <path d="M5 24.5 L5 20 C5 17 7 15.2 10 14.6 L18 13.2 L24.5 7.2 C26.4 5.5 28.7 4.7 31.5 4.7 L40.5 4.7 C43.8 4.7 46.7 6 48.7 8.5 L53.5 14.4 L58.5 15.3 C61 15.8 62.3 17.4 62.3 19.9 L62.3 24.4 C62.3 26.4 60.8 27.8 58.8 27.8 L8.5 27.8 C6.5 27.8 5 26.4 5 24.5 Z" fill="#EF233C" stroke="#2B2D42" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M21.5 13.1 L26.2 7.8 C27.2 6.7 28.3 6.3 29.7 6.3 L32.5 6.3 L32.5 13.1 Z" fill="#FFF8F0" opacity=".9"/>
+              <path d="M35 6.3 L40.2 6.3 C42.2 6.3 43.9 7.1 45 8.7 L48 13.1 L35 13.1 Z" fill="#FFF8F0" opacity=".9"/>
+              <path d="M34 14.5 L34 25.5" stroke="#2B2D42" stroke-opacity=".22" stroke-width="1"/>
+              <rect x="37" y="16.8" width="5" height="1.5" rx=".75" fill="#2B2D42" opacity=".32"/>
+              <rect x="26.5" y="16.8" width="4.5" height="1.5" rx=".75" fill="#2B2D42" opacity=".32"/>
+              <path d="M60.5 17.6 L62.4 18.4 L62.4 21.1 L59.6 20.6 Z" fill="#F7B32B"/>
+              <rect x="4.4" y="17.4" width="3.4" height="4.6" rx="1.4" fill="#2B2D42"/>
+              <rect x="4.8" y="18" width="2.6" height="3.4" rx="1.2" fill="#7A1E2B"/>
+              <rect class="brake-glow" x="4.8" y="18" width="2.6" height="3.4" rx="1.2" fill="#FF6B7A"/>
+              <rect x="2.6" y="23.2" width="3.6" height="2.2" rx="1.1" fill="#2B2D42"/>
+              <g class="wheel">
+                <circle cx="16" cy="27.6" r="5.4" fill="#2B2D42"/>
+                <circle cx="16" cy="27.6" r="2.1" fill="#8D99AE"/>
+                <path d="M16 22.6 V32.6 M11 27.6 H21" stroke="#8D99AE" stroke-width="1" opacity=".55"/>
+              </g>
+              <g class="wheel">
+                <circle cx="48" cy="27.6" r="5.4" fill="#2B2D42"/>
+                <circle cx="48" cy="27.6" r="2.1" fill="#8D99AE"/>
+                <path d="M48 22.6 V32.6 M43 27.6 H53" stroke="#8D99AE" stroke-width="1" opacity=".55"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="compare">
+        <div class="compare-head"><span>By city</span><span id="compareUnit">minutes, one way</span></div>
+        <div class="bars" id="bars"></div>
+      </div>
+
+      <div class="card-foot">Illustrative 2025 averages. One-way weekday trip; monthly transit pass or fuel and parking.</div>
+    </div>
+  </aside>
+
+  <div class="story">
+    <div id="chapters"></div>
+
+    <section class="outro">
+      <div class="okick">The long and the short of it</div>
+      <h2>Distance is money. Time is the interest.</h2>
+      <p>Commute costs don't arrive as one bill. They are paid in minutes and fares, in sleep lost and evenings shortened, in the quiet arithmetic of doing it all again tomorrow. The cheapest ride is not always the shortest, and the quickest city is not always the kindest.</p>
+      <div class="summary">
+        <div class="cell"><div class="lab">Longest ride</div><div class="val">60 min</div><div class="sub">Lagos</div></div>
+        <div class="cell"><div class="lab">Priciest pass</div><div class="val">$150</div><div class="sub">London</div></div>
+        <div class="cell"><div class="lab">Cheapest fare</div><div class="val">$28</div><div class="sub">Mumbai</div></div>
+      </div>
+      <p class="small">Figures are illustrative 2025 averages for a one-way weekday trip. Monthly cost reflects a transit pass, or fuel and parking for car-dependent cities. Averages conceal a lot: routes, incomes, and the days the trains simply stop.</p>
+    </section>
+
+    <footer class="colophon">
+      <span>Field notes 053</span>
+      <span>The Cost of Commuting</span>
+      <span>One standalone HTML file</span>
+    </footer>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  var CITIES = [
+    { name:"New York", country:"United States", code:"NYC", time:41, cost:132,
+      copy:"The subway never sleeps, but it does stall. New York’s average one-way trip runs 41 minutes, and a monthly MetroCard costs around $132 — before the cab you take when the L train isn’t running.",
+      foot:"The city that made rush hour famous." },
+    { name:"London", country:"United Kingdom", code:"LDN", time:38, cost:150,
+      copy:"Victorian engineering, modern overcrowding. Londoners spend about 38 minutes each way, and the privilege is the priciest in this set: roughly $150 a month for a Travelcard.",
+      foot:"Zones 1–3, paid monthly." },
+    { name:"Tokyo", country:"Japan", code:"TYO", time:40, cost:110,
+      copy:"Tokyo treats punctuality as a civic virtue. Trains arrive on the second, the 40-minute ride is quiet and orderly, and a monthly pass runs about $110.",
+      foot:"Crowded, but never late." },
+    { name:"Los Angeles", country:"United States", code:"LAX", time:31, cost:104,
+      copy:"Los Angeles was built for the car, then handed more cars than it can hold. Thirty-one minutes sounds kind — until you learn that’s an average, and that fuel and parking run about $104 a month.",
+      foot:"The freeway giveth, the freeway taketh." },
+    { name:"Berlin", country:"Germany", code:"BER", time:31, cost:74,
+      copy:"Berlin keeps it modest: 31 minutes each way, a monthly pass near $74, and a transit network that treats the bicycle as a first-class citizen. The commute is the least dramatic part of the day.",
+      foot:"A city that still believes in the U-Bahn." },
+    { name:"Mexico City", country:"Mexico", code:"MEX", time:47, cost:41,
+      copy:"In Mexico City, 47 minutes each way is the price of a sprawling metropolis. The Metro is famously cheap — about $41 a month — but the crowding turns the fare into a bargain with your patience.",
+      foot:"Cheap tickets, expensive hours." },
+    { name:"Mumbai", country:"India", code:"BOM", time:50, cost:28,
+      copy:"Mumbai’s trains carry more passengers than most countries’ entire rail networks. A 50-minute commute and $28 a month sound astonishing, until you picture the 7:14 local at rush hour.",
+      foot:"The cheapest ride in the set." },
+    { name:"Lagos", country:"Nigeria", code:"LOS", time:60, cost:45,
+      copy:"Lagos wins the clock and loses the map. Sixty minutes each way, fares around $45, and roads that multiply faster than the transit can follow. The car in our chart brakes hardest here.",
+      foot:"The longest commute of the eight." }
+  ];
+
+  var AXIS = {
+    time:{ max:65, ticks:[0,15,30,45,60], money:false },
+    cost:{ max:160, ticks:[0,40,80,120,160], money:true }
+  };
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var state = { metric:"time", active:-1, carPct:1, driveId:0 };
+  var PAD = 5;
+  var SPAN = 90;
+
+  function pctFor(value, metric){
+    var m = AXIS[metric || state.metric];
+    var f = Math.min(1, Math.max(0, value / m.max));
+    return PAD + f * SPAN;
+  }
+  function pad2(n){ return String(n).padStart(2, "0"); }
+
+  var chaptersEl = document.getElementById("chapters");
+  chaptersEl.innerHTML = CITIES.map(function(c, i){
+    return '<section class="chapter" id="city-' + i + '" data-i="' + i + '">' +
+      '<div class="eyebrow">' +
+        '<span class="num">' + pad2(i + 1) + '</span>' +
+        '<span class="place">' + c.country + '</span>' +
+        '<span class="rule"></span>' +
+        '<span class="idx">' + pad2(i + 1) + ' / ' + pad2(CITIES.length) + '</span>' +
+      '</div>' +
+      '<h2>' + c.name + '</h2>' +
+      '<div class="statline"><b>' + c.time + '</b> min each way <span class="sep">/</span> <b>$' + c.cost + '</b> a month</div>' +
+      '<p>' + c.copy + '</p>' +
+      '<div class="foot">' + c.foot + '</div>' +
+    '</section>';
+  }).join("");
+  var chapters = Array.prototype.slice.call(chaptersEl.querySelectorAll(".chapter"));
+
+  var barsEl = document.getElementById("bars");
+  barsEl.innerHTML = CITIES.map(function(c, i){
+    return '<button type="button" class="bar-row" data-i="' + i + '" aria-label="Jump to the ' + c.name + ' chapter">' +
+      '<span class="bname">' + c.name + '</span>' +
+      '<span class="btrack"><span class="bfill"></span></span>' +
+      '<span class="bval">' + c.time + 'm</span>' +
+    '</button>';
+  }).join("");
+  var barRows = Array.prototype.slice.call(barsEl.querySelectorAll(".bar-row"));
+
+  var cityticksEl = document.getElementById("cityticks");
+  CITIES.forEach(function(c){
+    var s = document.createElement("span");
+    s.className = "city-tick";
+    s.style.left = pctFor(c.time) + "%";
+    cityticksEl.appendChild(s);
+  });
+  var cityTicks = Array.prototype.slice.call(cityticksEl.children);
+
+  var gridlinesEl = document.getElementById("gridlines");
+  var markerEl = document.getElementById("marker");
+  var flagEl = document.getElementById("flag");
+  var carEl = document.getElementById("car");
+  var puffsEl = document.getElementById("puffs");
+  var readCity = document.getElementById("readCity");
+  var readValue = document.getElementById("readValue");
+  var readUnit = document.getElementById("readUnit");
+  var readSub = document.getElementById("readSub");
+  var compareUnit = document.getElementById("compareUnit");
+  var toggle = document.getElementById("toggle");
+  var btnTime = document.getElementById("btnTime");
+  var btnCost = document.getElementById("btnCost");
+  var progress = document.getElementById("progress");
+
+  function renderScale(){
+    var m = AXIS[state.metric];
+    gridlinesEl.innerHTML = m.ticks.map(function(t){
+      var pos = pctFor(t, state.metric);
+      var label = m.money ? "$" + t : String(t);
+      return '<div class="grid-line" style="left:' + pos + '%"></div>' +
+             '<div class="tick-label" style="left:' + pos + '%">' + label + '</div>';
+    }).join("");
+  }
+
+  function updateCityTicks(){
+    cityTicks.forEach(function(s, i){
+      s.style.left = pctFor(CITIES[i][state.metric]) + "%";
+      s.classList.toggle("current", i === state.active);
+    });
+  }
+
+  var shownValue = CITIES[0].time;
+  var valueRaf = 0;
+
+  function animateValue(to, prefix, reset){
+    cancelAnimationFrame(valueRaf);
+    if(reset) shownValue = 0;
+    var from = shownValue;
+    if(reduced){
+      shownValue = to;
+      readValue.textContent = prefix + Math.round(to);
+      return;
+    }
+    var dur = 500;
+    var t0 = performance.now();
+    function step(t){
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      shownValue = from + (to - from) * e;
+      readValue.textContent = prefix + Math.round(shownValue);
+      if(p < 1){
+        valueRaf = requestAnimationFrame(step);
+      } else {
+        shownValue = to;
+        readValue.textContent = prefix + Math.round(to);
+      }
+    }
+    valueRaf = requestAnimationFrame(step);
+  }
+
+  function setReadout(reset){
+    var d = CITIES[state.active] || CITIES[0];
+    var vals = CITIES.map(function(c){ return c[state.metric]; });
+    var avg = vals.reduce(function(a, b){ return a + b; }, 0) / vals.length;
+    var rank = 1 + vals.filter(function(v){ return v > d[state.metric]; }).length;
+
+    readCity.textContent = d.name;
+    readUnit.textContent = state.metric === "time" ? "minutes" : "per month";
+    animateValue(d[state.metric], state.metric === "cost" ? "$" : "", !!reset);
+
+    var label = "No. " + rank + " of " + CITIES.length;
+    if(rank === 1) label = state.metric === "time" ? "Longest commute" : "Priciest pass";
+    else if(rank === CITIES.length) label = state.metric === "time" ? "Shortest commute" : "Cheapest pass";
+
+    var diff = d[state.metric] - avg;
+    var mag = state.metric === "cost" ? "$" + Math.round(Math.abs(diff)) : Math.round(Math.abs(diff)) + " min";
+    var diffTxt = (diff >= 0 ? "+" : "−") + mag;
+    readSub.textContent = label + " · " + diffTxt + " vs average";
+  }
+
+  function updateBars(){
+    var m = AXIS[state.metric];
+    barRows.forEach(function(row, i){
+      var d = CITIES[i];
+      row.classList.toggle("active", i === state.active);
+      row.querySelector(".bval").textContent = state.metric === "time" ? d.time + "m" : "$" + d.cost;
+      var w = Math.max(4, (d[state.metric] / m.max) * 100);
+      row.querySelector(".bfill").style.width = w + "%";
+    });
+    compareUnit.textContent = state.metric === "time" ? "minutes, one way" : "USD per month";
+  }
+
+  function spawnPuff(){
+    var p = document.createElement("span");
+    p.className = "puff";
+    var size = 3 + Math.random() * 5;
+    p.style.width = size + "px";
+    p.style.height = size + "px";
+    var colors = ["#8D99AE", "#B9B0A3", "#F7B32B", "#D8CEC1", "#2B2D42"];
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.setProperty("--dx", (-8 - Math.random() * 26).toFixed(1) + "px");
+    p.style.setProperty("--dy", (-5 - Math.random() * 15).toFixed(1) + "px");
+    p.style.setProperty("--sc", (1.2 + Math.random() * 1.4).toFixed(2));
+    p.style.opacity = (0.5 + Math.random() * 0.4).toFixed(2);
+    puffsEl.appendChild(p);
+    setTimeout(function(){ p.remove(); }, 1300);
+  }
+
+  var brakeTimer = 0;
+
+  function brake(){
+    if(reduced) return;
+    markerEl.classList.remove("arriving");
+    void markerEl.offsetWidth;
+    markerEl.classList.add("arriving");
+    carEl.classList.remove("is-braking");
+    void carEl.offsetWidth;
+    carEl.classList.add("is-braking");
+    for(var i = 0; i < 8; i++){
+      setTimeout(spawnPuff, i * 55 + Math.random() * 40);
+    }
+    clearTimeout(brakeTimer);
+    brakeTimer = setTimeout(function(){
+      carEl.classList.remove("is-braking");
+      markerEl.classList.remove("arriving");
+    }, 760);
+  }
+
+  function driveTo(target){
+    var id = ++state.driveId;
+    var start = state.carPct;
+    carEl.classList.remove("is-braking");
+    if(reduced){
+      carEl.classList.remove("is-driving");
+      state.carPct = target;
+      carEl.style.left = target + "%";
+      return;
+    }
+    var dist = Math.abs(target - start);
+    var dur = Math.max(520, Math.min(1500, 380 + dist * 22));
+    var t0 = performance.now();
+    carEl.classList.add("is-driving");
+    function step(t){
+      if(id !== state.driveId) return;
+      var p = Math.min(1, (t - t0) / dur);
+      var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      state.carPct = start + (target - start) * e;
+      carEl.style.left = state.carPct + "%";
+      if(p < 1){
+        requestAnimationFrame(step);
+      } else {
+        state.carPct = target;
+        carEl.style.left = target + "%";
+        carEl.classList.remove("is-driving");
+        brake();
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function updateGauge(){
+    var d = CITIES[state.active] || CITIES[0];
+    var pos = pctFor(d[state.metric]);
+    markerEl.style.left = pos + "%";
+    flagEl.textContent = d.code;
+    updateCityTicks();
+    driveTo(pos);
+  }
+
+  function setActive(i, opts){
+    opts = opts || {};
+    if(!opts.force && i === state.active) return;
+    state.active = i;
+    chapters.forEach(function(ch, idx){ ch.classList.toggle("active", idx === i); });
+    updateBars();
+    setReadout(!!opts.reset);
+    updateGauge();
+  }
+
+  function setMetric(m){
+    if(m === state.metric) return;
+    state.metric = m;
+    toggle.dataset.metric = m;
+    btnTime.setAttribute("aria-pressed", String(m === "time"));
+    btnCost.setAttribute("aria-pressed", String(m === "cost"));
+    renderScale();
+    updateBars();
+    setReadout(true);
+    updateGauge();
+  }
+
+  function onScroll(){
+    var line = window.innerHeight * 0.42;
+    var best = 0;
+    var bestD = Infinity;
+    for(var i = 0; i < chapters.length; i++){
+      var r = chapters[i].getBoundingClientRect();
+      var c = (r.top + r.bottom) / 2;
+      var d = Math.abs(c - line);
+      if(d < bestD){ bestD = d; best = i; }
+    }
+    setActive(best);
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    progress.style.width = (p * 100).toFixed(2) + "%";
+  }
+
+  var ticking = false;
+  function requestScroll(){
+    if(ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      onScroll();
+    });
+  }
+
+  window.addEventListener("scroll", requestScroll, { passive:true });
+  window.addEventListener("resize", requestScroll);
+
+  toggle.addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("button[data-metric]") : null;
+    if(b) setMetric(b.getAttribute("data-metric"));
+  });
+
+  barsEl.addEventListener("click", function(e){
+    var row = e.target.closest ? e.target.closest(".bar-row") : null;
+    if(!row) return;
+    var i = Number(row.getAttribute("data-i"));
+    if(chapters[i]){
+      chapters[i].scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    }
+  });
+
+  renderScale();
+  markerEl.style.left = pctFor(CITIES[0].time) + "%";
+  carEl.style.left = state.carPct + "%";
+
+  setTimeout(function(){ onScroll(); }, 140);
+})();
+</script>
+</body>
+</html>

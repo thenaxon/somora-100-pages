@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Quiet Web</title>
+<style>
+  :root {
+    --paper: #F7F7F5;
+    --ink: #1A1A1A;
+    --mist: #A8DADC;
+    --blue: #457B9D;
+    --sand: #E9C46A;
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    cursor: crosshair;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: block;
+    touch-action: none;
+  }
+
+  .label {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-size: 10px;
+    color: var(--ink);
+    opacity: 0.42;
+    position: fixed;
+    pointer-events: none;
+    user-select: none;
+    line-height: 1.7;
+  }
+
+  #legend {
+    top: 22px;
+    left: 22px;
+  }
+
+  #legend .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+
+  #legend .d1 { background: var(--blue); }
+  #legend .d2 { background: var(--sand); }
+  #legend .d3 { background: var(--mist); }
+
+  #legend .row { display: block; }
+
+  #counter {
+    top: 22px;
+    right: 22px;
+    text-align: right;
+    opacity: 0.34;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #intro {
+    bottom: 26px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: normal;
+    max-width: min(90vw, 760px);
+    line-height: 2;
+    opacity: 0.5;
+    transition: opacity 1.4s ease;
+  }
+
+  #intro.quirk { opacity: 0.18; }
+
+  #whisper {
+    position: fixed;
+    pointer-events: none;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--blue);
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.5s ease;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  #veil {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(247,247,245,0.55) 100%);
+    mix-blend-mode: multiply;
+  }
+
+  @media (max-width: 480px) {
+    #legend { font-size: 9px; top: 16px; left: 16px; }
+    #counter { font-size: 9px; top: 16px; right: 16px; }
+    #intro { font-size: 9px; bottom: 20px; letter-spacing: 0.1em; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="veil"></div>
+
+<div id="legend" class="label">
+  <span class="row"><span class="dot d1"></span>drifter</span>
+  <span class="row"><span class="dot d2"></span>pinned</span>
+  <span class="row"><span class="dot d3"></span>thread</span>
+</div>
+
+<div id="counter" class="label">
+  <span id="nodeCount">0</span> nodes<br>
+  <span id="threadCount">0</span> threads
+</div>
+
+<div id="intro" class="label">Move to draw near &nbsp;·&nbsp; click to pin &nbsp;·&nbsp; drag to pull &nbsp;·&nbsp; double-click to release &nbsp;·&nbsp; press R to clear</div>
+
+<div id="whisper"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('stage');
+  var ctx = canvas.getContext('2d');
+  var nodeCountEl = document.getElementById('nodeCount');
+  var threadCountEl = document.getElementById('threadCount');
+  var whisperEl = document.getElementById('whisper');
+  var introEl = document.getElementById('intro');
+
+  var W = 0, H = 0, DPR = 1;
+  var nodes = [];
+  var threads = [];
+  var pointer = { x: -9999, y: -9999, px: -9999, py: -9999, active: false, down: false };
+  var dragNode = null;
+  var breathing = 0;
+  var lastTime = 0;
+  var running = true;
+
+  var PALETTE = ['#457B9D', '#E9C46A', '#A8DADC'];
+  var NODE_MIN = 7;
+  var NODE_MAX = 12;
+  var BASE_RADIUS = 2.0;
+  var LINK_DIST = 168;
+  var POINTER_DIST = 210;
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    var target = Math.round(Math.min(NODE_MAX, Math.max(NODE_MIN, Math.round((W * H) / 92000))));
+    while (nodes.length < target) nodes.push(makeNode());
+    while (nodes.length > target && nodes.length > NODE_MIN) {
+      var victim = nodes.pop();
+      threads = threads.filter(function (t) { return t.a !== victim && t.b !== victim; });
+    }
+    nodes.forEach(function (n) {
+      n.x = Math.max(20, Math.min(W - 20, n.x));
+      n.y = Math.max(20, Math.min(H - 20, n.y));
+    });
+  }
+
+  function makeNode() {
+    var angle = rand(0, Math.PI * 2);
+    var speed = rand(0.06, 0.24);
+    var roll = Math.random();
+    return {
+      x: rand(W * 0.1, W * 0.9),
+      y: rand(H * 0.1, H * 0.9),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: rand(BASE_RADIUS, BASE_RADIUS + 1.6),
+      color: roll < 0.5 ? PALETTE[0] : (roll < 0.86 ? PALETTE[2] : PALETTE[1]),
+      phase: rand(0, Math.PI * 2),
+      freq: rand(0.5, 1.3),
+      pulse: rand(0, Math.PI * 2),
+      pinned: false,
+      px: 0, py: 0
+    };
+  }
+
+  function threadFor(a, b) {
+    var list = threads;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if ((t.a === a && t.b === b) || (t.a === b && t.b === a)) return t;
+    }
+    return null;
+  }
+
+  function addThread(a, b) {
+    var t = threadFor(a, b);
+    if (t) { if (!t.dying) t.alpha = Math.min(1, t.alpha + 0.04); return; }
+    if (threads.length > 420) return;
+    threads.push({
+      a: a, b: b,
+      alpha: 0,
+      phase: rand(0, Math.PI * 2),
+      elasticity: rand(0.5, 1.6),
+      born: performance.now()
+    });
+  }
+
+  function seedWeb() {
+    for (var i = 0; i < nodes.length; i++) {
+      var a = nodes[i];
+      var b = nearestNodeExcluding(a.x, a.y, 270, a);
+      if (!b) continue;
+      if (!threadFor(a, b)) addThread(a, b);
+      var t = threadFor(a, b);
+      if (t && t.alpha < 0.12) t.alpha = 0.12;
+    }
+  }
+
+  function showWhisper(text, x, y) {
+    whisperEl.textContent = text;
+    whisperEl.style.left = x + 'px';
+    whisperEl.style.top = y + 'px';
+    whisperEl.style.opacity = '0.8';
+    clearTimeout(showWhisper._t);
+    showWhisper._t = setTimeout(function () {
+      whisperEl.style.opacity = '0';
+    }, 900);
+  }
+
+  function releaseAll() {
+    nodes.forEach(function (n) {
+      if (n.pinned) n.pinned = false;
+    });
+    dragNode = null;
+    showWhisper('web cleared', W / 2, H / 2);
+    threads.forEach(function (t) { t.dying = true; });
+  }
+
+  function nearestNode(x, y, maxDist) {
+    var best = null, bestD = maxDist * maxDist;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      var dx = n.x - x, dy = n.y - y;
+      var d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = n; }
+    }
+    return best;
+  }
+
+  function pointerMove(clientX, clientY) {
+    pointer.px = pointer.x;
+    pointer.py = pointer.y;
+    pointer.x = clientX;
+    pointer.y = clientY;
+    if (!pointer.active) {
+      pointer.px = clientX;
+      pointer.py = clientY;
+      pointer.active = true;
+    }
+    introEl.classList.add('quirk');
+    if (pointer.down && dragNode) {
+      dragNode.x = clientX;
+      dragNode.y = clientY;
+    }
+  }
+
+  canvas.addEventListener('pointermove', function (e) {
+    pointerMove(e.clientX, e.clientY);
+  });
+
+  var dragStartX = 0, dragStartY = 0;
+  var suppressUntil = 0;
+  var lastTapT = 0, lastTapX = 0, lastTapY = 0;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    pointer.down = true;
+    pointerMove(e.clientX, e.clientY);
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+
+    var tnow = performance.now();
+    if (tnow - lastTapT < 300 &&
+        Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32) {
+      var rel = nearestNode(e.clientX, e.clientY, 52);
+      if (rel && rel.pinned) {
+        rel.pinned = false;
+        rel.vx = rand(-0.12, 0.12);
+        rel.vy = rand(-0.12, 0.12);
+        showWhisper('released', rel.x, rel.y - 18);
+      }
+      lastTapT = 0;
+      suppressUntil = performance.now() + 450;
+      clearTimeout(clickTimer);
+      return;
+    }
+    lastTapT = tnow;
+    lastTapX = e.clientX;
+    lastTapY = e.clientY;
+
+    var n = nearestNode(e.clientX, e.clientY, 46);
+    if (n) {
+      dragNode = n;
+      dragNode._sx = n.x;
+      dragNode._sy = n.y;
+      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  window.addEventListener('pointerup', function (e) {
+    if (!pointer.down) return;
+    pointer.down = false;
+    if (dragNode) {
+      var moved = Math.hypot(dragNode.x - dragNode._sx, dragNode.y - dragNode._sy);
+      if (moved > 6) {
+        dragNode.x = Math.min(W - 10, Math.max(10, dragNode.x));
+        dragNode.y = Math.min(H - 10, Math.max(10, dragNode.y));
+        dragNode.pinned = true;
+        dragNode.px = dragNode.x;
+        dragNode.py = dragNode.y;
+        showWhisper('anchored', dragNode.x, dragNode.y - 18);
+        clearTimeout(clickTimer);
+        suppressUntil = performance.now() + 450;
+      }
+    } else if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 6) {
+      clearTimeout(clickTimer);
+      suppressUntil = performance.now() + 450;
+    }
+    dragNode = null;
+  });
+
+  canvas.addEventListener('dblclick', function (e) {
+    clearTimeout(clickTimer);
+    var n = nearestNode(e.clientX, e.clientY, 52);
+    if (n) {
+      if (n.pinned) {
+        n.pinned = false;
+        n.vx = rand(-0.12, 0.12);
+        n.vy = rand(-0.12, 0.12);
+        showWhisper('released', n.x, n.y - 18);
+      }
+    }
+  });
+
+  var clickTimer = 0;
+  canvas.addEventListener('click', function (e) {
+    if (performance.now() < suppressUntil) return;
+    if (e.detail >= 2) { clearTimeout(clickTimer); return; }
+    var cx = e.clientX, cy = e.clientY;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(function () {
+      var n = nearestNode(cx, cy, 34);
+      if (n) {
+        if (!n.pinned) {
+          n.pinned = true;
+          n.px = n.x;
+          n.py = n.y;
+          showWhisper('anchored', n.x, n.y - 18);
+        }
+      } else {
+        spawnNode(cx, cy);
+      }
+    }, 230);
+  });
+
+  function spawnNode(x, y) {
+    var angle = rand(0, Math.PI * 2);
+    var n = makeNode();
+    n.x = x;
+    n.y = y;
+    n.vx = Math.cos(angle) * 0.3;
+    n.vy = Math.sin(angle) * 0.3;
+    n.r = rand(2.4, 3.6);
+    nodes.push(n);
+    showWhisper('new node', n.x, n.y - 18);
+    var near = nearestNodeExcluding(n.x, n.y, 200, n);
+    if (near) addThread(n, near);
+  }
+
+  function nearestNodeExcluding(x, y, maxDist, exclude) {
+    var best = null, bestD = maxDist * maxDist;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n === exclude) continue;
+      var dx = n.x - x, dy = n.y - y;
+      var d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = n; }
+    }
+    return best;
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'r' || e.key === 'R') {
+      releaseAll();
+    }
+  });
+
+  window.addEventListener('blur', function () {
+    pointer.active = false;
+    pointer.down = false;
+    dragNode = null;
+  });
+
+  function step(dt, now) {
+    breathing = Math.sin(now * 0.00028) * 0.5 + 0.5;
+
+    var breathScale = 0.82 + breathing * 0.36;
+
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n === dragNode) {
+        n.vx = 0;
+        n.vy = 0;
+      } else if (n.pinned) {
+        n.x += (n.px - n.x) * Math.min(1, 0.08 * dt * 0.06);
+        n.y += (n.py - n.y) * Math.min(1, 0.08 * dt * 0.06);
+      } else {
+        n.x += n.vx * dt * 0.06;
+        n.y += n.vy * dt * 0.06;
+      }
+
+      var margin = 26;
+      if (n.x < margin) { n.x = margin; n.vx = Math.abs(n.vx); }
+      if (n.x > W - margin) { n.x = W - margin; n.vx = -Math.abs(n.vx); }
+      if (n.y < margin) { n.y = margin; n.vy = Math.abs(n.vy); }
+      if (n.y > H - margin) { n.y = H - margin; n.vy = -Math.abs(n.vy); }
+
+      var drift = 0.00016;
+      n.vx += rand(-drift, drift) * dt * 0.06;
+      n.vy += rand(-drift, drift) * dt * 0.06;
+      var maxV = n.pinned ? 0 : 0.32;
+      var sp = Math.hypot(n.vx, n.vy);
+      if (sp > maxV && maxV > 0) {
+        n.vx = (n.vx / sp) * maxV;
+        n.vy = (n.vy / sp) * maxV;
+      }
+    }
+
+    for (var a = 0; a < nodes.length; a++) {
+      for (var b = a + 1; b < nodes.length; b++) {
+        var na = nodes[a], nb = nodes[b];
+        var dx = na.x - nb.x, dy = na.y - nb.y;
+        var dist = Math.hypot(dx, dy);
+        if (dist < LINK_DIST) {
+          var strength = 1 - dist / LINK_DIST;
+          if (strength > 0.34) addThread(na, nb);
+        }
+      }
+    }
+
+    if (pointer.active) {
+      var nearPointer = [];
+      for (var p = 0; p < nodes.length; p++) {
+        var pn = nodes[p];
+        var pdx = pn.x - pointer.x, pdy = pn.y - pointer.y;
+        var pd = Math.hypot(pdx, pdy);
+        if (pd < POINTER_DIST && pd > 0.001) {
+          var pull = (1 - pd / POINTER_DIST);
+          if (!pn.pinned && pn !== dragNode) {
+            pn.x -= (pdx / pd) * pull * 0.9;
+            pn.y -= (pdy / pd) * pull * 0.9;
+          }
+          nearPointer.push(pn);
+        }
+      }
+      for (var q = 0; q < nearPointer.length; q++) {
+        for (var r = q + 1; r < nearPointer.length; r++) {
+          var qa = nearPointer[q], qb = nearPointer[r];
+          if (Math.hypot(qa.x - qb.x, qa.y - qb.y) < 250) addThread(qa, qb);
+        }
+      }
+    }
+
+    var pointerNode = null;
+    if (pointer.active) {
+      pointerNode = nearestNode(pointer.x, pointer.y, POINTER_DIST);
+    }
+
+    for (var t = threads.length - 1; t >= 0; t--) {
+      var th = threads[t];
+      var adx = th.a.x - th.b.x, ady = th.a.y - th.b.y;
+      var d = Math.hypot(adx, ady);
+
+      var pointerNear = false;
+      if (pointer.active) {
+        var dd = Math.hypot(((th.a.x + th.b.x) / 2) - pointer.x, ((th.a.y + th.b.y) / 2) - pointer.y);
+        if (dd < 150) pointerNear = true;
+      }
+
+      var alive = d < LINK_DIST * 1.9 || pointOnThread(th, pointer.x, pointer.y, 60);
+      if (th.dying) alive = false;
+
+      if (!alive && th.alpha <= 0.01) {
+        threads.splice(t, 1);
+        continue;
+      }
+
+      var targetAlpha = alive ? 0.14 + (1 - Math.min(1, d / LINK_DIST)) * 0.36 : 0;
+      var rate = th.dying ? 0.006 : (targetAlpha > th.alpha ? 0.01 : 0.0018);
+      th.alpha += (targetAlpha - th.alpha) * rate * dt;
+
+      if (pointerNear && th.alpha > 0.05) {
+        th.alpha = Math.min(0.7, th.alpha + 0.006 * dt);
+      }
+    }
+
+    if (nodes.length > 0) {
+      nodeCountEl.textContent = nodes.length;
+    }
+    threadCountEl.textContent = threads.length;
+  }
+
+  function pointOnThread(th, x, y, tol) {
+    if (x < -1000) return false;
+    var ax = th.a.x, ay = th.a.y, bx = th.b.x, by = th.b.y;
+    var abx = bx - ax, aby = by - ay;
+    var len2 = abx * abx + aby * aby;
+    if (len2 < 0.0001) return false;
+    var t = ((x - ax) * abx + (y - ay) * aby) / len2;
+    t = Math.max(0, Math.min(1, t));
+    var cx = ax + abx * t, cy = ay + aby * t;
+    return Math.hypot(cx - x, cy - y) < tol;
+  }
+
+  function draw(now) {
+    ctx.clearRect(0, 0, W, H);
+
+    var bs = 0.985 + breathing * 0.03;
+    var bcx = W / 2, bcy = H / 2;
+    function sx(x) { return bcx + (x - bcx) * bs; }
+    function sy(y) { return bcy + (y - bcy) * bs; }
+
+    var breathScale = 0.82 + breathing * 0.36;
+    var pointerNode = pointer.active ? nearestNode(pointer.x, pointer.y, POINTER_DIST) : null;
+
+    for (var t = 0; t < threads.length; t++) {
+      var th = threads[t];
+      if (th.alpha < 0.012) continue;
+      var a = th.a, b = th.b;
+      var ax = sx(a.x), ay = sy(a.y), bx = sx(b.x), by = sy(b.y);
+
+      var mx = (ax + bx) / 2;
+      var my = (ay + by) / 2;
+      var ctrlX = mx, ctrlY = my;
+      var wobble = Math.sin(now * 0.0006 + th.phase) * 9 * th.elasticity;
+
+      var dx = bx - ax, dy = by - ay;
+      var len = Math.hypot(dx, dy) || 1;
+      var nx = -dy / len, ny = dx / len;
+      ctrlX += nx * wobble;
+      ctrlY += ny * wobble;
+
+      if (pointer.active) {
+        var pdx = pointer.x - mx, pdy = pointer.y - my;
+        var pdist = Math.hypot(pdx, pdy);
+        if (pdist < 190 && pdist > 0.01) {
+          var f = (1 - pdist / 190) * 0.5;
+          ctrlX += pdx * f;
+          ctrlY += pdy * f;
+        }
+      }
+
+      var grad = ctx.createLinearGradient(ax, ay, bx, by);
+      var colA = a.color, colB = b.color;
+      var aAlpha = th.alpha * breathScale;
+      grad.addColorStop(0, hexA(colA, Math.min(0.85, aAlpha)));
+      grad.addColorStop(0.5, hexA(colA, Math.min(0.85, aAlpha * 0.7)));
+      grad.addColorStop(1, hexA(colB, Math.min(0.85, aAlpha * 0.85)));
+
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 0.6 + th.alpha * 0.9;
+      ctx.stroke();
+    }
+
+    if (pointer.active && pointerNode) {
+      ctx.beginPath();
+      ctx.moveTo(pointer.x, pointer.y);
+      ctx.lineTo(sx(pointerNode.x), sy(pointerNode.y));
+      ctx.strokeStyle = hexA('#457B9D', 0.22);
+      ctx.lineWidth = 0.7;
+      ctx.setLineDash([2, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      var nx2 = sx(n.x), ny2 = sy(n.y);
+      var pulse = Math.sin(now * 0.0016 + n.pulse) * 0.5 + 0.5;
+      var r = (n.r + pulse * 0.7) * (0.9 + breathing * 0.2);
+
+      if (n.pinned) {
+        ctx.beginPath();
+        ctx.arc(nx2, ny2, r + 7 + pulse * 2, 0, Math.PI * 2);
+        ctx.strokeStyle = hexA('#E9C46A', 0.42);
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(nx2, ny2, r + 3, 0, Math.PI * 2);
+        ctx.strokeStyle = hexA('#E9C46A', 0.26);
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+
+      var glow = ctx.createRadialGradient(nx2, ny2, 0, nx2, ny2, r * 5.5);
+      glow.addColorStop(0, hexA(n.color, 0.24));
+      glow.addColorStop(0.4, hexA(n.color, 0.08));
+      glow.addColorStop(1, hexA(n.color, 0));
+      ctx.beginPath();
+      ctx.arc(nx2, ny2, r * 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(nx2, ny2, r, 0, Math.PI * 2);
+      ctx.fillStyle = n.pinned ? '#E9C46A' : n.color;
+      ctx.globalAlpha = 0.82 + pulse * 0.18;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    if (pointer.active && pointerNode) {
+      ctx.beginPath();
+      ctx.arc(sx(pointerNode.x), sy(pointerNode.y), pointerNode.r + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = hexA('#457B9D', 0.5);
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
+    if (pointer.active) {
+      var ring = 14 + Math.sin(now * 0.002) * 4;
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, ring * 0.6, 0, Math.PI * 2);
+      ctx.strokeStyle = hexA('#1A1A1A', 0.14);
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = hexA('#1A1A1A', 0.4);
+      ctx.fill();
+    }
+  }
+
+  function hexA(hex, a) {
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.substring(0, 2), 16);
+    var g = parseInt(h.substring(2, 4), 16);
+    var b = parseInt(h.substring(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')';
+  }
+
+  function loop(now) {
+    if (!running) return;
+    var dt = Math.min(48, now - lastTime || 16);
+    lastTime = now;
+    step(dt, now);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      running = false;
+    } else {
+      running = true;
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+  });
+
+  resize();
+  seedWeb();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
