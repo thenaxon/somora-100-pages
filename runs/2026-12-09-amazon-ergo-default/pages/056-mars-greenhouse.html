@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mars Greenhouse — Fictional Systems Dashboard</title>
+<style>
+  :root {
+    --regolith: #A6543D;
+    --habitat: #E1D8C7;
+    --foliage: #6C9164;
+    --night: #202638;
+    --alert: #E3A53C;
+    --water: #83B7C7;
+    --ink: #131827;
+    --panel: #272E43;
+    --panel-deep: #1C2234;
+    --muted: #9CA3B5;
+    --line: rgba(225, 216, 199, .16);
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    color: var(--habitat);
+    background:
+      radial-gradient(circle at 78% -10%, rgba(166, 84, 61, .18), transparent 35rem),
+      radial-gradient(circle at 5% 35%, rgba(108, 145, 100, .07), transparent 32rem),
+      var(--night);
+    font-family: var(--sans);
+    line-height: 1.45;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .16;
+    background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.018) 3px 4px);
+    z-index: 20;
+  }
+
+  button, input, select { font: inherit; }
+  button, select, input[type="range"] { cursor: pointer; }
+  button { color: inherit; }
+  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--alert);
+    outline-offset: 3px;
+  }
+
+  .app {
+    width: min(1520px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 20px 0 28px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 4px 0 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand-mark {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    color: var(--night);
+    background: var(--regolith);
+    border: 1px solid rgba(225,216,199,.35);
+    font: 800 16px var(--mono);
+    letter-spacing: -2px;
+    clip-path: polygon(0 0, 82% 0, 100% 18%, 100% 100%, 0 100%);
+  }
+
+  .eyebrow, .micro {
+    margin: 0;
+    color: var(--muted);
+    font: 600 10px/1.4 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  h1, h2, h3, p { margin-top: 0; }
+  h1 { margin: 1px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.05; letter-spacing: -.035em; }
+  h2, h3 { line-height: 1.2; }
+
+  .mission { display: flex; align-items: center; gap: 18px; text-align: right; }
+  .fiction {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 9px;
+    border: 1px solid rgba(227,165,60,.4);
+    color: var(--alert);
+    font: 700 10px var(--mono);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .fiction::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); }
+  .sol-readout { display: grid; gap: 2px; }
+  .sol-readout strong { font: 700 21px var(--mono); letter-spacing: .04em; }
+  .sol-readout span { color: var(--muted); font: 11px var(--mono); }
+
+  .condition-strip {
+    display: grid;
+    grid-template-columns: minmax(160px, .8fr) minmax(160px, .8fr) minmax(260px, 2fr);
+    margin: 14px 0 10px;
+    border: 1px solid var(--line);
+    background: rgba(28,34,52,.8);
+  }
+
+  .condition {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    padding: 11px 14px;
+    border-right: 1px solid var(--line);
+  }
+  .condition small { display: block; color: var(--muted); font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+  .condition strong { display: block; overflow: hidden; font: 600 12px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+  .weather-glyph {
+    position: relative;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--alert);
+    border-radius: 50%;
+    box-shadow: inset 0 0 12px rgba(227,165,60,.16);
+  }
+  .weather-glyph::before, .weather-glyph::after {
+    content: "";
+    position: absolute;
+    background: var(--alert);
+  }
+  .weather-glyph::before { width: 12px; height: 1px; left: 7px; top: 13px; box-shadow: 0 5px 0 rgba(227,165,60,.5); }
+  .weather-glyph::after { width: 1px; height: 12px; left: 13px; top: 7px; opacity: .45; }
+  .condition-alert { border-right: 0; }
+  .condition-alert p { margin: 2px 0 0; font: 11px/1.45 var(--mono); }
+  .status-pip { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--foliage); box-shadow: 0 0 12px currentColor; }
+  .condition-alert[data-tone="watch"] .status-pip { background: var(--alert); }
+  .condition-alert[data-tone="critical"] .status-pip { background: #F07C62; animation: urgentPulse 1s infinite; }
+
+  .storm-console {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(480px, 1.6fr);
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 12px;
+    padding: 11px 14px;
+    border: 1px solid rgba(227,165,60,.38);
+    border-left: 3px solid var(--alert);
+    background: linear-gradient(100deg, rgba(227,165,60,.1), rgba(39,46,67,.8) 48%);
+  }
+  .storm-console[data-risk="low"] { border-color: var(--line); border-left-color: var(--foliage); background: rgba(39,46,67,.65); }
+  .storm-title { display: flex; align-items: center; gap: 10px; }
+  .storm-title h2 { margin: 0; font-size: 13px; letter-spacing: .02em; }
+  .storm-title p { margin: 2px 0 0; color: var(--muted); font: 10px/1.45 var(--mono); }
+  .dust-icon { width: 29px; height: 24px; flex: 0 0 29px; background: repeating-linear-gradient(12deg, var(--alert) 0 2px, transparent 2px 6px); mask: linear-gradient(90deg, #000, transparent); opacity: .85; }
+  .protocol-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .protocol {
+    min-width: 0;
+    padding: 8px 9px;
+    border: 1px solid var(--line);
+    background: rgba(20,25,40,.55);
+    text-align: left;
+    transition: border-color .2s, background .2s, transform .2s;
+  }
+  .protocol:hover { border-color: rgba(227,165,60,.65); transform: translateY(-1px); }
+  .protocol[aria-pressed="true"] { border-color: var(--alert); background: rgba(227,165,60,.13); box-shadow: inset 0 -2px 0 var(--alert); }
+  .protocol span { display: block; font: 700 10px var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+  .protocol small { display: block; margin-top: 3px; color: var(--muted); font: 9px var(--mono); white-space: nowrap; }
+
+  .operations {
+    display: grid;
+    grid-template-columns: 210px minmax(430px, 1fr) 210px;
+    grid-template-areas:
+      "power scene thermal"
+      "water scene crops"
+      "crew scene crops";
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .loop-card, .greenhouse-panel, .ledger-section {
+    border: 1px solid var(--line);
+    background: linear-gradient(145deg, rgba(39,46,67,.96), rgba(28,34,52,.96));
+    box-shadow: 0 12px 28px rgba(5,8,16,.12);
+  }
+
+  .loop-card {
+    position: relative;
+    min-width: 0;
+    padding: 14px;
+    overflow: hidden;
+  }
+  .loop-card::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 17px;
+    width: 3px;
+    height: 28px;
+    background: var(--card-accent, var(--foliage));
+    opacity: .8;
+  }
+  .power { grid-area: power; --card-accent: var(--alert); }
+  .water { grid-area: water; --card-accent: var(--water); }
+  .thermal { grid-area: thermal; --card-accent: var(--regolith); }
+  .crops { grid-area: crops; --card-accent: var(--foliage); }
+  .crew { grid-area: crew; --card-accent: var(--habitat); }
+
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card-head h2 { margin: 0; font: 700 10px var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+  .loop-index { color: var(--muted); font: 9px var(--mono); }
+  .loop-visual { display: flex; align-items: center; gap: 12px; margin: 15px 0 11px; }
+  .ring { position: relative; flex: 0 0 68px; width: 68px; height: 68px; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 5; }
+  .ring-track { stroke: rgba(225,216,199,.1); }
+  .ring-value { stroke: var(--card-accent); stroke-linecap: square; stroke-dasharray: 100; transition: stroke-dashoffset .6s ease; }
+  .ring-core { position: absolute; inset: 18px; border: 1px dashed var(--card-accent); border-radius: 50%; opacity: .5; animation: spin 16s linear infinite; }
+  .reading { min-width: 0; }
+  .reading strong { display: block; font: 600 clamp(24px, 2.3vw, 32px)/1 var(--mono); letter-spacing: -.07em; }
+  .reading strong em { font: normal 11px var(--mono); letter-spacing: 0; color: var(--muted); }
+  .reading span { display: block; margin-top: 5px; color: var(--muted); font: 9px/1.4 var(--mono); text-transform: uppercase; }
+  .mini-flow { height: 3px; margin: 8px 0; overflow: hidden; background: rgba(225,216,199,.08); }
+  .mini-flow i { display: block; width: 70%; height: 100%; background: var(--card-accent); transition: width .4s; }
+  .card-data { display: flex; justify-content: space-between; gap: 6px; margin: 5px 0 0; color: var(--muted); font: 9px/1.4 var(--mono); }
+  .card-data b { color: var(--habitat); font-weight: 500; text-align: right; }
+  .card-note { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font: 9px/1.45 var(--mono); }
+
+  .crops { padding-bottom: 11px; }
+  .crop-list { display: grid; gap: 7px; margin-top: 11px; }
+  .crop-bed { display: grid; grid-template-columns: 38px 1fr; gap: 3px 7px; align-items: center; padding: 7px; border: 1px solid var(--line); background: rgba(15,20,33,.26); }
+  .bed-number { grid-row: 1 / 3; color: var(--foliage); font: 700 17px var(--mono); }
+  .crop-bed select { width: 100%; min-width: 0; padding: 2px 19px 2px 3px; border: 0; color: var(--habitat); background: var(--panel-deep); font: 10px var(--mono); }
+  .crop-bed small { color: var(--muted); font: 8px var(--mono); white-space: nowrap; }
+  .harvest-line { display: flex; justify-content: space-between; margin-top: 9px; color: var(--muted); font: 9px var(--mono); }
+  .harvest-line b { color: var(--foliage); font-weight: 500; }
+
+  .greenhouse-panel { grid-area: scene; min-width: 0; overflow: hidden; }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(20,26,41,.35);
+  }
+  .panel-head h2 { margin: 2px 0 0; font-size: 13px; }
+  .panel-head .micro { font-size: 8px; }
+  .live-label { display: flex; align-items: center; gap: 6px; color: var(--foliage); font: 9px var(--mono); letter-spacing: .08em; }
+  .live-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; animation: urgentPulse 2.4s infinite; }
+
+  .scene-wrap {
+    --flow-duration: 3.2s;
+    position: relative;
+    min-height: 310px;
+    overflow: hidden;
+    background: var(--night);
+    isolation: isolate;
+  }
+  .scene-wrap svg { display: block; width: 100%; height: 100%; min-height: 310px; max-height: 570px; }
+  .scene-wrap::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 70px rgba(8,12,23,.45); z-index: 3; }
+  .scene-tag { position: absolute; z-index: 4; top: 11px; left: 12px; padding: 4px 6px; color: rgba(225,216,199,.75); background: rgba(20,26,40,.64); border: 1px solid rgba(225,216,199,.14); font: 8px var(--mono); letter-spacing: .1em; }
+  .flow-caption { position: absolute; z-index: 4; left: 12px; bottom: 10px; color: rgba(225,216,199,.75); font: 8px/1.4 var(--mono); letter-spacing: .04em; text-shadow: 0 1px 3px #000; }
+  .wilt-ticker { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: 33px; padding: 6px 9px; border-left: 2px solid var(--alert); background: rgba(32,38,56,.88); color: var(--alert); font: 9px/1.4 var(--mono); letter-spacing: .04em; backdrop-filter: blur(4px); }
+  .wilt-ticker b { color: var(--habitat); }
+
+  .pipe { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .pipe-shadow { stroke: rgba(8,12,22,.65); stroke-width: 9; }
+  .water-pipe { stroke: var(--water); stroke-width: 3; stroke-dasharray: 9 7; animation: pipeFlow var(--flow-duration) linear infinite; }
+  .power-pipe { stroke: var(--alert); stroke-width: 2.5; stroke-dasharray: 3 8; animation: pipeFlow 1.8s linear infinite; }
+  .air-pipe { stroke: var(--foliage); stroke-width: 1.5; stroke-dasharray: 2 8; opacity: .7; animation: pipeFlow 4s linear infinite; }
+  .scene-wrap.shortage .water-pipe { animation-duration: 8s; stroke: #B98264; opacity: .58; }
+  .scene-wrap.shortage .power-pipe { animation-duration: 4.5s; opacity: .55; }
+  .flow-dot { fill: var(--water); filter: url(#softGlow); }
+  .power-dot { fill: var(--alert); }
+  .scene-wrap.shortage .flow-dot { opacity: .25; }
+  .leaf-shape { transform-box: fill-box; transform-origin: left center; animation: leafSway 3.8s ease-in-out infinite alternate; animation-delay: var(--delay); }
+  .plant:nth-child(2n) .leaf-shape { animation-duration: 4.5s; }
+  .plant.wilting .leaf-shape { fill: #A39558; animation: leafWilt 2.8s ease-in-out infinite alternate; animation-delay: var(--delay); }
+  .plant.wilting .stem { stroke: #968A55; }
+  .plant.wilting .fruit { opacity: .4; }
+  .crew-member { animation: crewBob 3.2s ease-in-out infinite alternate; }
+  .crew-member.second { animation-delay: -1.4s; }
+  .dust-motes { opacity: 0; transition: opacity .5s; }
+  .scene-wrap[data-dust="true"] .dust-motes { opacity: .55; }
+  .dust-motes circle { animation: dustDrift 5s linear infinite; }
+  .dust-motes circle:nth-child(3n) { animation-delay: -2s; }
+  .dust-motes circle:nth-child(4n) { animation-delay: -3.6s; animation-duration: 7s; }
+  .wilt-scan { opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+  .scene-wrap.wilt-active .wilt-scan { animation: wiltSweep 4.8s ease-in-out infinite; }
+  .scene-wrap.sol-advance svg { animation: solFlash .7s ease; }
+
+  .allocation { padding: 13px; border-top: 1px solid var(--line); background: rgba(20,26,41,.52); }
+  .allocation-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 12px; }
+  .allocation-head h3 { margin: 2px 0 0; font-size: 13px; }
+  .budget { color: var(--muted); font: 9px/1.5 var(--mono); text-align: right; }
+  .budget b { color: var(--foliage); font-weight: 500; }
+  .budget.over b { color: var(--alert); }
+  .sliders { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 20px; }
+  .control { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; min-width: 0; }
+  .control label, .control .control-label { color: var(--habitat); font: 10px var(--mono); }
+  .control output { color: var(--alert); font: 700 11px var(--mono); }
+  .control input { grid-column: 1 / 3; width: 100%; height: 16px; margin: 0; appearance: none; background: transparent; }
+  .control input::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(90deg, var(--foliage) var(--fill, 50%), rgba(225,216,199,.13) var(--fill, 50%)); }
+  .control input::-webkit-slider-thumb { width: 12px; height: 16px; margin-top: -6px; appearance: none; border: 1px solid var(--habitat); border-radius: 0; background: var(--night); box-shadow: inset 0 0 0 3px var(--night); }
+  .control input::-moz-range-track { height: 3px; background: rgba(225,216,199,.13); }
+  .control input::-moz-range-progress { height: 3px; background: var(--foliage); }
+  .control input::-moz-range-thumb { width: 10px; height: 14px; border: 1px solid var(--habitat); border-radius: 0; background: var(--night); }
+  .range-ends { grid-column: 1 / 3; display: flex; justify-content: space-between; color: #737D94; font: 8px var(--mono); }
+  .action-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .action-row p { margin: 0; color: var(--muted); font: 9px/1.5 var(--mono); }
+  .advance {
+    flex: 0 0 auto;
+    min-width: 190px;
+    padding: 12px 15px;
+    border: 1px solid var(--alert);
+    color: var(--night);
+    background: var(--alert);
+    font: 800 11px var(--mono);
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    transition: background .2s, color .2s, transform .2s;
+  }
+  .advance:hover { color: var(--alert); background: transparent; transform: translateY(-1px); }
+  .advance span { margin-left: 8px; }
+
+  .ledger-section { margin-top: 12px; padding: 14px; }
+  .ledger-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+  .ledger-head h2 { margin: 2px 0 0; font-size: 16px; }
+  .inspect-latest, .reset, .dialog-close { border: 1px solid var(--line); padding: 7px 10px; background: transparent; font: 9px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+  .inspect-latest:hover, .reset:hover, .dialog-close:hover { border-color: var(--alert); color: var(--alert); }
+  .ledger-columns, .ledger-row { display: grid; grid-template-columns: 64px minmax(200px, 1.5fr) minmax(150px, .8fr) 86px 30px; gap: 12px; align-items: center; }
+  .ledger-columns { padding: 0 10px 6px; color: var(--muted); font: 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .ledger-rows { display: grid; gap: 4px; }
+  .ledger-row { width: 100%; padding: 10px; border: 1px solid transparent; border-bottom-color: var(--line); background: transparent; text-align: left; transition: background .18s, border-color .18s; }
+  .ledger-row:hover { border-color: rgba(227,165,60,.35); background: rgba(227,165,60,.055); }
+  .ledger-sol { color: var(--muted); font: 10px var(--mono); }
+  .ledger-title { min-width: 0; font: 600 11px var(--mono); }
+  .ledger-title small { display: block; overflow: hidden; margin-top: 3px; color: var(--muted); font: 8px var(--mono); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .ledger-effect { color: var(--muted); font: 9px/1.45 var(--mono); }
+  .tone-tag { display: inline-block; padding: 3px 5px; border: 1px solid currentColor; font: 8px var(--mono); text-transform: uppercase; }
+  .tone-nominal { color: var(--foliage); }
+  .tone-watch { color: var(--alert); }
+  .tone-critical { color: #F07C62; }
+  .row-arrow { color: var(--muted); font: 16px var(--mono); text-align: right; }
+
+  .footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 2px 0; color: var(--muted); font: 8px/1.5 var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+  .reset { padding: 6px 9px; font-size: 8px; }
+
+  dialog { width: min(570px, calc(100% - 28px)); max-height: calc(100% - 40px); padding: 0; border: 1px solid rgba(227,165,60,.55); color: var(--habitat); background: var(--panel-deep); box-shadow: 0 30px 100px rgba(0,0,0,.55); }
+  dialog::backdrop { background: rgba(10,13,23,.76); backdrop-filter: blur(4px); }
+  .dialog-inner { padding: 22px; }
+  .dialog-top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .dialog-top h2 { margin: 7px 0 0; font-size: 22px; }
+  .dialog-close { flex: 0 0 auto; font-size: 15px; padding: 4px 9px; }
+  .dialog-copy { margin: 18px 0; color: #C4C1BA; font: 12px/1.7 var(--mono); }
+  .diagnostic { margin: 14px 0; padding: 12px; border-left: 2px solid var(--alert); background: rgba(227,165,60,.07); }
+  .diagnostic p { margin: 5px 0 0; color: var(--muted); font: 10px/1.6 var(--mono); }
+  .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .metric { padding: 11px; background: var(--panel); }
+  .metric small { display: block; color: var(--muted); font: 8px var(--mono); text-transform: uppercase; }
+  .metric b { display: block; margin-top: 4px; font: 600 16px var(--mono); }
+  .toast { position: fixed; z-index: 50; left: 50%; bottom: 22px; max-width: calc(100% - 30px); padding: 10px 15px; border: 1px solid var(--foliage); color: var(--habitat); background: var(--panel-deep); box-shadow: 0 10px 40px rgba(0,0,0,.4); font: 10px var(--mono); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @keyframes pipeFlow { to { stroke-dashoffset: -48; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes urgentPulse { 50% { opacity: .4; } }
+  @keyframes leafSway { from { transform: rotate(-3deg); } to { transform: rotate(5deg); } }
+  @keyframes leafWilt { from { transform: rotate(22deg) scale(.86,.7); } to { transform: rotate(34deg) scale(.82,.62); } }
+  @keyframes crewBob { to { transform: translateY(-3px); } }
+  @keyframes dustDrift { from { transform: translate(-35px, -8px); opacity: 0; } 25% { opacity: .8; } to { transform: translate(80px, 18px); opacity: 0; } }
+  @keyframes wiltSweep { 0% { opacity: 0; transform: translateX(-240px); } 20% { opacity: .48; } 80% { opacity: .35; } 100% { opacity: 0; transform: translateX(570px); } }
+  @keyframes solFlash { 0% { filter: brightness(1); } 35% { filter: brightness(1.5); } 100% { filter: brightness(1); } }
+
+  @media (max-width: 1100px) {
+    .operations {
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      grid-template-areas:
+        "scene scene scene scene"
+        "power water thermal crops"
+        "crew crew crew crew";
+    }
+    .crops { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+    .crops .card-head, .crops .loop-visual, .crops .harvest-line { grid-column: 1 / 3; }
+    .crop-list { grid-column: 1 / 3; grid-template-columns: repeat(3, 1fr); }
+    .crew { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1.4fr; gap: 12px; align-items: center; }
+    .crew .loop-visual, .crew .card-note { margin: 0; border: 0; padding: 0; }
+    .crew .mini-flow { align-self: center; }
+    .scene-wrap, .scene-wrap svg { min-height: 390px; }
+  }
+
+  @media (max-width: 760px) {
+    .app { width: min(100% - 20px, 620px); padding-top: 12px; }
+    .topbar { align-items: flex-start; }
+    .mission { flex-direction: column; align-items: flex-end; gap: 7px; }
+    .brand-mark { width: 40px; height: 40px; }
+    .condition-strip { grid-template-columns: 1fr 1fr; }
+    .condition-alert { grid-column: 1 / 3; border-top: 1px solid var(--line); border-right: 0; }
+    .storm-console { grid-template-columns: 1fr; gap: 10px; }
+    .operations { grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-areas:
+      "scene scene"
+      "crops crops"
+      "power water"
+      "thermal crew"; }
+    .crops { display: block; }
+    .crop-list { grid-template-columns: repeat(3, 1fr); }
+    .crew { display: block; }
+    .crew .loop-visual { margin: 13px 0 9px; }
+    .crew .card-note { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .scene-wrap, .scene-wrap svg { min-height: 300px; }
+    .ledger-columns { display: none; }
+    .ledger-row { grid-template-columns: 48px 1fr 72px 18px; gap: 8px; }
+    .ledger-effect { display: none; }
+    .footer { align-items: flex-start; }
+  }
+
+  @media (max-width: 520px) {
+    .app { width: calc(100% - 16px); }
+    .topbar { gap: 8px; }
+    .brand { gap: 8px; }
+    .brand-mark { display: none; }
+    .eyebrow { font-size: 8px; }
+    h1 { font-size: 24px; }
+    .fiction { padding: 4px 6px; font-size: 8px; }
+    .sol-readout strong { font-size: 16px; }
+    .sol-readout span { font-size: 9px; }
+    .condition { padding: 9px; }
+    .condition strong { font-size: 10px; }
+    .weather-glyph { display: none; }
+    .storm-console { padding: 10px; }
+    .protocol { padding: 7px 5px; text-align: center; }
+    .protocol span { font-size: 8px; }
+    .protocol small { display: none; }
+    .panel-head { padding: 9px 10px; }
+    .scene-wrap, .scene-wrap svg { min-height: 245px; }
+    .scene-tag { font-size: 7px; }
+    .flow-caption { font-size: 7px; }
+    .wilt-ticker { left: 8px; right: 8px; bottom: 28px; font-size: 8px; }
+    .allocation { padding: 11px 10px; }
+    .allocation-head { align-items: flex-start; }
+    .budget { max-width: 145px; font-size: 8px; }
+    .sliders { grid-template-columns: 1fr; gap: 10px; }
+    .action-row { align-items: stretch; flex-direction: column; }
+    .advance { width: 100%; }
+    .loop-card { padding: 11px; }
+    .loop-visual { gap: 7px; }
+    .ring { flex-basis: 54px; width: 54px; height: 54px; }
+    .ring-core { inset: 14px; }
+    .reading strong { font-size: 23px; }
+    .reading strong em { font-size: 9px; }
+    .crop-list { gap: 4px; }
+    .crop-bed { grid-template-columns: 27px 1fr; padding: 5px; gap: 2px 4px; }
+    .bed-number { font-size: 13px; }
+    .crop-bed select { font-size: 8px; }
+    .crop-bed small { font-size: 7px; }
+    .ledger-section { padding: 11px 9px; }
+    .ledger-head h2 { font-size: 14px; }
+    .ledger-row { grid-template-columns: 40px 1fr 58px; padding: 9px 6px; }
+    .row-arrow { display: none; }
+    .ledger-title { font-size: 9px; }
+    .ledger-title small { font-size: 7px; }
+    .tone-tag { font-size: 7px; }
+    .metric-grid { grid-template-columns: repeat(2, 1fr); }
+    .footer { font-size: 7px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    .flow-dot { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">MG</div>
+      <div>
+        <p class="eyebrow">Ares Horticulture / Habitat 04</p>
+        <h1>Mars Greenhouse</h1>
+      </div>
+    </div>
+    <div class="mission">
+      <span class="fiction">Fictional simulation</span>
+      <div class="sol-readout"><strong id="solLabel">SOL 018</strong><span id="clockLabel">06:40 · MY 38</span></div>
+    </div>
+  </header>
+
+  <section class="condition-strip" aria-label="Current greenhouse conditions">
+    <div class="condition">
+      <span class="weather-glyph" aria-hidden="true"></span>
+      <div><small>Outside now</small><strong id="weatherNow">Clear · −63°C</strong></div>
+    </div>
+    <div class="condition">
+      <span class="weather-glyph" aria-hidden="true"></span>
+      <div><small>Next sol forecast</small><strong id="weatherNext">Dust front · 42% solar</strong></div>
+    </div>
+    <div class="condition condition-alert" id="conditionAlert" data-tone="watch" aria-live="polite">
+      <span class="status-pip" aria-hidden="true"></span>
+      <div><small>Systems feedback</small><p id="alertSummary">Early wilt signal in Bed 01; reserves remain above critical thresholds.</p></div>
+    </div>
+  </section>
+
+  <section class="storm-console" id="stormConsole" data-risk="high" aria-label="Dust storm response">
+    <div class="storm-title">
+      <span class="dust-icon" aria-hidden="true"></span>
+      <div><h2 id="stormTitle">Dust front inbound · choose a protocol</h2><p id="stormCopy">Applies when you advance. Crop shield spends power and crew time to blunt leaf abrasion.</p></div>
+    </div>
+    <div class="protocol-options" role="group" aria-label="Dust response protocol">
+      <button class="protocol" data-protocol="shield" aria-pressed="false"><span>Crop shield</span><small>+2 kWh · +1 crew h</small></button>
+      <button class="protocol" data-protocol="conserve" aria-pressed="false"><span>Reserve</span><small>−22% water draw</small></button>
+      <button class="protocol" data-protocol="habitat" aria-pressed="false"><span>Habitat first</span><small>+filters · +2 crew h</small></button>
+    </div>
+  </section>
+
+  <main class="operations">
+    <article class="loop-card power">
+      <div class="card-head"><h2>Power loop</h2><span class="loop-index">01 / BUS</span></div>
+      <div class="loop-visual">
+        <div class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-value" id="powerRing" cx="20" cy="20" r="16" pathLength="100"/><circle class="ring-core" cx="20" cy="20" r="10"/></svg></div>
+        <div class="reading"><strong id="powerValue">18.4 <em>kWh</em></strong><span id="powerCaption">Solar available</span></div>
+      </div>
+      <div class="mini-flow"><i id="powerBar" style="width:74%"></i></div>
+      <p class="card-data">Battery <b id="batteryValue">11.8 / 16</strong></p>
+      <p class="card-data">Next demand <b id="demandValue">15.1 kWh</b></p>
+      <p class="card-note" id="powerNote">DC bus stable. Surplus is routed to storage.</p>
+    </article>
+
+    <article class="loop-card water">
+      <div class="card-head"><h2>Water loop</h2><span class="loop-index">02 / H₂O</span></div>
+      <div class="loop-visual">
+        <div class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-value" id="waterRing" cx="20" cy="20" r="16" pathLength="100"/><circle class="ring-core" cx="20" cy="20" r="10"/></svg></div>
+        <div class="reading"><strong id="waterValue">96 <em>L</em></strong><span>Root-zone reserve</span></div>
+      </div>
+      <div class="mini-flow"><i id="waterBar" style="width:68%"></i></div>
+      <p class="card-data">Recovery <b id="recoveryValue">84%</b></p>
+      <p class="card-data">Crop demand <b id="cropDemandValue">31 L/sol</b></p>
+      <p class="card-note" id="waterNote">Condensate returns through the leaf canopy.</p>
+    </article>
+
+    <article class="loop-card thermal">
+      <div class="card-head"><h2>Thermal loop</h2><span class="loop-index">03 / ΔT</span></div>
+      <div class="loop-visual">
+        <div class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-value" id="thermalRing" cx="20" cy="20" r="16" pathLength="100"/><circle class="ring-core" cx="20" cy="20" r="10"/></svg></div>
+        <div class="reading"><strong id="thermalValue">21.4<em>°C</em></strong><span>Root-zone mean</span></div>
+      </div>
+      <div class="mini-flow"><i id="thermalBar" style="width:71%"></i></div>
+      <p class="card-data">Target <b>18–26°C</b></p>
+      <p class="card-data">Skin loss <b id="heatNeedValue">4.0 kW</b></p>
+      <p class="card-note" id="thermalNote">Thermal mass is holding the night curve.</p>
+    </article>
+
+    <article class="loop-card crops">
+      <div class="card-head"><h2>Crop loop</h2><span class="loop-index">04 / BIO</span></div>
+      <div class="loop-visual">
+        <div class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-value" id="cropRing" cx="20" cy="20" r="16" pathLength="100"/><circle class="ring-core" cx="20" cy="20" r="10"/></svg></div>
+        <div class="reading"><strong id="cropValue">86<em>%</em></strong><span>Canopy viability</span></div>
+      </div>
+      <div class="crop-list">
+        <div class="crop-bed"><span class="bed-number">01</span><select id="crop0" aria-label="Crop in bed 1"></select><small id="cropMeta0"></small></div>
+        <div class="crop-bed"><span class="bed-number">02</span><select id="crop1" aria-label="Crop in bed 2"></select><small id="cropMeta1"></small></div>
+        <div class="crop-bed"><span class="bed-number">03</span><select id="crop2" aria-label="Crop in bed 3"></select><small id="cropMeta2"></small></div>
+      </div>
+      <div class="harvest-line"><span>Food reserve <b id="foodValue">14.2 kg</b></span><span id="harvestValue">Next: bed 03</span></div>
+    </article>
+
+    <article class="loop-card crew">
+      <div>
+        <div class="card-head"><h2>Crew time</h2><span class="loop-index">05 / HUMAN</span></div>
+        <div class="loop-visual">
+          <div class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-value" id="crewRing" cx="20" cy="20" r="16" pathLength="100"/><circle class="ring-core" cx="20" cy="20" r="10"/></svg></div>
+          <div class="reading"><strong id="crewValue">82<em>%</em></strong><span>Readiness reserve</span></div>
+        </div>
+      </div>
+      <div>
+        <p class="card-data">Care assigned <b id="crewAssigned">5.0 h</b></p>
+        <div class="mini-flow"><i id="crewBar" style="width:82%"></i></div>
+      </div>
+      <p class="card-data">Protocol load <b id="crewLoad">5.4 h</b></p>
+      <p class="card-note" id="crewNote">Two crew awake. Maintenance leaves enough margin for sleep.</p>
+    </article>
+
+    <section class="greenhouse-panel">
+      <header class="panel-head">
+        <div><p class="micro">Pressure hull / agricultural deck</p><h2>Cutaway · loops in circulation</h2></div>
+        <span class="live-label">LIVE SCHEMATIC</span>
+      </header>
+
+      <div class="scene-wrap wilt-active" id="sceneWrap" data-dust="false">
+        <svg viewBox="0 0 800 500" role="img" aria-labelledby="sceneTitle sceneDesc" preserveAspectRatio="xMidYMid meet">
+          <title id="sceneTitle">Cutaway of a fictional Mars greenhouse</title>
+          <desc id="sceneDesc">Three crop beds inside a pressure hull. Animated water, power, and air loops circulate around the plants while crew members tend the habitat.</desc>
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13192B"/><stop offset="1" stop-color="#343044"/></linearGradient>
+            <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E1D8C7" stop-opacity=".13"/><stop offset=".5" stop-color="#E1D8C7" stop-opacity=".025"/><stop offset="1" stop-color="#83B7C7" stop-opacity=".08"/></linearGradient>
+            <linearGradient id="soil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#714436"/><stop offset="1" stop-color="#2D2530"/></linearGradient>
+            <linearGradient id="wiltGradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E3A53C" stop-opacity="0"/><stop offset=".5" stop-color="#E3A53C" stop-opacity=".65"/><stop offset="1" stop-color="#E3A53C" stop-opacity="0"/></linearGradient>
+            <filter id="softGlow" x="-200%" y="-200%" width="400%" height="400%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            <path id="waterCircuit" d="M126 326 H178 V392 H664 V326 H126"/>
+            <path id="powerCircuit" d="M151 287 Q400 61 649 287"/>
+            <path id="airCircuit" d="M184 348 C244 275 296 358 355 300 C424 232 476 350 539 294 C585 256 620 293 648 341"/>
+          </defs>
+
+          <rect width="800" height="500" fill="url(#sky)"/>
+          <g fill="#E1D8C7">
+            <circle cx="66" cy="63" r="1" opacity=".65"/><circle cx="132" cy="112" r=".8" opacity=".4"/>
+            <circle cx="214" cy="52" r="1.1" opacity=".7"/><circle cx="304" cy="91" r=".6" opacity=".5"/>
+            <circle cx="382" cy="42" r=".9" opacity=".8"/><circle cx="469" cy="77" r=".7" opacity=".5"/>
+            <circle cx="554" cy="38" r="1" opacity=".75"/><circle cx="641" cy="96" r=".8" opacity=".55"/>
+            <circle cx="727" cy="51" r="1.1" opacity=".7"/><circle cx="759" cy="133" r=".6" opacity=".45"/>
+          </g>
+          <circle cx="691" cy="112" r="32" fill="#A6543D" opacity=".2"/>
+          <circle cx="691" cy="112" r="22" fill="#A6543D" opacity=".3"/>
+          <path d="M0 251 L88 222 L147 238 L230 202 L311 233 L389 214 L474 238 L564 207 L651 229 L730 205 L800 225 V339 H0Z" fill="#713D34" opacity=".5"/>
+          <path d="M0 291 L101 264 L175 281 L268 253 L354 278 L456 251 L553 280 L650 257 L800 281 V500 H0Z" fill="#A6543D" opacity=".42"/>
+          <path d="M0 365 Q136 343 262 363 T520 356 T800 363 V500 H0Z" fill="#824636"/>
+          <path d="M0 404 Q193 382 375 404 T800 398 V500 H0Z" fill="#54352F"/>
+
+          <g opacity=".5" stroke="#E1D8C7" stroke-width="1">
+            <path d="M56 389 h32 M68 379 l6 19 M738 356 h24 M748 347 l4 17"/>
+            <circle cx="104" cy="350" r="4" fill="none"/><circle cx="710" cy="395" r="6" fill="none"/>
+          </g>
+
+          <path d="M88 377 V276 Q88 124 400 91 Q712 124 712 276 V377 Z" fill="url(#glass)" stroke="#E1D8C7" stroke-opacity=".55" stroke-width="3"/>
+          <path d="M88 276 Q400 164 712 276" fill="none" stroke="#E1D8C7" stroke-opacity=".28" stroke-width="2"/>
+          <path d="M161 182 Q400 105 639 182" fill="none" stroke="#E1D8C7" stroke-opacity=".22" stroke-width="2"/>
+          <path d="M400 93 V377 M244 126 L244 377 M556 126 L556 377" stroke="#E1D8C7" stroke-opacity=".2" stroke-width="3"/>
+          <path d="M128 377 H672 L692 407 H68 Z" fill="#242A3B" stroke="#E1D8C7" stroke-opacity=".35" stroke-width="2"/>
+          <path d="M103 386 H697" stroke="#A6543D" stroke-width="7"/>
+          <path d="M135 377 V355 M665 377 V355" stroke="#E1D8C7" stroke-opacity=".4" stroke-width="4"/>
+
+          <g transform="translate(111 287)">
+            <rect x="0" y="0" width="57" height="84" rx="5" fill="#252E42" stroke="#83B7C7" stroke-opacity=".7"/>
+            <path d="M8 13 H49 M8 22 H49 M8 70 H49" stroke="#83B7C7" stroke-opacity=".3"/>
+            <rect x="9" y="29" width="39" height="33" fill="#83B7C7" opacity=".18"/>
+            <path d="M9 52 Q23 46 36 52 T50 50 V57 H9Z" fill="#83B7C7" opacity=".65"/>
+            <text x="28" y="18" text-anchor="middle" fill="#E1D8C7" font-size="7" font-family="monospace">H₂O</text>
+            <text x="28" y="79" text-anchor="middle" fill="#83B7C7" font-size="6" font-family="monospace">RESERVE</text>
+          </g>
+
+          <g transform="translate(670 267)">
+            <rect width="48" height="67" fill="#252E42" stroke="#A6543D"/>
+            <path d="M8 10 H40 V52 H8Z" fill="#A6543D" opacity=".18"/>
+            <path d="M12 42 L20 22 L28 37 L37 14" fill="none" stroke="#E3A53C" stroke-width="2"/>
+            <circle cx="12" cy="57" r="2" fill="#6C9164"/><circle cx="21" cy="57" r="2" fill="#E3A53C"/>
+            <text x="24" y="9" text-anchor="middle" fill="#E1D8C7" font-size="6" font-family="monospace">THERM</text>
+          </g>
+
+          <use href="#powerCircuit" class="pipe pipe-shadow"/>
+          <use href="#powerCircuit" class="pipe power-pipe"/>
+          <use href="#waterCircuit" class="pipe pipe-shadow"/>
+          <use href="#waterCircuit" class="pipe water-pipe"/>
+          <use href="#airCircuit" class="pipe air-pipe"/>
+          <circle class="flow-dot power-dot" r="3"><animateMotion dur="4.2s" repeatCount="indefinite"><mpath href="#powerCircuit"/></animateMotion></circle>
+          <circle class="flow-dot" r="3"><animateMotion dur="6.5s" repeatCount="indefinite"><mpath href="#waterCircuit"/></animateMotion></circle>
+          <circle class="flow-dot" r="2"><animateMotion dur="6.5s" begin="-3.2s" repeatCount="indefinite"><mpath href="#waterCircuit"/></animateMotion></circle>
+          <circle class="flow-dot" r="1.8" opacity=".7"><animateMotion dur="7s" repeatCount="indefinite"><mpath href="#airCircuit"/></animateMotion></circle>
+
+          <g font-family="monospace" font-size="7" fill="#E1D8C7" opacity=".7">
+            <text x="400" y="81" text-anchor="middle">POWER / 01</text>
+            <text x="681" y="316">WATER RETURN</text>
+            <text x="186" y="412">ROOT-ZONE MANIFOLD</text>
+          </g>
+
+          <g id="bedFixtures">
+            <g transform="translate(225 386)"><ellipse rx="79" ry="17" fill="#211F29"/><path d="M-72-3 Q0-22 72-3 L61 12 H-61Z" fill="url(#soil)" stroke="#A6543D" stroke-opacity=".6"/><path d="M-56 0 H56" stroke="#A6543D" stroke-dasharray="3 5"/></g>
+            <g transform="translate(400 386)"><ellipse rx="79" ry="17" fill="#211F29"/><path d="M-72-3 Q0-22 72-3 L61 12 H-61Z" fill="url(#soil)" stroke="#A6543D" stroke-opacity=".6"/><path d="M-56 0 H56" stroke="#A6543D" stroke-dasharray="3 5"/></g>
+            <g transform="translate(575 386)"><ellipse rx="79" ry="17" fill="#211F29"/><path d="M-72-3 Q0-22 72-3 L61 12 H-61Z" fill="url(#soil)" stroke="#A6543D" stroke-opacity=".6"/><path d="M-56 0 H56" stroke="#A6543D" stroke-dasharray="3 5"/></g>
+          </g>
+          <g id="plantLayer"></g>
+          <g font-family="monospace" font-size="7" fill="#E1D8C7" opacity=".8">
+            <text id="bedLabel0" x="225" y="421" text-anchor="middle">01 · LETTUCE</text>
+            <text id="bedLabel1" x="400" y="421" text-anchor="middle">02 · BEANS</text>
+            <text id="bedLabel2" x="575" y="421" text-anchor="middle">03 · POTATO</text>
+          </g>
+
+          <g class="crew-member" transform="translate(638 326)">
+            <ellipse cx="0" cy="48" rx="16" ry="4" fill="#171C2B" opacity=".5"/>
+            <circle cx="0" cy="5" r="8" fill="#E1D8C7"/><path d="M-5 4 Q0-2 5 4" fill="#A6543D"/>
+            <path d="M-8 15 Q0 10 8 15 L10 37 H-10Z" fill="#E1D8C7"/><path d="M-8 19 L-16 30 M8 19 L15 26" stroke="#E1D8C7" stroke-width="4" stroke-linecap="round"/>
+            <path d="M-6 37 L-7 47 M6 37 L7 47" stroke="#E1D8C7" stroke-width="4"/>
+            <rect x="12" y="23" width="13" height="8" fill="#6C9164" transform="rotate(-18 12 23)"/>
+          </g>
+          <g class="crew-member second" transform="translate(166 329) scale(.88)">
+            <circle cx="0" cy="5" r="8" fill="#E1D8C7"/><path d="M-5 4 Q0-2 5 4" fill="#A6543D"/>
+            <path d="M-8 15 Q0 10 8 15 L10 37 H-10Z" fill="#E1D8C7"/><path d="M-8 19 L-15 26 M8 19 L15 30" stroke="#E1D8C7" stroke-width="4" stroke-linecap="round"/>
+            <path d="M-6 37 L-7 47 M6 37 L7 47" stroke="#E1D8C7" stroke-width="4"/>
+            <path d="M14 29 h15" stroke="#83B7C7" stroke-width="2" stroke-dasharray="2 2"/>
+          </g>
+
+          <g class="dust-motes" fill="#E3A53C">
+            <circle cx="80" cy="150" r="2"/><circle cx="190" cy="103" r="1.4"/><circle cx="307" cy="176" r="2.2"/>
+            <circle cx="440" cy="114" r="1.3"/><circle cx="574" cy="160" r="2"/><circle cx="700" cy="190" r="1.6"/>
+            <circle cx="94" cy="235" r="1.1"/><circle cx="371" cy="212" r="1.8"/><circle cx="630" cy="102" r="1.2"/>
+          </g>
+          <rect class="wilt-scan" x="145" y="249" width="105" height="154" fill="url(#wiltGradient)"/>
+        </svg>
+        <span class="scene-tag">CUTAWAY 04 · PRESSURE 62 kPa</span>
+        <div class="wilt-ticker" id="wiltTicker"><b>PRE-CRITICAL WILT FRONT</b> · Bed 01 leaves are cupping; reservoir and viability remain above critical limits.</div>
+        <div class="flow-caption" id="flowCaption">◉ WATER 36 L/SOL &nbsp; ↔ AIR RECIRCULATION &nbsp; ⚡ POWER 15.1 kWh</div>
+      </div>
+
+      <div class="allocation">
+        <div class="allocation-head">
+          <div><p class="micro">Sol-by-sol commitment</p><h3>Allocate life support</h3></div>
+          <div class="budget" id="budgetLabel"><b>15.1 / 18.4 kWh</b><br>Battery covers shortfalls</div>
+        </div>
+        <div class="sliders">
+          <div class="control">
+            <label for="heatRange">Thermal input</label><output id="heatOut" for="heatRange">4.5 kW</output>
+            <input id="heatRange" type="range" min="0" max="8" step="0.5" value="4.5"><span class="range-ends"><span>0 · cold soak</span><span>8 kW</span></span>
+          </div>
+          <div class="control">
+            <label for="lightRange">Growth light</label><output id="lightOut" for="lightRange">5.0 kW</output>
+            <input id="lightRange" type="range" min="0" max="8" step="0.5" value="5"><span class="range-ends"><span>0 · dark</span><span>8 kW</span></span>
+          </div>
+          <div class="control">
+            <label for="waterRange">Root-zone irrigation</label><output id="waterOut" for="waterRange">36 L</output>
+            <input id="waterRange" type="range" min="0" max="60" step="1" value="36"><span class="range-ends"><span>0 · recycle only</span><span>60 L</span></span>
+          </div>
+          <div class="control">
+            <label for="crewRange">Crew crop care</label><output id="crewOut" for="crewRange">5.0 h</output>
+            <input id="crewRange" type="range" min="0" max="8" step="0.5" value="5"><span class="range-ends"><span>0 · automate</span><span>8 h</span></span>
+          </div>
+        </div>
+        <div class="action-row">
+          <p id="actionHint">Dust shield armed for next sol. Irrigation meets 98% of current crop demand.</p>
+          <button class="advance" id="advanceButton">Advance to sol <span id="nextSolLabel">019 →</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="ledger-section">
+    <header class="ledger-head">
+      <div><p class="micro">Causal record / feedback memory</p><h2>Sol-by-sol incident ledger</h2></div>
+      <button class="inspect-latest" id="inspectLatest">Inspect latest feedback</button>
+    </header>
+    <div class="ledger-columns" aria-hidden="true"><span>Sol</span><span>Incident</span><span>Loop effect</span><span>State</span><span></span></div>
+    <div class="ledger-rows" id="ledgerRows"></div>
+  </section>
+
+  <footer class="footer">
+    <span>Fictional habitat model · No real mission data · Closed loops, open margins</span>
+    <button class="reset" id="resetButton">Reset simulation</button>
+  </footer>
+</div>
+
+<dialog id="inspector" aria-labelledby="dialogTitle">
+  <div class="dialog-inner">
+    <div class="dialog-top"><div><span class="tone-tag" id="dialogTone">WATCH</span><h2 id="dialogTitle">Incident feedback</h2></div><button class="dialog-close" id="dialogClose" aria-label="Close inspector">×</button></div>
+    <p class="dialog-copy" id="dialogCopy"></p>
+    <div class="metric-grid" id="dialogMetrics"></div>
+    <div class="diagnostic"><span class="micro">Feedback / recommended correction</span><p id="dialogAdvice"></p></div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const CROPS = {
+    lettuce: { name: "Leaf lettuce", short: "LETTUCE", water: 8, light: 4, crew: 1.2, cycle: 4.8, yield: 2.8 },
+    beans: { name: "Runner beans", short: "BEANS", water: 11, light: 5, crew: 1.6, cycle: 3.8, yield: 4.2 },
+    potato: { name: "Potato", short: "POTATO", water: 10, light: 4, crew: 1.1, cycle: 3.2, yield: 6.0 },
+    wheat: { name: "Dwarf wheat", short: "WHEAT", water: 7, light: 5.5, crew: .8, cycle: 2.8, yield: 3.4 }
+  };
+
+  const $ = id => document.getElementById(id);
+  const clamp = (n, min = 0, max = 100) => Math.max(min, Math.min(max, n));
+  const average = values => values.reduce((a, b) => a + b, 0) / values.length;
+  const signed = n => `${n >= 0 ? "+" : ""}${n.toFixed(1)}`;
+  const dustLevel = weather => weather === "Dust storm" ? 3 : weather === "Dust front" ? 2 : weather === "Dust clearing" ? 1 : 0;
+  const isDusty = weather => dustLevel(weather) > 0;
+  const solarFor = weather => ({ Clear: 18.4, Hazy: 14.2, "Dust front": 10.5, "Dust storm": 6.2, "Dust clearing": 12.4 })[weather];
+  const ambientFor = weather => ({ Clear: 4, Hazy: 2.8, "Dust front": 1.4, "Dust storm": .5, "Dust clearing": 2.2 })[weather];
+
+  function freshState() {
+    return {
+      sol: 18,
+      weather: "Clear",
+      forecast: "Dust front",
+      battery: 11.8,
+      water: 96,
+      temp: 21.4,
+      health: [86, 83, 88],
+      growth: [64, 47, 72],
+      wilt: [24, 8, 0],
+      food: 14.2,
+      crewEnergy: 82,
+      filters: 78,
+      crops: ["lettuce", "beans", "potato"],
+      protocol: "balanced",
+      alloc: { heat: 4.5, light: 5, water: 36, crew: 5 },
+      ledger: [
+        {
+          sol: 17, title: "Wilt front stalls at Bed 01", tone: "watch",
+          effect: "H₂O −2.8 L · Canopy +0.4%",
+          detail: "Leaf-cup sensors detected a moisture gradient moving through Bed 01 before the reserve or viability numbers entered a critical band. The crew increased recirculation and flagged the root-zone manifold for inspection.",
+          advice: "Hold irrigation near crop demand and avoid overcorrecting with a full reservoir dump. Watch whether the wilt front crosses into Bed 02.",
+          metrics: { water: 96, battery: 11.8, temp: 21.4, health: 86, food: 14.2, filters: 78 }
+        },
+        {
+          sol: 16, title: "Condensate pump recovered", tone: "nominal",
+          effect: "Recovery +7% · Crew −1.5 h",
+          detail: "A pressure transient interrupted the condensate return. Manual bypass restored the loop without opening the pressure hull or exposing the crop deck.",
+          advice: "Keep the pump on the maintenance watchlist; no additional crew allocation is required this sol.",
+          metrics: { water: 98.8, battery: 12.4, temp: 21.1, health: 85.6, food: 15.6, filters: 81 }
+        },
+        {
+          sol: 15, title: "Night heat margin verified", tone: "nominal",
+          effect: "Thermal +0.8°C · Power −0.6 kWh",
+          detail: "The habitat thermal mass carried the crop deck through the coldest exterior interval. Grow-light output was trimmed without reducing the daily light integral.",
+          advice: "Current thermal input is adequate for clear weather; add heat when a dust front is forecast.",
+          metrics: { water: 101.2, battery: 13.1, temp: 20.6, health: 84.8, food: 17.1, filters: 83 }
+        }
+      ]
+    };
+  }
+
+  let state = freshState();
+  let toastTimer;
+
+  function cropNeed() {
+    return state.crops.reduce((sum, key) => sum + CROPS[key].water, 0);
+  }
+
+  function crewNeed() {
+    return state.crops.reduce((sum, key) => sum + CROPS[key].crew, 0);
+  }
+
+  function currentDemand() {
+    const protocolLoad = state.protocol === "shield" && isDusty(state.forecast) ? 2 : 0;
+    const light = Math.max(1, state.alloc.light - (state.protocol === "conserve" ? 1.5 : 0));
+    const irrigation = state.alloc.water * (state.protocol === "conserve" ? .78 : 1);
+    return 3.2 + state.alloc.heat + light + irrigation / 15 + protocolLoad;
+  }
+
+  function currentCrewLoad() {
+    return state.alloc.crew + dustLevel(state.forecast) * .4 + (state.protocol === "shield" && isDusty(state.forecast) ? 1 : 0) + (state.protocol === "habitat" ? 2 : 0);
+  }
+
+  function notify(message) {
+    const toast = $("toast");
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+  }
+
+  function plantMarkup(cropKey, x, bed, slot) {
+    const crop = CROPS[cropKey];
+    const health = state.health[bed];
+    const growth = state.growth[bed];
+    const front = Math.max(...state.wilt);
+    const wilting = health < 49 || state.wilt[bed] > 24 || front > 23 + bed * 18;
+    const scale = .63 + clamp(growth, 0, 100) / 100 * .43;
+    const h = cropKey === "wheat" ? 63 : cropKey === "beans" ? 71 : cropKey === "potato" ? 53 : 42;
+    const delay = ((bed * 5 + slot) % 7 * -.47).toFixed(2);
+    const leafColor = cropKey === "lettuce" ? "#7DA56D" : cropKey === "beans" ? "#6C9164" : cropKey === "potato" ? "#5F875B" : "#93A663";
+    let crown = "";
+    if (cropKey === "wheat") {
+      crown = `<path class="stem" d="M0 0 Q-2 ${-h * .55} 0 ${-h}" stroke="#71845A" stroke-width="2.2" fill="none"/>
+        <path d="M0 ${-h + 6} q-8-10-5-17 q8 4 5 17 M0 ${-h + 1} q8-10 5-17 q-8 4-5 17 M0 ${-h - 5} q-6-10-2-17 q7 6 2 17" fill="#B3A566" stroke="#B3A566" stroke-width="1.5"/>
+        <g transform="translate(0 -25) rotate(-34)"><path class="leaf-shape" style="--delay:${delay}s;fill:${leafColor}" d="M0 0 Q13-7 27 0 Q13 7 0 0Z"/></g>
+        <g transform="translate(0 -36) rotate(32)"><path class="leaf-shape" style="--delay:${delay}s;fill:${leafColor}" d="M0 0 Q13-7 27 0 Q13 7 0 0Z"/></g>`;
+    } else {
+      const levels = cropKey === "lettuce" ? [12, 22, 32] : [17, 30, 43, 54];
+      crown = `<path class="stem" d="M0 0 Q3 ${-h * .45} 0 ${-h}" stroke="#50734E" stroke-width="${cropKey === "potato" ? 3 : 2.4}" fill="none" stroke-linecap="round"/>`;
+      levels.forEach((level, i) => {
+        if (level > h) return;
+        const width = cropKey === "lettuce" ? 27 : cropKey === "potato" ? 24 : 21;
+        crown += `<g transform="translate(0 ${-level}) rotate(${i % 2 ? 30 : -34})"><path class="leaf-shape" style="--delay:${delay}s;fill:${leafColor}" d="M0 0 Q${width * .55} ${-width * .52} ${width} 0 Q${width * .5} ${width * .45} 0 0Z"/></g>`;
+        if (cropKey !== "lettuce") crown += `<g transform="translate(0 ${-level - 4}) rotate(${i % 2 ? -24 : 29})"><path class="leaf-shape" style="--delay:${delay}s;fill:${leafColor}" d="M0 0 Q${width * .48} ${-width * .48} ${width * .9} 0 Q${width * .45} ${width * .4} 0 0Z"/></g>`;
+      });
+      if (cropKey === "beans") crown += `<g class="fruit" fill="#E1D8C7"><ellipse cx="-10" cy="-29" rx="2.4" ry="8" transform="rotate(-18 -10 -29)"/><ellipse cx="12" cy="-42" rx="2.4" ry="8" transform="rotate(17 12 -42)"/></g>`;
+      if (cropKey === "potato") crown += `<g class="fruit" fill="#D3B264"><circle cx="-8" cy="-3" r="3"/><circle cx="9" cy="-5" r="2.6"/></g>`;
+      if (cropKey === "lettuce") crown += `<ellipse cx="0" cy="-36" rx="9" ry="12" fill="#8CAF73" opacity=".75"/>`;
+    }
+    return `<g class="plant ${wilting ? "wilting" : ""}" transform="translate(${x} 379) scale(${scale.toFixed(2)})" data-bed="${bed}" aria-label="${crop.name}, bed ${bed + 1}">${crown}</g>`;
+  }
+
+  function renderPlants() {
+    const centers = [225, 400, 575];
+    let markup = "";
+    state.crops.forEach((key, bed) => {
+      [-49, -25, 0, 25, 49].forEach((offset, slot) => {
+        markup += plantMarkup(key, centers[bed] + offset, bed, slot);
+      });
+      $(`bedLabel${bed}`).textContent = `0${bed + 1} · ${CROPS[key].short}`;
+    });
+    $("plantLayer").innerHTML = markup;
+  }
+
+  function setRing(id, value) {
+    $(id).style.strokeDashoffset = String(100 - clamp(value));
+  }
+
+  function renderLedger() {
+    $("ledgerRows").innerHTML = state.ledger.slice(0, 9).map((entry, index) => `
+      <button class="ledger-row" data-entry="${index}" aria-label="Inspect sol ${entry.sol}: ${entry.title}">
+        <span class="ledger-sol">SOL ${String(entry.sol).padStart(3, "0")}</span>
+        <span class="ledger-title">${entry.title}<small>${entry.detail}</small></span>
+        <span class="ledger-effect">${entry.effect}</span>
+        <span class="tone-tag tone-${entry.tone}">${entry.tone}</span>
+        <span class="row-arrow">›</span>
+      </button>`).join("");
+  }
+
+  function renderUI() {
+    const health = average(state.health);
+    const need = cropNeed();
+    const demand = currentDemand();
+    const supply = solarFor(state.weather);
+    const crewLoad = currentCrewLoad();
+    const maxWilt = Math.max(...state.wilt);
+    const critical = state.water < 25 || health < 45 || state.battery < 2 || state.temp < 10 || state.food < 3;
+    const watch = maxWilt > 18 || isDusty(state.forecast) || state.battery < 5 || state.filters < 35;
+    const tone = critical ? "critical" : watch ? "watch" : "nominal";
+    const waterRatio = clamp((Math.min(state.alloc.water, state.water) - 5.5) / need, 0, 1);
+    const wiltBeds = state.wilt.map((value, i) => value > 24 || maxWilt > 23 + i * 18 ? i + 1 : null).filter(Boolean);
+
+    $("solLabel").textContent = `SOL ${String(state.sol).padStart(3, "0")}`;
+    $("nextSolLabel").textContent = `${String(state.sol + 1).padStart(3, "0")} →`;
+    $("clockLabel").textContent = `06:${String((state.sol * 7) % 60).padStart(2, "0")} · MY 38`;
+    $("weatherNow").textContent = `${state.weather} · ${state.weather === "Clear" ? "−63" : state.weather === "Dust storm" ? "−48" : "−56"}°C`;
+    $("weatherNext").textContent = `${state.forecast} · ${Math.round(solarFor(state.forecast) / 18.4 * 100)}% solar`;
+    $("conditionAlert").dataset.tone = tone;
+
+    let alert = "All loops are inside their operating bands; the canopy is transpiring cleanly.";
+    if (critical) {
+      if (state.water < 25) alert = "CRITICAL RESERVE · Root-zone water is below the safe operating band. Wilt damage is now propagating into viability.";
+      else if (health < 45) alert = "CRITICAL CANOPY · Viability has fallen below 45%. Immediate water, thermal, and crew correction required.";
+      else if (state.battery < 2) alert = "CRITICAL BUS · Stored power is nearly exhausted. Life-support allocations will brown out.";
+      else if (state.temp < 10) alert = "CRITICAL THERMAL · Root-zone temperature is below the crop survival band.";
+      else alert = "CRITICAL STORES · Food reserves are below three sols of crew demand.";
+    } else if (maxWilt > 18) {
+      alert = `Pre-critical wilt in Bed ${String(wiltBeds[0] || 1).padStart(2, "0")}; reservoir ${Math.round(state.water)} L and canopy ${Math.round(health)}% remain above critical limits.`;
+    } else if (isDusty(state.forecast)) {
+      alert = `${state.forecast} inbound. Select a protocol, then commit the next sol allocation.`;
+    } else if (state.filters < 35) alert = "Intake filters are loading with fines; Habitat first can restore margin.";
+    $("alertSummary").textContent = alert;
+
+    $("stormConsole").dataset.risk = isDusty(state.forecast) || isDusty(state.weather) ? "high" : "low";
+    $("stormTitle").textContent = isDusty(state.forecast) ? `${state.forecast} inbound · choose a protocol` : "Dust protocol standing by";
+    $("stormCopy").textContent = isDusty(state.forecast)
+      ? "Applies when you advance. Crop shield spends power and crew time to blunt leaf abrasion."
+      : "No dust front in the next window. Protocols remain armed; Reserve also reduces routine water draw.";
+    document.querySelectorAll(".protocol").forEach(button => {
+      const protocol = button.dataset.protocol;
+      button.setAttribute("aria-pressed", String(state.protocol === protocol || (state.protocol === "balanced" && protocol === "conserve") ? state.protocol === protocol : state.protocol === protocol));
+      if (state.protocol === protocol) button.setAttribute("aria-pressed", "true");
+      else button.setAttribute("aria-pressed", "false");
+    });
+
+    $("powerValue").innerHTML = `${supply.toFixed(1)} <em>kWh</em>`;
+    $("powerCaption").textContent = `${state.weather} solar`;
+    $("batteryValue").textContent = `${state.battery.toFixed(1)} / 16`;
+    $("demandValue").textContent = `${demand.toFixed(1)} kWh`;
+    $("powerNote").textContent = demand > supply + state.battery ? "Projected brownout. Reduce loads or preserve battery."
+      : demand > supply ? "Battery bridges the solar gap on the next sol." : "DC bus stable. Surplus is routed to storage.";
+    setRing("powerRing", supply / 18.4 * 100);
+    $("powerBar").style.width = `${clamp(state.battery / 16 * 100)}%`;
+
+    $("waterValue").innerHTML = `${Math.round(state.water)} <em>L</em>`;
+    $("cropDemandValue").textContent = `${need} L/sol`;
+    $("recoveryValue").textContent = `${Math.round(78 + state.filters * .08)}%`;
+    $("waterNote").textContent = state.water < 25 ? "Reserve critical. Recycling cannot meet transpiration." : waterRatio < .8 ? "Root-zone delivery is short; leaf turgor is falling first." : "Condensate returns through the leaf canopy.";
+    setRing("waterRing", state.water / 140 * 100);
+    $("waterBar").style.width = `${clamp(state.water / 140 * 100)}%`;
+
+    const heatNeed = ({ Clear: 4, Hazy: 4.4, "Dust front": 5.2, "Dust storm": 6.4, "Dust clearing": 4.8 })[state.forecast];
+    $("thermalValue").innerHTML = `${state.temp.toFixed(1)}<em>°C</em>`;
+    $("heatNeedValue").textContent = `${heatNeed.toFixed(1)} kW`;
+    $("thermalNote").textContent = state.temp < 14 ? "Cold stress is entering the root zone." : state.temp > 29 ? "Heat load is suppressing leaf expansion." : "Thermal mass is holding the night curve.";
+    setRing("thermalRing", clamp(100 - Math.abs(state.temp - 22) * 8));
+    $("thermalBar").style.width = `${clamp(state.alloc.heat / 8 * 100)}%`;
+
+    $("cropValue").innerHTML = `${Math.round(health)}<em>%</em>`;
+    setRing("cropRing", health);
+    state.crops.forEach((key, i) => {
+      $(`crop${i}`).value = key;
+      $(`cropMeta${i}`).textContent = `${CROPS[key].water} L · ${Math.round(state.growth[i])}% grown`;
+    });
+    const nextBed = state.growth.indexOf(Math.max(...state.growth));
+    $("foodValue").textContent = `${state.food.toFixed(1)} kg`;
+    $("harvestValue").textContent = state.growth[nextBed] > 88 ? `Bed 0${nextBed + 1} nearly ready` : `Next: bed 0${nextBed + 1}`;
+
+    $("crewValue").innerHTML = `${Math.round(state.crewEnergy)}<em>%</em>`;
+    $("crewAssigned").textContent = `${state.alloc.crew.toFixed(1)} h`;
+    $("crewLoad").textContent = `${crewLoad.toFixed(1)} h`;
+    $("crewNote").textContent = crewLoad > 8 ? "Protocol load is eating into sleep and recovery." : state.alloc.crew < crewNeed() ? "Automation is missing crop-care tasks; canopy stress may follow." : "Two crew awake. Maintenance leaves enough margin for sleep.";
+    setRing("crewRing", state.crewEnergy);
+    $("crewBar").style.width = `${clamp(state.crewEnergy)}%`;
+
+    ["heat", "light", "water", "crew"].forEach(key => {
+      const input = $(`${key}Range`);
+      const value = state.alloc[key];
+      input.value = value;
+      input.style.setProperty("--fill", `${(value - input.min) / (input.max - input.min) * 100}%`);
+    });
+    $("heatOut").textContent = `${state.alloc.heat.toFixed(1)} kW`;
+    $("lightOut").textContent = `${state.alloc.light.toFixed(1)} kW`;
+    $("waterOut").textContent = `${Math.round(state.alloc.water)} L`;
+    $("crewOut").textContent = `${state.alloc.crew.toFixed(1)} h`;
+    $("budgetLabel").classList.toggle("over", demand > supply);
+    $("budgetLabel").innerHTML = `<b>${demand.toFixed(1)} / ${supply.toFixed(1)} kWh</b><br>${demand > supply ? `Battery draw ${(demand - supply).toFixed(1)} kWh` : "Battery covers shortfalls"}`;
+    $("actionHint").textContent = `${state.protocol === "balanced" ? "No dust protocol selected" : state.protocol === "shield" ? "Crop shield armed" : state.protocol === "conserve" ? "Reserve protocol armed" : "Habitat first armed"}. Irrigation meets ${Math.round(waterRatio * 100)}% of current crop demand.`;
+
+    const scene = $("sceneWrap");
+    scene.classList.toggle("wilt-active", maxWilt > 18);
+    scene.classList.toggle("shortage", state.water < 35 || waterRatio < .75);
+    scene.dataset.dust = String(isDusty(state.weather) || isDusty(state.forecast));
+    scene.style.setProperty("--flow-duration", `${clamp(7 - state.alloc.water / 12, 2.2, 7)}s`);
+    $("wiltTicker").hidden = maxWilt <= 18;
+    $("wiltTicker").innerHTML = `<b>PRE-CRITICAL WILT FRONT</b> · ${wiltBeds.length ? `Bed ${String(wiltBeds[0]).padStart(2, "0")}${wiltBeds.length > 1 ? ` → Bed ${String(wiltBeds[wiltBeds.length - 1]).padStart(2, "0")}` : ""} leaves are cupping` : "Leaf turgor is falling"}; reserve and viability remain above critical limits.`;
+    $("flowCaption").textContent = `◉ WATER ${Math.round(state.alloc.water)} L/SOL   ↔ AIR RECIRCULATION   ϟ POWER ${demand.toFixed(1)} kWh`;
+  }
+
+  function nextForecast(current) {
+    const r = Math.random();
+    if (current === "Dust storm") return r < .58 ? "Dust clearing" : "Dust front";
+    if (current === "Dust front") return r < .42 ? "Dust storm" : r < .78 ? "Dust front" : "Hazy";
+    if (current === "Dust clearing") return r < .48 ? "Hazy" : r < .72 ? "Clear" : "Dust front";
+    return r < .18 ? "Dust front" : r < .38 ? "Hazy" : "Clear";
+  }
+
+  function simulate() {
+    const nextSol = state.sol + 1;
+    const nextWeather = state.forecast;
+    const dust = dustLevel(nextWeather);
+    const protocol = state.protocol;
+    const oldHealth = average(state.health);
+    const need = cropNeed();
+    const careNeed = crewNeed();
+    const request = state.alloc.water * (protocol === "conserve" ? .78 : 1);
+    const delivered = Math.min(request, state.water);
+    const cropWater = Math.max(0, delivered - 5.5);
+    const waterRatio = clamp(cropWater / need, 0, 1);
+    const crewWaterRatio = clamp(delivered / 5.5, 0, 1);
+    const waterStress = 1 - waterRatio;
+
+    const lightDraw = Math.max(1, state.alloc.light - (protocol === "conserve" ? 1.5 : 0));
+    const demand = 3.2 + state.alloc.heat + lightDraw + request / 15 + (protocol === "shield" && dust ? 2 : 0);
+    const supply = solarFor(nextWeather);
+    const powerRatio = clamp((supply + state.battery) / demand, 0, 1);
+    const batteryNext = clamp(state.battery + supply - demand, 0, 16);
+    const lightEffective = lightDraw * powerRatio + ambientFor(nextWeather) + (protocol === "shield" && dust ? 1 : 0);
+    const requiredHeat = ({ Clear: 4, Hazy: 4.4, "Dust front": 5.2, "Dust storm": 6.4, "Dust clearing": 4.8 })[nextWeather] - (protocol === "shield" && dust ? .8 : 0);
+    const tempNext = clamp(state.temp + (state.alloc.heat * powerRatio - requiredHeat) * 1.1 - dust * .18 + .15, -8, 43);
+    const tempStress = clamp(tempNext < 15 ? (15 - tempNext) / 9 : tempNext > 29 ? (tempNext - 29) / 8 : 0, 0, 1);
+    const crewStress = clamp((careNeed - state.alloc.crew) / careNeed, 0, 1);
+    const crewLoad = state.alloc.crew + dust * .4 + (protocol === "shield" && dust ? 1 : 0) + (protocol === "habitat" ? 2 : 0);
+
+    const healthNext = [];
+    const growthNext = [];
+    const wiltNext = [];
+    let harvested = 0;
+    const harvestedBeds = [];
+    const lightRatios = [];
+
+    state.crops.forEach((key, i) => {
+      const crop = CROPS[key];
+      const lightRatio = clamp(lightEffective / (crop.light + 3), 0, 1);
+      lightRatios.push(lightRatio);
+      const lightStress = 1 - lightRatio;
+      const dustStress = dust * (protocol === "shield" ? .15 : protocol === "habitat" ? .65 : protocol === "conserve" ? .85 : 1);
+      const load = waterStress * 52 + lightStress * 20 + tempStress * 42 + crewStress * 12 + dustStress * 1.4 + (1 - crewWaterRatio) * 8;
+      let h = state.health[i];
+      h += load > 5 ? -load * .18 : 2.2;
+      h = clamp(h, 0, 100);
+      let g = state.growth[i];
+      const rate = crop.cycle * (.35 + .65 * h / 100) * waterRatio * (.5 + .5 * lightRatio) * (protocol === "conserve" ? .84 : 1) * (protocol === "habitat" ? .94 : 1);
+      g += h < 25 ? -2 : rate;
+      if (g >= 100) {
+        harvested += crop.yield;
+        harvestedBeds.push(i + 1);
+        g = 8;
+        h = clamp(h - 3);
+      }
+      const instantWilt = clamp(waterStress * 90 + tempStress * 65 + lightStress * 28 + dustStress * 2.2, 0, 100);
+      let wilt = state.wilt[i];
+      wilt = instantWilt > wilt ? wilt + Math.max(4, (instantWilt - wilt) * .65) : Math.max(0, wilt - 18);
+      healthNext.push(h);
+      growthNext.push(clamp(g, 0, 100));
+      wiltNext.push(clamp(wilt));
+    });
+
+    const recovery = 3.8 + state.filters / 100 * 1.2;
+    const waterNext = clamp(state.water - delivered * .16 - 1.8 + recovery + (protocol === "conserve" ? 1 : 0), 0, 140);
+    const filtersNext = clamp(state.filters - dust * 1.35 - .3 + (protocol === "habitat" ? 14 : protocol === "shield" && dust ? 2 : 0));
+    let crewEnergyNext = clamp(state.crewEnergy + (state.alloc.crew - 5) * .8 - Math.max(0, crewLoad - 8) * 4 - dust * 1.5 + (protocol === "habitat" ? 5 : 0));
+    const foodNext = clamp(state.food - 1.4 + harvested, 0, 99);
+    if (foodNext < 3) crewEnergyNext = clamp(crewEnergyNext - 7);
+
+    const healthAvg = average(healthNext);
+    const maxWilt = Math.max(...wiltNext);
+    const worstBed = wiltNext.indexOf(maxWilt);
+    const critical = waterNext < 25 || healthAvg < 45 || batteryNext < 2 || tempNext < 10 || foodNext < 3;
+    const tone = critical ? "critical" : maxWilt > 18 || waterStress > .15 || powerRatio < .9 || dust > 1 ? "watch" : "nominal";
+    let title;
+    let detail;
+    let advice;
+
+    if (critical && waterNext < 25) {
+      title = "Reserve crosses the critical water line";
+      detail = "The reservoir can no longer cover transpiration and crew recovery. Earlier leaf-cup warnings have now become a measurable viability loss across the crop deck.";
+      advice = "Raise irrigation only as far as the reserve allows, select Reserve protocol, and reduce light load until water recovers.";
+    } else if (critical && healthAvg < 45) {
+      title = "Canopy viability enters critical band";
+      detail = "Sustained root-zone stress has moved beyond an optical wilt signal. Leaf area and photosynthetic capacity are now numerically impaired.";
+      advice = "Restore water and thermal targets first, assign at least the crop-care crew requirement, and avoid a power-heavy shield.";
+    } else if (powerRatio < .86) {
+      title = "Bus brownout reaches the light rail";
+      detail = `Dust-limited solar and battery reserves supplied only ${Math.round(powerRatio * 100)}% of committed demand. Thermal and lighting loads were proportionally curtailed.`;
+      advice = "Reduce growth light or thermal allocation before advancing; Reserve protocol lowers pump and lighting demand.";
+    } else if (waterStress > .25) {
+      title = `Wilt front crosses Bed 0${worstBed + 1}`;
+      detail = `Root-zone delivery met ${Math.round(waterRatio * 100)}% of crop demand. Leaf cupping appeared before reserve and canopy viability entered critical bands.`;
+      advice = "Increase irrigation toward the crop-demand line. If the reserve is constrained, switch crops or use Reserve protocol rather than waiting for viability loss.";
+    } else if (tempNext < 15) {
+      title = "Cold soak bends the thermal loop";
+      detail = "Heat delivery fell behind hull losses. The crop deck remains visible in the thermal reading, but leaf expansion has slowed and wilt pressure is rising.";
+      advice = "Add thermal input or reduce competing electrical loads; Crop shield also lowers heat loss during dust.";
+    } else if (harvestedBeds.length) {
+      title = `Bed ${harvestedBeds.map(n => String(n).padStart(2, "0")).join(" + ")} harvest recovered`;
+      detail = `${harvested.toFixed(1)} kg of edible biomass entered storage. Crew consumption continued during harvest and the bed was reseeded for the next cycle.`;
+      advice = "Bank the harvest surplus against dusty sols; maintain the same irrigation-to-demand ratio to protect the new planting.";
+    } else if (dust > 1) {
+      title = dust === 3 ? "Dust storm loads hull and filters" : "Dust front dims the solar margin";
+      detail = `Airborne fines reduced generation to ${supply.toFixed(1)} kWh. ${protocol === "shield" ? "The crop shield absorbed abrasion at an added power and crew cost." : protocol === "habitat" ? "Crew prioritized filter maintenance and habitat resilience." : "The crop deck absorbed the changing light and dust load."}`;
+      advice = protocol === "habitat" ? "Filter margin improved. Confirm food and crop growth remain adequate before repeating this protocol." : "Use Crop shield for canopy protection or Habitat first when filter margin is the limiting loop.";
+    } else {
+      title = maxWilt > 18 ? "Leaf margins curl ahead of the sensors" : "Loop balance holds through the sol";
+      detail = maxWilt > 18 ? "Optical sensors show early turgor loss although water reserve and average canopy viability remain in their safe bands. The signal is propagating from bed to bed." : "Water, thermal, power, and crew allocations remained coupled without a critical excursion. Transpiration and condensate return stayed in circulation.";
+      advice = maxWilt > 18 ? "Make a small irrigation or lighting correction now; early wilt is cheaper to reverse than lost viability." : "Hold the allocation or experiment with a different crop mix. Keep battery margin for the next forecast.";
+    }
+
+    const entry = {
+      sol: nextSol,
+      title,
+      tone,
+      effect: `H₂O ${signed(waterNext - state.water)} L · Canopy ${signed(healthAvg - oldHealth)}%`,
+      detail,
+      advice,
+      metrics: { water: waterNext, battery: batteryNext, temp: tempNext, health: healthAvg, food: foodNext, filters: filtersNext }
+    };
+
+    state.sol = nextSol;
+    state.weather = nextWeather;
+    state.forecast = nextForecast(nextWeather);
+    state.battery = batteryNext;
+    state.water = waterNext;
+    state.temp = tempNext;
+    state.health = healthNext;
+    state.growth = growthNext;
+    state.wilt = wiltNext;
+    state.food = foodNext;
+    state.crewEnergy = crewEnergyNext;
+    state.filters = filtersNext;
+    state.ledger.unshift(entry);
+    state.ledger = state.ledger.slice(0, 30);
+  }
+
+  function openInspector(index) {
+    const entry = state.ledger[index];
+    if (!entry) return;
+    $("dialogTone").textContent = entry.tone;
+    $("dialogTone").className = `tone-tag tone-${entry.tone}`;
+    $("dialogTitle").textContent = `Sol ${String(entry.sol).padStart(3, "0")} · ${entry.title}`;
+    $("dialogCopy").textContent = entry.detail;
+    $("dialogAdvice").textContent = entry.advice;
+    const labels = { water: ["Water reserve", "L"], battery: ["Battery", "kWh"], temp: ["Root zone", "°C"], health: ["Canopy", "%"], food: ["Food", "kg"], filters: ["Filters", "%"] };
+    $("dialogMetrics").innerHTML = Object.entries(labels).map(([key, label]) => `<div class="metric"><small>${label[0]}</small><b>${entry.metrics[key].toFixed(1)} ${label[1]}</b></div>`).join("");
+    const dialog = $("inspector");
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
+  function renderAll() {
+    renderUI();
+    renderPlants();
+    renderLedger();
+  }
+
+  Object.entries(CROPS).forEach(([key, crop]) => {
+    for (let i = 0; i < 3; i++) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = crop.name;
+      $(`crop${i}`).appendChild(option);
+    }
+  });
+
+  ["heat", "light", "water", "crew"].forEach(key => {
+    $(`${key}Range`).addEventListener("input", event => {
+      state.alloc[key] = Number(event.target.value);
+      renderUI();
+    });
+  });
+
+  for (let i = 0; i < 3; i++) {
+    $(`crop${i}`).addEventListener("change", event => {
+      state.crops[i] = event.target.value;
+      state.growth[i] = 10;
+      state.health[i] = Math.min(state.health[i], 84);
+      state.wilt[i] = 0;
+      renderUI();
+      renderPlants();
+      notify(`Bed 0${i + 1} replanted with ${CROPS[event.target.value].name.toLowerCase()}.`);
+    });
+  }
+
+  document.querySelectorAll(".protocol").forEach(button => {
+    button.addEventListener("click", () => {
+      state.protocol = button.dataset.protocol;
+      renderUI();
+      notify(`${button.querySelector("span").textContent} protocol armed for Sol ${String(state.sol + 1).padStart(3, "0")}.`);
+    });
+  });
+
+  $("advanceButton").addEventListener("click", () => {
+    simulate();
+    renderAll();
+    const scene = $("sceneWrap");
+    scene.classList.remove("sol-advance");
+    void scene.offsetWidth;
+    scene.classList.add("sol-advance");
+    notify(`Sol ${String(state.sol).padStart(3, "0")} committed · ${state.ledger[0].title}`);
+  });
+
+  $("ledgerRows").addEventListener("click", event => {
+    const row = event.target.closest("[data-entry]");
+    if (row) openInspector(Number(row.dataset.entry));
+  });
+  $("inspectLatest").addEventListener("click", () => openInspector(0));
+  $("dialogClose").addEventListener("click", () => $("inspector").close());
+  $("inspector").addEventListener("click", event => {
+    if (event.target === $("inspector")) $("inspector").close();
+  });
+  $("resetButton").addEventListener("click", () => {
+    if (!confirm("Reset the greenhouse to Sol 018?")) return;
+    state = freshState();
+    renderAll();
+    notify("Simulation reset. Initial loops restored.");
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

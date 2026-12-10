@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#263D35">
+<title>Morse Orchard</title>
+<style>
+  :root {
+    --orchard: #263D35;
+    --leaf: #6C8B5E;
+    --blossom: #E8B4C0;
+    --lamp: #F4D35E;
+    --soil: #5A4638;
+    --night: #14282D;
+    --cream: #F7F0DC;
+    --muted: #B9C5B4;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html { min-width: 320px; background: var(--night); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    color: var(--cream);
+    font-family: var(--sans);
+    background:
+      radial-gradient(circle at 78% 8%, rgba(244, 211, 94, .09), transparent 24rem),
+      linear-gradient(165deg, #13272D 0%, #1D3436 34%, var(--orchard) 75%, #1C302B 100%);
+  }
+
+  button, input { font: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  button, a, input { outline-color: var(--lamp); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+  ::selection { color: var(--orchard); background: var(--lamp); }
+
+  .night {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .stars { position: absolute; inset: 0; }
+  .stars i {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: #F7F0DC;
+    animation: twinkle 4s ease-in-out infinite alternate;
+  }
+
+  .moon {
+    position: absolute;
+    top: 54px;
+    right: 7vw;
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    background: #F4E7BE;
+    box-shadow: 0 0 50px rgba(244, 211, 94, .2);
+    opacity: .88;
+  }
+
+  .moon::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 15px;
+    top: 18px;
+    border-radius: 50%;
+    background: rgba(90, 70, 56, .1);
+    box-shadow: 27px 22px 0 3px rgba(90, 70, 56, .08);
+  }
+
+  @keyframes twinkle { from { opacity: .18; } to { opacity: .85; } }
+  @keyframes sway {
+    from { transform: rotate(-.8deg) translateX(-.3px); }
+    to { transform: rotate(.8deg) translateX(.3px); }
+  }
+  @keyframes signalSway {
+    0%, 100% { transform: rotate(-1.2deg); }
+    50% { transform: rotate(1.2deg); }
+  }
+  @keyframes auraPulse {
+    0%, 100% { opacity: .08; transform: scale(.86); }
+    50% { opacity: .25; transform: scale(1.06); }
+  }
+  @keyframes fruitGlow {
+    0%, 100% { fill: var(--blossom); filter: none; transform: scale(1); }
+    45% { fill: var(--lamp); filter: drop-shadow(0 0 7px #F4D35E); transform: scale(1.5); }
+  }
+  @keyframes teach {
+    0%, 100% { border-color: rgba(244, 211, 94, .15); }
+    50% { border-color: var(--lamp); box-shadow: inset 0 0 24px rgba(244, 211, 94, .13); }
+  }
+  @keyframes leafFall {
+    0% { opacity: .9; transform: translate(0, 0) rotate(0); }
+    35% { transform: translate(12px, 25px) rotate(80deg); }
+    100% { opacity: 0; transform: translate(-8px, 88px) rotate(210deg); }
+  }
+  @keyframes lampBlink { 50% { opacity: .35; } }
+
+  .masthead, main, .page-footer {
+    position: relative;
+    z-index: 1;
+    width: min(1240px, calc(100% - 40px));
+    margin-inline: auto;
+  }
+
+  .masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 0 24px;
+  }
+
+  .eyebrow, .control-label, .season-label {
+    margin: 0 0 8px;
+    color: var(--lamp);
+    font: 11px/1.4 var(--mono);
+    letter-spacing: .15em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 5.6vw, 68px);
+    font-weight: 350;
+    line-height: .98;
+    letter-spacing: -.055em;
+  }
+
+  h1 span { color: var(--blossom); font-weight: 650; }
+
+  .subtitle {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    letter-spacing: .01em;
+  }
+
+  .season-card {
+    flex: 0 0 auto;
+    min-width: 184px;
+    padding: 15px 18px;
+    border: 1px solid rgba(232, 180, 192, .24);
+    border-radius: 14px;
+    background: rgba(20, 40, 45, .48);
+    backdrop-filter: blur(8px);
+  }
+
+  .season-card strong {
+    display: block;
+    color: var(--cream);
+    font: 28px/1.1 var(--mono);
+  }
+
+  .season-card small { color: var(--muted); font: 11px/1.5 var(--mono); }
+
+  .sound-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 10px;
+    padding: 0;
+    border: 0;
+    color: var(--muted);
+    background: none;
+    font: 11px var(--mono);
+    cursor: pointer;
+  }
+
+  .sound-toggle::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lamp);
+    box-shadow: 0 0 8px rgba(244, 211, 94, .65);
+  }
+
+  .sound-toggle[aria-pressed="false"]::before { background: #718078; box-shadow: none; }
+
+  .orchard-shell {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid rgba(232, 180, 192, .2);
+    border-radius: 28px;
+    background: linear-gradient(180deg, rgba(17, 38, 43, .56), rgba(38, 61, 53, .88));
+    box-shadow: 0 24px 70px rgba(5, 17, 18, .28);
+  }
+
+  .orchard-shell::before, .orchard-shell::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: -8%;
+    left: -8%;
+    bottom: -12%;
+    height: 62%;
+    border-radius: 50% 50% 0 0;
+    pointer-events: none;
+  }
+
+  .orchard-shell::before {
+    bottom: -24%;
+    background: rgba(108, 139, 94, .11);
+    transform: rotate(3deg);
+  }
+
+  .orchard-shell::after {
+    bottom: -34%;
+    background: rgba(90, 70, 56, .28);
+    transform: rotate(-2deg);
+  }
+
+  .orchard-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 26px 8px;
+  }
+
+  .orchard-head p { margin: 0; color: #D5DDCE; font-size: 13px; }
+
+  .signal-lamp {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 8px;
+    color: var(--muted);
+    font: 10px var(--mono);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .signal-lamp i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #61746A;
+    transition: .2s ease;
+  }
+
+  .signal-lamp.live { color: var(--lamp); }
+  .signal-lamp.live i {
+    background: var(--lamp);
+    box-shadow: 0 0 12px var(--lamp);
+    animation: lampBlink .55s ease-in-out infinite;
+  }
+
+  .orchard {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px 18px 28px;
+  }
+
+  .tree {
+    position: relative;
+    min-width: 0;
+    height: 142px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid rgba(185, 197, 180, .1);
+    border-radius: 36px 36px 14px 14px;
+    color: var(--cream);
+    background: linear-gradient(180deg, rgba(108, 139, 94, .025), rgba(90, 70, 56, .16));
+    cursor: pointer;
+    isolation: isolate;
+    transition: transform .25s ease, border-color .25s ease, background .25s ease;
+  }
+
+  .tree:hover {
+    z-index: 2;
+    border-color: rgba(244, 211, 94, .45);
+    background: linear-gradient(180deg, rgba(108, 139, 94, .1), rgba(90, 70, 56, .23));
+    transform: translateY(-3px);
+  }
+
+  .tree svg {
+    position: absolute;
+    inset: 17px 0 0;
+    display: block;
+    width: 100%;
+    height: calc(100% - 17px);
+    overflow: visible;
+  }
+
+  .tree-letter, .tree-code {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    font-family: var(--mono);
+    pointer-events: none;
+  }
+
+  .tree-letter { left: 10px; color: #F4ECD8; font-size: 16px; font-weight: 700; }
+  .tree-code {
+    right: 9px;
+    max-width: 65%;
+    overflow: hidden;
+    color: #D6DECf;
+    font-size: 11px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .aura { opacity: 0; fill: var(--lamp); transform-origin: 60px 60px; }
+  .shadow { fill: rgba(7, 20, 19, .35); }
+  .crown { transform-origin: 60px 124px; animation: sway 5.5s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.41s); }
+  .trunk { fill: #76563F; stroke: #937054; stroke-width: .7; }
+  .branch { fill: none; stroke: #76563F; stroke-width: 6; stroke-linecap: round; }
+  .leafage { fill: var(--tree-leaf, var(--leaf)); transition: fill .3s ease, filter .3s ease; }
+  .leafage.back { fill: #587650; }
+  .leafage.light { fill: #7C976D; }
+  .fruit { fill: var(--blossom); transform-box: fill-box; transform-origin: center; transition: fill .25s ease; }
+  .limb { opacity: 1; transform-origin: 60px 108px; transition: opacity .8s ease, transform 1s ease; }
+
+  .tree[data-pruned="1"] .limb-a,
+  .tree[data-pruned="2"] .limb-a,
+  .tree[data-pruned="2"] .limb-b,
+  .tree[data-pruned="3"] .limb-a,
+  .tree[data-pruned="3"] .limb-b,
+  .tree[data-pruned="3"] .limb-c {
+    opacity: 0;
+    transform: translate(-5px, -5px) rotate(-6deg);
+  }
+
+  .tree.playing, .tree.fruiting {
+    border-color: rgba(244, 211, 94, .68);
+    background: linear-gradient(180deg, rgba(244, 211, 94, .08), rgba(90, 70, 56, .22));
+  }
+
+  .tree.playing .aura { animation: auraPulse .8s ease-in-out infinite; }
+  .tree.playing .crown { animation: signalSway .5s ease-in-out infinite; }
+  .tree.playing .leafage { fill: #89A476; filter: drop-shadow(0 0 7px rgba(244, 211, 94, .28)); }
+  .tree.playing .fruit { fill: var(--lamp); filter: drop-shadow(0 0 6px var(--lamp)); }
+  .tree.fruiting .fruit { animation: fruitGlow .95s calc(var(--f) * 100ms) ease both; }
+  .tree.teaching { animation: teach 1s ease-in-out 2; }
+
+  .falling-leaf {
+    position: absolute;
+    z-index: 5;
+    top: 43%;
+    left: 52%;
+    width: 9px;
+    height: 6px;
+    border-radius: 100% 0 100% 0;
+    background: var(--blossom);
+    pointer-events: none;
+    animation: leafFall 1.6s ease-in forwards;
+  }
+
+  .orchard-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 26px 17px;
+    border-top: 1px solid rgba(185, 197, 180, .09);
+    color: #AEBBAE;
+    font: 10px/1.5 var(--mono);
+  }
+
+  .orchard-foot span:first-child { display: flex; align-items: center; gap: 7px; }
+  .legend-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 7px var(--lamp); }
+
+  .bench {
+    position: relative;
+    margin-top: 28px;
+    padding: 18px 22px 0;
+    border: 1px solid #917057;
+    border-radius: 18px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 2px, transparent 2px 100px),
+      linear-gradient(180deg, #795B44, var(--soil));
+    box-shadow: 0 10px 0 #3C2F27, 0 20px 36px rgba(8, 20, 19, .3);
+  }
+
+  .bench::before, .bench::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    bottom: -26px;
+    width: 20px;
+    height: 30px;
+    border-radius: 0 0 5px 5px;
+    background: #443329;
+  }
+
+  .bench::before { left: 9%; }
+  .bench::after { right: 9%; }
+
+  .lesson-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+
+  .lesson-tabs button {
+    padding: 8px 13px;
+    border: 1px solid rgba(247, 240, 220, .16);
+    border-radius: 8px;
+    color: #E4DCCB;
+    background: rgba(35, 29, 25, .18);
+    font: 11px var(--mono);
+    cursor: pointer;
+    transition: .2s ease;
+  }
+
+  .lesson-tabs button:hover { border-color: rgba(244, 211, 94, .55); }
+  .lesson-tabs button[aria-pressed="true"] { color: var(--orchard); border-color: var(--lamp); background: var(--lamp); }
+
+  .bench-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(285px, .95fr) minmax(220px, .7fr);
+    gap: 18px;
+    padding: 18px 0;
+  }
+
+  .prompt-panel, .round-controls, .tuning {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid rgba(247, 240, 220, .12);
+    border-radius: 12px;
+    background: rgba(32, 35, 29, .28);
+  }
+
+  .prompt-panel { min-height: 160px; }
+  .prompt-panel .control-label, .tuning .control-label { color: #E7CD86; }
+
+  .prompt-line { display: flex; align-items: center; gap: 14px; }
+
+  .prompt-glyph {
+    display: grid;
+    place-items: center;
+    flex: 0 0 62px;
+    width: 62px;
+    height: 62px;
+    border: 1px solid rgba(244, 211, 94, .38);
+    border-radius: 50%;
+    color: var(--lamp);
+    background: rgba(20, 37, 34, .32);
+    font: 34px/1 var(--mono);
+    box-shadow: inset 0 0 20px rgba(244, 211, 94, .04);
+  }
+
+  .prompt-copy { min-width: 0; }
+  .prompt-copy p { margin: 0; font-size: 13px; line-height: 1.45; }
+  .prompt-copy p:last-child { margin-top: 4px; color: #C8BEAC; font-size: 11px; }
+
+  .symbols { display: flex; flex-wrap: wrap; gap: 5px; min-height: 25px; margin-top: 13px; }
+  .symbol {
+    display: inline-grid;
+    place-items: center;
+    min-width: 23px;
+    height: 24px;
+    padding: 0 5px;
+    border: 1px solid rgba(244, 211, 94, .23);
+    border-radius: 5px;
+    color: var(--lamp);
+    background: rgba(20, 34, 31, .28);
+    font: 17px/1 var(--mono);
+  }
+
+  .symbol.empty { color: rgba(247, 240, 220, .2); border-style: dashed; }
+  .waiting-code { align-self: center; color: #B9B19F; font: 10px var(--mono); letter-spacing: .05em; }
+
+  .round-controls { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
+
+  .bench button {
+    border: 1px solid rgba(247, 240, 220, .22);
+    border-radius: 8px;
+    color: #F5ECD9;
+    background: rgba(39, 39, 31, .3);
+    font: 11px var(--mono);
+    cursor: pointer;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
+  }
+
+  .bench button:hover:not(:disabled) { border-color: var(--lamp); transform: translateY(-1px); }
+  .bench button:active:not(:disabled) { transform: translateY(1px); }
+  .bench button:disabled { opacity: .42; cursor: default; }
+
+  .round-controls > button {
+    min-height: 39px;
+    padding: 9px 13px;
+    flex: 1 1 110px;
+  }
+
+  .round-controls > .primary {
+    color: var(--orchard);
+    border-color: var(--lamp);
+    background: var(--lamp);
+    font-weight: 800;
+  }
+
+  .echo-pad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; width: 100%; margin-top: 4px; }
+  .echo-pad button { min-height: 48px; padding: 7px 4px; }
+  .echo-pad button strong { display: block; color: var(--lamp); font: 21px/1 var(--mono); }
+  .echo-pad button small { font-size: 9px; }
+  .echo-pad .check-button { color: var(--orchard); background: var(--blossom); border-color: var(--blossom); }
+  .echo-pad .check-button strong { color: var(--orchard); font-size: 12px; line-height: 21px; }
+
+  kbd {
+    padding: 1px 4px;
+    border: 1px solid rgba(247, 240, 220, .2);
+    border-radius: 3px;
+    font: 9px var(--mono);
+    opacity: .7;
+  }
+
+  .word-form { display: flex; gap: 7px; width: 100%; margin-top: 5px; }
+  .word-form input {
+    min-width: 0;
+    width: 100%;
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid rgba(247, 240, 220, .25);
+    border-radius: 8px;
+    color: var(--cream);
+    background: rgba(24, 34, 30, .4);
+    font: 14px var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  .word-form input::placeholder { color: #B4AA96; font-size: 10px; letter-spacing: .03em; }
+  .word-form button { flex: 0 0 auto; padding: 9px 12px; color: var(--orchard); border-color: var(--blossom); background: var(--blossom); }
+
+  .tuning { border-left-color: rgba(244, 211, 94, .2); }
+  .tuning-control { margin-top: 13px; }
+  .tuning-control:first-of-type { margin-top: 4px; }
+  .tuning-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
+  .tuning-label output { color: var(--lamp); font: 11px var(--mono); }
+
+  input[type="range"] {
+    width: 100%;
+    height: 18px;
+    margin: 8px 0 2px;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #343E32; }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    appearance: none;
+    border: 2px solid #F7E8AE;
+    border-radius: 50%;
+    background: var(--lamp);
+    box-shadow: 0 1px 4px rgba(0,0,0,.3);
+  }
+
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #343E32; }
+  input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border: 2px solid #F7E8AE; border-radius: 50%; background: var(--lamp); }
+
+  .timing-note { min-height: 30px; margin: 10px 0 0; color: #C8BEAC; font: 9px/1.55 var(--mono); }
+  .adaptive-note { margin: 8px 0 0; color: #DCD2BE; font-size: 10px; line-height: 1.45; }
+
+  .bench-bottom {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 13px 2px 16px;
+    border-top: 1px solid rgba(247, 240, 220, .14);
+  }
+
+  .stat { min-width: 58px; }
+  .stat span { display: block; color: #C9BEA9; font: 9px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .07em; }
+  .stat strong { color: #FFF4D9; font: 18px/1.3 var(--mono); }
+  .bench-bottom .spacer { flex: 1; }
+  .reset-button { padding: 7px 9px; font-size: 9px; }
+
+  .keyhelp { margin: 28px 0 0; color: #AEBBAE; text-align: center; font: 10px/1.6 var(--mono); }
+  .page-footer { padding: 16px 0 36px; color: #8FA398; text-align: center; font-size: 11px; }
+
+  @media (min-width: 480px) {
+    .orchard { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+
+  @media (min-width: 700px) {
+    .orchard { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding-inline: 24px; }
+    .tree { height: 152px; }
+  }
+
+  @media (min-width: 960px) {
+    .orchard { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .bench-main { grid-template-columns: minmax(0, 1.05fr) minmax(285px, .95fr) minmax(220px, .7fr); }
+  }
+
+  @media (min-width: 1200px) {
+    .orchard { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 959px) {
+    .bench-main { grid-template-columns: 1fr 1fr; }
+    .tuning { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; }
+    .tuning .control-label, .timing-note, .adaptive-note { grid-column: 1 / -1; }
+    .tuning-control { margin: 0; }
+  }
+
+  @media (max-width: 699px) {
+    .masthead, main, .page-footer { width: min(100% - 24px, 1240px); }
+    .masthead { align-items: flex-start; padding-top: 26px; }
+    .masthead { flex-wrap: wrap; }
+    .season-card { display: flex; align-items: center; gap: 16px; width: 100%; min-width: 0; padding: 11px 14px; }
+    .season-card strong { font-size: 22px; }
+    .season-label { margin: 0; }
+    .sound-toggle { margin: 0 0 0 auto; }
+    .moon { right: -18px; top: 80px; opacity: .45; }
+    .orchard-shell { border-radius: 20px; }
+    .orchard-head { align-items: flex-start; padding: 16px 15px 8px; }
+    .orchard-head p { max-width: 210px; font-size: 11px; }
+    .signal-lamp { max-width: 105px; text-align: right; line-height: 1.4; }
+    .orchard { gap: 7px; padding: 11px 10px 20px; }
+    .tree { height: 116px; border-radius: 28px 28px 11px 11px; }
+    .tree-letter { left: 7px; font-size: 13px; }
+    .tree-code { right: 6px; font-size: 9px; }
+    .orchard-foot { padding: 10px 15px 14px; font-size: 8px; }
+    .orchard-foot span:last-child { display: none; }
+    .bench { padding: 14px 14px 0; margin-top: 22px; }
+    .bench-main { grid-template-columns: 1fr; gap: 10px; padding: 13px 0; }
+    .prompt-panel, .round-controls, .tuning { padding: 13px; }
+    .prompt-panel { min-height: 0; }
+    .tuning { grid-template-columns: 1fr; gap: 10px; }
+    .tuning .control-label, .timing-note, .adaptive-note { grid-column: auto; }
+    .bench-bottom { flex-wrap: wrap; gap: 12px 18px; }
+    .bench-bottom .spacer { display: none; }
+    .reset-button { margin-left: auto; }
+  }
+
+  @media (max-width: 380px) {
+    .masthead, main, .page-footer { width: calc(100% - 18px); }
+    h1 { font-size: 38px; }
+    .subtitle { font-size: 12px; }
+    .orchard { gap: 5px; padding-inline: 7px; }
+    .tree { height: 105px; }
+    .tree-code { font-size: 8px; letter-spacing: 0; }
+    .lesson-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+    .lesson-tabs button { padding-inline: 7px; }
+    .prompt-glyph { flex-basis: 52px; width: 52px; height: 52px; font-size: 28px; }
+    .round-controls > button { flex-basis: calc(50% - 8px); padding-inline: 8px; }
+    .echo-pad { grid-template-columns: 1fr 1fr; }
+    .echo-pad button { min-height: 44px; }
+    .word-form { flex-wrap: wrap; }
+    .word-form input { flex-basis: 100%; }
+    .word-form button { width: 100%; min-height: 38px; }
+    .stat strong { font-size: 16px; }
+    .keyhelp { text-align: left; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    .tree { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="night" aria-hidden="true">
+  <div class="stars" id="stars"></div>
+  <div class="moon"></div>
+</div>
+
+<header class="masthead">
+  <div>
+    <p class="eyebrow">100 HTML Files · Piece 047</p>
+    <h1>Morse <span>Orchard</span></h1>
+    <p class="subtitle">A twilight alphabet with a signal hidden in every tree.</p>
+  </div>
+  <div class="season-card">
+    <div>
+      <p class="season-label">Local harvest</p>
+      <strong id="topAccuracy">—</strong>
+      <small id="topAttempts">0 signals gathered</small>
+    </div>
+    <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true">Sound on</button>
+  </div>
+</header>
+
+<main>
+  <section class="orchard-shell" aria-label="Morse alphabet orchard">
+    <div class="orchard-head">
+      <p id="modeHint">Listen to a signal, then choose the tree that spoke.</p>
+      <div class="signal-lamp" id="signalLamp"><i></i><span id="signalState">Orchard resting</span></div>
+    </div>
+    <div class="orchard" id="orchard"></div>
+    <div class="orchard-foot">
+      <span><i class="legend-dot"></i>Lamplight answers every signal</span>
+      <span>A–Z · · − · Twenty-six signal trees</span>
+    </div>
+  </section>
+
+  <section class="bench" aria-label="Lesson controls">
+    <nav class="lesson-tabs" aria-label="Lesson mode">
+      <button type="button" data-mode="explore" aria-pressed="false">Explore rows</button>
+      <button type="button" data-mode="listen" aria-pressed="true">Listen &amp; find</button>
+      <button type="button" data-mode="echo" aria-pressed="false">Tap the code</button>
+      <button type="button" data-mode="word" aria-pressed="false">Word harvest</button>
+    </nav>
+
+    <div class="bench-main">
+      <div class="prompt-panel">
+        <p class="control-label" id="promptLabel">Incoming signal</p>
+        <div class="prompt-line">
+          <strong class="prompt-glyph" id="promptGlyph">?</strong>
+          <div class="prompt-copy">
+            <p id="promptText" aria-live="polite">Play the signal, then choose its tree.</p>
+            <p id="promptSub">Every answer helps the adaptive drill choose what comes next.</p>
+          </div>
+        </div>
+        <div class="symbols" id="symbolReadout" aria-label="Morse symbols"></div>
+      </div>
+
+      <div class="round-controls">
+        <button class="primary" id="playButton" type="button">Play signal</button>
+        <button id="nextButton" type="button">New signal</button>
+
+        <div class="echo-pad" id="echoPad" hidden>
+          <button id="dotButton" type="button" aria-label="Add a dot"><strong>·</strong><small>Dot <kbd>.</kbd></small></button>
+          <button id="dashButton" type="button" aria-label="Add a dash"><strong>−</strong><small>Dash <kbd>-</kbd></small></button>
+          <button id="backspaceButton" type="button" aria-label="Remove last symbol"><strong>←</strong><small>Prune tap</small></button>
+          <button class="check-button" id="checkButton" type="button"><strong>Check</strong><small><kbd>Enter</kbd></small></button>
+        </div>
+
+        <form class="word-form" id="wordForm" hidden>
+          <label class="control-label" for="wordInput" style="position:absolute;clip:rect(0 0 0 0);">Decoded word</label>
+          <input id="wordInput" type="text" maxlength="12" placeholder="TYPE THE WORD" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
+          <button type="submit">Gather word</button>
+        </form>
+      </div>
+
+      <div class="tuning">
+        <p class="control-label">Signal tuning</p>
+        <div class="tuning-control">
+          <label class="tuning-label" for="wpm">Character speed <output id="wpmOutput">14 WPM</output></label>
+          <input id="wpm" type="range" min="6" max="28" value="14" step="1">
+        </div>
+        <div class="tuning-control">
+          <label class="tuning-label" for="farnsworth">Farnsworth spacing <output id="farnsworthOutput">9 WPM</output></label>
+          <input id="farnsworth" type="range" min="5" max="25" value="9" step="1">
+        </div>
+        <p class="timing-note" id="timingNote"></p>
+        <p class="adaptive-note" id="adaptiveNote">Adaptive drill is listening for your first attempt.</p>
+      </div>
+    </div>
+
+    <div class="bench-bottom">
+      <div class="stat"><span>Accuracy</span><strong id="accuracyStat">—</strong></div>
+      <div class="stat"><span>Attempts</span><strong id="attemptsStat">0</strong></div>
+      <div class="stat"><span>Streak</span><strong id="streakStat">0</strong></div>
+      <div class="stat"><span>Best</span><strong id="bestStat">0</strong></div>
+      <div class="spacer"></div>
+      <button class="reset-button" id="resetStats" type="button">Reset local season</button>
+    </div>
+  </section>
+
+  <p class="keyhelp">Keyboard: Space plays or stops · A–Z answers in Listen · . and - tap code · Backspace prunes a tap · Enter checks</p>
+</main>
+
+<footer class="page-footer">No signals leave the orchard. Accuracy and adaptive progress stay on this device.</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const MORSE = {
+    A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.',
+    H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.',
+    O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-',
+    V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..'
+  };
+  const LETTERS = Object.keys(MORSE);
+  const WORDS = [
+    'LEAF', 'MOSS', 'ROOT', 'GROVE', 'BERRY', 'CEDAR', 'MAPLE', 'OLIVE',
+    'LILAC', 'SPROUT', 'ACORN', 'WILLOW', 'ALMOND', 'ORCHARD', 'FIREFLY',
+    'TWILIGHT', 'BLOSSOM', 'HARVEST', 'WALNUT', 'CHERRY', 'MEADOW', 'CIDER'
+  ];
+  const STORAGE_KEY = 'morse-orchard-v1';
+  const $ = selector => document.querySelector(selector);
+  const orchard = $('#orchard');
+  const symbolReadout = $('#symbolReadout');
+  const promptLabel = $('#promptLabel');
+  const promptGlyph = $('#promptGlyph');
+  const promptText = $('#promptText');
+  const promptSub = $('#promptSub');
+  const playButton = $('#playButton');
+  const nextButton = $('#nextButton');
+  const echoPad = $('#echoPad');
+  const wordForm = $('#wordForm');
+  const wordInput = $('#wordInput');
+  const checkButton = $('#checkButton');
+  const dotButton = $('#dotButton');
+  const dashButton = $('#dashButton');
+  const backspaceButton = $('#backspaceButton');
+  const signalLamp = $('#signalLamp');
+  const signalState = $('#signalState');
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const activeTones = new Set();
+  let audioContext = null;
+
+  function freshStats() {
+    return { attempts: 0, correct: 0, streak: 0, best: 0, letters: {} };
+  }
+
+  function loadStats() {
+    const base = freshStats();
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (!saved || typeof saved !== 'object') return base;
+      for (const key of ['attempts', 'correct', 'streak', 'best']) {
+        if (Number.isFinite(saved[key]) && saved[key] >= 0) base[key] = saved[key];
+      }
+      if (saved.letters && typeof saved.letters === 'object') {
+        for (const letter of LETTERS) {
+          const entry = saved.letters[letter];
+          if (entry && Number.isFinite(entry.a) && Number.isFinite(entry.c)) {
+            base.letters[letter] = { a: Math.max(0, entry.a), c: Math.max(0, entry.c) };
+          }
+        }
+      }
+    } catch (_) {
+      return base;
+    }
+    return base;
+  }
+
+  const state = {
+    mode: 'listen',
+    target: 'A',
+    selected: 'A',
+    word: 'LEAF',
+    echo: [],
+    roundLocked: false,
+    wordSolved: false,
+    wordRevealed: false,
+    playing: false,
+    sound: true,
+    playToken: 0,
+    harvestToken: 0,
+    stats: loadStats()
+  };
+
+  function saveStats() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.stats)); } catch (_) {}
+  }
+
+  function treeSVG(letter, index) {
+    const shift = (index % 3) - 1;
+    const leafShades = ['#6C8B5E', '#758F64', '#648357', '#7C976D'];
+    return `<svg viewBox="0 0 120 140" aria-hidden="true" style="--tree-leaf:${leafShades[index % leafShades.length]}">
+      <circle class="aura" cx="60" cy="61" r="48"></circle>
+      <ellipse class="shadow" cx="60" cy="130" rx="36" ry="5"></ellipse>
+      <g class="crown">
+        <g class="limb limb-a">
+          <path class="branch" d="M59 108 L35 77"></path>
+          <circle class="leafage back" cx="${28 + shift}" cy="68" r="23"></circle>
+          <circle class="leafage" cx="42" cy="56" r="25"></circle>
+          <circle class="fruit" style="--f:0" cx="28" cy="62" r="4"></circle>
+          <circle class="fruit" style="--f:1" cx="45" cy="48" r="4"></circle>
+        </g>
+        <g class="limb limb-b">
+          <path class="branch" d="M64 105 L88 77"></path>
+          <circle class="leafage back" cx="94" cy="69" r="23"></circle>
+          <circle class="leafage light" cx="80" cy="56" r="24"></circle>
+          <circle class="fruit" style="--f:2" cx="93" cy="61" r="4"></circle>
+          <circle class="fruit" style="--f:3" cx="78" cy="49" r="4"></circle>
+        </g>
+        <g class="limb limb-c">
+          <path class="branch" d="M61 91 L60 57"></path>
+          <circle class="leafage" cx="${60 + shift}" cy="37" r="27"></circle>
+          <circle class="fruit" style="--f:4" cx="60" cy="29" r="4"></circle>
+        </g>
+        <path class="trunk" d="M53 127 C56 110 55 95 58 79 C60 69 60 58 59 46 L66 45 C68 61 66 75 66 88 C67 104 69 116 71 127 Z"></path>
+        <circle class="leafage" cx="60" cy="64" r="25"></circle>
+        <circle class="leafage light" cx="49" cy="67" r="17"></circle>
+        <circle class="fruit" style="--f:1" cx="52" cy="68" r="4"></circle>
+        <circle class="fruit" style="--f:3" cx="70" cy="72" r="4"></circle>
+        <circle class="fruit" style="--f:4" cx="63" cy="51" r="4"></circle>
+      </g>
+    </svg>`;
+  }
+
+  LETTERS.forEach((letter, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tree';
+    button.dataset.letter = letter;
+    button.dataset.pruned = '0';
+    button.style.setProperty('--i', index);
+    button.innerHTML = `<span class="tree-letter">${letter}</span><span class="tree-code" aria-hidden="true">${MORSE[letter].replaceAll('.', '·').replaceAll('-', '−')}</span>${treeSVG(letter, index)}`;
+    orchard.appendChild(button);
+  });
+
+  function getTree(letter) {
+    return orchard.querySelector(`[data-letter="${letter}"]`);
+  }
+
+  function displayCode(code) {
+    return code.replaceAll('.', '·').replaceAll('-', '−');
+  }
+
+  function describeCode(code) {
+    return [...code].map(symbol => symbol === '.' ? 'dot' : 'dash').join(' · ');
+  }
+
+  function renderCode(code) {
+    symbolReadout.innerHTML = [...code].map(symbol => `<span class="symbol">${symbol === '.' ? '·' : '−'}</span>`).join('');
+  }
+
+  function renderEcho() {
+    const length = Math.max(MORSE[state.target].length, state.echo.length);
+    symbolReadout.innerHTML = Array.from({ length }, (_, index) => {
+      const symbol = state.echo[index];
+      return `<span class="symbol${symbol ? '' : ' empty'}">${symbol ? (symbol === '.' ? '·' : '−') : '·'}</span>`;
+    }).join('');
+  }
+
+  function renderWordSlots() {
+    const typed = wordInput.value.toUpperCase().replace(/[^A-Z]/g, '');
+    symbolReadout.innerHTML = [...state.word].map((letter, index) => {
+      const reveal = state.wordSolved || state.wordRevealed;
+      const value = reveal ? letter : typed[index];
+      return `<span class="symbol${value ? '' : ' empty'}">${value || '·'}</span>`;
+    }).join('');
+  }
+
+  function updateStats() {
+    const stats = state.stats;
+    const accuracy = stats.attempts ? `${Math.round(stats.correct / stats.attempts * 100)}%` : '—';
+    $('#accuracyStat').textContent = accuracy;
+    $('#topAccuracy').textContent = accuracy;
+    $('#attemptsStat').textContent = stats.attempts;
+    $('#streakStat').textContent = stats.streak;
+    $('#bestStat').textContent = stats.best;
+    $('#topAttempts').textContent = `${stats.attempts} signal${stats.attempts === 1 ? '' : 's'} gathered`;
+
+    for (const letter of LETTERS) {
+      const entry = stats.letters[letter];
+      const score = entry && entry.a ? `, ${Math.round(entry.c / entry.a * 100)}% local accuracy` : ', not yet practiced';
+      getTree(letter).setAttribute('aria-label', `${letter}: ${describeCode(MORSE[letter])}${score}`);
+    }
+
+    const practiced = LETTERS.filter(letter => stats.letters[letter] && stats.letters[letter].a);
+    if (!practiced.length) {
+      $('#adaptiveNote').textContent = 'Adaptive drill is listening for your first attempt.';
+    } else {
+      practiced.sort((a, b) => {
+        const aScore = state.stats.letters[a].c / state.stats.letters[a].a;
+        const bScore = state.stats.letters[b].c / state.stats.letters[b].a;
+        return aScore - bScore || state.stats.letters[b].a - state.stats.letters[a].a;
+      });
+      $('#adaptiveNote').textContent = `Adaptive drill · ${practiced.slice(0, 3).join(', ')} returning most often.`;
+    }
+  }
+
+  function recordResult(letters, correct) {
+    const stats = state.stats;
+    stats.attempts++;
+    if (correct) {
+      stats.correct++;
+      stats.streak++;
+      stats.best = Math.max(stats.best, stats.streak);
+    } else {
+      stats.streak = 0;
+    }
+    for (const letter of new Set(letters)) {
+      if (!stats.letters[letter]) stats.letters[letter] = { a: 0, c: 0 };
+      stats.letters[letter].a++;
+      if (correct) stats.letters[letter].c++;
+    }
+    saveStats();
+    updateStats();
+  }
+
+  function chooseAdaptiveLetter() {
+    const weighted = LETTERS.map(letter => {
+      const entry = state.stats.letters[letter];
+      let weight;
+      if (!entry || !entry.a) weight = 3.4;
+      else {
+        const accuracy = entry.c / entry.a;
+        weight = 1 + (1 - accuracy) * 7 + Math.min(entry.a, 8) * .04;
+      }
+      if (letter === state.target) weight *= .35;
+      return { letter, weight };
+    });
+    let pick = Math.random() * weighted.reduce((sum, item) => sum + item.weight, 0);
+    for (const item of weighted) {
+      pick -= item.weight;
+      if (pick <= 0) return item.letter;
+    }
+    return weighted[weighted.length - 1].letter;
+  }
+
+  function chooseAdaptiveWord() {
+    let bestWord = WORDS[0];
+    let bestScore = -Infinity;
+    for (const word of WORDS) {
+      const unique = [...new Set(word)];
+      let need = 0;
+      for (const letter of unique) {
+        const entry = state.stats.letters[letter];
+        need += !entry || !entry.a ? 2.5 : 1 + (1 - entry.c / entry.a) * 5;
+      }
+      const score = need / unique.length + Math.random() * 1.8 - (word === state.word ? 3 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestWord = word;
+      }
+    }
+    return bestWord;
+  }
+
+  function timing() {
+    const wpm = Number($('#wpm').value);
+    const spacing = Math.min(wpm, Number($('#farnsworth').value));
+    return { unit: 1200 / wpm, gapUnit: 1200 / spacing, wpm, spacing };
+  }
+
+  function updateTimingNote() {
+    const values = timing();
+    $('#timingNote').textContent = `Dit ${Math.round(values.unit)} ms · dah ${Math.round(values.unit * 3)} ms · letter gap ${Math.round(values.gapUnit * 3)} ms`;
+  }
+
+  function updateSoundButton() {
+    const button = $('#soundToggle');
+    button.setAttribute('aria-pressed', String(state.sound));
+    button.textContent = state.sound ? 'Sound on' : 'Sound off';
+  }
+
+  function ensureAudio() {
+    if (!state.sound) return null;
+    const AudioClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioClass) return null;
+    try {
+      if (!audioContext) audioContext = new AudioClass();
+      if (audioContext.state === 'suspended') audioContext.resume();
+      return audioContext;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function tone(duration) {
+    const context = ensureAudio();
+    if (!context) return;
+    try {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const length = Math.max(.025, duration / 1000);
+      const start = context.currentTime + .006;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(520, start);
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(.2, start + .008);
+      gain.gain.setValueAtTime(.2, start + Math.max(.01, length - .014));
+      gain.gain.exponentialRampToValueAtTime(.0001, start + length);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      activeTones.add(oscillator);
+      oscillator.onended = () => activeTones.delete(oscillator);
+      oscillator.start(start);
+      oscillator.stop(start + length + .025);
+    } catch (_) {}
+  }
+
+  function updatePlayButton() {
+    if (state.playing) {
+      playButton.textContent = 'Stop signal';
+      return;
+    }
+    playButton.textContent = state.mode === 'word' ? 'Play word' : state.mode === 'explore' ? `Play ${state.selected}` : 'Play signal';
+  }
+
+  function stopPlayback() {
+    state.playToken++;
+    state.harvestToken++;
+    state.playing = false;
+    for (const oscillator of activeTones) {
+      try { oscillator.stop(); } catch (_) {}
+    }
+    activeTones.clear();
+    orchard.querySelectorAll('.playing').forEach(tree => tree.classList.remove('playing'));
+    signalLamp.classList.remove('live');
+    signalState.textContent = 'Orchard resting';
+    updatePlayButton();
+  }
+
+  async function pulseTree(letter, duration, token) {
+    if (token !== state.playToken) return false;
+    const tree = getTree(letter);
+    tree.classList.add('playing');
+    signalState.textContent = state.mode === 'explore' || state.mode === 'echo' ? `Transmitting ${letter}` : 'Signal in the branches';
+    tone(duration);
+    await sleep(duration);
+    tree.classList.remove('playing');
+    return token === state.playToken;
+  }
+
+  async function playText(text) {
+    stopPlayback();
+    const token = state.playToken;
+    const { unit, gapUnit } = timing();
+    state.playing = true;
+    updatePlayButton();
+    signalLamp.classList.add('live');
+    signalState.textContent = 'Signal in the branches';
+
+    const words = text.toUpperCase().split(/\s+/).filter(Boolean);
+    let active = true;
+    for (let w = 0; w < words.length && active; w++) {
+      const letters = [...words[w]].filter(letter => MORSE[letter]);
+      for (let l = 0; l < letters.length && active; l++) {
+        const code = MORSE[letters[l]];
+        for (let s = 0; s < code.length; s++) {
+          active = await pulseTree(letters[l], code[s] === '.' ? unit : unit * 3, token);
+          if (!active) break;
+          if (s < code.length - 1) {
+            await sleep(unit);
+            if (token !== state.playToken) { active = false; break; }
+          }
+        }
+        if (active && l < letters.length - 1) await sleep(gapUnit * 3);
+      }
+      if (active && w < words.length - 1) await sleep(gapUnit * 7);
+    }
+
+    if (token === state.playToken) {
+      state.playing = false;
+      signalLamp.classList.remove('live');
+      signalState.textContent = 'Orchard resting';
+      updatePlayButton();
+    }
+  }
+
+  function playCurrent() {
+    if (state.playing) {
+      stopPlayback();
+      return;
+    }
+    if (state.mode === 'word') playText(state.word);
+    else if (state.mode === 'explore') playText(state.selected);
+    else playText(state.target);
+  }
+
+  function illuminateTree(letter) {
+    const tree = getTree(letter);
+    tree.classList.remove('fruiting');
+    void tree.getBoundingClientRect();
+    tree.classList.add('fruiting');
+    setTimeout(() => tree.classList.remove('fruiting'), 1250);
+  }
+
+  async function illuminateWord(word) {
+    const token = ++state.harvestToken;
+    orchard.classList.add('harvesting');
+    for (const letter of word) {
+      if (token !== state.harvestToken) return;
+      illuminateTree(letter);
+      await sleep(190);
+    }
+    setTimeout(() => orchard.classList.remove('harvesting'), 900);
+  }
+
+  function pruneTree(letter) {
+    const tree = getTree(letter);
+    tree.dataset.pruned = String(Math.min(3, Number(tree.dataset.pruned || 0) + 1));
+    const leaf = document.createElement('span');
+    leaf.className = 'falling-leaf';
+    leaf.style.left = `${38 + Math.random() * 28}%`;
+    tree.appendChild(leaf);
+    setTimeout(() => leaf.remove(), 1700);
+  }
+
+  function regrowTree(letter) {
+    const tree = getTree(letter);
+    const pruned = Number(tree.dataset.pruned || 0);
+    if (pruned > 0) tree.dataset.pruned = String(pruned - 1);
+  }
+
+  function revealTree(letter) {
+    const tree = getTree(letter);
+    tree.classList.remove('teaching');
+    void tree.getBoundingClientRect();
+    tree.classList.add('teaching');
+    setTimeout(() => tree.classList.remove('teaching'), 2100);
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    stopPlayback();
+    state.roundLocked = false;
+    document.querySelectorAll('[data-mode]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    });
+    echoPad.hidden = mode !== 'echo';
+    wordForm.hidden = mode !== 'word';
+
+    if (mode === 'explore') {
+      $('#modeHint').textContent = 'Wander the rows. Choose any tree to see and hear its letter.';
+      selectExplore(state.selected, false);
+      nextButton.textContent = 'Surprise tree';
+    } else if (mode === 'listen') {
+      $('#modeHint').textContent = 'Listen to a signal, then choose the tree that spoke.';
+      prepareListen();
+      nextButton.textContent = 'New signal';
+    } else if (mode === 'echo') {
+      $('#modeHint').textContent = 'See a letter, hear its rhythm, and answer with dots and dashes.';
+      prepareEcho();
+      nextButton.textContent = 'New letter';
+    } else {
+      $('#modeHint').textContent = 'Decode a whole word and light the orchard fruit in sequence.';
+      prepareWord();
+      nextButton.textContent = 'New word';
+    }
+    updatePlayButton();
+  }
+
+  function selectExplore(letter, announce = true) {
+    state.selected = letter;
+    promptLabel.textContent = 'Selected signal tree';
+    promptGlyph.textContent = letter;
+    promptText.textContent = announce ? `${letter} is awake in the orchard.` : 'Choose a tree to see and hear its letter.';
+    promptSub.textContent = `${describeCode(MORSE[letter])} · click any other tree to wander onward.`;
+    renderCode(MORSE[letter]);
+    updatePlayButton();
+  }
+
+  function prepareListen() {
+    state.target = chooseAdaptiveLetter();
+    state.roundLocked = false;
+    promptLabel.textContent = 'Incoming signal';
+    promptGlyph.textContent = '?';
+    promptText.textContent = 'Play the signal, then choose its tree.';
+    promptSub.textContent = 'You can also press the letter on your keyboard.';
+    symbolReadout.innerHTML = '<span class="waiting-code">THE ORCHARD IS LISTENING</span>';
+  }
+
+  function prepareEcho(letter) {
+    state.target = letter || chooseAdaptiveLetter();
+    state.echo = [];
+    state.roundLocked = false;
+    promptLabel.textContent = 'Tap this letter';
+    promptGlyph.textContent = state.target;
+    promptText.textContent = `Build ${state.target} with dots and dashes.`;
+    promptSub.textContent = 'Listen first, tap the rhythm, then check your sprig.';
+    renderEcho();
+    updateEchoButtons();
+  }
+
+  function prepareWord() {
+    state.word = chooseAdaptiveWord();
+    state.roundLocked = false;
+    state.wordSolved = false;
+    state.wordRevealed = false;
+    wordInput.value = '';
+    wordInput.disabled = false;
+    wordForm.querySelector('button').disabled = false;
+    promptLabel.textContent = 'Word harvest';
+    promptGlyph.textContent = '?';
+    promptText.textContent = 'Play the word, then type what you hear.';
+    promptSub.textContent = `${state.word.length} letters · a correct decode lights fruit from tree to tree.`;
+    renderWordSlots();
+  }
+
+  function newRound(playAfter = true) {
+    stopPlayback();
+    if (state.mode === 'explore') {
+      const choices = LETTERS.filter(letter => letter !== state.selected);
+      selectExplore(choices[Math.floor(Math.random() * choices.length)]);
+    } else if (state.mode === 'listen') prepareListen();
+    else if (state.mode === 'echo') prepareEcho();
+    else prepareWord();
+    if (playAfter) playCurrent();
+  }
+
+  function updateEchoButtons() {
+    const disabled = state.mode !== 'echo' || state.roundLocked;
+    dotButton.disabled = disabled;
+    dashButton.disabled = disabled;
+    backspaceButton.disabled = disabled || state.echo.length === 0;
+    checkButton.disabled = disabled || state.echo.length === 0;
+  }
+
+  function evaluateListen(letter) {
+    if (state.mode !== 'listen' || state.roundLocked) return;
+    stopPlayback();
+    state.roundLocked = true;
+    const correct = letter === state.target;
+    recordResult([state.target], correct);
+    promptLabel.textContent = 'Signal decoded';
+    promptGlyph.textContent = state.target;
+    renderCode(MORSE[state.target]);
+    if (correct) {
+      promptText.textContent = `${state.target} · ${displayCode(MORSE[state.target])} — clear as lamplight.`;
+      promptSub.textContent = 'The fruit answers. A pruned sprig, if any, has begun to regrow.';
+      illuminateTree(state.target);
+      regrowTree(state.target);
+    } else {
+      promptText.textContent = `A little pruning — this signal was ${state.target}.`;
+      promptSub.textContent = `${describeCode(MORSE[state.target])} · the clipped sprig will grow back.`;
+      pruneTree(letter);
+      revealTree(state.target);
+    }
+  }
+
+  function tapSymbol(symbol) {
+    if (state.mode !== 'echo' || state.roundLocked || state.echo.length >= 8) return;
+    stopPlayback();
+    state.echo.push(symbol);
+    const { unit } = timing();
+    const duration = symbol === '.' ? unit : unit * 3;
+    const tree = getTree(state.target);
+    tone(duration);
+    tree.classList.add('playing');
+    setTimeout(() => tree.classList.remove('playing'), Math.min(duration, 500));
+    renderEcho();
+    updateEchoButtons();
+  }
+
+  function pruneTap() {
+    if (state.mode !== 'echo' || state.roundLocked || !state.echo.length) return;
+    state.echo.pop();
+    renderEcho();
+    updateEchoButtons();
+  }
+
+  function checkEcho() {
+    if (state.mode !== 'echo' || state.roundLocked || !state.echo.length) return;
+    stopPlayback();
+    state.roundLocked = true;
+    const expected = MORSE[state.target];
+    const correct = state.echo.join('') === expected;
+    recordResult([state.target], correct);
+    promptLabel.textContent = 'Echo checked';
+    if (correct) {
+      promptText.textContent = `${state.target} ${displayCode(expected)} — a clean echo through the rows.`;
+      promptSub.textContent = 'Fruit lit in answer. Your next letter adapts to this harvest.';
+      illuminateTree(state.target);
+      regrowTree(state.target);
+    } else {
+      promptText.textContent = `A sprig falls gently. ${state.target} travels as ${displayCode(expected)}.`;
+      promptSub.textContent = `You tapped ${displayCode(state.echo.join(''))}. Listen once more or grow a new letter.`;
+      pruneTree(state.target);
+    }
+    updateEchoButtons();
+  }
+
+  function evaluateWord(event) {
+    event.preventDefault();
+    if (state.roundLocked) return;
+    const guess = wordInput.value.toUpperCase().replace(/[^A-Z]/g, '');
+    if (!guess) return;
+    stopPlayback();
+    state.roundLocked = true;
+    const correct = guess === state.word;
+    recordResult([...state.word], correct);
+    wordInput.disabled = true;
+    wordForm.querySelector('button').disabled = true;
+    promptLabel.textContent = 'Harvest result';
+
+    if (correct) {
+      state.wordSolved = true;
+      promptGlyph.textContent = '✓';
+      promptText.textContent = `${state.word} gathered — the orchard fruits in sequence.`;
+      promptSub.textContent = 'Each letter answers in lamplight. A little healthy growth returns to the rows.';
+      for (const letter of new Set(state.word)) regrowTree(letter);
+      illuminateWord(state.word);
+    } else {
+      state.wordRevealed = true;
+      let mismatch = [...state.word].findIndex((letter, index) => guess[index] !== letter);
+      if (mismatch < 0) mismatch = 0;
+      pruneTree(state.word[mismatch]);
+      promptGlyph.textContent = '?';
+      promptText.textContent = `A gentle pruning reveals ${state.word}.`;
+      promptSub.textContent = `You gathered ${guess}. Replay the revealed word, then try a fresh harvest.`;
+    }
+    renderWordSlots();
+  }
+
+  orchard.addEventListener('click', event => {
+    const tree = event.target.closest('.tree');
+    if (!tree) return;
+    const letter = tree.dataset.letter;
+    if (state.mode === 'explore') {
+      selectExplore(letter);
+      playText(letter);
+    } else if (state.mode === 'listen') {
+      evaluateListen(letter);
+    } else if (state.mode === 'echo') {
+      stopPlayback();
+      prepareEcho(letter);
+      playText(letter);
+    } else {
+      playText(letter);
+    }
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(button => {
+    button.addEventListener('click', () => setMode(button.dataset.mode));
+  });
+
+  playButton.addEventListener('click', playCurrent);
+  nextButton.addEventListener('click', () => newRound(true));
+  dotButton.addEventListener('click', () => tapSymbol('.'));
+  dashButton.addEventListener('click', () => tapSymbol('-'));
+  backspaceButton.addEventListener('click', pruneTap);
+  checkButton.addEventListener('click', checkEcho);
+  wordForm.addEventListener('submit', evaluateWord);
+  wordInput.addEventListener('input', () => {
+    wordInput.value = wordInput.value.toUpperCase().replace(/[^A-Z]/g, '');
+    renderWordSlots();
+  });
+
+  $('#wpm').addEventListener('input', event => {
+    $('#wpmOutput').textContent = `${event.target.value} WPM`;
+    updateTimingNote();
+  });
+
+  $('#farnsworth').addEventListener('input', event => {
+    $('#farnsworthOutput').textContent = `${event.target.value} WPM`;
+    updateTimingNote();
+  });
+
+  $('#soundToggle').addEventListener('click', () => {
+    state.sound = !state.sound;
+    if (!state.sound) stopPlayback();
+    updateSoundButton();
+  });
+
+  $('#resetStats').addEventListener('click', event => {
+    state.stats = freshStats();
+    saveStats();
+    updateStats();
+    orchard.querySelectorAll('.tree').forEach(tree => { tree.dataset.pruned = '0'; });
+    const button = event.currentTarget;
+    button.textContent = 'Fresh season planted';
+    setTimeout(() => { button.textContent = 'Reset local season'; }, 1800);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+    if (event.key === ' ') {
+      event.preventDefault();
+      playCurrent();
+      return;
+    }
+    if (state.mode === 'listen' && /^[a-zA-Z]$/.test(event.key)) {
+      evaluateListen(event.key.toUpperCase());
+      return;
+    }
+    if (state.mode === 'explore' && /^[a-zA-Z]$/.test(event.key)) {
+      const letter = event.key.toUpperCase();
+      selectExplore(letter);
+      playText(letter);
+      return;
+    }
+    if (state.mode === 'echo') {
+      if (event.key === '.' || event.key === '-') {
+        event.preventDefault();
+        tapSymbol(event.key);
+      } else if (event.key === 'Backspace') {
+        event.preventDefault();
+        pruneTap();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (state.roundLocked) newRound(true);
+        else checkEcho();
+      }
+    } else if (event.key === 'Enter' && state.roundLocked && state.mode === 'listen') {
+      newRound(true);
+    }
+  });
+
+  const stars = $('#stars');
+  for (let index = 0; index < 64; index++) {
+    const star = document.createElement('i');
+    star.style.left = `${(index * 37 + 11) % 100}%`;
+    star.style.top = `${(index * 61 + 7) % 100}%`;
+    star.style.animationDelay = `${-(index % 9) * .43}s`;
+    star.style.opacity = .2 + (index % 5) * .12;
+    stars.appendChild(star);
+  }
+
+  updateTimingNote();
+  updateStats();
+  updateSoundButton();
+  setMode('listen');
+})();
+</script>
+</body>
+</html>

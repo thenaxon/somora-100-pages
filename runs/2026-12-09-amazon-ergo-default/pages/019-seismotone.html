@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>019 — Seismotone</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bedrock: #282522;
+    --seismograph: #E0D6C2;
+    --warning: #D94F3D;
+    --cobalt: #3568A8;
+    --moss: #7C8B64;
+    --ink-soft: #aaa18f;
+    --line: #514b43;
+    --panel: #23211f;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bedrock); }
+  body {
+    margin: 0;
+    min-width: 320px;
+    background:
+      radial-gradient(circle at 82% 8%, rgba(53,104,168,.12), transparent 32rem),
+      radial-gradient(circle at 8% 80%, rgba(124,139,100,.07), transparent 28rem),
+      var(--bedrock);
+    color: var(--seismograph);
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  button, select { font: inherit; }
+  button, select { border-radius: 0; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--warning); outline-offset: 3px; }
+  .shell { width: min(100%, 1720px); margin: 0 auto; padding: 24px; }
+  .masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 0 0 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .index, .eyebrow, .readout, .micro, .trace-key, .scene-status, .button, select, .station-row {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .index { margin: 0 0 8px; color: var(--warning); font-size: 11px; letter-spacing: .18em; }
+  h1 { margin: 0; font-size: clamp(30px, 4vw, 54px); line-height: .95; letter-spacing: -.045em; text-transform: uppercase; }
+  .subtitle { margin: 10px 0 0; color: var(--ink-soft); font-size: 13px; letter-spacing: .04em; }
+  .masthead-readout { min-width: 210px; text-align: right; }
+  .station-id { display: block; font-size: 13px; letter-spacing: .12em; }
+  .coordinates { display: block; margin-top: 7px; color: var(--ink-soft); font-size: 10px; letter-spacing: .08em; }
+  .instrument {
+    display: grid;
+    grid-template-columns: 238px minmax(0, 1fr);
+    margin-top: 18px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: 0 24px 70px rgba(0,0,0,.22);
+  }
+  .controls { padding: 19px 18px; border-right: 1px solid var(--line); background: rgba(0,0,0,.09); }
+  .panel-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .eyebrow { color: var(--ink-soft); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
+  .lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--moss); box-shadow: 0 0 0 4px rgba(124,139,100,.1); }
+  .lamp.hot { background: var(--warning); box-shadow: 0 0 0 4px rgba(217,79,61,.13), 0 0 16px rgba(217,79,61,.5); }
+  .field { margin: 0 0 15px; }
+  .field label { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--ink-soft); font: 9px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+  select {
+    width: 100%;
+    height: 37px;
+    padding: 0 30px 0 10px;
+    border: 1px solid var(--line);
+    background: #2d2a26;
+    color: var(--seismograph);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .divider { height: 1px; margin: 19px 0; background: var(--line); }
+  .button {
+    width: 100%;
+    min-height: 38px;
+    margin: 0 0 8px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--seismograph);
+    font-size: 10px;Letter-spacing: .08em;
+    text-align: left;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background .16s, border-color .16s, color .16s;
+  }
+  .button:hover:not(:disabled) { border-color: var(--seismograph); background: rgba(224,214,194,.06); }
+  .button.primary { border-color: var(--warning); background: var(--warning); color: #fff8ec; font-weight: 700; }
+  .button.primary:hover:not(:disabled) { background: #e45d4c; }
+  .button.active { border-color: var(--cobalt); color: #b8cdef; background: rgba(53,104,168,.16); }
+  .button:disabled { opacity: .35; cursor: not-allowed; }
+  .button-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .button-pair .button { padding-inline: 7px; text-align: center; }
+  .micro { margin: 17px 0 0; color: #8f8779; font-size: 9px; line-height: 1.65; letter-spacing: .025em; }
+  .stage { min-width: 0; }
+  .stage-bar { min-height: 45px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 15px; border-bottom: 1px solid var(--line); }
+  .scene-status { display: flex; align-items: center; gap: 9px; color: var(--seismograph); font-size: 10px; letter-spacing: .09em; }
+  .rec-mark { width: 6px; height: 6px; background: var(--warning); }
+  .trace-key { display: flex; gap: 14px; color: var(--ink-soft); font-size: 9px; letter-spacing: .06em; white-space: nowrap; }
+  .key { display: inline-block; width: 15px; height: 2px; margin-right: 5px; vertical-align: middle; }
+  .scene-scroll { overflow-x: auto; scrollbar-color: var(--line) var(--panel); scrollbar-width: thin; }
+  #scene { display: block; width: 100%; height: auto; min-height: 380px; background: var(--bedrock); }
+  #hitArea { cursor: crosshair; touch-action: none; }
+  .draw-note { padding: 9px 15px; border-top: 1px solid var(--line); color: #91897a; font: 9px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .07em; text-transform: uppercase; }
+  .station-panel { border-top: 1px solid var(--line); padding: 13px 15px 15px; }
+  .station-panel-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; color: var(--ink-soft); font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .11em; text-transform: uppercase; }
+  .station-row {
+    display: grid;
+    grid-template-columns: minmax(130px, 1.5fr) repeat(3, minmax(65px, .65fr));
+    align-items: center;
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 9px;
+    border: 0;
+    border-top: 1px solid rgba(224,214,194,.09);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 9px;
+    text-align: right;
+    cursor: pointer;
+  }
+  .station-row:hover, .station-row.selected { background: rgba(224,214,194,.045); color: var(--seismograph); }
+  .station-row.selected { box-shadow: inset 2px 0 var(--warning); }
+  .station-name { display: flex; align-items: center; gap: 8px; text-align: left; letter-spacing: .04em; }
+  .swatch { flex: 0 0 auto; width: 7px; height: 7px; }
+  .station-name small { color: #827b6e; font-size: 8px; }
+  .footer { display: flex; justify-content: space-between; gap: 20px; padding: 13px 2px 0; color: #837c6f; font: 9px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; }
+  @media (max-width: 900px) {
+    .instrument { grid-template-columns: 196px minmax(0,1fr); }
+    .controls { padding: 16px 13px; }
+    .trace-key { display: none; }
+    #scene { min-width: 700px; }
+  }
+  @media (max-width: 700px) {
+    .shell { padding: 14px; }
+    .masthead { align-items: flex-start; }
+    .masthead-readout { display: none; }
+    .instrument { grid-template-columns: 1fr; }
+    .controls { border-right: 0; border-bottom: 1px solid var(--line); }
+    .panel-heading { margin-bottom: 14px; }
+    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+    .divider { margin: 10px 0 14px; }
+    .transport { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+    .micro { margin-top: 8px; }
+    #scene { min-width: 720px; min-height: 408px; }
+    .footer { flex-direction: column; gap: 4px; }
+  }
+  @media (max-width: 420px) {
+    .shell { padding: 10px; }
+    h1 { font-size: 31px; }
+    .subtitle { font-size: 11px; }
+    .control-grid { gap: 0 7px; }
+    select { font-size: 10px; }
+    .stage-bar { padding-inline: 10px; }
+    .scene-status { font-size: 8px; }
+    .station-panel { padding-inline: 9px; }
+    .station-panel-head { font-size: 8px; }
+    .station-row { grid-template-columns: 1.25fr repeat(3, .65fr); padding-inline: 5px; font-size: 8px; }
+    .station-name small { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="masthead">
+    <div>
+      <p class="index">100 HTML FILES / PIECE 019</p>
+      <h1>Seismotone</h1>
+      <p class="subtitle">Subsurface displacement instrument</p>
+    </div>
+    <div class="masthead-readout">
+      <span class="station-id">NAC—01 / FIELD ARRAY</span>
+      <span class="coordinates">38.421° N &nbsp; 122.718° W &nbsp; ALT 642 M</span>
+    </div>
+  </header>
+
+  <section class="instrument" aria-label="Seismotone drawing and playback instrument">
+    <aside class="controls">
+      <div class="panel-heading">
+        <span class="eyebrow">Station controls</span>
+        <span class="lamp" id="statusLamp" aria-hidden="true"></span>
+      </div>
+      <div class="control-grid">
+        <div class="field">
+          <label for="stationSelect"><span>Monitor</span><span>CH—01</span></label>
+          <select id="stationSelect"></select>
+        </div>
+        <div class="field">
+          <label for="densitySelect"><span>Rock density</span><span>ρ</span></label>
+          <select id="densitySelect"></select>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="transport">
+        <button class="button primary" id="playButton">▶ Play tremor</button>
+        <button class="button" id="compareButton" aria-pressed="false">Compare stations</button>
+      </div>
+      <div class="button-pair">
+        <button class="button" id="clearButton">Clear trace</button>
+        <button class="button" id="svgButton">Export SVG</button>
+      </div>
+      <button class="button" id="wavButton">Export waveform as WAV</button>
+      <p class="micro">40 Hz sampling · 6.00 s event window<br>P/S synthesis and file export occur on this device. No signal leaves the station.</p>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-bar">
+        <div class="scene-status"><span class="rec-mark" aria-hidden="true"></span><span id="statusText">CALIBRATION EVENT</span><span id="timecode">T+00.00</span></div>
+        <div class="trace-key" aria-label="Trace legend">
+          <span><i class="key" style="background:#3568A8"></i>P / COMPRESSION</span>
+          <span><i class="key" style="background:#D94F3D"></i>S / SHEAR</span>
+        </div>
+      </div>
+      <div class="scene-scroll">
+        <svg id="scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-labelledby="sceneTitle sceneDesc">
+          <title id="sceneTitle">Seismotone seismic drawing instrument</title>
+          <desc id="sceneDesc">A drawable seismograph trace above six deformable geological strata. Playback separates the trace into cobalt P-waves and vermilion S-waves.</desc>
+          <defs>
+            <pattern id="scanPattern" width="5" height="5" patternUnits="userSpaceOnUse">
+              <path d="M0 0H5" stroke="#E0D6C2" stroke-opacity=".018" stroke-width="1"/>
+            </pattern>
+            <pattern id="mossHatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+              <path d="M0 0V12" stroke="#282522" stroke-opacity=".17" stroke-width="2"/>
+            </pattern>
+          </defs>
+          <rect width="1200" height="680" fill="#282522"/>
+          <rect width="1200" height="326" fill="#24211f"/>
+          <rect width="1200" height="326" fill="url(#scanPattern)"/>
+          <g id="plotGrid"></g>
+          <path d="M72 181H1150" stroke="#E0D6C2" stroke-opacity=".4" stroke-width="1" stroke-dasharray="4 7"/>
+          <g id="compareTraces" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path id="compare0" stroke="#E0D6C2" stroke-width="1.5" opacity="0"/>
+            <path id="compare1" stroke="#3568A8" stroke-width="1.5" stroke-dasharray="8 5" opacity="0"/>
+            <path id="compare2" stroke="#7C8B64" stroke-width="1.5" stroke-dasharray="3 5" opacity="0"/>
+          </g>
+          <path id="rawTrace" fill="none" stroke="#E0D6C2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path id="pTrace" fill="none" stroke="#3568A8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+          <path id="sTrace" fill="none" stroke="#D94F3D" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+          <g id="playhead" opacity="0">
+            <path id="playheadLine" d="M72 48V306" stroke="#D94F3D" stroke-width="1" stroke-opacity=".85"/>
+            <circle id="playheadDot" cx="72" cy="48" r="4" fill="#D94F3D"/>
+          </g>
+          <g id="waveLabels" opacity="0" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="10" letter-spacing="1">
+            <rect x="1042" y="64" width="94" height="24" fill="#3568A8"/>
+            <text x="1089" y="80" fill="#E0D6C2" text-anchor="middle">P—WAVE</text>
+            <rect x="1042" y="260" width="94" height="24" fill="#D94F3D"/>
+            <text x="1089" y="276" fill="#fff4e2" text-anchor="middle">S—WAVE</text>
+          </g>
+          <rect id="hitArea" x="72" y="48" width="1078" height="258" fill="#ffffff" fill-opacity="0"/>
+          <path d="M72 334H1150" stroke="#E0D6C2" stroke-opacity=".25"/>
+          <text x="72" y="351" fill="#E0D6C2" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="10" letter-spacing="2">STRATIGRAPHIC SECTION</text>
+          <text x="1150" y="351" fill="#aaa18f" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="9" letter-spacing="1" text-anchor="end">VERTICAL EXAGGERATION 4× / LIVE DISPLACEMENT</text>
+          <g id="strataPaths" stroke-linejoin="round"></g>
+          <path id="faultLine" fill="none" stroke="#E0D6C2" stroke-opacity=".48" stroke-width="1.3" stroke-dasharray="5 4"/>
+          <g id="strataLabels" pointer-events="none"></g>
+          <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="8" fill="#aaa18f" letter-spacing="1">
+            <text x="72" y="674">0 M</text>
+            <text x="1150" y="674" text-anchor="end">SECTION 12 KM / CORE TIE NAC—01</text>
+          </g>
+        </svg>
+      </div>
+      <div class="draw-note" id="drawNote">Drag across the seismograph ribbon to inscribe a tremor · drawing replaces the calibration event</div>
+      <div class="station-panel">
+        <div class="station-panel-head"><span>Station matrix / select to monitor</span><span id="peakReadout">PEAK 0.0 μm</span></div>
+        <div id="stationRows"></div>
+      </div>
+    </section>
+  </section>
+
+  <footer class="footer">
+    <span>Seismotone / imaginary seismicity, measurable form</span>
+    <span>Local synthesis · SVG cartography · 16-bit PCM WAV</span>
+  </footer>
+</main>
+
+<script>
+  (() => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const W = 1200;
+    const LEFT = 72;
+    const RIGHT = 1150;
+    const BASELINE = 181;
+    const COUNT = 240;
+    const DURATION = 6;
+    const stations = [
+      { code: 'NAC-01', name: 'North Array', depth: '0.8 km', gain: 1, shift: 0, distance: 4.8, color: '#E0D6C2' },
+      { code: 'KST-04', name: 'Deep Vault', depth: '2.4 km', gain: .68, shift: 10, distance: 7.2, color: '#3568A8' },
+      { code: 'OBS-09', name: 'Ridge Station', depth: '1.1 km', gain: .84, shift: -6, distance: 5.6, color: '#7C8B64' }
+    ];
+    const densities = {
+      basalt: { name: 'Basalt', value: 3000, velocity: 5.8, base: 118 },
+      granite: { name: 'Granite', value: 2750, velocity: 4.9, base: 108 },
+      sandstone: { name: 'Sandstone', value: 2320, velocity: 3.4, base: 96 },
+      shale: { name: 'Shale', value: 2160, velocity: 2.8, base: 84 }
+    };
+    const layers = [
+      { name: '01 / REGOLITH', color: '#7C8B64', ink: '#282522', hatch: true },
+      { name: '02 / ALLUVIUM', color: '#E0D6C2', ink: '#282522', hatch: false },
+      { name: '03 / SANDSTONE', color: '#D94F3D', ink: '#fff1dc', hatch: false },
+      { name: '04 / BASALT', color: '#3568A8', ink: '#E0D6C2', hatch: false },
+      { name: '05 / GNEISS', color: '#282522', ink: '#E0D6C2', hatch: false },
+      { name: '06 / LOWER CRUST', color: '#211f1c', ink: '#aaa18f', hatch: false }
+    ];
+    const state = {
+      samples: new Float32Array(COUNT),
+      hasEvent: true,
+      preset: true,
+      compare: false,
+      station: 0,
+      density: 'basalt',
+      playing: false,
+      startedAt: 0,
+      audio: null
+    };
+    const $ = id => document.getElementById(id);
+    const svg = $('scene');
+    const rawTrace = $('rawTrace');
+    const pTrace = $('pTrace');
+    const sTrace = $('sTrace');
+    const comparePaths = [$('compare0'), $('compare1'), $('compare2');
+    const strataPaths = [];
+    const strataLabels = [];
+    let audioContext = null;
+    let animationFrame = 0;
+    let drawing = false;
+    let lastIndex = null;
+    let lastAmplitude = 0;
+
+    function node(name, attrs, parent) {
+      const element = document.createElementNS(NS, name);
+      Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
+      if (parent) parent.appendChild(element);
+      return element;
+    }
+    function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function maxOf(source) {
+      let max = 0;
+      for (let i = 0; i < source.length; i++) max = Math.max(max, Math.abs(source[i]));
+      return max;
+    }
+    function setStatus(text) {
+      $('statusText').textContent = text;
+      $('statusLamp').classList.toggle('hot', state.playing);
+    }
+    function buildGrid() {
+      const grid = $('plotGrid');
+      node('text', { x: 72, y: 28, fill: '#E0D6C2', 'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace', 'font-size': 10, 'letter-spacing': 2 }, grid).textContent = 'SEISMIC DISPLACEMENT / μm';
+      node('text', { x: 1150, y: 28, fill: '#aaa18f', 'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace', 'font-size': 9, 'letter-spacing': 1, 'text-anchor': 'end' }, grid).textContent = 'CH—01 / 40 HZ / 6.00 S';
+      [48, 92, 136, 181, 226, 270, 306].forEach((y, index) => {
+        node('path', { d: `M72 ${y}H1150`, stroke: '#E0D6C2', 'stroke-opacity': index === 3 ? .2 : .09, 'stroke-width': 1 }, grid);
+      });
+      for (let i = 0; i <= 12; i++) {
+        const x = LEFT + i * (RIGHT - LEFT) / 12;
+        node('path', { d: `M${x} 48V306`, stroke: '#E0D6C2', 'stroke-opacity': .09, 'stroke-width': 1 }, grid);
+        node('text', { x, y: 325, fill: '#8f8779', 'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace', 'font-size': 8, 'text-anchor': 'middle' }, grid).textContent = (i * .5).toFixed(1);
+      }
+      [['+1', 96], ['0', 184], ['−1', 274]].forEach(([label, y]) => {
+        node('text', { x: 58, y, fill: '#8f8779', 'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace', 'font-size': 9, 'text-anchor': 'end' }, grid).textContent = label;
+      });
+      node('text', { x: 1150, y: 325, fill: '#8f8779', 'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace', 'font-size': 8, 'text-anchor': 'end' }, grid).textContent = 'SECONDS';
+    }
+    function buildStrata() {
+      layers.forEach((layer, index) => {
+        const path = node('path', {
+          fill: layer.color,
+          stroke: '#E0D6C2',
+          'stroke-opacity': index === 1 || index === 2 || index === 3 ? .22 : .13,
+          'stroke-width': 1
+        }, $('strataPaths'));
+        strataPaths.push(path);
+        if (layer.hatch) {
+          const hatch = node('path', { fill: 'url(#mossHatch)', stroke: 'none', 'pointer-events': 'none' }, $('strataPaths'));
+          strataPaths.push(hatch);
+        }
+        const label = node('text', {
+          x: 91,
+          y: 389 + index * 50,
+          fill: layer.ink,
+          'fill-opacity': .82,
+          'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace',
+          'font-size': 9,
+          'letter-spacing': 1.4
+        }, $('strataLabels'));
+        label.textContent = layer.name;
+        strataLabels.push(label);
+      });
+    }
+    function samplePath(source, baseline = BASELINE, scale = 96) {
+      if (!state.hasEvent) return '';
+      let path = '';
+      for (let i = 0; i < COUNT; i++) {
+        const x = LEFT + i * (RIGHT - LEFT) / (COUNT - 1);
+        const y = baseline - source[i] * scale;
+        path += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      }
+      return path;
+    }
+    function stationSource(index) {
+      const station = stations[index];
+      const result = new Float32Array(COUNT);
+      for (let i = 0; i < COUNT; i++) {
+        const sourceIndex = i - station.shift;
+        let value = sourceIndex >= 0 && sourceIndex < COUNT ? state.samples[sourceIndex] : 0;
+        if (index === 1 && sourceIndex > 0 && sourceIndex < COUNT) {
+          value = value * .72 + state.samples[sourceIndex - 1] * .28;
+        }
+        if (index === 2 && sourceIndex > 1 && sourceIndex < COUNT) {
+          value = value * .82 + (state.samples[sourceIndex] - state.samples[sourceIndex - 1]) * .18;
+        }
+        result[i] = clamp(value * station.gain, -1, 1);
+      }
+      return result;
+    }
+    function pSource() {
+      const result = new Float32Array(COUNT);
+      const gain = stations[state.station].gain;
+      for (let i = 0; i < COUNT; i++) {
+        const previous = i ? state.samples[i - 1] : 0;
+        result[i] = clamp((state.samples[i] * .48 + (state.samples[i] - previous) * .32) * gain, -1, 1);
+      }
+      return result;
+    }
+    function sSource() {
+      const result = new Float32Array(COUNT);
+      const gain = stations[state.station].gain;
+      const delay = 14 + state.station * 4;
+      for (let i = 0; i < COUNT; i++) {
+        result[i] = i >= delay ? clamp(state.samples[i - delay] * .92 * gain, -1, 1) : 0;
+      }
+      return result;
+    }
+    function renderWave(reveal = 0) {
+      rawTrace.setAttribute('d', samplePath(state.samples));
+      rawTrace.setAttribute('opacity', state.compare ? .12 : 1 - reveal * .78);
+      comparePaths.forEach((path, index) => {
+        if (state.compare && state.hasEvent) {
+          path.setAttribute('d', samplePath(stationSource(index)));
+          path.setAttribute('opacity', (index === state.station ? .95 : .58) * (1 - reveal * .65));
+          path.setAttribute('stroke-width', index === state.station ? 2.3 : 1.4);
+        } else {
+          path.setAttribute('opacity', 0);
+        }
+      });
+      if (state.hasEvent && reveal > 0) {
+        pTrace.setAttribute('d', samplePath(pSource(), BASELINE - 34 * reveal, 82));
+        sTrace.setAttribute('d', samplePath(sSource(), BASELINE + 39 * reveal, 96));
+        pTrace.setAttribute('opacity', reveal * (state.compare ? .48 : 1));
+        sTrace.setAttribute('opacity', reveal * (state.compare ? .48 : 1));
+        $('waveLabels').setAttribute('opacity', reveal);
+      } else {
+        pTrace.setAttribute('opacity', 0);
+        sTrace.setAttribute('opacity', 0);
+        $('waveLabels').setAttribute('opacity', 0);
+      }
+    }
+    function displacement(layer, x, progress, elapsed) {
+      if (!state.playing) return 0;
+      const wavefront = progress * W;
+      const distance = wavefront - x;
+      const index = clamp(Math.round(x / W * (COUNT - 1)), 0, COUNT - 1);
+      const amplitude = state.samples[index];
+      const envelope = distance >= 0 ? Math.exp(-distance / 650) : Math.exp(distance / 120) * .3;
+      const oscillation = Math.sin(distance * .045 - elapsed * 8 + layer * .65);
+      const densityFactor = 2600 / densities[state.density].value;
+      return amplitude * (8 + layer * 3.4) * envelope * (.4 + .6 * oscillation) * densityFactor + Math.sin(elapsed * 15 + x * .03) * amplitude * 1.4;
+    }
+    function boundaryY(layer, x, progress, elapsed) {
+      const base = layer === 6 ? 660 : 360 + layer * 50;
+      const terrain = layer === 6 ? 0 : Math.sin(x * .008 + layer * 1.3) * 4 + Math.cos(x * .021 + layer) * 2;
+      return base + terrain + displacement(layer, x, progress, elapsed);
+    }
+    function layerPath(layer, progress, elapsed) {
+      let path = '';
+      for (let x = 0; x <= W; x += 40) {
+        path += `${x ? 'L' : 'M'}${x} ${boundaryY(layer, x, progress, elapsed).toFixed(2)}`;
+      }
+      for (let x = W; x >= 0; x -= 40) {
+        path += `L${x} ${boundaryY(layer + 1, x, progress, elapsed).toFixed(2)}`;
+      }
+      return path + 'Z';
+    }
+    function updateStrata(progress = 0, elapsed = 0) {
+      let pathIndex = 0;
+      layers.forEach((layer, index) => {
+        const pathData = layerPath(index, progress, elapsed);
+        strataPaths[pathIndex++].setAttribute('d', pathData);
+        if (layer.hatch) strataPaths[pathIndex++].setAttribute('d', pathData);
+      });
+      let fault = '';
+      for (let y = 360; y <= 660; y += 20) {
+        const layer = (y - 360) / 50;
+        const x = 905 + (y - 360) * .16 + displacement(layer, 905, progress, elapsed);
+        fault += `${y === 360 ? 'M' : 'L'}${x.toFixed(1)} ${y}`;
+      }
+      $('faultLine').setAttribute('d', fault);
+    }
+    function updateReadouts() {
+      const peak = maxOf(state.samples) * 12.4;
+      $('peakReadout').textContent = `PEAK ${peak.toFixed(1)} μm`;
+      const density = densities[state.density];
+      stations.forEach((station, index) => {
+        const source = stationSource(index);
+        $(`stationPeak${index}`).textContent = `${(maxOf(source) * 12.4).toFixed(1)} μm`;
+        $(`stationP${index}`).textContent = `${(station.distance / density.velocity).toFixed(2)} s`;
+        $(`stationS${index}`).textContent = `${(station.distance / (density.velocity * .58)).toFixed(2)} s`;
+        $(`stationRow${index}`).classList.toggle('selected', index === state.station);
+      });
+      $('playButton').disabled = !state.hasEvent;
+      $('wavButton').disabled = !state.hasEvent;
+    }
+    function loadDemo() {
+      for (let i = 0; i < COUNT; i++) {
+        const packet = Math.exp(-Math.pow((i - 108) / 43, 2));
+        const coda = Math.exp(-Math.pow((i - 153) / 66, 2));
+        state.samples[i] = clamp(Math.sin(i * .43) * packet * .68 + Math.sin(i * .17) * coda * .28, -1, 1);
+      }
+      state.hasEvent = true;
+      state.preset = true;
+    }
+    function buildControls() {
+      stations.forEach((station, index) => {
+        const option = document.createElement('option');
+        option.value = index;
+        option.textContent = `${station.code} — ${station.name}`;
+        $('stationSelect').appendChild(option);
+        const row = document.createElement('button');
+        row.className = 'station-row';
+        row.id = `stationRow${index}`;
+        row.type = 'button';
+        row.innerHTML = `<span class="station-name"><i class="swatch" style="background:${station.color}"></i>${station.code}<small>${station.name} / ${station.depth}</small></span><span id="stationPeak${index}">0.0 μm</span><span id="stationP${index}">0.00 s</span><span id="stationS${index}">0.00 s</span>`;
+        row.addEventListener('click', () => selectStation(index));
+        $('stationRows').appendChild(row);
+      });
+      Object.entries(densities).forEach(([key, density]) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = `${density.name} — ${density.value.toLocaleString()} kg/m³`;
+        $('densitySelect').appendChild(option);
+      });
+    }
+    function selectStation(index) {
+      if (state.playing) stopPlayback();
+      state.station = index;
+      $('stationSelect').value = index;
+      renderWave();
+      updateReadouts();
+      setStatus(state.preset ? 'CALIBRATION EVENT' : 'EVENT READY');
+    }
+    function pointFromEvent(event) {
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      return point.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    function capturePoint(event, fresh) {
+      const point = pointFromEvent(event);
+      const index = clamp(Math.round((point.x - LEFT) / (RIGHT - LEFT) * (COUNT - 1)), 0, COUNT - 1);
+      const amplitude = clamp((BASELINE - point.y) / 96, -1, 1);
+      if (fresh || lastIndex === null) {
+        state.samples[index] = amplitude;
+      } else {
+        const distance = Math.abs(index - lastIndex);
+        const steps = Math.max(1, distance);
+        for (let step = 0; step <= steps; step++) {
+          const t = step / steps;
+          const at = Math.round(lerp(lastIndex, index, t));
+          state.samples[at] = lerp(lastAmplitude, amplitude, t);
+        }
+      }
+      lastIndex = index;
+      lastAmplitude = amplitude;
+      renderWave();
+      updateReadouts();
+    }
+    function cleanupAudio() {
+      if (!state.audio) return;
+      state.audio.oscillators.forEach(oscillator => {
+        oscillator.onended = null;
+        try { oscillator.stop(); } catch (error) {}
+      });
+      state.audio.nodes.forEach(audioNode => {
+        try { audioNode.disconnect(); } catch (error) {}
+      });
+      state.audio = null;
+    }
+    function resetPlaybackVisuals() {
+      cancelAnimationFrame(animationFrame);
+      renderWave(0);
+      updateStrata(0, 0);
+      $('playhead').setAttribute('opacity', 0);
+      $('timecode').textContent = 'T+00.00';
+      $('playButton').textContent = '▶ Play tremor';
+    }
+    function stopPlayback() {
+      state.playing = false;
+      cleanupAudio();
+      resetPlaybackVisuals();
+      setStatus(state.preset ? 'CALIBRATION EVENT' : 'EVENT READY');
+    }
+    function finishPlayback() {
+      state.playing = false;
+      cleanupAudio();
+      resetPlaybackVisuals();
+      setStatus('EVENT READY / COMPLETE');
+    }
+    function animate() {
+      if (!state.playing || !audioContext) return;
+      const elapsed = Math.max(0, audioContext.currentTime - state.startedAt);
+      const progress = clamp(elapsed / DURATION, 0, 1);
+      const reveal = clamp(elapsed * 1.7, 0, 1);
+      renderWave(reveal);
+      updateStrata(progress, elapsed);
+      const x = LEFT + progress * (RIGHT - LEFT);
+      $('playhead').setAttribute('opacity', 1);
+      $('playheadLine').setAttribute('d', `M${x} 48V306`);
+      $('playheadDot').setAttribute('cx', x);
+      $('timecode').textContent = `T+${elapsed.toFixed(2).padStart(5, '0')}`;
+      if (progress < 1) animationFrame = requestAnimationFrame(animate);
+    }
+    async function startPlayback() {
+      if (!state.hasEvent) return;
+      const AudioConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioConstructor) {
+        setStatus('WEB AUDIO UNAVAILABLE');
+        return;
+      }
+      if (!audioContext) audioContext = new AudioConstructor();
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      cleanupAudio();
+      state.playing = true;
+      state.startedAt = audioContext.currentTime + .06;
+      const p = pSource();
+      const s = sSource();
+      const density = densities[state.density];
+      const station = stations[state.station];
+      const master = audioContext.createGain();
+      const compressor = audioContext.createDynamicsCompressor();
+      master.gain.value = .78;
+      compressor.threshold.value = -12;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 8;
+      compressor.attack.value = .004;
+      compressor.release.value = .18;
+      master.connect(compressor);
+      compressor.connect(audioContext.destination);
+      const pOsc = audioContext.createOscillator();
+      const sOsc = audioContext.createOscillator();
+      const pGain = audioContext.createGain();
+      const sGain = audioContext.createGain();
+      pOsc.type = 'sine';
+      sOsc.type = 'triangle';
+      const curveLength = 512;
+      const pCurve = new Float32Array(curveLength);
+      const sCurve = new Float32Array(curveLength);
+      const pFrequency = new Float32Array(curveLength);
+      const sFrequency = new Float32Array(curveLength);
+      for (let i = 0; i < curveLength; i++) {
+        const position = i / (curveLength - 1) * (COUNT - 1);
+        const low = Math.floor(position);
+        const high = Math.min(COUNT - 1, low + 1);
+        const mix = position - low;
+        const pValue = lerp(p[low], p[high], mix);
+        const sValue = lerp(s[low], s[high], mix);
+        pCurve[i] = .0001 + Math.abs(pValue) * .3;
+        sCurve[i] = .0001 + Math.abs(sValue) * .38;
+        pFrequency[i] = density.base * 1.65 * (1 + .22 * Math.tanh(pValue));
+        sFrequency[i] = density.base * .78 * (1 + .35 * Math.tanh(sValue));
+      }
+      pOsc.frequency.setValueCurveAtTime(pFrequency, state.startedAt, DURATION);
+      sOsc.frequency.setValueCurveAtTime(sFrequency, state.startedAt, DURATION);
+      pGain.gain.setValueCurveAtTime(pCurve, state.startedAt, DURATION);
+      sGain.gain.setValueCurveAtTime(sCurve, state.startedAt, DURATION);
+      pOsc.connect(pGain);
+      sOsc.connect(sGain);
+      if (audioContext.createStereoPanner) {
+        const pPan = audioContext.createStereoPanner();
+        const sPan = audioContext.createStereoPanner();
+        pPan.pan.value = -.32;
+        sPan.pan.value = .32;
+        pGain.connect(pPan);
+        sGain.connect(sPan);
+        pPan.connect(master);
+        sPan.connect(master);
+        state.audio = { oscillators: [pOsc, sOsc], nodes: [pOsc, sOsc, pGain, sGain, pPan, sPan, master, compressor] };
+      } else {
+        pGain.connect(master);
+        sGain.connect(master);
+        state.audio = { oscillators: [pOsc, sOsc], nodes: [pOsc, sOsc, pGain, sGain, master, compressor] };
+      }
+      pOsc.start(state.startedAt);
+      sOsc.start(state.startedAt);
+      pOsc.stop(state.startedAt + DURATION + .05);
+      sOsc.stop(state.startedAt + DURATION + .05);
+      sOsc.onended = finishPlayback;
+      $('playButton').textContent = '■ Stop playback';
+      setStatus(`PLAYING / ${station.code} / P + S`);
+      animationFrame = requestAnimationFrame(animate);
+    }
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function exportSVG() {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', NS);
+      clone.setAttribute('width', W);
+      clone.setAttribute('height', 680);
+      clone.querySelector('#sceneTitle').textContent = `Seismotone — ${stations[state.station].code} — ${densities[state.density].name}`;
+      clone.querySelector('#sceneDesc').textContent = `A locally drawn seismic event with ${COUNT} samples, ${DURATION} seconds duration, peak ${(maxOf(state.samples) * 12.4).toFixed(1)} micrometres.`;
+      clone.querySelector('#playhead').setAttribute('opacity', 0);
+      const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+      downloadBlob(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }), `seismotone-${stations[state.station].code}.svg`);
+      setStatus('SVG EXPORTED / LOCAL FILE');
+    }
+    function exportWAV() {
+      if (!state.hasEvent) return;
+      const sampleRate = 44100;
+      const length = sampleRate * DURATION;
+      const p = pSource();
+      const s = sSource();
+      const density = densities[state.density];
+      const pcm = new Int16Array(length);
+      let pPhase = 0;
+      let sPhase = 0;
+      let peak = 0;
+      const values = new Float32Array(length);
+      for (let i = 0; i < length; i++) {
+        const time = i / sampleRate;
+        const position = time / DURATION * (COUNT - 1);
+        const low = Math.min(COUNT - 2, Math.floor(position));
+        const mix = position - low;
+        const pValue = lerp(p[low], p[low + 1], mix);
+        const sValue = lerp(s[low], s[low + 1], mix);
+        const pFrequency = density.base * 1.65 * (1 + .22 * Math.tanh(pValue));
+        const sFrequency = density.base * .78 * (1 + .35 * Math.tanh(sValue));
+        pPhase += 2 * Math.PI * pFrequency / sampleRate;
+        sPhase += 2 * Math.PI * sFrequency / sampleRate;
+        const fade = Math.min(1, time / .015, (DURATION - time) / .08);
+        const value = (Math.sin(pPhase) * Math.abs(pValue) * .34 + Math.sin(sPhase) * Math.abs(sValue) * .5 + Math.sin(pPhase * 2.01) * Math.abs(pValue) * .07) * Math.max(0, fade);
+        values[i] = value;
+        peak = Math.max(peak, Math.abs(value));
+      }
+      const normalization = peak > .86 ? .86 / peak : 1;
+      for (let i = 0; i < length; i++) {
+        pcm[i] = Math.round(clamp(values[i] * normalization, -1, 1) * 32767);
+      }
+      const buffer = new ArrayBuffer(44 + pcm.length * 2);
+      const view = new DataView(buffer);
+      const writeText = (offset, text) => {
+        for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+      };
+      writeText(0, 'RIFF');
+      view.setUint32(4, 36 + pcm.length * 2, true);
+      writeText(8, 'WAVE');
+      writeText(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeText(36, 'data');
+      view.setUint32(40, pcm.length * 2, true);
+      for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i], true);
+      downloadBlob(new Blob([buffer], { type: 'audio/wav' }), `seismotone-${stations[state.station].code}.wav`);
+      setStatus('WAV EXPORTED / 44.1 KHZ MONO');
+    }
+
+    $('stationSelect').addEventListener('change', event => selectStation(Number(event.target.value)));
+    $('densitySelect').addEventListener('change', event => {
+      if (state.playing) stopPlayback();
+      state.density = event.target.value;
+      updateStrata();
+      updateReadouts();
+      setStatus(state.preset ? 'CALIBRATION EVENT' : 'EVENT READY');
+    });
+    $('playButton').addEventListener('click', () => {
+      if (state.playing) stopPlayback();
+      else startPlayback();
+    });
+    $('compareButton').addEventListener('click', () => {
+      state.compare = !state.compare;
+      $('compareButton').classList.toggle('active', state.compare);
+      $('compareButton').setAttribute('aria-pressed', String(state.compare));
+      renderWave();
+      setStatus(state.compare ? 'STATION COMPARISON / 3 CHANNELS' : (state.preset ? 'CALIBRATION EVENT' : 'EVENT READY'));
+    });
+    $('clearButton').addEventListener('click', () => {
+      if (state.playing) stopPlayback();
+      state.samples.fill(0);
+      state.hasEvent = false;
+      state.preset = false;
+      state.compare = false;
+      $('compareButton').classList.remove('active');
+      $('compareButton').setAttribute('aria-pressed', 'false');
+      $('drawNote').textContent = 'Drag across the seismograph ribbon to inscribe a tremor · stylus and touch supported';
+      renderWave();
+      updateStrata();
+      updateReadouts();
+      setStatus('AWAITING INPUT');
+    });
+    $('svgButton').addEventListener('click', exportSVG);
+    $('wavButton').addEventListener('click', exportWAV);
+
+    const hitArea = $('hitArea');
+    hitArea.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      if (state.playing) stopPlayback();
+      drawing = true;
+      lastIndex = null;
+      state.samples.fill(0);
+      state.hasEvent = true;
+      state.preset = false;
+      hitArea.setPointerCapture(event.pointerId);
+      capturePoint(event, true);
+      $('drawNote').textContent = 'Recording displacement · release to arm the event';
+      setStatus('RECORDING / INPUT ACTIVE');
+    });
+    hitArea.addEventListener('pointermove', event => {
+      if (!drawing) return;
+      event.preventDefault();
+      capturePoint(event, false);
+    });
+    function endDrawing(event) {
+      if (!drawing) return;
+      drawing = false;
+      if (lastIndex !== null && maxOf(state.samples) < .025) {
+        for (let offset = -4; offset <= 4; offset++) {
+          const index = lastIndex + offset;
+          if (index >= 0 && index < COUNT) state.samples[index] = Math.cos(offset / 4 * Math.PI / 2) * .65;
+        }
+      }
+      try { hitArea.releasePointerCapture(event.pointerId); } catch (error) {}
+      lastIndex = null;
+      renderWave();
+      updateReadouts();
+      $('drawNote').textContent = 'Trace captured · play to fracture P/S waves and displace the strata · drag to redraw';
+      setStatus('EVENT CAPTURED / READY');
+    }
+    hitArea.addEventListener('pointerup', endDrawing);
+    hitArea.addEventListener('pointercancel', endDrawing);
+
+    buildGrid();
+    buildStrata();
+    buildControls();
+    loadDemo();
+    renderWave();
+    updateStrata();
+    updateReadouts();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tideclock — A Fictional Tidal Pomodoro</title>
+<style>
+:root {
+  --deep: #102E3D;
+  --sea: #3C7F8C;
+  --foam: #D8E7DE;
+  --sand: #D6BA84;
+  --sunset: #D77B62;
+  --night: #091F2B;
+  --muted: rgba(216, 231, 222, .62);
+  --faint: rgba(216, 231, 222, .38);
+  --line: rgba(216, 231, 222, .14);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { min-width: 320px; background: var(--deep); }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: var(--foam);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(circle at 84% 8%, rgba(215, 123, 98, .14), transparent 28rem),
+    radial-gradient(circle at 5% 48%, rgba(60, 127, 140, .16), transparent 34rem),
+    linear-gradient(145deg, #0b2635 0%, var(--deep) 48%, #091f2c 100%);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-radial-gradient(ellipse at 110% 105%, transparent 0 58px, rgba(216,231,222,.018) 59px 60px);
+}
+button, input, textarea { font: inherit; }
+button { color: inherit; }
+button, label, input[type="range"] { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--sand);
+  outline-offset: 4px;
+}
+button:disabled { opacity: .35; cursor: default; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.backdrop::before, .backdrop::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+}
+.backdrop::before {
+  width: 42vw;
+  height: 42vw;
+  min-width: 340px;
+  min-height: 340px;
+  right: -18vw;
+  top: 22vh;
+  border: 1px solid rgba(214, 186, 132, .05);
+  box-shadow: 0 0 0 45px rgba(214,186,132,.015), 0 0 0 100px rgba(214,186,132,.01);
+}
+.backdrop::after {
+  width: 55vw;
+  height: 16vw;
+  left: -25vw;
+  bottom: -8vw;
+  background: rgba(60, 127, 140, .05);
+  filter: blur(50px);
+}
+.topbar {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 25px 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(214, 186, 132, .35);
+  border-radius: 50%;
+  color: var(--sand);
+  background: rgba(214, 186, 132, .04);
+}
+.brand-mark svg { width: 24px; height: 24px; }
+.brand-name { font-size: 12px; font-weight: 650; letter-spacing: .24em; }
+.brand-subtitle { margin-top: 3px; color: var(--faint); font-size: 8px; letter-spacing: .19em; text-transform: uppercase; }
+.top-actions { display: flex; align-items: center; gap: 16px; }
+.fiction-tag {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.fiction-tag::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 8px 2px 0;
+  border-radius: 50%;
+  background: var(--sunset);
+  box-shadow: 0 0 10px rgba(215,123,98,.5);
+}
+.settings-button {
+  min-height: 42px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(216,231,222,.045);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.settings-button:hover { border-color: rgba(214,186,132,.5); background: rgba(216,231,222,.08); transform: translateY(-1px); }
+.settings-button svg { width: 16px; height: 16px; color: var(--sand); }
+.experience {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 42px 42px 70px;
+  display: grid;
+  grid-template-columns: minmax(240px, .75fr) minmax(480px, 1.25fr);
+  align-items: start;
+  gap: clamp(42px, 5.5vw, 82px);
+}
+.intro { position: sticky; top: 34px; padding-top: 46px; }
+.eyebrow {
+  margin: 0 0 17px;
+  color: var(--sand);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .23em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  max-width: 440px;
+  font-size: clamp(43px, 4.6vw, 67px);
+  font-weight: 480;
+  line-height: 1.01;
+  letter-spacing: -.055em;
+}
+h1 em { color: var(--sand); font-style: normal; }
+.lede { max-width: 375px; margin: 24px 0 0; color: var(--muted); font-size: 14px; line-height: 1.8; }
+.model-card {
+  max-width: 390px;
+  margin-top: 34px;
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(216,231,222,.06), rgba(216,231,222,.022));
+  box-shadow: 0 20px 50px rgba(3,16,23,.13);
+}
+.model-head { display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 8px; letter-spacing: .16em; text-transform: uppercase; }
+.live-model { color: var(--sea); }
+.live-model::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--sea);
+  animation: breathe 3s ease-in-out infinite;
+}
+@keyframes breathe { 50% { opacity: .35; box-shadow: 0 0 0 5px rgba(60,127,140,.08); } }
+.conditions { display: grid; grid-template-columns: 1fr 1fr; margin: 17px 0; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.condition + .condition { padding-left: 18px; border-left: 1px solid var(--line); }
+.condition dt { color: var(--faint); font-size: 8px; letter-spacing: .13em; text-transform: uppercase; }
+.condition dd { margin: 6px 0 0; color: var(--foam); font-size: 19px; font-weight: 450; letter-spacing: -.02em; }
+.arc-key { display: grid; gap: 9px; }
+.key-row { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 10px; }
+.key-line { width: 29px; height: 3px; border-radius: 4px; }
+.key-line.focus { background: var(--sand); box-shadow: 0 0 9px rgba(214,186,132,.24); }
+.key-line.break { background: var(--sea); }
+.key-row span:last-child { margin-left: auto; color: var(--faint); font-size: 9px; }
+.disclaimer { margin: 17px 0 0; color: var(--faint); font-size: 9px; line-height: 1.65; }
+.disclaimer svg { width: 12px; height: 12px; margin: 0 6px -2px 0; color: var(--sunset); }
+.field-note { margin: 24px 0 0; color: rgba(214,186,132,.73); font-family: Georgia, "Times New Roman", serif; font-size: 14px; font-style: italic; line-height: 1.6; }
+.clock-column { min-width: 0; }
+.clock-stage { position: relative; width: 100%; max-width: 610px; margin: 0 auto; }
+.clock {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  isolation: isolate;
+  background: #0b2635;
+  box-shadow:
+    0 40px 90px rgba(2,13,20,.42),
+    0 0 0 1px rgba(216,231,222,.09),
+    0 0 80px rgba(60,127,140,.08);
+}
+.clock::before {
+  content: "";
+  position: absolute;
+  inset: 5.8%;
+  z-index: -1;
+  border-radius: 50%;
+  border: 1px solid rgba(216,231,222,.045);
+  box-shadow: 0 0 0 14px rgba(216,231,222,.012), 0 0 0 34px rgba(216,231,222,.008);
+}
+#tideCanvas {
+  position: absolute;
+  inset: 12.2%;
+  width: 75.6%;
+  height: 75.6%;
+  border-radius: 50%;
+  background: var(--night);
+}
+.clock-vignette {
+  position: absolute;
+  inset: 12.2%;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 46%, rgba(9,31,43,.2) 0%, transparent 35%, rgba(6,25,35,.25) 68%, rgba(5,22,31,.66) 100%);
+  box-shadow: inset 0 0 40px rgba(4,20,29,.48), inset 0 0 0 1px rgba(216,231,222,.16);
+}
+.dial { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.dial circle { fill: none; }
+.arc-base { stroke: rgba(216,231,222,.11); stroke-width: 2; }
+#focusArc { stroke: url(#focusGradient); stroke-width: 5; stroke-linecap: round; }
+#breakArc { stroke: var(--sea); stroke-width: 5; stroke-linecap: round; }
+#focusProgress { stroke: var(--foam); stroke-width: 2.2; stroke-linecap: round; opacity: .85; }
+#breakProgress { stroke: var(--sand); stroke-width: 2.2; stroke-linecap: round; opacity: .9; }
+#focusArc, #breakArc, #focusProgress, #breakProgress { transition: stroke-dasharray .3s linear, stroke-dashoffset .3s linear; }
+.inner-ring { stroke: rgba(216,231,222,.13); stroke-width: 1; stroke-dasharray: 2 8; }
+.arc-node { fill: var(--sand); stroke: rgba(16,46,61,.7); stroke-width: 3; }
+#progressMarker { transition: cx .25s linear, cy .25s linear, opacity .2s; }
+#progressMarker .marker-halo { fill: rgba(216,231,222,.17); stroke: none; }
+#progressMarker .marker-core { fill: var(--foam); stroke: var(--deep); stroke-width: 2; }
+.tick { stroke: rgba(216,231,222,.23); stroke-width: 1; }
+.tick.major { stroke: rgba(214,186,132,.55); stroke-width: 1.5; }
+.readout {
+  position: absolute;
+  inset: 23%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.mode-label { margin: 0 0 9px; color: var(--sand); font-size: clamp(7px, 1.1vw, 10px); font-weight: 650; letter-spacing: .23em; text-transform: uppercase; text-shadow: 0 2px 8px var(--deep); }
+.clock[data-mode="break"] .mode-label { color: var(--foam); }
+.time-display {
+  color: var(--foam);
+  font-size: clamp(47px, 7.2vw, 82px);
+  font-weight: 320;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -.065em;
+  text-shadow: 0 3px 22px rgba(4,20,29,.85), 0 1px 3px rgba(4,20,29,.8);
+  white-space: nowrap;
+}
+.state-label { margin: 12px 0 0; color: rgba(216,231,222,.72); font-size: clamp(8px, 1.1vw, 11px); letter-spacing: .05em; text-shadow: 0 2px 8px var(--deep); }
+.waterline-label {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 17.5%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 54%;
+  color: rgba(216,231,222,.73);
+  font-size: clamp(6px, .85vw, 8px);
+  letter-spacing: .15em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px var(--deep);
+  pointer-events: none;
+}
+.arc-caption { position: absolute; color: var(--faint); font-size: 8px; letter-spacing: .19em; text-transform: uppercase; }
+.arc-caption::before { content: ""; display: inline-block; width: 22px; height: 1px; margin: 0 8px 2px 0; background: currentColor; }
+.arc-caption.work { top: 12%; left: -2%; transform: rotate(-38deg); }
+.arc-caption.break { right: -1%; bottom: 17%; transform: rotate(-38deg); }
+.controls { width: min(100%, 430px); margin: 27px auto 0; display: flex; align-items: center; justify-content: center; gap: 11px; }
+.primary-button {
+  height: 55px;
+  min-width: 150px;
+  flex: 1;
+  max-width: 215px;
+  padding: 0 25px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--deep);
+  background: var(--foam);
+  box-shadow: 0 9px 30px rgba(3,16,23,.25);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform .2s, background .2s, box-shadow .2s;
+}
+.primary-button:hover { transform: translateY(-2px); background: #e5eee8; box-shadow: 0 12px 34px rgba(3,16,23,.32); }
+.primary-button:active { transform: translateY(0); }
+.primary-button[data-running="true"] { background: var(--sand); }
+.primary-button svg { width: 16px; height: 16px; }
+.primary-button .pause-icon, .primary-button[data-running="true"] .play-icon { display: none; }
+.primary-button[data-running="true"] .pause-icon { display: block; }
+.icon-button {
+  width: 51px;
+  height: 51px;
+  flex: 0 0 51px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(216,231,222,.035);
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.icon-button:hover:not(:disabled) { background: rgba(216,231,222,.09); border-color: rgba(216,231,222,.28); }
+.icon-button svg { width: 18px; height: 18px; }
+.sound-button { width: 59px; flex-basis: 59px; border-radius: 999px; align-content: center; gap: 1px; }
+.sound-button svg { width: 16px; height: 16px; color: var(--muted); }
+.sound-button[aria-pressed="true"] svg { color: var(--sand); }
+.sound-label { font-size: 7px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.control-hint { margin: 13px 0 0; color: var(--faint); font-size: 8px; letter-spacing: .1em; text-align: center; text-transform: uppercase; }
+.control-hint kbd { font: inherit; color: var(--muted); }
+.log-section { width: min(100%, 570px); margin: 47px auto 0; padding-top: 22px; border-top: 1px solid var(--line); }
+.log-header { display: flex; align-items: end; justify-content: space-between; gap: 15px; }
+.log-header .eyebrow { margin: 0 0 7px; font-size: 7px; color: var(--faint); }
+.log-header h2 { margin: 0; font-size: 16px; font-weight: 520; letter-spacing: -.01em; }
+.log-count { margin-left: 9px; color: var(--faint); font-size: 9px; font-weight: 400; letter-spacing: .04em; }
+.clear-button { padding: 6px 0; border: 0; border-bottom: 1px solid transparent; color: var(--faint); background: none; font-size: 9px; cursor: pointer; }
+.clear-button:hover { color: var(--sunset); border-bottom-color: rgba(215,123,98,.4); }
+.empty-log { margin-top: 16px; padding: 21px 18px; display: flex; align-items: center; gap: 15px; border: 1px dashed rgba(216,231,222,.15); border-radius: 13px; color: var(--faint); font-size: 11px; line-height: 1.6; }
+.empty-log svg { width: 31px; height: 31px; flex: 0 0 31px; color: rgba(214,186,132,.55); }
+.log-list { max-height: 370px; margin: 15px 0 0; padding: 0 4px 0 0; display: grid; gap: 9px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--sea) transparent; }
+.log-entry { padding: 13px 15px 11px; border: 1px solid rgba(216,231,222,.1); border-radius: 13px; background: rgba(216,231,222,.032); animation: arrive .45s ease both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.log-entry-head, .log-summary { display: flex; align-items: center; gap: 8px; }
+.log-entry-head { justify-content: space-between; }
+.log-cycle { color: var(--sand); font-size: 8px; font-weight: 650; letter-spacing: .15em; text-transform: uppercase; }
+.log-entry time { color: var(--faint); font-size: 8px; }
+.log-summary { margin-top: 7px; color: var(--muted); font-size: 10px; }
+.log-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--faint); }
+.latest { margin-left: auto; padding: 3px 7px; border: 1px solid rgba(60,127,140,.35); border-radius: 999px; color: var(--sea); font-size: 7px; letter-spacing: .1em; text-transform: uppercase; }
+.reflection {
+  width: 100%;
+  min-height: 37px;
+  max-height: 90px;
+  margin-top: 10px;
+  padding: 9px 0 1px;
+  display: block;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  border-top: 1px solid rgba(216,231,222,.08);
+  border-radius: 0;
+  color: rgba(216,231,222,.86);
+  background: transparent;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.5;
+}
+.reflection::placeholder { color: rgba(216,231,222,.3); }
+.reflection:focus { outline: none; border-top-color: rgba(214,186,132,.4); background: linear-gradient(90deg, rgba(214,186,132,.025), transparent); }
+.log-footnote { margin: 12px 0 0; color: var(--faint); font-size: 8px; line-height: 1.6; letter-spacing: .03em; }
+.page-footer { max-width: 1240px; margin: 0 auto; padding: 22px 42px 32px; display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid rgba(216,231,222,.07); color: rgba(216,231,222,.28); font-size: 8px; letter-spacing: .12em; text-transform: uppercase; }
+.drawer-scrim { position: fixed; inset: 0; z-index: 50; visibility: hidden; opacity: 0; background: rgba(4,17,24,.68); backdrop-filter: blur(5px); transition: opacity .35s, visibility .35s; }
+.drawer-scrim.open { visibility: visible; opacity: 1; }
+.drawer { position: fixed; top: 0; right: 0; z-index: 60; width: min(420px, 100%); height: 100vh; height: 100dvh; transform: translateX(103%); visibility: hidden; border-left: 1px solid rgba(216,231,222,.13); background: #102e3d; box-shadow: -30px 0 80px rgba(2,13,20,.4); transition: transform .38s cubic-bezier(.22,.8,.25,1), visibility .38s; }
+.drawer.open { transform: translateX(0); visibility: visible; }
+.drawer form { min-height: 100%; display: flex; flex-direction: column; }
+.drawer-header { padding: 25px 26px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.drawer-header .eyebrow { margin: 0 0 6px; font-size: 7px; }
+.drawer-header h2 { margin: 0; font-size: 23px; font-weight: 480; letter-spacing: -.035em; }
+.close-button { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; font-size: 22px; font-weight: 200; cursor: pointer; }
+.drawer-body { padding: 25px 26px; overflow-y: auto; }
+.setting-group { margin-bottom: 25px; padding-bottom: 25px; border-bottom: 1px solid var(--line); }
+.setting-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; font-size: 12px; }
+.setting-label output { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
+.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+.preset { height: 36px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: rgba(216,231,222,.025); font-size: 10px; cursor: pointer; }
+.preset.active { border-color: var(--sand); color: var(--deep); background: var(--sand); }
+input[type="range"] { width: 100%; height: 18px; margin: 0; appearance: none; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 4px; background: rgba(216,231,222,.17); }
+input[type="range"]::-moz-range-track { height: 3px; border-radius: 4px; background: rgba(216,231,222,.17); }
+input[type="range"]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7.5px; appearance: none; border: 4px solid var(--deep); border-radius: 50%; background: var(--foam); box-shadow: 0 0 0 1px var(--sea); }
+input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border: 4px solid var(--deep); border-radius: 50%; background: var(--foam); box-shadow: 0 0 0 1px var(--sea); }
+.range-limits { margin-top: 6px; display: flex; justify-content: space-between; color: var(--faint); font-size: 8px; }
+.setting-note { margin: 12px 0 0; color: var(--faint); font-size: 9px; line-height: 1.6; }
+.toggle-row { position: relative; padding: 13px 0; display: flex; align-items: center; gap: 16px; cursor: pointer; }
+.toggle-copy { padding-right: 10px; }
+.toggle-copy strong { display: block; font-size: 11px; font-weight: 520; }
+.toggle-copy small { margin-top: 4px; display: block; color: var(--faint); font-size: 9px; line-height: 1.5; }
+.toggle-row input { position: absolute; opacity: 0; pointer-events: none; }
+.switch { position: relative; width: 43px; height: 25px; margin-left: auto; flex: 0 0 43px; border: 1px solid rgba(216,231,222,.2); border-radius: 999px; background: rgba(216,231,222,.07); transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: var(--foam); transition: transform .2s; }
+.toggle-row input:checked + .switch { background: var(--sea); }
+.toggle-row input:checked + .switch::after { transform: translateX(18px); }
+.toggle-row input:focus-visible + .switch { outline: 2px solid var(--sand); outline-offset: 3px; }
+.local-note { margin: 10px 0 0; padding: 13px; display: flex; gap: 10px; border-radius: 10px; color: var(--faint); background: rgba(60,127,140,.07); font-size: 9px; line-height: 1.6; }
+.local-note svg { width: 15px; height: 15px; flex: 0 0 15px; color: var(--sea); }
+.drawer-footer { margin-top: auto; padding: 19px 26px calc(19px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.save-button { width: 100%; height: 49px; border: 0; border-radius: 999px; color: var(--deep); background: var(--foam); font-size: 12px; font-weight: 650; cursor: pointer; }
+.toast { position: fixed; left: 50%; bottom: 25px; z-index: 90; width: max-content; max-width: calc(100% - 28px); padding: 12px 18px; transform: translate(-50%, 16px); visibility: hidden; opacity: 0; border: 1px solid rgba(214,186,132,.3); border-radius: 999px; color: var(--foam); background: rgba(9,31,43,.94); box-shadow: 0 12px 40px rgba(2,13,20,.4); font-size: 11px; line-height: 1.4; text-align: center; transition: opacity .3s, transform .3s, visibility .3s; }
+.toast.show { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
+body.drawer-open { overflow: hidden; }
+@media (max-width: 1050px) {
+  .arc-caption { display: none; }
+  .experience { gap: 38px; }
+}
+@media (max-width: 900px) {
+  .experience { grid-template-columns: 1fr; gap: 35px; padding-top: 25px; }
+  .intro { position: static; max-width: 610px; margin: 0 auto; padding-top: 10px; text-align: center; }
+  h1 { margin: 0 auto; }
+  .lede { margin-left: auto; margin-right: auto; }
+  .model-card { margin-left: auto; margin-right: auto; text-align: left; }
+  .field-note { margin-top: 19px; }
+}
+@media (max-width: 600px) {
+  .topbar { padding: 17px 15px; }
+  .brand-subtitle { display: none; }
+  .brand-name { font-size: 10px; }
+  .brand-mark { width: 35px; height: 35px; }
+  .fiction-tag { display: none; }
+  .settings-button { min-height: 39px; padding: 0 13px; }
+  .experience { padding: 22px 14px 48px; }
+  .eyebrow { margin-bottom: 13px; font-size: 8px; }
+  h1 { font-size: clamp(36px, 11vw, 48px); }
+  .lede { margin-top: 17px; font-size: 12px; line-height: 1.7; }
+  .model-card { margin-top: 23px; padding: 16px; }
+  .field-note { display: none; }
+  .clock-stage { width: calc(100% - 2px); }
+  .readout { inset: 21%; }
+  .mode-label { margin-bottom: 7px; }
+  .state-label { margin-top: 9px; }
+  .controls { margin-top: 22px; gap: 8px; }
+  .primary-button { height: 52px; padding: 0 16px; font-size: 11px; }
+  .icon-button { width: 48px; height: 48px; flex-basis: 48px; }
+  .sound-button { width: 55px; flex-basis: 55px; }
+  .control-hint { font-size: 7px; }
+  .control-hint .desktop-hint { display: none; }
+  .log-section { margin-top: 36px; }
+  .log-summary { flex-wrap: wrap; }
+  .latest { margin-left: 0; }
+  .page-footer { padding: 20px 18px 27px; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+  .drawer-header, .drawer-body { padding-left: 20px; padding-right: 20px; }
+  .drawer-footer { padding-left: 20px; padding-right: 20px; }
+  .toast { bottom: 16px; border-radius: 14px; }
+}
+@media (max-width: 350px) {
+  .settings-button span { display: none; }
+  .settings-button { width: 40px; padding: 0; justify-content: center; }
+  .time-display { font-size: 45px; }
+  .waterline-label { font-size: 6px; }
+  .primary-button { min-width: 135px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width=".8" opacity=".55"/>
+        <path d="M4.5 13.2c2.1-2.2 3.8 2.1 6.1 0s4-2.2 6.1 0 3.1-.4 3.8-1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M6 16.2c1.8-1.7 3.2 1.6 5.1 0s3.4-1.7 5.1 0 2.3-.2 3.3-.8" stroke="currentColor" stroke-width=".8" stroke-linecap="round" opacity=".6"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">TIDECLOCK</div>
+      <div class="brand-subtitle">A coastal focus ritual</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="fiction-tag">Fictional tide model</span>
+    <button class="settings-button" id="openSettings" type="button" aria-haspopup="dialog" aria-controls="settingsDrawer">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h5M13 12h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="11" cy="12" r="2" stroke="currentColor" stroke-width="1.3"/>
+      </svg>
+      <span>Tune tide</span>
+    </button>
+  </div>
+</header>
+
+<main class="experience">
+  <section class="intro" aria-labelledby="pageTitle">
+    <p class="eyebrow">Harmonic study · No. 048</p>
+    <h1 id="pageTitle">Focus with<br>the <em>tide.</em></h1>
+    <p class="lede">A quieter kind of Pomodoro. Let your work gather like a flood, then loosen into an ebb. Nothing to chase—only a rhythm to keep.</p>
+    <div class="model-card">
+      <div class="model-head">
+        <span>Imaginary conditions</span>
+        <span class="live-model">Live model</span>
+      </div>
+      <dl class="conditions">
+        <div class="condition">
+          <dt>Water level</dt>
+          <dd id="tideHeight">+1.3 m</dd>
+        </div>
+        <div class="condition">
+          <dt>Tidal phase</dt>
+          <dd id="tidePhase">Slack water</dd>
+        </div>
+      </dl>
+      <div class="arc-key" aria-label="Clock arc legend">
+        <div class="key-row"><span class="key-line focus"></span><span>Work water</span><span id="focusKey">25 min</span></div>
+        <div class="key-row"><span class="key-line break"></span><span>Break ebb</span><span id="breakKey">5 min</span></div>
+      </div>
+      <p class="disclaimer">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.3"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        A fictional harmonic composition. Imaginary water, never a marine forecast.
+      </p>
+    </div>
+    <p class="field-note">“The shore does not hurry,<br>yet everything is changed.”</p>
+  </section>
+
+  <section class="clock-column" aria-label="Tidal Pomodoro timer">
+    <div class="clock-stage">
+      <span class="arc-caption work" aria-hidden="true">Work water</span>
+      <span class="arc-caption break" aria-hidden="true">Break ebb</span>
+      <div class="clock" id="clock" data-mode="focus" data-state="idle">
+        <canvas id="tideCanvas" aria-hidden="true"></canvas>
+        <div class="clock-vignette" aria-hidden="true"></div>
+        <svg class="dial" viewBox="0 0 600 600" aria-hidden="true">
+          <defs>
+            <linearGradient id="focusGradient" x1="70" y1="500" x2="520" y2="90" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#D6BA84"/>
+              <stop offset=".55" stop-color="#e2ca9d"/>
+              <stop offset="1" stop-color="#D77B62"/>
+            </linearGradient>
+          </defs>
+          <g id="ticks"></g>
+          <g transform="rotate(135 300 300)">
+            <circle class="arc-base" cx="300" cy="300" r="268" pathLength="1000" stroke-dasharray="780 220"/>
+            <circle id="focusArc" cx="300" cy="300" r="268" pathLength="1000"/>
+            <circle id="breakArc" cx="300" cy="300" r="268" pathLength="1000"/>
+            <circle id="focusProgress" cx="300" cy="300" r="268" pathLength="1000"/>
+            <circle id="breakProgress" cx="300" cy="300" r="268" pathLength="1000"/>
+          </g>
+          <circle class="inner-ring" cx="300" cy="300" r="234"/>
+          <circle class="arc-node" id="arcStart" cx="300" cy="300" r="3.5"/>
+          <g id="progressMarker">
+            <circle class="marker-halo" cx="300" cy="300" r="11"/>
+            <circle class="marker-core" cx="300" cy="300" r="4.5"/>
+          </g>
+        </svg>
+        <div class="readout">
+          <p class="mode-label" id="modeLabel">Cycle 01 · Focus</p>
+          <div class="time-display" id="timeDisplay" role="timer" aria-live="off" aria-label="25 minutes remaining">25:00</div>
+          <p class="state-label" id="stateLabel">Ready when you are</p>
+        </div>
+        <div class="waterline-label" id="waterLabel">Slack water · Fictional</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="icon-button" id="resetButton" type="button" aria-label="Reset current session" title="Reset current session (R)">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 8V4m0 0h4M5 4l3.1 3.1a7 7 0 1 1-1.6 8.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="primary-button" id="toggleButton" type="button" data-running="false">
+        <svg class="play-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6.8v10.4c0 .8.9 1.3 1.6.8l7-5.2c.6-.4.6-1.3 0-1.7l-7-5.2C9.9 5.5 9 6 9 6.8Z" fill="currentColor"/></svg>
+        <svg class="pause-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="6" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="13.5" y="6" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
+        <span>Begin focus</span>
+      </button>
+      <button class="icon-button sound-button" id="soundButton" type="button" aria-pressed="false" aria-label="Enable gentle audio cues" title="Toggle gentle audio cues">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 10v4h3l4 3V7l-4 3H5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="sound-waves" d="M15 9.2c.8.7 1.2 1.6 1.2 2.8s-.4 2.1-1.2 2.8M17.5 7c1.4 1.3 2.1 3 2.1 5s-.7 3.7-2.1 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        <span class="sound-label">Off</span>
+      </button>
+    </div>
+    <p class="control-hint"><span class="desktop-hint"><kbd>Space</kbd> start / pause · <kbd>R</kbd> reset · </span>Changes save on this device</p>
+
+    <section class="log-section" aria-labelledby="logTitle">
+      <header class="log-header">
+        <div>
+          <p class="eyebrow">The shoreline remembers</p>
+          <h2 id="logTitle">Session log <span class="log-count" id="logCount">0 cycles</span></h2>
+        </div>
+        <button class="clear-button" id="clearLog" type="button" hidden>Clear shoreline</button>
+      </header>
+      <div class="empty-log" id="emptyLog">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 23c4-1.5 8.5-1.4 11 .2 2.5-1.6 7-1.7 11-.2-1 4-5 6-11 6S6 27 5 23Z" stroke="currentColor" stroke-width="1"/><path d="M16 23C8 19 7 11 9 7c2 4 4 5 7 6 3-1 5-2 7-6 2 4 1 12-7 16Z" stroke="currentColor" stroke-width="1"/><path d="M16 21v-9M12 19l2-8M20 19l-2-8" stroke="currentColor" stroke-width=".7"/></svg>
+        <span>No shells yet. Complete a focus session and the tide will leave one here.</span>
+      </div>
+      <ol class="log-list" id="logList"></ol>
+      <p class="log-footnote">One shell for every completed focus. Write a session reflection; it saves locally with your log.</p>
+    </section>
+  </section>
+</main>
+
+<footer class="page-footer">
+  <span>Tideclock · Harmonic study 048</span>
+  <span>No forecasts. No accounts. Just rhythm.</span>
+</footer>
+
+<div class="drawer-scrim" id="drawerScrim"></div>
+<aside class="drawer" id="settingsDrawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true" inert>
+  <form id="settingsForm">
+    <header class="drawer-header">
+      <div>
+        <p class="eyebrow">Preferences</p>
+        <h2 id="settingsTitle">Tune your tide</h2>
+      </div>
+      <button class="close-button" id="closeSettings" type="button" aria-label="Close settings">×</button>
+    </header>
+    <div class="drawer-body">
+      <section class="setting-group">
+        <label class="setting-label" for="focusRange"><span>Focus duration</span><output id="focusOutput">25 minutes</output></label>
+        <div class="presets" aria-label="Focus duration presets">
+          <button class="preset" type="button" data-focus="15">15 min</button>
+          <button class="preset active" type="button" data-focus="25">25 min</button>
+          <button class="preset" type="button" data-focus="45">45 min</button>
+        </div>
+        <input id="focusRange" type="range" min="5" max="90" step="5" value="25">
+        <div class="range-limits"><span>5 min</span><span>90 min</span></div>
+      </section>
+      <section class="setting-group">
+        <label class="setting-label" for="breakRange"><span>Break ebb</span><output id="breakOutput">5 minutes</output></label>
+        <input id="breakRange" type="range" min="1" max="20" step="1" value="5">
+        <div class="range-limits"><span>1 min</span><span>20 min</span></div>
+        <p class="setting-note">Duration changes apply immediately when the tide is ready, or to the next matching session.</p>
+      </section>
+      <section class="setting-group">
+        <label class="toggle-row">
+          <span class="toggle-copy"><strong>Gentle Web Audio cues</strong><small>Soft synthesized chimes at beginnings and turns.</small></span>
+          <input id="soundPreference" type="checkbox">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-copy"><strong>Flow automatically</strong><small>Begin the next phase after a short shoreline pause.</small></span>
+          <input id="autoPreference" type="checkbox">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-copy"><strong>Calm water</strong><small>Reduce wave motion while keeping the timer fully active.</small></span>
+          <input id="calmPreference" type="checkbox">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+      <p class="local-note">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 10V8a6 6 0 0 1 12 0v2M5 10h14v10H5V10Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 14v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Preferences and reflections stay in this browser’s local storage. No account, network, or tracking.
+      </p>
+    </div>
+    <footer class="drawer-footer">
+      <button class="save-button" type="submit">Save &amp; return to shore</button>
+    </footer>
+  </form>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const deep = '#102E3D';
+  const foam = '#D8E7DE';
+  const sand = '#D6BA84';
+  const sea = '#3C7F8C';
+  const STORE = {
+    prefs: 'tideclock.preferences.v1',
+    logs: 'tideclock.sessions.v1',
+    shells: 'tideclock.shells.v1'
+  };
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const pad = (value) => String(value).padStart(2, '0');
+
+  function readStore(key, fallback) {
+    try {
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function writeStore(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const storedPrefs = readStore(STORE.prefs, {});
+  const prefs = {
+    focus: clamp(Number(storedPrefs.focus) || 25, 5, 90),
+    break: clamp(Number(storedPrefs.break) || 5, 1, 20),
+    sound: storedPrefs.sound === true,
+    autoStart: storedPrefs.autoStart === true,
+    calm: typeof storedPrefs.calm === 'boolean' ? storedPrefs.calm : reduced
+  };
+
+  let logs = readStore(STORE.logs, []);
+  if (!Array.isArray(logs)) logs = [];
+  logs = logs.filter((entry) => entry && Number.isFinite(entry.id)).map((entry) => ({
+    id: entry.id,
+    cycle: clamp(Math.round(Number(entry.cycle) || 1), 1, 9999),
+    focus: clamp(Math.round(Number(entry.focus) || 25), 1, 120),
+    break: clamp(Math.round(Number(entry.break) || 5), 1, 60),
+    at: typeof entry.at === 'string' ? entry.at : new Date().toISOString(),
+    reflection: typeof entry.reflection === 'string' ? entry.reflection.slice(0, 180) : '',
+    rested: entry.rested === true
+  })).slice(0, 60);
+
+  let shells = readStore(STORE.shells, []);
+  if (!Array.isArray(shells)) shells = [];
+  shells = shells.filter((shell) => shell && Number.isFinite(shell.id)).map((shell) => ({
+    id: shell.id,
+    x: clamp(Number(shell.x) || .5, .06, .94),
+    size: clamp(Number(shell.size) || 1, .6, 1.4),
+    rotation: clamp(Number(shell.rotation) || 0, -1, 1),
+    offset: clamp(Number(shell.offset) || 2, -4, 9),
+    born: Number(shell.born) || 0
+  })).slice(-60);
+
+  const state = {
+    mode: 'focus',
+    status: 'idle',
+    total: prefs.focus * 60,
+    remaining: prefs.focus * 60,
+    endAt: 0,
+    lastShown: -1,
+    activeLogId: null
+  };
+
+  const clock = $('clock');
+  const timeDisplay = $('timeDisplay');
+  const modeLabel = $('modeLabel');
+  const stateLabel = $('stateLabel');
+  const waterLabel = $('waterLabel');
+  const toggleButton = $('toggleButton');
+  const resetButton = $('resetButton');
+  const soundButton = $('soundButton');
+  const tideHeight = $('tideHeight');
+  const tidePhase = $('tidePhase');
+  const logList = $('logList');
+  const emptyLog = $('emptyLog');
+  const logCount = $('logCount');
+  const clearLog = $('clearLog');
+  const drawer = $('settingsDrawer');
+  const drawerScrim = $('drawerScrim');
+  const focusRange = $('focusRange');
+  const breakRange = $('breakRange');
+  const soundPreference = $('soundPreference');
+  const autoPreference = $('autoPreference');
+  const calmPreference = $('calmPreference');
+  let audioContext = null;
+  let toastTimer = 0;
+  let reflectionTimer = 0;
+  let autoStartTimer = 0;
+  let clearArmed = false;
+  let clearTimer = 0;
+  let lastFocused = null;
+
+  function savePrefs() {
+    writeStore(STORE.prefs, prefs);
+  }
+
+  function saveLogs() {
+    writeStore(STORE.logs, logs);
+  }
+
+  function saveShells() {
+    writeStore(STORE.shells, shells);
+  }
+
+  function showToast(message) {
+    const toast = $('toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3800);
+  }
+
+  function ensureAudio() {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+    if (!audioContext) audioContext = new AudioCtor();
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    return audioContext;
+  }
+
+  function tone(frequency, delay, duration, volume) {
+    const context = ensureAudio();
+    if (!context) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = context.currentTime + delay;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + .09);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + .1);
+  }
+
+  function playCue(kind) {
+    if (!prefs.sound) return;
+    const cues = {
+      begin: [[392, 0, 1.2, .035], [523.25, .18, 1.4, .026]],
+      resume: [[392, 0, 1, .025]],
+      focusComplete: [[523.25, 0, 1.8, .045], [659.25, .25, 1.8, .035], [783.99, .52, 2.1, .026]],
+      breakComplete: [[392, 0, 1.6, .035], [329.63, .28, 1.9, .027]],
+      enable: [[523.25, 0, 1, .025], [659.25, .16, 1.2, .02]]
+    };
+    (cues[kind] || []).forEach((note) => tone(...note));
+  }
+
+  function currentRemaining() {
+    if (state.status === 'running') return Math.max(0, (state.endAt - Date.now()) / 1000);
+    return state.remaining;
+  }
+
+  function nextCycle() {
+    return logs.reduce((maximum, entry) => Math.max(maximum, entry.cycle), 0) + 1;
+  }
+
+  function arcGeometry() {
+    const ratio = prefs.focus / (prefs.focus + prefs.break);
+    const focusLength = clamp(780 * ratio, 220, 620);
+    return { focusLength, breakLength: 770 - focusLength, gap: 10 };
+  }
+
+  function setArc(element, length, offset = 0) {
+    element.style.strokeDasharray = `${Math.max(0, length)} ${1000 - Math.max(0, length)}`;
+    element.style.strokeDashoffset = `${-offset}`;
+  }
+
+  function updateArcs(progress) {
+    const { focusLength, breakLength, gap } = arcGeometry();
+    const focusArc = $('focusArc');
+    const breakArc = $('breakArc');
+    setArc(focusArc, focusLength);
+    setArc(breakArc, breakLength, focusLength + gap);
+    setArc($('focusProgress'), state.mode === 'focus' ? focusLength * progress : 0);
+    setArc($('breakProgress'), state.mode === 'break' ? breakLength * progress : 0, focusLength + gap);
+    const distance = state.mode === 'focus'
+      ? focusLength * progress
+      : focusLength + gap + breakLength * progress;
+    const angle = (135 + distance / 1000 * 360) * Math.PI / 180;
+    const x = 300 + 268 * Math.cos(angle);
+    const y = 300 + 268 * Math.sin(angle);
+    document.querySelectorAll('#progressMarker circle').forEach((circle) => {
+      circle.setAttribute('cx', x);
+      circle.setAttribute('cy', y);
+    });
+    const startAngle = 135 * Math.PI / 180;
+    $('arcStart').setAttribute('cx', 300 + 268 * Math.cos(startAngle));
+    $('arcStart').setAttribute('cy', 300 + 268 * Math.sin(startAngle));
+    $('progressMarker').style.opacity = state.status === 'idle' ? '.68' : '1';
+  }
+
+  function formatTime(seconds) {
+    const whole = Math.max(0, Math.ceil(seconds));
+    return `${pad(Math.floor(whole / 60))}:${pad(whole % 60)}`;
+  }
+
+  function renderTimer(force = false) {
+    if (state.status === 'running' && currentRemaining() <= 0) completePhase();
+    const remaining = currentRemaining();
+    const seconds = Math.ceil(remaining);
+    const progress = clamp(1 - remaining / state.total, 0, 1);
+    updateArcs(progress);
+    if (force || seconds !== state.lastShown) {
+      timeDisplay.textContent = formatTime(remaining);
+      const minutes = Math.floor(seconds / 60);
+      const remainder = seconds % 60;
+      timeDisplay.setAttribute('aria-label', `${minutes} minutes and ${remainder} seconds remaining in ${state.mode === 'focus' ? 'focus' : 'break'}`);
+      state.lastShown = seconds;
+      if (state.status === 'running') {
+        document.title = `${formatTime(remaining)} · ${state.mode === 'focus' ? 'Focus' : 'Ebb'} — Tideclock`;
+      }
+    }
+    const cycle = state.mode === 'focus' ? nextCycle() : Math.max(1, nextCycle() - 1);
+    modeLabel.textContent = `Cycle ${pad(cycle)} · ${state.mode === 'focus' ? 'Focus' : 'Break ebb'}`;
+    clock.dataset.mode = state.mode;
+    clock.dataset.state = state.status;
+    const labels = {
+      idle: state.mode === 'focus' ? 'Ready when you are' : 'The tide is turning',
+      running: state.mode === 'focus' ? 'Water gathering · stay with it' : 'Water releasing · take ease',
+      paused: 'Held in still water'
+    };
+    stateLabel.textContent = labels[state.status];
+    $('focusKey').textContent = `${prefs.focus} min`;
+    $('breakKey').textContent = `${prefs.break} min`;
+    renderControls();
+  }
+
+  function renderControls() {
+    const running = state.status === 'running';
+    toggleButton.dataset.running = String(running);
+    toggleButton.querySelector('span').textContent = running
+      ? 'Pause the tide'
+      : state.status === 'paused'
+        ? 'Resume tide'
+        : state.mode === 'focus' ? 'Begin focus' : 'Begin ebb';
+    toggleButton.setAttribute('aria-label', running ? 'Pause timer' : state.status === 'paused' ? 'Resume timer' : `Begin ${state.mode === 'focus' ? 'focus session' : 'break'}`);
+    const untouched = state.status === 'idle' && Math.ceil(currentRemaining()) === state.total;
+    resetButton.disabled = untouched;
+    soundButton.setAttribute('aria-pressed', String(prefs.sound));
+    soundButton.setAttribute('aria-label', prefs.sound ? 'Disable gentle audio cues' : 'Enable gentle audio cues');
+    soundButton.querySelector('.sound-label').textContent = prefs.sound ? 'On' : 'Off';
+  }
+
+  function startTimer() {
+    clearTimeout(autoStartTimer);
+    if (state.remaining <= 0) state.remaining = state.total;
+    const remaining = state.status === 'running' ? currentRemaining() : state.remaining;
+    state.status = 'running';
+    state.endAt = Date.now() + remaining * 1000;
+    playCue(remaining === state.total ? 'begin' : 'resume');
+    renderTimer(true);
+  }
+
+  function pauseTimer() {
+    state.remaining = currentRemaining();
+    state.status = 'paused';
+    state.endAt = 0;
+    document.title = 'Tideclock — A Fictional Tidal Pomodoro';
+    renderTimer(true);
+  }
+
+  function toggleTimer() {
+    if (state.status === 'running') pauseTimer();
+    else startTimer();
+  }
+
+  function resetCurrent(notify = true) {
+    clearTimeout(autoStartTimer);
+    state.status = 'idle';
+    state.total = (state.mode === 'focus' ? prefs.focus : prefs.break) * 60;
+    state.remaining = state.total;
+    state.endAt = 0;
+    state.lastShown = -1;
+    document.title = 'Tideclock — A Fictional Tidal Pomodoro';
+    renderTimer(true);
+    if (notify) showToast('Returned to still water. The current session is reset.');
+  }
+
+  function addShell(id) {
+    const seed = Math.abs(Math.sin(id * .00173));
+    const seed2 = Math.abs(Math.sin(id * .000371 + 2));
+    shells.push({
+      id,
+      x: .1 + ((seed * .81 + seed2 * .17) % .8),
+      size: .72 + seed2 * .5,
+      rotation: (seed - .5) * .85,
+      offset: -1 + seed * 6,
+      born: Date.now()
+    });
+    if (shells.length > 60) shells = shells.slice(-60);
+    saveShells();
+  }
+
+  function completePhase() {
+    if (state.status !== 'running' && currentRemaining() > 0) return;
+    const finishedMode = state.mode;
+    state.status = 'idle';
+    state.endAt = 0;
+    clearTimeout(autoStartTimer);
+
+    if (finishedMode === 'focus') {
+      const entry = {
+        id: Date.now(),
+        cycle: nextCycle(),
+        focus: prefs.focus,
+        break: prefs.break,
+        at: new Date().toISOString(),
+        reflection: '',
+        rested: false
+      };
+      logs.unshift(entry);
+      logs = logs.slice(0, 60);
+      state.activeLogId = entry.id;
+      saveLogs();
+      addShell(entry.id);
+      renderLog();
+      state.mode = 'break';
+      state.total = prefs.break * 60;
+      state.remaining = state.total;
+      showToast('Focus complete · a shell rests at the tide line.');
+      playCue('focusComplete');
+    } else {
+      const entry = logs.find((item) => item.id === state.activeLogId) || logs.find((item) => !item.rested);
+      if (entry) {
+        entry.rested = true;
+        saveLogs();
+        renderLog();
+      }
+      state.activeLogId = null;
+      state.mode = 'focus';
+      state.total = prefs.focus * 60;
+      state.remaining = state.total;
+      showToast('Ebb complete · the next tide is ready.');
+      playCue('breakComplete');
+    }
+
+    state.lastShown = -1;
+    document.title = 'Tideclock — A Fictional Tidal Pomodoro';
+    renderTimer(true);
+    if (prefs.autoStart) {
+      autoStartTimer = setTimeout(() => {
+        if (state.status === 'idle') startTimer();
+      }, 1400);
+    }
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
+  function formatDate(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return 'A remembered tide';
+    const now = new Date();
+    const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (date.toDateString() === now.toDateString()) return `Today, ${time}`;
+    return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+  }
+
+  function resizeReflections() {
+    requestAnimationFrame(() => {
+      logList.querySelectorAll('.reflection').forEach((field) => {
+        field.style.height = 'auto';
+        field.style.height = `${Math.min(90, Math.max(37, field.scrollHeight))}px`;
+      });
+    });
+  }
+
+  function renderLog() {
+    logCount.textContent = `${logs.length} ${logs.length === 1 ? 'cycle' : 'cycles'}`;
+    clearLog.hidden = logs.length === 0;
+    emptyLog.hidden = logs.length > 0;
+    if (!logs.length) {
+      logList.innerHTML = '';
+      return;
+    }
+    logList.innerHTML = logs.map((entry, index) => `
+      <li class="log-entry">
+        <div class="log-entry-head">
+          <span class="log-cycle">Cycle ${pad(entry.cycle)}</span>
+          <time datetime="${escapeHTML(entry.at)}">${escapeHTML(formatDate(entry.at))}</time>
+        </div>
+        <div class="log-summary">
+          <span>${entry.focus} min focus</span>
+          <span class="log-dot"></span>
+          <span>${entry.rested ? `${entry.break} min ebb complete` : `${entry.break} min ebb awaiting`}</span>
+          ${index === 0 ? '<span class="latest">Latest</span>' : ''}
+        </div>
+        <textarea class="reflection" data-reflection="${entry.id}" maxlength="180" rows="1" aria-label="Reflection for cycle ${entry.cycle}" placeholder="Leave a reflection at the shoreline…">${escapeHTML(entry.reflection)}</textarea>
+      </li>
+    `).join('');
+    resizeReflections();
+  }
+
+  function resetClearButton() {
+    clearArmed = false;
+    clearTimeout(clearTimer);
+    clearLog.textContent = 'Clear shoreline';
+  }
+
+  function renderSettings() {
+    focusRange.value = prefs.focus;
+    breakRange.value = prefs.break;
+    $('focusOutput').textContent = `${prefs.focus} minutes`;
+    $('breakOutput').textContent = `${prefs.break} ${prefs.break === 1 ? 'minute' : 'minutes'}`;
+    soundPreference.checked = prefs.sound;
+    autoPreference.checked = prefs.autoStart;
+    calmPreference.checked = prefs.calm;
+    document.querySelectorAll('[data-focus]').forEach((button) => {
+      button.classList.toggle('active', Number(button.dataset.focus) === prefs.focus);
+    });
+  }
+
+  function applyDuration(mode) {
+    if (state.mode === mode && state.status === 'idle') {
+      state.total = prefs[mode] * 60;
+      state.remaining = state.total;
+      state.lastShown = -1;
+    }
+    renderTimer(true);
+  }
+
+  function setFocusDuration(value) {
+    prefs.focus = clamp(Math.round(value / 5) * 5, 5, 90);
+    savePrefs();
+    renderSettings();
+    applyDuration('focus');
+  }
+
+  function openDrawer() {
+    lastFocused = document.activeElement;
+    renderSettings();
+    drawer.inert = false;
+    drawer.setAttribute('aria-hidden', 'false');
+    drawer.classList.add('open');
+    drawerScrim.classList.add('open');
+    document.body.classList.add('drawer-open');
+    setTimeout(() => $('closeSettings').focus(), 80);
+  }
+
+  function closeDrawer() {
+    drawer.classList.remove('open');
+    drawerScrim.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    drawer.inert = true;
+    document.body.classList.remove('drawer-open');
+    if (lastFocused) lastFocused.focus();
+  }
+
+  toggleButton.addEventListener('click', toggleTimer);
+  resetButton.addEventListener('click', () => resetCurrent(true));
+  $('openSettings').addEventListener('click', openDrawer);
+  $('closeSettings').addEventListener('click', closeDrawer);
+  drawerScrim.addEventListener('click', closeDrawer);
+
+  soundButton.addEventListener('click', () => {
+    prefs.sound = !prefs.sound;
+    savePrefs();
+    renderSettings();
+    renderControls();
+    if (prefs.sound) playCue('enable');
+    showToast(prefs.sound ? 'Gentle audio cues are on.' : 'Audio cues are off. The tide stays visual.');
+  });
+
+  focusRange.addEventListener('input', () => setFocusDuration(Number(focusRange.value)));
+  document.querySelectorAll('[data-focus]').forEach((button) => {
+    button.addEventListener('click', () => setFocusDuration(Number(button.dataset.focus)));
+  });
+
+  breakRange.addEventListener('input', () => {
+    prefs.break = clamp(Number(breakRange.value), 1, 20);
+    savePrefs();
+    renderSettings();
+    applyDuration('break');
+  });
+
+  soundPreference.addEventListener('change', () => {
+    prefs.sound = soundPreference.checked;
+    savePrefs();
+    renderControls();
+    if (prefs.sound) playCue('enable');
+  });
+
+  autoPreference.addEventListener('change', () => {
+    prefs.autoStart = autoPreference.checked;
+    savePrefs();
+    if (!prefs.autoStart) clearTimeout(autoStartTimer);
+  });
+
+  calmPreference.addEventListener('change', () => {
+    prefs.calm = calmPreference.checked;
+    savePrefs();
+  });
+
+  $('settingsForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    savePrefs();
+    closeDrawer();
+    showToast('Preferences saved on this device.');
+  });
+
+  logList.addEventListener('input', (event) => {
+    const field = event.target.closest('[data-reflection]');
+    if (!field) return;
+    const entry = logs.find((item) => item.id === Number(field.dataset.reflection));
+    if (!entry) return;
+    entry.reflection = field.value.slice(0, 180);
+    field.style.height = 'auto';
+    field.style.height = `${Math.min(90, Math.max(37, field.scrollHeight))}px`;
+    clearTimeout(reflectionTimer);
+    reflectionTimer = setTimeout(saveLogs, 350);
+  });
+
+  logList.addEventListener('focusout', (event) => {
+    if (event.target.closest('[data-reflection]')) {
+      clearTimeout(reflectionTimer);
+      saveLogs();
+    }
+  });
+
+  clearLog.addEventListener('click', () => {
+    if (!clearArmed) {
+      clearArmed = true;
+      clearLog.textContent = 'Confirm clear';
+      showToast('Clear every cycle, reflection, and shell? Select again to confirm.');
+      clearTimer = setTimeout(resetClearButton, 4500);
+      return;
+    }
+    logs = [];
+    shells = [];
+    state.activeLogId = null;
+    saveLogs();
+    saveShells();
+    renderLog();
+    renderTimer(true);
+    resetClearButton();
+    showToast('The shoreline is clear.');
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (drawer.classList.contains('open')) {
+      if (event.key === 'Escape') closeDrawer();
+      if (event.key === 'Tab') {
+        const focusable = [...drawer.querySelectorAll('button:not([disabled]), input, textarea')].filter((element) => element.offsetParent !== null);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+    if (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable) return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      toggleTimer();
+    } else if (event.key.toLowerCase() === 'r') {
+      resetCurrent(true);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderTimer(true);
+  });
+
+  const canvas = $('tideCanvas');
+  const context = canvas.getContext('2d');
+  let width = 0;
+  let height = 0;
+  let waterLevel = .43;
+  let simulationTime = 0;
+  let previousFrame = performance.now();
+  let lastConditionsUpdate = 0;
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  if ('ResizeObserver' in window) new ResizeObserver(resizeCanvas).observe(canvas);
+  else window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function waveY(x, base, amplitude, length, time, speed, phase) {
+    return base
+      + Math.sin(x / length * Math.PI * 2 + time * speed + phase) * amplitude
+      + Math.sin(x / (length * .47) * Math.PI * 2 - time * speed * .62 + phase) * amplitude * .24;
+  }
+
+  function traceWave(base, amplitude, length, time, speed, phase) {
+    context.beginPath();
+    context.moveTo(0, waveY(0, base, amplitude, length, time, speed, phase));
+    for (let x = 4; x <= width + 4; x += 4) {
+      context.lineTo(x, waveY(x, base, amplitude, length, time, speed, phase));
+    }
+    context.lineTo(width, height);
+    context.lineTo(0, height);
+    context.closePath();
+  }
+
+  function strokeWave(base, amplitude, length, time, speed, phase) {
+    context.beginPath();
+    context.moveTo(0, waveY(0, base, amplitude, length, time, speed, phase));
+    for (let x = 3; x <= width + 3; x += 3) {
+      context.lineTo(x, waveY(x, base, amplitude, length, time, speed, phase));
+    }
+    context.stroke();
+  }
+
+  function drawShell(shell, surface, time, now) {
+    const scale = width / 470;
+    const age = shell.born ? Date.now() - shell.born : 2000;
+    const entrance = prefs.calm ? 1 : clamp(age / 900, 0, 1);
+    const eased = 1 - Math.pow(1 - entrance, 3);
+    const x = shell.x * width;
+    const y = surface + shell.offset + Math.sin(time * .55 + shell.id) * .45;
+    context.save();
+    context.translate(x, y);
+    context.rotate(shell.rotation);
+    context.scale(shell.size * scale * eased, shell.size * scale * eased);
+    context.globalAlpha = eased;
+    context.fillStyle = 'rgba(5,20,28,.28)';
+    context.beginPath();
+    context.ellipse(1, 3, 11, 3.5, 0, 0, Math.PI * 2);
+    context.fill();
+    const shellGradient = context.createLinearGradient(-7, -12, 7, 4);
+    shellGradient.addColorStop(0, '#ead9b5');
+    shellGradient.addColorStop(.48, sand);
+    shellGradient.addColorStop(1, '#b88f62');
+    context.fillStyle = shellGradient;
+    context.strokeStyle = 'rgba(16,46,61,.58)';
+    context.lineWidth = .7;
+    context.beginPath();
+    context.moveTo(-8, 1);
+    context.bezierCurveTo(-10, -5, -7, -11, -3, -13);
+    context.bezierCurveTo(0, -15, 3, -14, 5, -12);
+    context.bezierCurveTo(10, -9, 10, -3, 8, 1);
+    context.quadraticCurveTo(0, 5, -8, 1);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = 'rgba(16,46,61,.32)';
+    context.lineWidth = .55;
+    [-6, -3, 0, 3, 6].forEach((tip) => {
+      context.beginPath();
+      context.moveTo(0, 1.5);
+      context.quadraticCurveTo(tip * .35, -6, tip, tip === 0 ? -13 : -10);
+      context.stroke();
+    });
+    context.fillStyle = 'rgba(216,231,222,.48)';
+    context.beginPath();
+    context.ellipse(-3, -8, 1.7, 3.5, -.5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawWater(now) {
+    if (!width || !height) return;
+    const time = prefs.calm ? 0 : now / 1000;
+    context.clearRect(0, 0, width, height);
+
+    const background = context.createRadialGradient(width * .3, height * .18, 2, width * .5, height * .5, width * .72);
+    background.addColorStop(0, '#285a69');
+    background.addColorStop(.48, '#173e50');
+    background.addColorStop(1, '#091f2b');
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+
+    context.save();
+    context.globalAlpha = .1;
+    context.fillStyle = foam;
+    context.beginPath();
+    context.ellipse(width * .27, height * .23, width * .16, height * .035, -.35, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    const surface = height * (1 - waterLevel);
+    const mainAmp = Math.max(2.2, width * .008);
+    const rearAmp = mainAmp * 1.12;
+
+    traceWave(surface - 4, rearAmp, width * .79, time, .32, 1.2);
+    const rearGradient = context.createLinearGradient(0, surface - 8, 0, height);
+    rearGradient.addColorStop(0, 'rgba(216,231,222,.24)');
+    rearGradient.addColorStop(.18, 'rgba(60,127,140,.5)');
+    rearGradient.addColorStop(1, 'rgba(16,46,61,.3)');
+    context.fillStyle = rearGradient;
+    context.fill();
+
+    traceWave(surface, mainAmp, width * 1.08, time, .43, 0);
+    const waterGradient = context.createLinearGradient(0, surface, 0, height);
+    waterGradient.addColorStop(0, 'rgba(93,157,163,.96)');
+    waterGradient.addColorStop(.12, 'rgba(60,127,140,.97)');
+    waterGradient.addColorStop(.48, 'rgba(37,91,111,.98)');
+    waterGradient.addColorStop(1, 'rgba(16,46,61,1)');
+    context.fillStyle = waterGradient;
+    context.fill();
+
+    context.save();
+    context.globalCompositeOperation = 'screen';
+    for (let index = 0; index < 6; index++) {
+      const y = surface + 28 + index * 23;
+      if (y > height) break;
+      context.beginPath();
+      for (let x = 0; x <= width; x += 7) {
+        const causticY = y + Math.sin(x * .026 + time * .32 + index * 1.4) * (4 + index * .3);
+        if (x === 0) context.moveTo(x, causticY);
+        else context.lineTo(x, causticY);
+      }
+      context.strokeStyle = `rgba(90,157,163,${.09 * (1 - index / 8)})`;
+      context.lineWidth = 1;
+      context.stroke();
+    }
+    context.restore();
+
+    traceWave(surface + 10, mainAmp * .86, width * .7, time, -.27, 2.1);
+    const frontGradient = context.createLinearGradient(0, surface + 8, 0, height);
+    frontGradient.addColorStop(0, 'rgba(16,46,61,.08)');
+    frontGradient.addColorStop(.4, 'rgba(16,46,61,.24)');
+    frontGradient.addColorStop(1, 'rgba(6,28,40,.44)');
+    context.fillStyle = frontGradient;
+    context.fill();
+
+    const foamGradient = context.createLinearGradient(0, 0, width, 0);
+    foamGradient.addColorStop(0, 'rgba(216,231,222,.24)');
+    foamGradient.addColorStop(.24, 'rgba(216,231,222,.82)');
+    foamGradient.addColorStop(.55, 'rgba(214,186,132,.65)');
+    foamGradient.addColorStop(.83, 'rgba(216,231,222,.72)');
+    foamGradient.addColorStop(1, 'rgba(216,231,222,.18)');
+    context.strokeStyle = foamGradient;
+    context.lineWidth = Math.max(1, width / 390);
+    strokeWave(surface, mainAmp, width * 1.08, time, .43, 0);
+
+    context.save();
+    context.globalCompositeOperation = 'screen';
+    for (let index = 0; index < 7; index++) {
+      const x = (index + .5) * width / 7 + Math.sin(time * .3 + index) * 7;
+      const y = waveY(x, surface, mainAmp, width * 1.08, time, .43, 0);
+      const alpha = .1 + .09 * (Math.sin(time * .65 + index * 1.7) + 1) / 2;
+      context.strokeStyle = `rgba(216,231,222,${alpha})`;
+      context.lineWidth = .8;
+      context.beginPath();
+      context.moveTo(x - 8, y + .5);
+      context.quadraticCurveTo(x, y - 2.1, x + 11, y);
+      context.stroke();
+    }
+    context.restore();
+
+    const mainSurface = (x) => waveY(x, surface, mainAmp, width * 1.08, time, .43, 0);
+    shells.forEach((shell) => drawShell(shell, mainSurface(shell.x * width), time, now));
+
+    const shade = context.createLinearGradient(0, surface, 0, height);
+    shade.addColorStop(0, 'rgba(216,231,222,.03)');
+    shade.addColorStop(.55, 'rgba(5,25,36,0)');
+    shade.addColorStop(1, 'rgba(3,18,27,.32)');
+    context.fillStyle = shade;
+    context.fillRect(0, surface, width, height - surface);
+  }
+
+  function modelTarget() {
+    const harmonic = Math.sin(simulationTime / 15000) * .105
+      + Math.sin(simulationTime / 6100 + 1.4) * .052
+      + Math.cos(simulationTime / 3300) * .024;
+    let base;
+    if (state.status === 'running' || state.status === 'paused') {
+      const progress = clamp(1 - currentRemaining() / state.total, 0, 1);
+      base = state.mode === 'focus' ? .34 + progress * .35 : .69 - progress * .39;
+    } else {
+      base = state.mode === 'focus' ? .43 : .67;
+    }
+    return clamp(base + harmonic, .17, .83);
+  }
+
+  function updateConditions(now) {
+    if (now - lastConditionsUpdate < 450) return;
+    lastConditionsUpdate = now;
+    const height = .6 + waterLevel * 1.7;
+    tideHeight.textContent = `+${height.toFixed(1)} m`;
+    let phase = 'Slack water';
+    let shore = 'Slack water';
+    if (state.status === 'running') {
+      phase = state.mode === 'focus' ? 'Flooding' : 'Ebbing';
+      shore = state.mode === 'focus' ? 'Flood tide' : 'Ebb tide';
+    } else if (state.status === 'paused') {
+      phase = 'Tide held';
+      shore = 'Still water';
+    } else if (state.mode === 'break') {
+      phase = 'High slack';
+      shore = 'High slack';
+    }
+    tidePhase.textContent = phase;
+    waterLabel.textContent = `${shore} · +${height.toFixed(1)} m · Fictional`;
+  }
+
+  function animate(now) {
+    const elapsed = Math.min(60, now - previousFrame);
+    previousFrame = now;
+    if (!prefs.calm) simulationTime += elapsed;
+    const target = modelTarget();
+    const smoothing = prefs.calm ? 1 : 1 - Math.exp(-elapsed / 720);
+    waterLevel += (target - waterLevel) * smoothing;
+    drawWater(now);
+    updateConditions(now);
+    requestAnimationFrame(animate);
+  }
+
+  const tickNamespace = 'http://www.w3.org/2000/svg';
+  for (let index = 0; index < 72; index++) {
+    const angle = (index * 5 - 90) * Math.PI / 180;
+    const major = index % 6 === 0;
+    const inner = major ? 241 : 246;
+    const outer = 254;
+    const tick = document.createElementNS(tickNamespace, 'line');
+    tick.setAttribute('x1', 300 + inner * Math.cos(angle));
+    tick.setAttribute('y1', 300 + inner * Math.sin(angle));
+    tick.setAttribute('x2', 300 + outer * Math.cos(angle));
+    tick.setAttribute('y2', 300 + outer * Math.sin(angle));
+    tick.setAttribute('class', major ? 'tick major' : 'tick');
+    $('ticks').appendChild(tick);
+  }
+
+  renderSettings();
+  renderLog();
+  renderTimer(true);
+  setInterval(() => {
+    if (state.status === 'running' && currentRemaining() <= 0) completePhase();
+    renderTimer();
+  }, 250);
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

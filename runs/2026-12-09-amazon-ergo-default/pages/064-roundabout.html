@@ -1,0 +1,1948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roundabout — Intersection Field Study</title>
+<style>
+  :root {
+    --asphalt: #3D4245;
+    --paint: #E8E1CE;
+    --car: #C75B4B;
+    --bus: #D4A73C;
+    --foliage: #6C8565;
+    --ink: #242829;
+    --panel: #303536;
+    --line: rgba(232, 225, 206, 0.16);
+    --muted: rgba(232, 225, 206, 0.57);
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    --sans: Arial, Helvetica, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { background: var(--ink); }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    color: var(--paint);
+    background:
+      radial-gradient(circle at 85% -10%, rgba(108, 133, 101, 0.12), transparent 34rem),
+      var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select { font: inherit; }
+  button { color: inherit; }
+  button, select, input[type="range"] { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .app {
+    width: min(1480px, 100%);
+    margin: 0 auto;
+    padding: 28px clamp(16px, 3vw, 46px) 30px;
+  }
+
+  .topbar {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: end;
+    gap: 28px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .eyebrow, .run-stamp, .panel-heading, .scene-label,
+  .canvas-legend, .transport, .ledger, .control-note,
+  .metric, .ledger-foot {
+    font-family: var(--mono);
+  }
+
+  .eyebrow {
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .eyebrow span { color: var(--bus); padding: 0 7px; }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(37px, 5vw, 64px);
+    font-weight: 700;
+    letter-spacing: -0.065em;
+    line-height: 0.95;
+  }
+
+  h1 i {
+    color: var(--car);
+    font-style: normal;
+  }
+
+  .dek {
+    max-width: 310px;
+    margin: 0 0 2px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .run-stamp {
+    min-width: 122px;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    text-align: right;
+    text-transform: uppercase;
+  }
+
+  .run-stamp span {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 8px;
+    letter-spacing: 0.16em;
+  }
+
+  .run-stamp strong { font-size: 14px; letter-spacing: 0.06em; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 282px;
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  .study, .control-panel, .ledger {
+    border: 1px solid var(--line);
+    background: rgba(48, 53, 54, 0.9);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.13);
+  }
+
+  .study { min-width: 0; }
+
+  .scenario-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .scenario-tab {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 11px;
+    min-height: 72px;
+    padding: 12px 16px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    background: transparent;
+    text-align: left;
+    transition: background 160ms ease;
+  }
+
+  .scenario-tab:last-child { border-right: 0; }
+  .scenario-tab:hover { background: rgba(232, 225, 206, 0.045); }
+
+  .scenario-tab[aria-selected="true"] {
+    background: var(--paint);
+    color: var(--ink);
+  }
+
+  .scenario-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 3px;
+    background: var(--car);
+  }
+
+  .tab-index, .tab-key {
+    font-family: var(--mono);
+    font-size: 9px;
+    opacity: 0.55;
+  }
+
+  .tab-name { font-size: 14px; font-weight: 700; }
+
+  .tab-name small {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 8px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    opacity: 0.6;
+    text-transform: uppercase;
+  }
+
+  .canvas-wrap {
+    position: relative;
+    height: clamp(430px, 57vh, 610px);
+    min-width: 0;
+    overflow: hidden;
+    background: var(--asphalt);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .scene-label {
+    position: absolute;
+    top: 17px;
+    left: 18px;
+    pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  .scene-label span {
+    display: block;
+    margin-bottom: 5px;
+    color: rgba(232, 225, 206, 0.68);
+    font-size: 8px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .scene-label strong {
+    font-family: var(--sans);
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+
+  .compass {
+    position: absolute;
+    top: 17px;
+    right: 17px;
+    display: grid;
+    justify-items: center;
+    color: var(--paint);
+    font-family: var(--mono);
+    font-size: 9px;
+    pointer-events: none;
+  }
+
+  .compass b {
+    display: block;
+    margin-top: 3px;
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .canvas-legend {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    left: 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: rgba(232, 225, 206, 0.72);
+    font-size: 8px;
+    letter-spacing: 0.05em;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+
+  .legend-swatch {
+    width: 15px;
+    height: 3px;
+    background: var(--car);
+    transform: rotate(-18deg);
+  }
+
+  .legend-swatch.bus { background: var(--bus); }
+
+  .legend-dot {
+    width: 6px;
+    height: 6px;
+    border: 1px solid var(--paint);
+    border-radius: 50%;
+  }
+
+  .legend-knot {
+    width: 11px;
+    height: 11px;
+    border: 1px solid var(--car);
+    border-radius: 50%;
+    box-shadow: inset 3px 0 var(--bus);
+  }
+
+  .paused-badge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    padding: 10px 15px;
+    border: 1px solid rgba(232, 225, 206, 0.5);
+    background: rgba(36, 40, 41, 0.85);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 54px;
+    padding: 9px 11px;
+    border-top: 1px solid var(--line);
+    font-size: 9px;
+    text-transform: uppercase;
+  }
+
+  .transport button, .speed button {
+    min-height: 34px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    background: transparent;
+    font-family: var(--mono);
+    font-size: 9px;
+    text-transform: uppercase;
+  }
+
+  .transport button:hover, .speed button:hover { border-color: rgba(232, 225, 206, 0.5); }
+
+  .transport .primary {
+    border-color: var(--paint);
+    background: var(--paint);
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .speed { display: flex; margin-left: auto; }
+  .speed button { min-width: 33px; padding: 0 7px; border-right: 0; }
+  .speed button:last-child { border-right: 1px solid var(--line); }
+  .speed button.active { background: var(--foliage); border-color: var(--foliage); color: var(--paint); }
+
+  .clock {
+    min-width: 69px;
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 10px;
+    text-align: right;
+  }
+
+  .control-panel {
+    align-self: start;
+    padding: 18px;
+  }
+
+  .panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 21px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .panel-heading span:last-child {
+    color: var(--foliage);
+    font-size: 7px;
+    letter-spacing: 0.12em;
+  }
+
+  .control { margin-top: 19px; }
+
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 11px;
+  }
+
+  .control-label output {
+    color: var(--bus);
+    font-family: var(--mono);
+    font-size: 10px;
+    text-align: right;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 3px;
+    background: rgba(232, 225, 206, 0.24);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5.5px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 2px solid var(--panel);
+    border-radius: 50%;
+    background: var(--paint);
+    box-shadow: 0 0 0 1px rgba(232, 225, 206, 0.45);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 3px;
+    background: rgba(232, 225, 206, 0.24);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--panel);
+    border-radius: 50%;
+    background: var(--paint);
+  }
+
+  .range-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    color: rgba(232, 225, 206, 0.38);
+    font-family: var(--mono);
+    font-size: 7px;
+    text-transform: uppercase;
+  }
+
+  select {
+    width: 100%;
+    min-height: 37px;
+    padding: 0 30px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    outline: none;
+    background: var(--asphalt);
+    color: var(--paint);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  select:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--bus);
+    outline-offset: 2px;
+  }
+
+  .control-note {
+    margin: 22px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 8px;
+    line-height: 1.7;
+    text-transform: uppercase;
+  }
+
+  .control-note b { color: var(--paint); font-weight: 400; }
+
+  .ledger { margin-top: 14px; }
+
+  .ledger-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 17px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ledger-title { display: flex; align-items: center; gap: 11px; }
+  .ledger-title span { color: var(--car); font-size: 9px; }
+
+  .ledger-title h2 {
+    margin: 0;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+
+  .ledger-header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 8px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .ledger-head, .ledger-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.45fr) repeat(3, minmax(95px, 1fr));
+    align-items: center;
+  }
+
+  .ledger-head {
+    padding: 9px 17px;
+    color: rgba(232, 225, 206, 0.43);
+    font-size: 7px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  .ledger-head span:not(:first-child) { text-align: right; }
+
+  .ledger-row {
+    width: 100%;
+    min-height: 67px;
+    padding: 10px 17px;
+    border: 0;
+    border-top: 1px solid rgba(232, 225, 206, 0.08);
+    background: transparent;
+    text-align: left;
+  }
+
+  .ledger-row:hover, .ledger-row.active { background: rgba(232, 225, 206, 0.045); }
+  .ledger-row.active { box-shadow: inset 3px 0 var(--car); }
+
+  .ledger-name {
+    display: grid;
+    grid-template-columns: 9px 1fr;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .ledger-name i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--foliage);
+  }
+
+  .ledger-row[data-scenario="signals"] .ledger-name i { background: var(--bus); }
+  .ledger-row[data-scenario="shared"] .ledger-name i { background: var(--car); }
+
+  .ledger-name small {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 7px;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .metric { position: relative; padding-right: 10px; text-align: right; }
+
+  .metric b {
+    display: inline;
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: -0.04em;
+  }
+
+  .metric small {
+    margin-left: 4px;
+    color: var(--muted);
+    font-size: 7px;
+  }
+
+  .bar {
+    display: block;
+    width: 70%;
+    height: 2px;
+    margin: 6px 0 0 auto;
+    overflow: hidden;
+    background: rgba(232, 225, 206, 0.1);
+  }
+
+  .bar i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--paint);
+    transition: width 250ms ease;
+  }
+
+  .metric.risk .bar i { background: var(--car); }
+
+  .ledger-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 10px 17px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 7px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .ledger-foot span:first-child::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--car);
+    vertical-align: 1px;
+  }
+
+  @media (max-width: 1050px) {
+    .workspace { grid-template-columns: 1fr; }
+    .control-panel { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 24px; }
+    .panel-heading, .control-note { grid-column: 1 / -1; }
+    .control { margin-top: 14px; }
+  }
+
+  @media (max-width: 720px) {
+    .app { padding-top: 20px; }
+    .topbar { grid-template-columns: 1fr auto; gap: 14px; }
+    .dek { display: none; }
+    .scenario-tab { grid-template-columns: auto 1fr; gap: 8px; padding: 10px; }
+    .tab-key { display: none; }
+    .tab-name { font-size: 12px; }
+    .tab-name small { font-size: 7px; }
+    .canvas-wrap { height: 410px; }
+    .transport { flex-wrap: wrap; }
+    .speed { margin-left: 0; }
+    .clock { margin-left: auto; }
+    .ledger-head, .ledger-row { grid-template-columns: minmax(92px, 1.25fr) repeat(3, minmax(56px, 1fr)); }
+    .ledger-head, .ledger-row { padding-right: 10px; padding-left: 10px; }
+    .metric b { font-size: 14px; }
+    .metric small { display: none; }
+  }
+
+  @media (max-width: 430px) {
+    .app { padding-right: 10px; padding-left: 10px; }
+    .run-stamp { display: none; }
+    .topbar { grid-template-columns: 1fr; }
+    h1 { font-size: 40px; }
+    .scenario-tab { min-height: 65px; padding: 9px 8px; }
+    .tab-index { display: none; }
+    .scenario-tab { grid-template-columns: 1fr; }
+    .tab-name small { letter-spacing: 0; }
+    .canvas-wrap { height: 385px; }
+    .canvas-legend { gap: 10px; font-size: 7px; }
+    .canvas-legend .legend-item:last-child { display: none; }
+    .transport { gap: 5px; padding: 8px; }
+    .transport button { padding: 0 8px; font-size: 8px; }
+    .clock { width: 100%; margin: 2px 0 0; text-align: left; }
+    .control-panel { grid-template-columns: 1fr; padding: 15px; }
+    .panel-heading, .control-note { grid-column: 1; }
+    .ledger-header { align-items: flex-start; }
+    .ledger-header p { max-width: 95px; text-align: right; line-height: 1.5; }
+    .ledger-head { font-size: 6px; letter-spacing: 0.04em; }
+    .ledger-head, .ledger-row { grid-template-columns: minmax(82px, 1.2fr) repeat(3, minmax(52px, 1fr)); }
+    .ledger-row { min-height: 62px; }
+    .ledger-name { gap: 6px; font-size: 10px; }
+    .ledger-name small { font-size: 6px; }
+    .metric { padding-right: 3px; }
+    .metric b { font-size: 13px; }
+    .bar { width: 85%; }
+    .ledger-foot { align-items: flex-start; font-size: 6px; line-height: 1.5; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">100 HTML Files <span>/</span> Piece 064</div>
+      <h1>Roundabout<i>.</i></h1>
+    </div>
+    <p class="dek">Three ways through the same city.<br>One seed. No favorites.</p>
+    <div class="run-stamp">
+      <span>Field seed</span>
+      <strong id="seedLabel">#64A2F9</strong>
+    </div>
+  </header>
+
+  <main>
+    <div class="workspace">
+      <section class="study" aria-label="Intersection simulation">
+        <div class="scenario-tabs" role="tablist" aria-label="Scenario layers">
+          <button class="scenario-tab" role="tab" data-scenario="roundabout" aria-selected="true">
+            <span class="tab-index">01</span>
+            <span class="tab-name">Roundabout<small>Yield on entry</small></span>
+            <span class="tab-key">[1]</span>
+          </button>
+          <button class="scenario-tab" role="tab" data-scenario="signals" aria-selected="false">
+            <span class="tab-index">02</span>
+            <span class="tab-name">Signals<small>Timed right-of-way</small></span>
+            <span class="tab-key">[2]</span>
+          </button>
+          <button class="scenario-tab" role="tab" data-scenario="shared" aria-selected="false">
+            <span class="tab-index">03</span>
+            <span class="tab-name">Shared<small>Unmarked negotiation</small></span>
+            <span class="tab-key">[3]</span>
+          </button>
+        </div>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="scene" role="img" aria-label="Animated top-down intersection with cars, buses, pedestrians, and fading colored path threads">Your browser needs Canvas to run this intersection study.</canvas>
+          <div class="scene-label">
+            <span id="sceneMode">Yield on entry · live layer</span>
+            <strong id="sceneTitle">Roundabout</strong>
+          </div>
+          <div class="compass">N<b>↑</b></div>
+          <div class="canvas-legend">
+            <span class="legend-item"><i class="legend-swatch"></i>Car thread</span>
+            <span class="legend-item"><i class="legend-swatch bus"></i>Bus thread</span>
+            <span class="legend-item"><i class="legend-dot"></i>Pedestrian</span>
+            <span class="legend-item"><i class="legend-knot"></i>Conflict knot</span>
+          </div>
+          <div class="paused-badge" id="pausedBadge" hidden>AGENTS PAUSED</div>
+        </div>
+
+        <div class="transport">
+          <button class="primary" id="playToggle">Pause agents</button>
+          <button id="replaySeed">Replay seed</button>
+          <button id="newSeed">New seed</button>
+          <div class="speed" aria-label="Simulation speed">
+            <button class="active" data-speed="1" aria-pressed="true">1×</button>
+            <button data-speed="2" aria-pressed="false">2×</button>
+            <button data-speed="4" aria-pressed="false">4×</button>
+          </div>
+          <span class="clock" id="runClock">T+ 00:00</span>
+        </div>
+      </section>
+
+      <aside class="control-panel" aria-label="Simulation controls">
+        <div class="panel-heading">
+          <span>Run controls</span>
+          <span>Locked inputs</span>
+        </div>
+
+        <div class="control">
+          <label class="control-label" for="demand">
+            <span>Vehicle demand</span>
+            <output id="demandOut">38 veh/min</output>
+          </label>
+          <input id="demand" type="range" min="10" max="80" value="38" step="1">
+          <div class="range-ends"><span>Quiet</span><span>Rush hour</span></div>
+        </div>
+
+        <div class="control">
+          <label class="control-label" for="pedRate">
+            <span>Pedestrian flow</span>
+            <output id="pedRateOut">14 ped/min</output>
+          </label>
+          <input id="pedRate" type="range" min="4" max="30" value="14" step="1">
+          <div class="range-ends"><span>Sparse</span><span>Busy curb</span></div>
+        </div>
+
+        <div class="control">
+          <label class="control-label" for="vehicleMix">
+            <span>Vehicle mix</span>
+            <output id="vehicleMixOut">18% bus</output>
+          </label>
+          <input id="vehicleMix" type="range" min="0" max="40" value="18" step="1">
+          <div class="range-ends"><span>Cars</span><span>Buses</span></div>
+        </div>
+
+        <div class="control">
+          <label class="control-label" for="behavior"><span>Pedestrian behavior</span></label>
+          <select id="behavior">
+            <option value="cautious">Cautious · wait for a gap</option>
+            <option value="mixed" selected>Mixed · read the street</option>
+            <option value="assertive">Assertive · take the gap</option>
+          </select>
+        </div>
+
+        <div class="control">
+          <label class="control-label" for="rules"><span>Right-of-way rules</span></label>
+          <select id="rules">
+            <option value="balanced" selected>Balanced · shared caution</option>
+            <option value="people">People first · vehicles yield</option>
+            <option value="traffic">Traffic first · fewer yields</option>
+          </select>
+        </div>
+
+        <p class="control-note"><b>One city, three runs.</b><br>Every edit restarts all layers with the same seed, arrivals, routes, and pedestrian temperaments.</p>
+      </aside>
+    </div>
+
+    <section class="ledger" aria-labelledby="ledgerTitle">
+      <header class="ledger-header">
+        <div class="ledger-title"><span>02</span><h2 id="ledgerTitle">Flow ledger</h2></div>
+        <p>Live comparison · identical demand</p>
+      </header>
+      <div class="ledger-head">
+        <span>Scenario layer</span>
+        <span>Mean delay</span>
+        <span>Throughput</span>
+        <span>Near misses</span>
+      </div>
+      <div id="ledgerRows">
+        <button class="ledger-row active" data-scenario="roundabout">
+          <span class="ledger-name"><i></i><span>Roundabout<small>Continuous circulation</small></span></span>
+          <span class="metric"><b id="delay-roundabout">—</b><small>sec</small><span class="bar"><i id="delayBar-roundabout"></i></span></span>
+          <span class="metric"><b id="flow-roundabout">0</b><small>veh/hr</small><span class="bar"><i id="flowBar-roundabout"></i></span></span>
+          <span class="metric risk"><b id="risk-roundabout">00</b><small>events</small><span class="bar"><i id="riskBar-roundabout"></i></span></span>
+        </button>
+        <button class="ledger-row" data-scenario="signals">
+          <span class="ledger-name"><i></i><span>Signals<small>36-second cycle</small></span></span>
+          <span class="metric"><b id="delay-signals">—</b><small>sec</small><span class="bar"><i id="delayBar-signals"></i></span></span>
+          <span class="metric"><b id="flow-signals">0</b><small>veh/hr</small><span class="bar"><i id="flowBar-signals"></i></span></span>
+          <span class="metric risk"><b id="risk-signals">00</b><small>events</small><span class="bar"><i id="riskBar-signals"></i></span></span>
+        </button>
+        <button class="ledger-row" data-scenario="shared">
+          <span class="ledger-name"><i></i><span>Shared<small>Eye-contact protocol</small></span></span>
+          <span class="metric"><b id="delay-shared">—</b><small>sec</small><span class="bar"><i id="delayBar-shared"></i></span></span>
+          <span class="metric"><b id="flow-shared">0</b><small>veh/hr</small><span class="bar"><i id="flowBar-shared"></i></span></span>
+          <span class="metric risk"><b id="risk-shared">00</b><small>events</small><span class="bar"><i id="riskBar-shared"></i></span></span>
+        </button>
+      </div>
+      <footer class="ledger-foot">
+        <span>Near miss = close path conflict, not a collision</span>
+        <span id="activeAgents">0 active agents across 3 runs</span>
+      </footer>
+    </section>
+  </main>
+</div>
+<noscript>This simulation needs JavaScript enabled.</noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const C = {
+    asphalt: '#3D4245',
+    paint: '#E8E1CE',
+    car: '#C75B4B',
+    bus: '#D4A73C',
+    foliage: '#6C8565'
+  };
+  const TAU = Math.PI * 2;
+  const DURATION = 1800;
+  const STEP = 1 / 30;
+  const keys = ['roundabout', 'signals', 'shared'];
+  const info = {
+    roundabout: { title: 'Roundabout', mode: 'Yield on entry · live layer' },
+    signals: { title: 'Signals', mode: 'Timed right-of-way · live layer' },
+    shared: { title: 'Shared', mode: 'Unmarked negotiation · live layer' }
+  };
+  const destination = {
+    N: { straight: 'S', left: 'E', right: 'W' },
+    S: { straight: 'N', left: 'W', right: 'E' },
+    E: { straight: 'W', left: 'S', right: 'N' },
+    W: { straight: 'E', left: 'N', right: 'S' }
+  };
+
+  const $ = s => document.querySelector(s);
+  const canvas = $('#scene');
+  const ctx = canvas.getContext('2d');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  let W = 900, H = 560, cx = 450, cy = 280, roadW = 190, U = 1;
+  let active = 'roundabout';
+  let seed = 0x64A2F9;
+  let config = { demand: 38, pedRate: 14, busShare: 18, behavior: 'mixed', rule: 'balanced' };
+  let events = [];
+  let sims = {};
+  let running = true;
+  let speed = 1;
+  let last = performance.now();
+  let accumulator = 0;
+  let uiClock = 0;
+  let resetTimer = 0;
+  let pathCache = new Map();
+  let pedPathCache = new Map();
+  let texture = [];
+
+  function mulberry32(a) {
+    return function() {
+      a |= 0;
+      a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildEvents(runSeed, cfg) {
+    const rng = mulberry32(runSeed);
+    const list = [];
+    let t = 0.4;
+    let id = 0;
+    const vehicleRate = cfg.demand / 60;
+    while (t < DURATION) {
+      const r = rng();
+      const route = r < 0.54 ? 'straight' : r < 0.78 ? 'left' : 'right';
+      const origins = ['N', 'S', 'E', 'W'];
+      list.push({
+        kind: 'vehicle',
+        id: 'v' + id++,
+        time: t,
+        origin: origins[Math.floor(rng() * 4)],
+        route,
+        type: rng() < cfg.busShare / 100 ? 'bus' : 'car',
+        speedFactor: 0.88 + rng() * 0.24,
+        bold: rng()
+      });
+      t += -Math.log(1 - rng()) / vehicleRate;
+    }
+    t = 0.8;
+    id = 0;
+    const pedRate = cfg.pedRate / 60;
+    const crossings = ['N', 'S', 'E', 'W'];
+    while (t < DURATION) {
+      list.push({
+        kind: 'ped',
+        id: 'p' + id++,
+        time: t,
+        cross: crossings[Math.floor(rng() * 4)],
+        dir: rng() < 0.5 ? 0 : 1,
+        speedFactor: 0.85 + rng() * 0.3,
+        bold: rng()
+      });
+      t += -Math.log(1 - rng()) / pedRate;
+    }
+    return list.sort((a, b) => a.time - b.time);
+  }
+
+  function dirInfo(o) {
+    const lane = roadW * 0.22;
+    if (o === 'N') return { d: { x: 0, y: 1 }, start: { x: cx - lane, y: -36 }, out: { x: cx + lane, y: -36 }, angle: -Math.PI / 2 };
+    if (o === 'S') return { d: { x: 0, y: -1 }, start: { x: cx + lane, y: H + 36 }, out: { x: cx - lane, y: H + 36 }, angle: Math.PI / 2 };
+    if (o === 'E') return { d: { x: -1, y: 0 }, start: { x: W + 36, y: cy - lane }, out: { x: W + 36, y: cy + lane }, angle: 0 };
+    return { d: { x: 1, y: 0 }, start: { x: -36, y: cy + lane }, out: { x: -36, y: cy - lane }, angle: Math.PI };
+  }
+
+  function rightOf(d) { return { x: -d.y, y: d.x }; }
+  function add(a, b) { return { x: a.x + b.x, y: a.y + b.y }; }
+  function mul(a, n) { return { x: a.x * n, y: a.y * n }; }
+
+  function builder(p) { return { pts: [{ x: p.x, y: p.y }], marks: {} }; }
+
+  function pushPoint(b, p) {
+    const q = b.pts[b.pts.length - 1];
+    if (Math.hypot(p.x - q.x, p.y - q.y) > 0.05) b.pts.push({ x: p.x, y: p.y });
+  }
+
+  function lineTo(b, p, steps = 8, mark) {
+    const a = b.pts[b.pts.length - 1];
+    for (let i = 1; i <= steps; i++) {
+      pushPoint(b, { x: lerp(a.x, p.x, i / steps), y: lerp(a.y, p.y, i / steps) });
+    }
+    if (mark) b.marks[mark] = b.pts.length - 1;
+  }
+
+  function cubicTo(b, c1, c2, p, steps = 28, mark) {
+    const a = b.pts[b.pts.length - 1];
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      pushPoint(b, {
+        x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p.x,
+        y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p.y
+      });
+    }
+    if (mark) b.marks[mark] = b.pts.length - 1;
+  }
+
+  function arcTo(b, radius, a0, a1, mark) {
+    const steps = Math.max(12, Math.ceil(Math.abs(a1 - a0) * radius / 7));
+    for (let i = 1; i <= steps; i++) {
+      const a = lerp(a0, a1, i / steps);
+      pushPoint(b, { x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius });
+    }
+    if (mark) b.marks[mark] = b.pts.length - 1;
+  }
+
+  function finishPath(b, key) {
+    const cum = [0];
+    for (let i = 1; i < b.pts.length; i++) cum[i] = cum[i - 1] + distance(b.pts[i - 1], b.pts[i]);
+    const marks = {};
+    for (const k in b.marks) marks[k] = cum[b.marks[k]];
+    return { key, pts: b.pts, cum, marks, length: cum[cum.length - 1] };
+  }
+
+  function samplePath(path, s) {
+    if (s <= 0) return path.pts[0];
+    if (s >= path.length) return path.pts[path.pts.length - 1];
+    let lo = 0, hi = path.cum.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (path.cum[mid] < s) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    const i = Math.max(0, lo - 1);
+    const j = Math.min(path.pts.length - 1, lo);
+    const span = path.cum[j] - path.cum[i] || 1;
+    const t = (s - path.cum[i]) / span;
+    return {
+      x: lerp(path.pts[i].x, path.pts[j].x, t),
+      y: lerp(path.pts[i].y, path.pts[j].y, t)
+    };
+  }
+
+  function tangentPath(path, s) {
+    const a = samplePath(path, Math.max(0, s - 1.5));
+    const b = samplePath(path, Math.min(path.length, s + 1.5));
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  }
+
+  function pathFor(scenario, origin, route) {
+    const key = scenario + '|' + origin + '|' + route;
+    if (pathCache.has(key)) return pathCache.get(key);
+    const o = dirInfo(origin);
+    const dest = destination[origin][route];
+    const d = dirInfo(dest);
+    const lane = roadW * 0.22;
+    const r0 = rightOf(o.d);
+    const r1 = rightOf(d.d);
+    const p1 = add(add({ x: cx, y: cy }, mul(o.d, -roadW * 0.95)), mul(r0, lane));
+    const p2 = add(add({ x: cx, y: cy }, mul(d.d, roadW * 0.95)), mul(r1, lane));
+    const b = builder(o.start);
+    lineTo(b, p1, 10, 'gate');
+
+    if (scenario === 'roundabout') {
+      const ring = roadW * 0.44;
+      const a0 = o.angle;
+      let a1 = d.angle;
+      while (a1 >= a0) a1 -= TAU;
+      const entry = { x: cx + Math.cos(a0) * ring, y: cy + Math.sin(a0) * ring };
+      const exit = { x: cx + Math.cos(a1) * ring, y: cy + Math.sin(a1) * ring };
+      const tangent0 = { x: Math.sin(a0) * ring, y: -Math.cos(a0) * ring };
+      const tangent1 = { x: Math.sin(a1) * ring, y: -Math.cos(a1) * ring };
+      cubicTo(b, add(p1, mul(o.d, roadW * 0.28)), add(entry, mul(tangent0, -0.32)), entry, 14);
+      arcTo(b, ring, a0, a1);
+      cubicTo(b, add(exit, mul(tangent1, 0.32)), add(p2, mul(d.d, -roadW * 0.42)), p2, 22, 'exit');
+    } else {
+      cubicTo(
+        b,
+        add(p1, mul(o.d, roadW * 0.55)),
+        add(p2, mul(d.d, -roadW * 0.55)),
+        p2,
+        32,
+        'exit'
+      );
+    }
+
+    lineTo(b, d.out, 10);
+    const path = finishPath(b, key);
+    pathCache.set(key, path);
+    return path;
+  }
+
+  function pedPathFor(cross, dir) {
+    const key = cross + '|' + dir;
+    if (pedPathCache.has(key)) return pedPathCache.get(key);
+    let a, b;
+    if (cross === 'N' || cross === 'S') {
+      const y = cy + (cross === 'N' ? -1 : 1) * roadW * 0.79;
+      a = { x: cx - roadW * 0.74, y };
+      b = { x: cx + roadW * 0.74, y };
+    } else {
+      const x = cx + (cross === 'W' ? -1 : 1) * roadW * 0.79;
+      a = { x, y: cy - roadW * 0.74 };
+      b = { x, y: cy + roadW * 0.74 };
+    }
+    if (dir) [a, b] = [b, a];
+    const build = builder(a);
+    lineTo(build, b, 18);
+    const path = finishPath(build, 'ped|' + key);
+    pedPathCache.set(key, path);
+    return path;
+  }
+
+  function axisOf(origin) { return origin === 'N' || origin === 'S' ? 'NS' : 'EW'; }
+
+  function signalState(time) {
+    const t = time % 36;
+    if (t < 14) return { ns: 'green', ew: 'red' };
+    if (t < 16) return { ns: 'yellow', ew: 'red' };
+    if (t < 18) return { ns: 'red', ew: 'red' };
+    if (t < 32) return { ns: 'red', ew: 'green' };
+    if (t < 34) return { ns: 'red', ew: 'yellow' };
+    return { ns: 'red', ew: 'red' };
+  }
+
+  function angleDelta(a, b) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
+
+  class Simulation {
+    constructor(key) {
+      this.key = key;
+      this.reset();
+    }
+
+    reset() {
+      this.time = 0;
+      this.vehicles = [];
+      this.peds = [];
+      this.ghosts = [];
+      this.knots = [];
+      this.conflicts = new Set();
+      this.eventIndex = 0;
+      this.completed = 0;
+      this.pedCompleted = 0;
+      this.delaySum = 0;
+      this.near = 0;
+      this.finished = false;
+    }
+
+    spawnVehicle(e) {
+      if (this.vehicles.length > 240) return;
+      const path = pathFor(this.key, e.origin, e.route);
+      const pos = samplePath(path, 0);
+      this.vehicles.push({
+        id: e.id,
+        origin: e.origin,
+        route: e.route,
+        type: e.type,
+        path,
+        s: 0,
+        x: pos.x,
+        y: pos.y,
+        speed: 0,
+        desired: 0,
+        baseSpeed: (e.type === 'bus' ? 72 : 92) * e.speedFactor * U,
+        age: 0,
+        trail: [],
+        trailClock: 0,
+        blocked: false
+      });
+    }
+
+    spawnPed(e) {
+      const path = pedPathFor(e.cross, e.dir);
+      const pos = samplePath(path, 0);
+      this.peds.push({
+        id: e.id,
+        cross: e.cross,
+        path,
+        s: 0,
+        x: pos.x,
+        y: pos.y,
+        speed: 25 * e.speedFactor * U,
+        bold: e.bold,
+        start: this.time,
+        crossing: false,
+        done: false
+      });
+    }
+
+    insideVehicles() {
+      return this.vehicles.filter(v => v.s > v.path.marks.gate + 2 && v.s < v.path.marks.exit - 2);
+    }
+
+    canEnter(v) {
+      const inside = this.insideVehicles();
+      if (this.key === 'signals') {
+        const state = signalState(this.time);
+        return axisOf(v.origin) === 'NS' ? state.ns === 'green' : state.ew === 'green';
+      }
+      if (this.key === 'roundabout') {
+        if (inside.length >= 10) return false;
+        const entryAngle = dirInfo(v.origin).angle;
+        for (const o of inside) {
+          if (o.origin === v.origin) continue;
+          const a = Math.atan2(o.y - cy, o.x - cx);
+          if (Math.abs(angleDelta(a, entryAngle)) < 0.88 && o.s < o.path.marks.exit - 16) return false;
+        }
+        return true;
+      }
+      if (inside.length >= 3) return false;
+      const axis = axisOf(v.origin);
+      return inside.every(o => axisOf(o.origin) === axis);
+    }
+
+    gapFor(p) {
+      let best = 999;
+      for (const v of this.vehicles) {
+        best = Math.min(best, Math.hypot(v.x - p.x, v.y - p.y));
+        const q = samplePath(v.path, Math.min(v.path.length, v.s + 35 * U));
+        best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y));
+      }
+      return best;
+    }
+
+    pedShouldCross(p) {
+      const wait = this.time - p.start;
+      let bold = p.bold;
+      if (config.behavior === 'cautious') bold *= 0.35;
+      if (config.behavior === 'assertive') bold = 0.7 + bold * 0.3;
+      const gap = this.gapFor(p);
+      if (this.key === 'signals') {
+        const state = signalState(this.time);
+        const green = p.cross === 'N' || p.cross === 'S' ? state.ns === 'red' : state.ew === 'red';
+        if (green) return true;
+        if (bold > 0.72 && wait > 2 && gap > 70 * U) return true;
+        return wait > 22 && gap > 45 * U;
+      }
+      let threshold = 155 - bold * 105;
+      if (config.rule === 'people') threshold -= 25;
+      if (config.rule === 'traffic') threshold += 20;
+      const patience = config.behavior === 'cautious' ? 24 : config.behavior === 'assertive' ? 7 : 15;
+      return gap > threshold * U || wait > patience + (1 - bold) * 8;
+    }
+
+    addKnot(x, y, kind) {
+      this.knots.push({ x, y, kind, age: 0, life: 4.5, spin: this.near * 0.71 });
+      if (this.knots.length > 36) this.knots.shift();
+    }
+
+    update(dt) {
+      if (this.finished) return;
+      this.time += dt;
+
+      while (this.eventIndex < events.length && events[this.eventIndex].time <= this.time) {
+        const e = events[this.eventIndex++];
+        if (e.kind === 'vehicle') this.spawnVehicle(e);
+        else this.spawnPed(e);
+      }
+
+      for (const p of this.peds) {
+        if (!p.crossing && this.pedShouldCross(p)) p.crossing = true;
+        if (p.crossing) {
+          p.s = Math.min(p.path.length, p.s + p.speed * dt);
+          const pos = samplePath(p.path, p.s);
+          p.x = pos.x;
+          p.y = pos.y;
+          if (p.s >= p.path.length) {
+            p.done = true;
+            this.pedCompleted++;
+          }
+        }
+      }
+      this.peds = this.peds.filter(p => !p.done);
+
+      const vehicles = this.vehicles;
+      for (const v of vehicles) {
+        v.age += dt;
+        let desired = v.baseSpeed;
+        if (this.key === 'roundabout') desired *= 0.84;
+        if (this.key === 'shared') desired *= 0.9;
+
+        for (const o of vehicles) {
+          if (o === v || o.path.key !== v.path.key || o.s <= v.s) continue;
+          const gap = o.s - v.s;
+          if (gap < 115 * U) {
+            const minGap = (v.type === 'bus' ? 47 : 37) * U;
+            desired = Math.min(desired, Math.max(0, (gap - minGap) * 2.3));
+          }
+        }
+
+        const gate = v.path.marks.gate;
+        const gateDistance = gate - v.s;
+        v.blocked = false;
+        if (gateDistance > 0 && gateDistance < 145 * U && !this.canEnter(v)) {
+          v.blocked = true;
+          desired = Math.min(desired, Math.max(0, (gateDistance - 8 * U) * 1.7));
+        }
+
+        if (v.s > gate && this.key === 'roundabout') desired = Math.min(desired, 61 * U);
+        if (v.s > gate && this.key === 'shared') desired = Math.min(desired, 48 * U);
+
+        let nearestPed = 999;
+        const ahead = samplePath(v.path, Math.min(v.path.length, v.s + 30 * U));
+        for (const p of this.peds) {
+          if (!p.crossing) continue;
+          nearestPed = Math.min(
+            nearestPed,
+            Math.hypot(v.x - p.x, v.y - p.y),
+            Math.hypot(ahead.x - p.x, ahead.y - p.y)
+          );
+        }
+        if (nearestPed < 95 * U) {
+          let caution = config.rule === 'people' ? 1.35 : config.rule === 'traffic' ? 0.55 : 1;
+          if (this.key === 'shared' || config.rule === 'people' || nearestPed < 42 * U) {
+            desired = Math.min(desired, Math.max(0, (nearestPed - 18 * U) * 2.1 * caution));
+          }
+        }
+
+        v.desired = Math.max(0, desired);
+        const acceleration = (v.desired > v.speed ? 58 : 125) * U;
+        const delta = clamp(v.desired - v.speed, -acceleration * dt, acceleration * dt);
+        v.speed = Math.max(0, v.speed + delta);
+        let next = Math.min(v.path.length, v.s + v.speed * dt);
+        if (v.blocked && v.s <= gate && next > gate - 7 * U) {
+          next = Math.max(v.s, gate - 7 * U);
+          v.speed = 0;
+        }
+        v.s = next;
+        const pos = samplePath(v.path, v.s);
+        v.x = pos.x;
+        v.y = pos.y;
+
+        for (const point of v.trail) point.age += dt;
+        v.trailClock += dt;
+        if (v.trailClock >= 0.1) {
+          v.trail.push({ x: v.x, y: v.y, age: 0 });
+          if (v.trail.length > 48) v.trail.shift();
+          v.trailClock = 0;
+        }
+      }
+
+      const survivors = [];
+      for (const v of vehicles) {
+        if (v.s >= v.path.length) {
+          this.completed++;
+          this.delaySum += Math.max(0, v.age - v.path.length / v.baseSpeed);
+          if (v.trail.length > 1) this.ghosts.push({ points: v.trail, type: v.type, age: 0 });
+        } else {
+          survivors.push(v);
+        }
+      }
+      this.vehicles = survivors;
+
+      for (let i = 0; i < this.vehicles.length; i++) {
+        const a = this.vehicles[i];
+        for (let j = i + 1; j < this.vehicles.length; j++) {
+          const b = this.vehicles[j];
+          if (a.path.key === b.path.key) continue;
+          if (a.s < a.path.marks.gate - 4 || b.s < b.path.marks.gate - 4) continue;
+          if (a.s > a.path.marks.exit + 4 || b.s > b.path.marks.exit + 4) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          const threshold = (a.type === 'bus' ? 24 : 18) + (b.type === 'bus' ? 24 : 18);
+          if (d < threshold) {
+            const key = a.id + '|' + b.id;
+            if (!this.conflicts.has(key)) {
+              this.conflicts.add(key);
+              this.near++;
+              this.addKnot((a.x + b.x) / 2, (a.y + b.y) / 2, 'vehicle');
+              a.speed *= 0.94;
+              b.speed *= 0.94;
+            }
+          }
+        }
+      }
+
+      for (const v of this.vehicles) {
+        for (const p of this.peds) {
+          if (!p.crossing) continue;
+          const d = Math.hypot(v.x - p.x, v.y - p.y);
+          const threshold = (v.type === 'bus' ? 25 : 18) + 11 * U;
+          if (d < threshold && v.speed > 12 * U) {
+            const key = v.id + '|' + p.id;
+            if (!this.conflicts.has(key)) {
+              this.conflicts.add(key);
+              this.near++;
+              this.addKnot((v.x + p.x) / 2, (v.y + p.y) / 2, 'ped');
+              v.speed *= 0.82;
+            }
+          }
+        }
+      }
+
+      for (const k of this.knots) k.age += dt;
+      this.knots = this.knots.filter(k => k.age < k.life);
+      for (const g of this.ghosts) g.age += dt;
+      this.ghosts = this.ghosts.filter(g => g.age < 5.5);
+
+      if (this.time > DURATION && ((!this.vehicles.length && !this.peds.length) || this.time > DURATION + 120)) {
+        this.finished = true;
+      }
+    }
+
+    metrics() {
+      return {
+        delay: this.completed ? this.delaySum / this.completed : 0,
+        flow: this.time > 0 ? this.completed / (this.time / 3600) : 0,
+        risk: this.near
+      };
+    }
+  }
+
+  function makeTexture() {
+    const rng = mulberry32(64);
+    texture = Array.from({ length: 120 }, () => ({ x: rng() * W, y: rng() * H, r: 0.35 + rng() * 0.8 }));
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    W = Math.max(300, rect.width);
+    H = Math.max(300, rect.height);
+    cx = W / 2;
+    cy = H / 2;
+    roadW = clamp(Math.min(W, H) * 0.36, 110, 210);
+    U = clamp(Math.min(W, H) / 520, 0.7, 1.25);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pathCache = new Map();
+    pedPathCache = new Map();
+    makeTexture();
+    for (const key of keys) {
+      const sim = sims[key];
+      if (!sim) continue;
+      for (const v of sim.vehicles) {
+        const fraction = v.path.length ? v.s / v.path.length : 0;
+        v.path = pathFor(key, v.origin, v.route);
+        v.s = fraction * v.path.length;
+        v.trail = [];
+      }
+      for (const p of sim.peds) {
+        const fraction = p.path.length ? p.s / p.path.length : 0;
+        p.path = pedPathFor(p.cross, p.path.key.endsWith('|1') ? 1 : 0);
+        p.s = fraction * p.path.length;
+      }
+    }
+  }
+
+  function drawTree(x, y, r) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.arc(x + 2 * U, y + 3 * U, r, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = C.foliage;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.arc(x - r * 0.65, y + r * 0.25, r * 0.65, 0, TAU);
+    ctx.arc(x + r * 0.62, y + r * 0.3, r * 0.7, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(232,225,206,0.12)';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.38, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCrosswalk(cross, alpha = 0.48) {
+    ctx.save();
+    ctx.fillStyle = `rgba(232,225,206,${alpha})`;
+    if (cross === 'N' || cross === 'S') {
+      const y = cy + (cross === 'N' ? -1 : 1) * roadW * 0.79;
+      for (let i = 0; i < 9; i++) {
+        const x = cx - roadW * 0.4 + i * roadW * 0.1;
+        ctx.fillRect(x, y - roadW * 0.075, 5 * U, roadW * 0.15);
+      }
+    } else {
+      const x = cx + (cross === 'W' ? -1 : 1) * roadW * 0.79;
+      for (let i = 0; i < 9; i++) {
+        const y = cy - roadW * 0.4 + i * roadW * 0.1;
+        ctx.fillRect(x - roadW * 0.075, y, roadW * 0.15, 5 * U);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawStopLine(origin) {
+    const o = dirInfo(origin);
+    const lane = roadW * 0.22;
+    const r = rightOf(o.d);
+    const p = add(add({ x: cx, y: cy }, mul(o.d, -roadW * 0.95)), mul(r, lane));
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(o.d.y, o.d.x));
+    ctx.strokeStyle = 'rgba(232,225,206,0.78)';
+    ctx.lineWidth = 3 * U;
+    ctx.beginPath();
+    ctx.moveTo(0, -roadW * 0.17);
+    ctx.lineTo(0, roadW * 0.17);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSignalHead(x, y, state) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(25,28,29,0.9)';
+    ctx.fillRect(-8 * U, -17 * U, 16 * U, 34 * U);
+    const colors = [C.car, C.bus, C.foliage];
+    const active = state === 'red' ? 0 : state === 'yellow' ? 1 : 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = active === i ? 1 : 0.17;
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.arc(0, (i - 1) * 10 * U, 3.2 * U, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBase(sim) {
+    ctx.fillStyle = '#303636';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = 'rgba(232,225,206,0.045)';
+    ctx.fillRect(0, cy - roadW / 2 - 8 * U, W, roadW + 16 * U);
+    ctx.fillRect(cx - roadW / 2 - 8 * U, 0, roadW + 16 * U, H);
+
+    ctx.fillStyle = C.asphalt;
+    ctx.fillRect(0, cy - roadW / 2, W, roadW);
+    ctx.fillRect(cx - roadW / 2, 0, roadW, H);
+
+    ctx.fillStyle = 'rgba(232,225,206,0.07)';
+    for (const t of texture) {
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r, 0, TAU);
+      ctx.fill();
+    }
+
+    drawTree(W * 0.1, H * 0.14, 14 * U);
+    drawTree(W * 0.89, H * 0.15, 12 * U);
+    drawTree(W * 0.12, H * 0.86, 13 * U);
+    drawTree(W * 0.9, H * 0.85, 15 * U);
+    if (W > 600) {
+      drawTree(W * 0.25, H * 0.12, 9 * U);
+      drawTree(W * 0.76, H * 0.88, 10 * U);
+    }
+
+    ctx.strokeStyle = 'rgba(232,225,206,0.17)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(0, cy - roadW / 2);
+    ctx.lineTo(cx - roadW / 2, cy - roadW / 2);
+    ctx.moveTo(cx + roadW / 2, cy - roadW / 2);
+    ctx.lineTo(W, cy - roadW / 2);
+    ctx.moveTo(0, cy + roadW / 2);
+    ctx.lineTo(cx - roadW / 2, cy + roadW / 2);
+    ctx.moveTo(cx + roadW / 2, cy + roadW / 2);
+    ctx.lineTo(W, cy + roadW / 2);
+    ctx.moveTo(cx - roadW / 2, 0);
+    ctx.lineTo(cx - roadW / 2, cy - roadW / 2);
+    ctx.moveTo(cx - roadW / 2, cy + roadW / 2);
+    ctx.lineTo(cx - roadW / 2, H);
+    ctx.moveTo(cx + roadW / 2, 0);
+    ctx.lineTo(cx + roadW / 2, cy - roadW / 2);
+    ctx.moveTo(cx + roadW / 2, cy + roadW / 2);
+    ctx.lineTo(cx + roadW / 2, H);
+    ctx.stroke();
+
+    if (sim.key !== 'shared') {
+      ctx.strokeStyle = 'rgba(232,225,206,0.38)';
+      ctx.lineWidth = 1.2 * U;
+      ctx.setLineDash([15 * U, 17 * U]);
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(cx - roadW * 0.58, cy);
+      ctx.moveTo(cx + roadW * 0.58, cy);
+      ctx.lineTo(W, cy);
+      ctx.moveTo(cx, 0);
+      ctx.lineTo(cx, cy - roadW * 0.58);
+      ctx.moveTo(cx, cy + roadW * 0.58);
+      ctx.lineTo(cx, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (sim.key === 'roundabout') drawRoundabout();
+    if (sim.key === 'signals') drawSignals();
+    if (sim.key === 'shared') drawShared();
+  }
+
+  function drawRoundabout() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232,225,206,0.46)';
+    ctx.lineWidth = 1.2 * U;
+    ctx.setLineDash([6 * U, 10 * U]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, roadW * 0.44, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#454947';
+    ctx.beginPath();
+    ctx.arc(cx, cy, roadW * 0.31, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,225,206,0.55)';
+    ctx.lineWidth = 2 * U;
+    ctx.stroke();
+    ctx.fillStyle = C.foliage;
+    ctx.beginPath();
+    ctx.arc(cx, cy, roadW * 0.255, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(232,225,206,0.15)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, roadW * 0.16, 0, TAU);
+    ctx.fill();
+    drawTree(cx, cy, roadW * 0.095);
+    drawCrosswalk('N', 0.3);
+    drawCrosswalk('S', 0.3);
+    drawCrosswalk('E', 0.3);
+    drawCrosswalk('W', 0.3);
+    for (const o of ['N', 'S', 'E', 'W']) drawStopLine(o);
+    ctx.restore();
+  }
+
+  function drawSignals() {
+    for (const cross of ['N', 'S', 'E', 'W']) drawCrosswalk(cross, 0.5);
+    for (const o of ['N', 'S', 'E', 'W']) drawStopLine(o);
+    const state = signalState(sims[active] ? sims[active].time : 0);
+    drawSignalHead(cx - roadW * 0.69, cy - roadW * 0.69, state.ns);
+    drawSignalHead(cx + roadW * 0.69, cy + roadW * 0.69, state.ns);
+    drawSignalHead(cx + roadW * 0.69, cy - roadW * 0.69, state.ew);
+    drawSignalHead(cx - roadW * 0.69, cy + roadW * 0.69, state.ew);
+  }
+
+  function drawShared() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(232,225,206,0.025)';
+    ctx.fillRect(cx - roadW / 2, cy - roadW / 2, roadW, roadW);
+    ctx.translate(cx, cy);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = 'rgba(232,225,206,0.14)';
+    ctx.font = `${10 * U}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('YIELD · SHARE · PROCEED', 0, 0);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(232,225,206,0.4)';
+    const offset = roadW * 0.59;
+    for (const x of [cx - offset, cx + offset]) {
+      for (const y of [cy - offset, cy + offset]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2 * U, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawThread(points, type, ghostAge = 0) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const age = Math.max(a.age, b.age, ghostAge);
+      const alpha = clamp(1 - age / 5.5, 0, 1) * 0.4;
+      if (alpha <= 0) continue;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = type === 'bus' ? C.bus : C.car;
+      ctx.lineWidth = (type === 'bus' ? 2.8 : 1.8) * U;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawKnots(sim) {
+    for (const k of sim.knots) {
+      const t = k.age / k.life;
+      ctx.save();
+      ctx.translate(k.x, k.y);
+      ctx.rotate(k.spin + k.age * 0.18);
+      ctx.globalAlpha = (1 - t) * 0.85;
+      ctx.lineWidth = 1.2 * U;
+      ctx.strokeStyle = k.kind === 'ped' ? C.paint : C.car;
+      ctx.beginPath();
+      ctx.arc(0, 0, (7 + t * 10) * U, 0, TAU);
+      ctx.stroke();
+      for (let j = 0; j < 3; j++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.strokeStyle = j % 2 ? C.bus : C.car;
+        ctx.beginPath();
+        ctx.moveTo(-9 * U, 0);
+        ctx.bezierCurveTo(-5 * U, -9 * U, 5 * U, 9 * U, 9 * U, 0);
+        ctx.bezierCurveTo(5 * U, -9 * U, -5 * U, 9 * U, -9 * U, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function roundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawVehicle(v) {
+    const angle = tangentPath(v.path, v.s);
+    const bus = v.type === 'bus';
+    const length = (bus ? 38 : 26) * U;
+    const width = (bus ? 17 : 14) * U;
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    roundedRect(-length / 2 + 2 * U, -width / 2 + 3 * U, length, width, 3 * U);
+    ctx.fill();
+    ctx.fillStyle = bus ? C.bus : C.car;
+    roundedRect(-length / 2, -width / 2, length, width, 3 * U);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(36,40,41,0.68)';
+    roundedRect(-length * 0.18, -width * 0.39, length * 0.35, width * 0.78, 1.5 * U);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(232,225,206,0.65)';
+    ctx.fillRect(length * 0.29, -width * 0.32, 2 * U, width * 0.64);
+    if (bus) {
+      ctx.fillStyle = 'rgba(232,225,206,0.4)';
+      for (let i = 0; i < 3; i++) ctx.fillRect((-0.32 + i * 0.18) * length, -width * 0.4, 1.2 * U, width * 0.8);
+    }
+    if (v.speed < 4 * U && v.desired > v.speed + 2) {
+      ctx.fillStyle = C.paint;
+      ctx.fillRect(-length / 2 - U, -width * 0.33, 2 * U, 2.5 * U);
+      ctx.fillRect(-length / 2 - U, width * 0.33 - 2.5 * U, 2 * U, 2.5 * U);
+    }
+    ctx.restore();
+  }
+
+  function drawPed(p, time) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (!p.crossing) {
+      ctx.globalAlpha = 0.35 + Math.sin(time * 3 + p.bold * 6) * 0.12;
+      ctx.strokeStyle = C.paint;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8 * U, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(1.5 * U, 2.5 * U, 4 * U, 6 * U, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = C.paint;
+    ctx.lineWidth = 1.7 * U;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-2.5 * U, 5 * U);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(2.5 * U, 5 * U);
+    ctx.stroke();
+    ctx.fillStyle = C.paint;
+    ctx.beginPath();
+    ctx.arc(0, -2.5 * U, 3.1 * U, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScene() {
+    const sim = sims[active];
+    if (!sim) return;
+    ctx.setTransform(Math.min(window.devicePixelRatio || 1, 2), 0, 0, Math.min(window.devicePixelRatio || 1, 2), 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawBase(sim);
+
+    for (const g of sim.ghosts) drawThread(g.points, g.type, g.age);
+    for (const v of sim.vehicles) drawThread(v.trail, v.type);
+    drawKnots(sim);
+
+    for (const p of sim.peds) drawPed(p, sim.time);
+    for (const v of sim.vehicles) drawVehicle(v);
+
+    const gradient = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.25, cx, cy, Math.max(W, H) * 0.72);
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0.2)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function formatTime(t) {
+    const minutes = Math.floor(t / 60);
+    const seconds = Math.floor(t % 60);
+    return `T+ ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function setScenario(key) {
+    if (!info[key]) return;
+    active = key;
+    document.querySelectorAll('.scenario-tab').forEach(button => {
+      button.setAttribute('aria-selected', String(button.dataset.scenario === key));
+    });
+    document.querySelectorAll('.ledger-row').forEach(row => {
+      row.classList.toggle('active', row.dataset.scenario === key);
+    });
+    $('#sceneTitle').textContent = info[key].title;
+    $('#sceneMode').textContent = info[key].mode;
+    updateLedger();
+  }
+
+  function allFinished() {
+    return keys.every(key => sims[key] && sims[key].finished);
+  }
+
+  function updatePlayUI() {
+    const finished = allFinished();
+    $('#playToggle').textContent = finished ? 'Run again' : running ? 'Pause agents' : 'Resume agents';
+    $('#pausedBadge').hidden = running || finished;
+    $('#runClock').textContent = formatTime(sims[active] ? sims[active].time : 0);
+  }
+
+  function updateLedger() {
+    if (!sims.roundabout) return;
+    const metrics = {};
+    for (const key of keys) metrics[key] = sims[key].metrics();
+    const maxDelay = Math.max(1, ...keys.map(key => metrics[key].delay));
+    const maxFlow = Math.max(1, ...keys.map(key => metrics[key].flow));
+    const maxRisk = Math.max(1, ...keys.map(key => metrics[key].risk));
+
+    for (const key of keys) {
+      const m = metrics[key];
+      $('#delay-' + key).textContent = sims[key].completed ? m.delay.toFixed(1) : '—';
+      $('#flow-' + key).textContent = Math.round(m.flow).toLocaleString();
+      $('#risk-' + key).textContent = String(m.risk).padStart(2, '0');
+      $('#delayBar-' + key).style.width = `${clamp(m.delay / maxDelay * 100, m.delay ? 5 : 0, 100)}%`;
+      $('#flowBar-' + key).style.width = `${clamp(m.flow / maxFlow * 100, m.flow ? 5 : 0, 100)}%`;
+      $('#riskBar-' + key).style.width = `${clamp(m.risk / maxRisk * 100, m.risk ? 5 : 0, 100)}%`;
+    }
+
+    const sim = sims[active];
+    $('#runClock').textContent = formatTime(sim.time);
+    const activeAgents = keys.reduce((sum, key) => sum + sims[key].vehicles.length + sims[key].peds.length, 0);
+    $('#activeAgents').textContent = `${activeAgents} active agents across 3 runs`;
+
+    let mode = info[active].mode;
+    if (active === 'signals') {
+      const state = signalState(sim.time);
+      mode = `N/S ${state.ns} · E/W ${state.ew}`;
+    } else if (active === 'roundabout') {
+      mode = `${sim.insideVehicles().length} in the ring · yield on entry`;
+    } else {
+      mode = `${sim.insideVehicles().length} negotiating · unmarked surface`;
+    }
+    $('#sceneMode').textContent = mode;
+  }
+
+  function resetRuns(newSeed) {
+    if (newSeed) {
+      if (window.crypto && crypto.getRandomValues) {
+        const values = new Uint32Array(1);
+        crypto.getRandomValues(values);
+        seed = values[0] >>> 0;
+      } else {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+      }
+    }
+    events = buildEvents(seed, config);
+    for (const key of keys) {
+      if (!sims[key]) sims[key] = new Simulation(key);
+      else sims[key].reset();
+    }
+    running = true;
+    accumulator = 0;
+    $('#seedLabel').textContent = '#' + seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
+    updatePlayUI();
+    updateLedger();
+  }
+
+  function queueReset() {
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => resetRuns(false), 280);
+  }
+
+  function bindRange(id, output, key, suffix) {
+    const input = $('#' + id);
+    input.addEventListener('input', () => {
+      config[key] = Number(input.value);
+      $('#' + output).textContent = `${input.value}${suffix}`;
+      queueReset();
+    });
+  }
+
+  bindRange('demand', 'demandOut', 'demand', ' veh/min');
+  bindRange('pedRate', 'pedRateOut', 'pedRate', ' ped/min');
+  bindRange('vehicleMix', 'vehicleMixOut', 'busShare', '% bus');
+
+  $('#behavior').addEventListener('change', e => {
+    config.behavior = e.target.value;
+    resetRuns(false);
+  });
+
+  $('#rules').addEventListener('change', e => {
+    config.rule = e.target.value;
+    resetRuns(false);
+  });
+
+  document.querySelectorAll('[data-scenario]').forEach(button => {
+    button.addEventListener('click', () => setScenario(button.dataset.scenario));
+  });
+
+  document.querySelectorAll('[data-speed]').forEach(button => {
+    button.addEventListener('click', () => {
+      speed = Number(button.dataset.speed);
+      document.querySelectorAll('[data-speed]').forEach(other => {
+        const selected = other === button;
+        other.classList.toggle('active', selected);
+        other.setAttribute('aria-pressed', String(selected));
+      });
+    });
+  });
+
+  $('#playToggle').addEventListener('click', () => {
+    if (allFinished()) {
+      resetRuns(false);
+      return;
+    }
+    running = !running;
+    accumulator = 0;
+    updatePlayUI();
+  });
+
+  $('#replaySeed').addEventListener('click', () => resetRuns(false));
+  $('#newSeed').addEventListener('click', () => resetRuns(true));
+
+  document.addEventListener('keydown', e => {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (e.key === '1') setScenario('roundabout');
+    if (e.key === '2') setScenario('signals');
+    if (e.key === '3') setScenario('shared');
+    if (e.code === 'Space' && tag !== 'BUTTON') {
+      e.preventDefault();
+      $('#playToggle').click();
+    }
+  });
+
+  function frame(now) {
+    const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (running) {
+      accumulator += realDt * speed;
+      let steps = 0;
+      while (accumulator >= STEP && steps < 12) {
+        for (const key of keys) sims[key].update(STEP);
+        accumulator -= STEP;
+        steps++;
+      }
+      if (steps === 12) accumulator = 0;
+      if (allFinished()) {
+        running = false;
+        updatePlayUI();
+      }
+    }
+    drawScene();
+    uiClock += realDt;
+    if (uiClock > 0.2) {
+      updateLedger();
+      uiClock = 0;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  resetRuns(false);
+  updatePlayUI();
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => resize()).observe($('#canvasWrap'));
+  } else {
+    window.addEventListener('resize', resize);
+  }
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

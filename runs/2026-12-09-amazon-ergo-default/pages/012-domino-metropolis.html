@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2D3138">
+<title>Domino Metropolis</title>
+<style>
+:root{
+  --asphalt:#2D3138;
+  --porcelain:#F4F0E8;
+  --taxi:#F4C430;
+  --brick:#C65D45;
+  --transit:#3D8D8A;
+  --ink:#17191E;
+  --muted:#AAA79F;
+  --line:rgba(244,240,232,.13);
+  --glass:rgba(35,39,46,.91);
+}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden}
+body{
+  background:var(--asphalt);
+  color:var(--porcelain);
+  font-family:Arial,Helvetica,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  user-select:none;
+}
+button{font:inherit}
+button:focus-visible,#city:focus-visible{outline:2px solid var(--taxi);outline-offset:2px}
+button:disabled{opacity:.35;cursor:not-allowed}
+#city{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#city:active{cursor:grabbing}
+.ribbon{
+  position:fixed;
+  z-index:10;
+  top:12px;
+  left:18px;
+  right:18px;
+  height:58px;
+  padding:8px 12px 8px 14px;
+  display:grid;
+  grid-template-columns:auto 1fr auto;
+  align-items:center;
+  gap:22px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:linear-gradient(100deg,rgba(34,38,44,.96),rgba(45,49,56,.88));
+  box-shadow:0 12px 36px rgba(10,12,15,.25);
+  backdrop-filter:blur(14px);
+}
+.brand{display:flex;align-items:center;gap:11px;min-width:max-content}
+.brandmark{
+  position:relative;
+  width:29px;
+  height:37px;
+  border:2px solid var(--porcelain);
+  border-radius:5px;
+  transform:rotate(-8deg);
+  box-shadow:4px 4px 0 rgba(244,196,48,.25);
+}
+.brandmark:before{
+  content:"";
+  position:absolute;
+  left:4px;right:4px;
+  top:17px;
+  border-top:1px solid var(--porcelain);
+}
+.brandmark i{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--taxi)}
+.brandmark i:first-child{left:6px;top:6px}
+.brandmark i:last-child{right:6px;bottom:6px}
+.wordmark{line-height:1}
+.wordmark strong{display:block;font-size:14px;letter-spacing:2.2px}
+.wordmark small{display:block;margin-top:5px;font:8px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:1.6px;color:var(--muted)}
+.scenario{min-width:0;border-left:1px solid var(--line);padding-left:22px}
+.scenario .eyebrow{display:block;font:9px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:1.5px;color:var(--taxi);margin-bottom:4px}
+.scenario strong{display:block;font-size:13px;font-weight:400;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ribbon-right{display:flex;align-items:center;gap:9px}
+.sync-badge{font:9px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:1px;padding:8px 10px;border:1px solid rgba(244,196,48,.35);border-radius:5px;color:var(--taxi);white-space:nowrap}
+.sync-badge.good{color:var(--porcelain);border-color:rgba(61,141,138,.7);background:rgba(61,141,138,.16)}
+.sync-badge.bad{color:#F2B29F;border-color:rgba(198,93,69,.65)}
+.follow-btn,.transport button,.icon-btn{
+  color:var(--porcelain);
+  border:1px solid var(--line);
+  background:rgba(244,240,232,.055);
+  border-radius:6px;
+  cursor:pointer;
+  transition:background .18s,border-color .18s,transform .18s;
+}
+.follow-btn:hover,.transport button:hover,.icon-btn:hover{background:rgba(244,240,232,.12);border-color:rgba(244,240,232,.28)}
+.follow-btn:active,.transport button:active,.icon-btn:active{transform:translateY(1px)}
+.follow-btn{height:34px;padding:0 11px;display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.5px}
+.follow-btn[aria-pressed="true"]{border-color:rgba(61,141,138,.65)}
+.follow-dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.follow-btn[aria-pressed="true"] .follow-dot{background:var(--transit);box-shadow:0 0 8px var(--transit)}
+.panel{
+  position:fixed;
+  z-index:9;
+  top:84px;
+  width:224px;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--glass);
+  box-shadow:0 16px 45px rgba(10,12,15,.28);
+  backdrop-filter:blur(14px);
+}
+.piece-panel{left:18px}
+.branch-panel{right:18px;width:250px}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase}
+.panel-heading .inventory,.panel-heading .live{font:8px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.8px;color:var(--muted);font-weight:400}
+.live{display:flex;align-items:center;gap:5px;color:var(--transit)}
+.live:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--transit);box-shadow:0 0 7px var(--transit)}
+.piece-main{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.orientation-dial{
+  flex:0 0 57px;
+  height:64px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  border:1px solid rgba(244,196,48,.42);
+  border-radius:8px;
+  background:linear-gradient(145deg,rgba(244,196,48,.12),rgba(244,196,48,.025));
+}
+.orientation-dial .arrow{height:29px;font-size:27px;line-height:27px;color:var(--taxi)}
+.orientation-dial small{margin-top:5px;font:7px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:1px;color:var(--muted)}
+.selected-copy{min-width:0}
+.selected-copy strong{display:block;font-size:13px;line-height:1.25;margin-bottom:5px}
+.selected-copy small{display:block;font-size:10px;line-height:1.4;color:var(--muted)}
+.control-row{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
+.control-row button,.place-btn,.restore-btn{height:31px;border:1px solid var(--line);border-radius:6px;background:rgba(244,240,232,.055);color:var(--porcelain);font-size:10px;cursor:pointer}
+.control-row button:hover,.place-btn:hover,.restore-btn:hover{background:rgba(244,240,232,.12)}
+.control-row kbd{margin-left:4px;font:8px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 3px}
+.delay-control{margin-top:12px}
+.delay-control>span{display:block;font-size:9px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.delay-stepper{display:grid;grid-template-columns:32px 1fr 32px;align-items:center;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.delay-stepper button{height:31px;border:0;background:rgba(244,240,232,.06);color:var(--porcelain);font-size:17px;cursor:pointer}
+.delay-stepper button:hover{background:rgba(244,196,48,.16)}
+.delay-stepper output{text-align:center;font:13px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--taxi)}
+.place-btn{width:100%;margin-top:8px}
+.bench-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:7px;margin-top:10px}
+.bench-note{font-size:9px;line-height:1.45;color:var(--muted);max-width:142px}
+.restore-btn{flex:0 0 auto;height:24px;padding:0 6px;border:0;background:transparent;color:var(--muted);font:8px ui-monospace,SFMono-Regular,Consolas,monospace;text-decoration:underline;text-underline-offset:2px}
+.target-box{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;margin-bottom:9px;border-radius:7px;background:rgba(244,240,232,.045);border:1px solid var(--line)}
+.target-box span{font-size:9px;color:var(--muted);letter-spacing:.4px}
+.target-box strong{font:12px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--porcelain)}
+.branch-list{display:grid;gap:6px}
+.branch-row{display:grid;grid-template-columns:1fr 31px;gap:5px;align-items:stretch}
+.branch-select{display:grid;grid-template-columns:4px 1fr auto;align-items:center;gap:9px;min-width:0;padding:8px 8px;border:1px solid transparent;border-radius:7px;background:rgba(244,240,232,.035);color:var(--porcelain);text-align:left;cursor:pointer}
+.branch-select:hover{background:rgba(244,240,232,.08)}
+.branch-row.hero .branch-select{border-color:rgba(244,240,232,.19);background:rgba(244,240,232,.075)}
+.branch-color{width:4px;height:29px;border-radius:3px;background:var(--branch)}
+.branch-copy{min-width:0}
+.branch-copy strong{display:block;font-size:10px;letter-spacing:.4px;margin-bottom:4px}
+.branch-copy small{display:block;font:8px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.branch-eta{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--branch)}
+.branch-eta.early,.branch-eta.late{color:#E6A18C}
+.branch-eta.on-cue{color:var(--porcelain)}
+.rewind-btn{border:1px solid var(--line);border-radius:7px;background:rgba(244,240,232,.04);color:var(--muted);font-size:17px;cursor:pointer}
+.rewind-btn:hover{color:var(--taxi);border-color:rgba(244,196,48,.4);background:rgba(244,196,48,.08)}
+.branch-footer{display:flex;justify-content:space-between;margin-top:10px;font-size:8px;color:var(--muted);letter-spacing:.3px}
+.branch-footer span:last-child{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.coach{
+  position:fixed;
+  z-index:7;
+  left:50%;
+  bottom:145px;
+  transform:translateX(-50%);
+  max-width:calc(100% - 40px);
+  padding:7px 12px;
+  border:1px solid rgba(244,240,232,.1);;
+  border-radius:20px;
+  background:rgba(29,32,37,.72);
+  color:rgba(244,240,232,.72);
+  font-size:10px;
+  letter-spacing:.2px;
+  white-space:nowrap;
+  pointer-events:none;
+  backdrop-filter:blur(8px);
+}
+.coach b{color:var(--taxi);font-weight:400}
+.timeline{
+  position:fixed;
+  z-index:12;
+  left:18px;
+  right:18px;
+  bottom:16px;
+  height:116px;
+  padding:10px 14px 7px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:linear-gradient(110deg,rgba(30,34,40,.96),rgba(45,49,56,.92));
+  box-shadow:0 15px 45px rgba(10,12,15,.34);
+  backdrop-filter:blur(14px);
+}
+.transport{height:34px;display:flex;align-items:center;gap:7px}
+.transport button{height:29px;padding:0 10px;font-size:10px;letter-spacing:.3px}
+.transport #playBtn{min-width:74px;border-color:rgba(244,196,48,.4);color:var(--taxi)}
+.transport #playBtn .play-icon{display:inline-block;width:13px;font-size:9px}
+.time-readout{display:flex;align-items:baseline;gap:5px;margin-left:5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.time-readout #currentTime{font-size:17px;color:var(--porcelain);letter-spacing:-.5px}
+.time-readout small{font-size:9px;color:var(--muted)}
+.timeline-objective{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:9px;color:var(--muted);letter-spacing:.5px}
+.timeline-objective strong{font-size:10px;font-weight:400;color:var(--porcelain)}
+.timeline-key{display:flex;gap:10px;margin-left:13px;padding-left:13px;border-left:1px solid var(--line)}
+.timeline-key span{display:flex;align-items:center;gap:4px;font:8px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted)}
+.timeline-key i{display:block;width:10px;height:2px;border-radius:2px}
+#timelineCanvas{display:block;width:100%;height:66px;touch-action:none;cursor:crosshair}
+.toast{
+  position:fixed;
+  z-index:30;
+  left:50%;
+  top:86px;
+  transform:translate(-50%,-8px);
+  max-width:min(440px,calc(100% - 30px));
+  padding:10px 15px;
+  border:1px solid rgba(244,196,48,.4);
+  border-radius:8px;
+  background:rgba(28,31,36,.96);
+  box-shadow:0 10px 35px rgba(0,0,0,.3);
+  color:var(--porcelain);
+  font-size:11px;
+  line-height:1.4;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .25s,transform .25s;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+noscript{position:fixed;z-index:50;inset:40% 20px auto;text-align:center;color:var(--porcelain)}
+@media(max-width:900px){
+  .scenario{display:none}
+  .ribbon{grid-template-columns:auto 1fr auto}
+  .ribbon-right{justify-self:end}
+  .timeline-key{display:none}
+}
+@media(max-width:700px){
+  .ribbon{top:0;left:0;right:0;height:50px;padding:7px 9px;gap:8px;border-radius:0;border-left:0;border-right:0;border-top:0}
+  .brand{gap:7px}
+  .brandmark{width:23px;height:30px;border-width:1.5px}
+  .brandmark:before{top:13px}
+  .brandmark i{width:3px;height:3px}
+  .wordmark{display:none}
+  .scenario{display:block;border-left:0;padding-left:2px}
+  .scenario .eyebrow{display:none}
+  .scenario strong{font-size:11px;letter-spacing:0}
+  .sync-badge{display:none}
+  .follow-btn{height:31px;padding:0 9px}
+  .follow-label{display:none}
+  .panel{top:58px;padding:9px;border-radius:9px}
+  .piece-panel{left:6px;width:152px}
+  .branch-panel{right:6px;width:152px}
+  .panel-heading{margin-bottom:8px;font-size:8px;letter-spacing:.7px}
+  .panel-heading .inventory{display:none}
+  .piece-main{gap:7px;padding-bottom:8px}
+  .orientation-dial{flex-basis:40px;height:49px}
+  .orientation-dial .arrow{font-size:21px;height:22px;line-height:22px}
+  .orientation-dial small{font-size:6px;margin-top:4px}
+  .selected-copy strong{font-size:10px;margin-bottom:3px}
+  .selected-copy small{font-size:8px;line-height:1.3}
+  .control-row{gap:5px;margin-top:7px}
+  .control-row button,.place-btn{height:28px;font-size:9px}
+  .control-row kbd{display:none}
+  .delay-control{margin-top:8px}
+  .delay-control>span{font-size:7px;margin-bottom:4px}
+  .delay-stepper button{height:27px}
+  .delay-stepper output{font-size:11px}
+  .place-btn{margin-top:6px}
+  .bench-foot{display:none}
+  .target-box{padding:7px;margin-bottom:6px}
+  .target-box span{font-size:7px}
+  .target-box strong{font-size:9px}
+  .branch-list{gap:4px}
+  .branch-row{grid-template-columns:1fr 26px;gap:3px}
+  .branch-select{grid-template-columns:3px 1fr;gap:6px;padding:6px}
+  .branch-color{height:25px;width:3px}
+  .branch-copy strong{font-size:8px;margin-bottom:3px}
+  .branch-copy small{font-size:6px;max-width:76px}
+  .branch-eta{grid-column:2;font-size:8px;margin-top:-2px}
+  .rewind-btn{font-size:14px}
+  .branch-footer{display:none}
+  .coach{display:none}
+  .timeline{left:0;right:0;bottom:0;height:119px;padding:8px 9px 5px;border-radius:0;border-left:0;border-right:0;border-bottom:0}
+  .transport{height:31px;gap:5px}
+  .transport button{height:27px;padding:0 8px;font-size:9px}
+  .transport #playBtn{min-width:65px}
+  .time-readout{margin-left:2px;gap:3px}
+  .time-readout #currentTime{font-size:14px}
+  .time-readout small{font-size:7px}
+  .timeline-objective{gap:4px;font-size:7px}
+  .timeline-objective strong{font-size:8px}
+  #timelineCanvas{height:72px}
+  .toast{top:58px;font-size:10px}
+}
+@media(max-width:370px){
+  .scenario strong{max-width:125px;font-size:10px}
+  .piece-panel{left:4px;width:150px}
+  .branch-panel{right:4px;width:150px}
+  .timeline-objective{display:none}
+}
+@media(max-height:650px){
+  .coach{display:none}
+  .piece-panel{padding-bottom:8px}
+  .bench-foot{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="city" tabindex="0" role="img" aria-label="Interactive isometric domino city. Select connectors, tune branch delays, and follow the cascade."></canvas>
+
+<header class="ribbon">
+  <div class="brand">
+    <span class="brandmark" aria-hidden="true"><i></i><i></i></span>
+    <span class="wordmark"><strong>DOMINO</strong><strong>METROPOLIS</strong><small>PIECE 012 · CITY IN MOTION</small></span>
+  </div>
+  <div class="scenario">
+    <span class="eyebrow">SCENARIO 012 · FINALE SYNCHRONIZATION</span>
+    <strong>Three districts. One first fall.</strong>
+  </div>
+  <div class="ribbon-right">
+    <span class="sync-badge" id="syncBadge" aria-live="polite">RETUNE FINALES</span>
+    <button class="follow-btn" id="followBtn" aria-pressed="true" title="Toggle cascade camera"><span class="follow-dot"></span><span class="follow-label">Follow cam</span></button>
+  </div>
+</header>
+
+<aside class="panel piece-panel" aria-label="Connector bench">
+  <div class="panel-heading"><span>Connector bench</span><span class="inventory" id="inventory">4/4 placed</span></div>
+  <div class="piece-main">
+    <div class="orientation-dial"><span class="arrow" id="orientationArrow">→</span><small id="orientationName">EAST</small></div>
+    <div class="selected-copy"><strong id="selectedName">Trunk splice</strong><small id="selectedHint">First fall · needs East</small></div>
+  </div>
+  <div class="control-row">
+    <button id="rotateBtn" title="Rotate selected connector">Rotate <kbd>R</kbd></button>
+    <button id="delayResetBtn" title="Set this connector delay to zero">Zero delay</button>
+  </div>
+  <div class="delay-control">
+    <span>Entry delay</span>
+    <div class="delay-stepper">
+      <button id="delayDown" aria-label="Decrease entry delay">−</button>
+      <output id="delayValue">0.0s</output>
+      <button id="delayUp" aria-label="Increase entry delay">+</button>
+    </div>
+  </div>
+  <button class="place-btn" id="liftBtn">Lift piece</button>
+  <div class="bench-foot">
+    <span class="bench-note" id="benchNote">Select a porcelain connector. Click a dashed socket to place a lifted piece.</span>
+    <button class="restore-btn" id="restoreBtn">Restore set</button>
+  </div>
+</aside>
+
+<aside class="panel branch-panel" aria-label="Branch diagnostics">
+  <div class="panel-heading"><span>Branch diagnostics</span><span class="live">LIVE</span></div>
+  <div class="target-box"><span>Finale window</span><strong>5.3–5.7s</strong></div>
+  <div class="branch-list" id="branchList"></div>
+  <div class="branch-footer"><span>Select a row to follow</span><span>↺ REWINDS ONE</span></div>
+</aside>
+
+<div class="coach"><b>Follow the gold trail.</b>&nbsp; Tune the four connectors until every district answers inside the finale window.</div>
+
+<footer class="timeline">
+  <div class="transport">
+    <button id="playBtn"><span class="play-icon">Ⅱ</span><span id="playLabel">Pause</span></button>
+    <button id="resetBtn" title="Reset the complete run">↺ Reset run</button>
+    <div class="time-readout"><span id="currentTime">0.00</span><small>/ <span id="totalTime">7.60</span>s</span></div>
+    <div class="timeline-objective"><span>Common finale</span><strong>5.3–5.7s</strong></div>
+    <div class="timeline-key"><span><i style="background:#F4C430"></i>TAXI</span><span><i style="background:#3D8D8A"></i>TRANSIT</span><span><i style="background:#C65D45"></i>BRICK</span></div>
+  </div>
+  <canvas id="timelineCanvas" aria-label="Scrubbable cascade timeline with Taxi, Transit, and Brick timing trails"></canvas>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript>This metropolis needs JavaScript enabled to run its cascade.</noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const C = {
+    asphalt:'#2D3138',
+    porcelain:'#F4F0E8',
+    taxi:'#F4C430',
+    brick:'#C65D45',
+    transit:'#3D8D8A',
+    ink:'#17191E'
+  };
+  const TARGET_MIN = 5.3;
+  const TARGET_MAX = 5.7;
+  const DIR = {
+    N:{dx:0,dy:-1,arrow:'↑',name:'North'},
+    E:{dx:1,dy:0,arrow:'→',name:'East'},
+    S:{dx:0,dy:1,arrow:'↓',name:'South'},
+    W:{dx:-1,dy:0,arrow:'←',name:'West'}
+  };
+  const DIR_ORDER = ['N','E','S','W'];
+
+  const cityCanvas = document.getElementById('city');
+  const ctx = cityCanvas.getContext('2d');
+  const timelineCanvas = document.getElementById('timelineCanvas');
+  const tctx = timelineCanvas.getContext('2d');
+  const ui = {
+    sync:document.getElementById('syncBadge'),
+    inventory:document.getElementById('inventory'),
+    orientationArrow:document.getElementById('orientationArrow'),
+    orientationName:document.getElementById('orientationName'),
+    selectedName:document.getElementById('selectedName'),
+    selectedHint:document.getElementById('selectedHint'),
+    delayValue:document.getElementById('delayValue'),
+    delayDown:document.getElementById('delayDown'),
+    delayUp:document.getElementById('delayUp'),
+    lift:document.getElementById('liftBtn'),
+    benchNote:document.getElementById('benchNote'),
+    branchList:document.getElementById('branchList'),
+    playLabel:document.getElementById('playLabel'),
+    playIcon:document.querySelector('#playBtn .play-icon'),
+    currentTime:document.getElementById('currentTime'),
+    totalTime:document.getElementById('totalTime'),
+    toast:document.getElementById('toast')
+  };
+
+  const gaps = {
+    trunk:{id:'trunk',name:'Trunk splice',x:3,y:5,required:'E',orientation:'E',delay:0,placed:true,branch:'trunk'},
+    taxi:{id:'taxi',name:'North span',x:5,y:3,required:'N',orientation:'N',delay:.2,placed:true,branch:'taxi'},
+    transit:{id:'transit',name:'Market link',x:7,y:5,required:'E',orientation:'E',delay:.4,placed:true,branch:'transit'},
+    brick:{id:'brick',name:'Depot bend',x:5,y:7,required:'S',orientation:'S',delay:1.2,placed:true,branch:'brick'}
+  };
+  const defaults = {};
+  Object.keys(gaps).forEach(id => defaults[id] = {...gaps[id]});
+
+  const trunk = {
+    id:'trunk', name:'First fall', color:C.porcelain,
+    nodes:[
+      {x:1,y:5,type:'start'},
+      {x:2,y:5,type:'domino'},
+      {x:3,y:5,type:'gap',gap:'trunk'},
+      {x:4,y:5,type:'domino'},
+      {x:5,y:5,type:'hub'}
+    ]
+  };
+  const branches = {
+    taxi:{
+      id:'taxi',name:'Taxi line',short:'TX',color:C.taxi,offset:0,
+      nodes:[
+        {x:5,y:4,type:'domino'},
+        {x:5,y:3,type:'gap',gap:'taxi'},
+        {x:5,y:2,type:'ramp'},
+        {x:6,y:2,type:'sign',label:'N / 05'},
+        {x:7,y:2,type:'domino'},
+        {x:7,y:1,type:'transit'},
+        {x:8,y:1,type:'beacon'}
+      ]
+    },
+    transit:{
+      id:'transit',name:'Transit line',short:'TR',color:C.transit,offset:0,
+      nodes:[
+        {x:6,y:5,type:'domino'},
+        {x:7,y:5,type:'gap',gap:'transit'},
+        {x:8,y:5,type:'ramp'},
+        {x:9,y:5,type:'sign',label:'LINK'},
+        {x:9,y:4,type:'transit'},
+        {x:9,y:3,type:'beacon'}
+      ]
+    },
+    brick:{
+      id:'brick',name:'Brick line',short:'BR',color:C.brick,offset:0,
+      nodes:[
+        {x:5,y:6,type:'domino'},
+        {x:5,y:7,type:'gap',gap:'brick'},
+        {x:6,y:7,type:'ramp'},
+        {x:7,y:7,type:'sign',label:'SYNC'},
+        {x:8,y:7,type:'domino'},
+        {x:8,y:8,type:'transit'},
+        {x:9,y:8,type:'beacon'}
+      ]
+    }
+  };
+
+  const state = {
+    time:0,
+    duration:7.6,
+    playing:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    follow:true,
+    hero:'taxi',
+    selected:'trunk',
+    orientation:'E'
+  };
+  let baseDuration = 7.6;
+  let trunkSim;
+  let branchSims = {};
+  let endAnnounced = false;
+  let W = 0, H = 0, DPR = 1, bgGradient;
+  let timelineW = 0, timelineH = 0;
+  let hoverGap = null;
+  let toastTimer;
+  let uiClock = 0;
+  const camera = {x:24,y:220,zoom:0};
+  const home = {x:24,y:220};
+  const routeCells = new Set();
+  [trunk,...Object.values(branches)].forEach(route => route.nodes.forEach(n => routeCells.add(n.x + ',' + n.y)));
+
+  const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const ease = t => 1 - Math.pow(1-clamp(t,0,1),3);
+  const alpha = (hex,a) => {
+    const n = parseInt(hex.slice(1),16);
+    return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`;
+  };
+  const hash = (x,y) => {
+    const n = Math.sin(x*12.9898+y*78.233)*43758.5453;
+    return n-Math.floor(n);
+  };
+  const baseZoom = () => clamp(Math.min(W/1100,H/720),.27,1.2);
+  const objectScale = () => Math.max(camera.zoom,.48);
+  const formatTime = t => Number.isFinite(t) ? t.toFixed(2) : '—';
+  const onCue = sim => Number.isFinite(sim.eta) && sim.eta >= TARGET_MIN && sim.eta <= TARGET_MAX;
+  const allOnCue = () => Object.values(branchSims).every(onCue);
+  const anyBlocked = () => trunkSim.blocked || Object.values(branchSims).some(s => s.blocked);
+
+  function screen(x,y,z=0){
+    const px = (x-y)*48;
+    const py = (x+y)*24-z;
+    return {
+      x:W*.5+(px-camera.x)*camera.zoom,
+      y:H*.53+(py-camera.y)*camera.zoom
+    };
+  }
+
+  function segmentTime(node){
+    if(node.type === 'ramp') return .58;
+    if(node.type === 'sign') return .34;
+    if(node.type === 'transit') return .62;
+    return .42;
+  }
+
+  function computeTrunk(){
+    const nodes = trunk.nodes;
+    const times = [.25];
+    for(let i=1;i<nodes.length;i++){
+      const prev = nodes[i-1];
+      if(prev.gap){
+        const g = gaps[prev.gap];
+        if(g.placed) times[i-1] += 0;
+        times.push(times[i-1] + (g.placed ? g.delay : 0) + segmentTime(nodes[i]));
+      }else{
+        times.push(times[i-1] + segmentTime(nodes[i]));
+      }
+    }
+    let activeCount = nodes.length-1;
+    let blocked = false, blockedAt = -1, reason = '';
+    for(let i=0;i<nodes.length;i++){
+      if(!nodes[i].gap) continue;
+      const g = gaps[nodes[i].gap];
+      if(!g.placed){
+        activeCount = i-1;
+        blocked = true;
+        blockedAt = i;
+        reason = `Missing ${g.name}`;
+        break;
+      }
+      if(g.orientation !== g.required){
+        activeCount = i;
+        blocked = true;
+        blockedAt = i;
+        reason = `${g.name} faces ${DIR[g.orientation].name}`;
+        break;
+      }
+    }
+    return {times,activeCount,blocked,blockedAt,reason,hubTime:times[times.length-1]};
+  }
+
+  function computeBranch(branch){
+    const times = [];
+    let t = trunkSim.hubTime;
+    let prev = null;
+    branch.nodes.forEach(node => {
+      if(prev && prev.gap){
+        const g = gaps[prev.gap];
+        if(g.placed) t += g.delay;
+      }
+      t += segmentTime(node);
+      times.push(t);
+      prev = node;
+    });
+    if(trunkSim.blocked){
+      return {
+        times,eta:Infinity,activeCount:-1,blocked:true,trunkBlocked:true,blockedAt:-1,
+        reason:`Trunk blocked · ${trunkSim.reason}`
+      };
+    }
+    let activeCount = branch.nodes.length-1;
+    let blocked = false, blockedAt = -1, reason = '';
+    for(let i=0;i<branch.nodes.length;i++){
+      const node = branch.nodes[i];
+      if(!node.gap) continue;
+      const g = gaps[node.gap];
+      if(!g.placed){
+        activeCount = i-1;
+        blocked = true;
+        blockedAt = i;
+        reason = `Missing ${g.name}`;
+        break;
+      }
+      if(g.orientation !== g.required){
+        activeCount = i;
+        blocked = true;
+        blockedAt = i;
+        reason = `${g.name} faces ${DIR[g.orientation].name}`;
+        break;
+      }
+    }
+    return {
+      times,
+      eta:blocked ? Infinity : times[times.length-1],
+      activeCount,blocked,blockedAt,reason,trunkBlocked:false
+    };
+  }
+
+  function recompute(){
+    trunkSim = computeTrunk();
+    branchSims = {};
+    Object.values(branches).forEach(branch => branchSims[branch.id] = computeBranch(branch));
+    const etas = Object.values(branchSims).map(s => s.eta).filter(Number.isFinite);
+    const maxEta = etas.length ? Math.max(...etas) : trunkSim.times[trunkSim.times.length-1]+1.4;
+    baseDuration = Math.max(7.2,maxEta+1.25);
+  }
+
+  function branchLocal(branch){
+    return Math.max(0,state.time-branch.offset);
+  }
+
+  function rr(x,y,w,h,r){
+    r = Math.min(r,w/2,h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y);
+    ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+    ctx.lineTo(x+w,y+h-r);
+    ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    ctx.lineTo(x+r,y+h);
+    ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+    ctx.lineTo(x,y+r);
+    ctx.quadraticCurveTo(x,y,x+r,y);
+    ctx.closePath();
+  }
+
+  function poly(points,fill,stroke,width=1){
+    ctx.beginPath();
+    ctx.moveTo(points[0].x,points[0].y);
+    for(let i=1;i<points.length;i++) ctx.lineTo(points[i].x,points[i].y);
+    ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}
+  }
+
+  function strokeLine(points,color,width){
+    if(points.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x,points[0].y);
+    for(let i=1;i<points.length;i++) ctx.lineTo(points[i].x,points[i].y);
+    ctx.strokeStyle=color;
+    ctx.lineWidth=width;
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.stroke();
+  }
+
+  function tilePoints(x,y,inset=0,z=0){
+    const a = .5-inset;
+    return [
+      screen(x-a,y-a,z),
+      screen(x+a,y-a,z),
+      screen(x+a,y+a,z),
+      screen(x-a,y+a,z)
+    ];
+  }
+
+  function drawBackground(){
+    ctx.fillStyle = bgGradient;
+    ctx.fillRect(0,0,W,H);
+    const glow = ctx.createRadialGradient(W*.62,H*.34,0,W*.62,H*.34,Math.max(W,H)*.65);
+    glow.addColorStop(0,'rgba(61,141,138,.09)');
+    glow.addColorStop(.5,'rgba(45,49,56,0)');
+    glow.addColorStop(1,'rgba(20,23,28,.18)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle = 'rgba(244,240,232,.026)';
+    ctx.lineWidth = 1;
+    const step = 72;
+    const off = (state.time*3)%step;
+    for(let x=-step+off;x<W+step;x+=step){
+      ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x-180,H);ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(244,240,232,.09)';
+    for(let i=0;i<18;i++){
+      const x = hash(i,4)*W;
+      const y = hash(i,9)*H*.7;
+      ctx.fillRect(x,y,1,1);
+    }
+  }
+
+  function drawGround(){
+    const z = camera.zoom;
+    const outer = [
+      screen(-.58,-.58),screen(10.58,-.58),screen(10.58,9.58),screen(-.58,9.58)
+    ];
+    ctx.save();
+    ctx.shadowColor = 'rgba(5,7,9,.5)';
+    ctx.shadowBlur = 35*z;
+    ctx.shadowOffsetY = 20*z;
+    poly(outer,'#20242A');
+    ctx.restore();
+    const lower = outer.map(p => ({x:p.x,y:p.y+17*z}));
+    poly([outer[1],outer[2],lower[2],lower[1]],'#1C2025');
+    poly([outer[2],outer[3],lower[3],lower[2]],'#252A30');
+    poly(outer,'#363C43');
+
+    for(let y=0;y<10;y++){
+      for(let x=0;x<11;x++){
+        const road = routeCells.has(x+','+y);
+        const h = hash(x,y);
+        const pts = tilePoints(x,y,.025);
+        let fill;
+        if(road) fill = h>.5 ? '#30353C' : '#2E3339';
+        else fill = h>.5 ? '#43484E' : '#3F454B';
+        poly(pts,fill,road ? 'rgba(244,240,232,.065)' : 'rgba(244,240,232,.035)',Math.max(.45,z*.65));
+        if(road){
+          const inner = tilePoints(x,y,.32);
+          poly(inner,'rgba(244,240,232,.018)');
+          const c = screen(x,y);
+          ctx.fillStyle = 'rgba(244,240,232,.13)';
+          ctx.beginPath();ctx.arc(c.x,c.y,Math.max(.45,z*.65),0,Math.PI*2);ctx.fill();
+        }else if(h>.76){
+          const c = screen(x,y);
+          ctx.strokeStyle = 'rgba(244,240,232,.07)';
+          ctx.lineWidth = Math.max(.5,z*.6);
+          ctx.beginPath();ctx.moveTo(c.x-5*z,c.y);ctx.lineTo(c.x+5*z,c.y);ctx.stroke();
+        }
+      }
+    }
+
+    const plaza = screen(5,5);
+    ctx.strokeStyle = 'rgba(244,196,48,.16)';
+    ctx.lineWidth = Math.max(1,z);
+    ctx.beginPath();ctx.ellipse(plaza.x,plaza.y,31*z,15*z,0,0,Math.PI*2);ctx.stroke();
+  }
+
+  function routeGuide(points,color,branchId){
+    const pts = points.map(p => screen(p.x,p.y,2));
+    ctx.save();
+    ctx.setLineDash([4*camera.zoom,8*camera.zoom]);
+    strokeLine(pts,alpha(color,branchId === 'trunk' ? .19 : .14),Math.max(.7,camera.zoom));
+    ctx.restore();
+  }
+
+  function drawGuides(){
+    routeGuide(trunk.nodes,C.porcelain,'trunk');
+    Object.values(branches).forEach(branch => {
+      routeGuide([{x:5,y:5},...branch.nodes],branch.color,branch.id);
+    });
+  }
+
+  function traceProgress(points,times,local,count){
+    if(count < 0 || local < times[0]) return null;
+    const pts = [points[0]];
+    for(let i=1;i<=count;i++){
+      if(local >= times[i]){
+        pts.push(points[i]);
+      }else{
+        const span = Math.max(.01,times[i]-times[i-1]);
+        const f = clamp((local-times[i-1])/span,0,1);
+        pts.push({x:lerp(points[i-1].x,points[i].x,f),y:lerp(points[i-1].y,points[i].y,f)});
+        break;
+      }
+    }
+    return {pts,head:pts[pts.length-1]};
+  }
+
+  function drawTrail(points,times,local,count,color){
+    const trace = traceProgress(points,times,local,count);
+    if(!trace) return null;
+    const pts = trace.pts.map(p => screen(p.x,p.y,3));
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9*camera.zoom;
+    strokeLine(pts,alpha(color,.88),Math.max(1.5,camera.zoom*3));
+    ctx.shadowBlur = 0;
+    strokeLine(pts,alpha(C.porcelain,.42),Math.max(.45,camera.zoom*.65));
+    const head = screen(trace.head.x,trace.head.y,4);
+    ctx.fillStyle = color;
+    ctx.beginPath();ctx.arc(head.x,head.y,Math.max(2,camera.zoom*3.1),0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle = alpha(color,.45);
+    ctx.lineWidth = Math.max(1,camera.zoom);
+    ctx.beginPath();ctx.arc(head.x,head.y,Math.max(4,camera.zoom*6),0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+    return trace.head;
+  }
+
+  function drawTrails(){
+    drawTrail(trunk.nodes,trunkSim.times,state.time,trunkSim.activeCount,C.porcelain);
+    Object.values(branches).forEach(branch => {
+      const sim = branchSims[branch.id];
+      if(sim.trunkBlocked) return;
+      drawTrail(
+        [{x:5,y:5},...branch.nodes],
+        [trunkSim.hubTime,...sim.times],
+        branchLocal(branch),
+        sim.activeCount+1,
+        branch.color
+      );
+    });
+  }
+
+  function directionFor(nodes,i,override){
+    if(override) return override;
+    i = clamp(i,0,nodes.length-1);
+    const n = nodes[i];
+    const other = nodes[i+1] || nodes[i-1] || n;
+    const dx = nodes[i+1] ? other.x-n.x : n.x-other.x;
+    const dy = nodes[i+1] ? other.y-n.y : n.y-other.y;
+    if(Math.abs(dx)>Math.abs(dy)) return dx>0 ? 'E' : 'W';
+    return dy>0 ? 'S' : 'N';
+  }
+
+  function drawDomino(node,arrival,local,nodes,index,branchId,gapId){
+    const active = index < 0 ? false : true;
+    const p = active ? ease((local-arrival)/.38) : 0;
+    const s = screen(node.x,node.y);
+    const oz = objectScale();
+    const dir = directionFor(nodes,index,gapId ? gaps[gapId].orientation : null);
+    const d = DIR[dir];
+    const p2 = screen(node.x+d.dx,node.y+d.dy);
+    const vx = p2.x-s.x, vy = p2.y-s.y;
+    const vl = Math.max(1,Math.hypot(vx,vy));
+    const selected = gapId && state.selected === gapId;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(8,10,13,${.24+.16*p})`;
+    ctx.beginPath();
+    ctx.ellipse(s.x+vx/vl*p*7*oz,s.y+2*oz+vy/vl*p*4*oz,17*oz*(1+p*.35),6*oz*(1+p*.2),0,0,Math.PI*2);
+    ctx.fill();
+    if(selected){
+      ctx.strokeStyle = alpha(C.taxi,.85);
+      ctx.lineWidth = Math.max(1,oz*1.3);
+      ctx.setLineDash([3*oz,3*oz]);
+      ctx.beginPath();ctx.ellipse(s.x,s.y+2*oz,23*oz,11*oz,0,0,Math.PI*2);ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.translate(s.x+vx/vl*p*8*oz,s.y+vy/vl*p*5*oz);
+    ctx.rotate(p*1.35*(vx>=0?1:-1));
+    const w = 22*oz;
+    const h = 38*oz*(1-p*.62);
+    const y = -h;
+    ctx.shadowColor = 'rgba(0,0,0,.28)';
+    ctx.shadowBlur = 5*oz;
+    ctx.shadowOffsetY = 3*oz;
+    rr(-w/2,y,w,h,3*oz);
+    ctx.fillStyle = gapId ? '#EEE9DE' : C.porcelain;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = 'rgba(23,25,30,.32)';
+    ctx.lineWidth = Math.max(.6,oz*.8);
+    ctx.stroke();
+    ctx.fillStyle = branchId === 'trunk' ? alpha(C.asphalt,.25) : alpha(branchId === 'taxi' ? C.taxi : branchId === 'transit' ? C.transit : C.brick,.8);
+    ctx.fillRect(-w/2,y,w,3*oz);
+    ctx.fillStyle = alpha(C.ink,.7);
+    if(gapId){
+      ctx.font = `bold ${Math.max(8,12*oz)}px Arial,Helvetica,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(DIR[gaps[gapId].orientation].arrow,0,y+h*.53);
+      ctx.fillStyle = alpha(C.ink,.35);
+      ctx.fillRect(-w*.28,y+h*.77,w*.56,Math.max(.6,oz*.7));
+    }else{
+      const pip = Math.max(1,1.65*oz);
+      ctx.beginPath();ctx.arc(0,y+h*.32,pip,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(-w*.2,y+h*.68,pip,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(w*.2,y+h*.68,pip,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawGhost(gap){
+    const s = screen(gap.x,gap.y);
+    const oz = objectScale();
+    const selected = state.selected === gap.id;
+    ctx.save();
+    ctx.setLineDash([4*oz,4*oz]);
+    poly(tilePoints(gap.x,gap.y,.12,1),alpha(C.taxi,.05),alpha(C.taxi,selected?.95:.55),Math.max(1,oz));
+    ctx.setLineDash([]);
+    ctx.fillStyle = alpha(C.taxi,.9);
+    ctx.font = `bold ${Math.max(9,13*oz)}px Arial,Helvetica,sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(DIR[gap.required].arrow,s.x,s.y-4*oz);
+    ctx.font = `${Math.max(6,7*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+    ctx.fillText('SOCKET',s.x,s.y+9*oz);
+    ctx.restore();
+  }
+
+  function drawGap(node,arrival,local,nodes,index,branchId){
+    const gap = gaps[node.gap];
+    if(!gap.placed){
+      drawGhost(gap);
+      return;
+    }
+    drawDomino(node,arrival,local,nodes,index,branchId,gap.id);
+  }
+
+  function drawRamp(node,local,arrival,color){
+    const oz = objectScale();
+    const a = screen(node.x-.34,node.y-.28,0);
+    const b = screen(node.x+.34,node.y-.28,0);
+    const c = screen(node.x+.34,node.y+.28,18);
+    const d = screen(node.x-.34,node.y+.28,18);
+    const active = local>=arrival;
+    poly([a,b,c,d],active?alpha(color,.8):'#B9B4A9','rgba(23,25,30,.35)',Math.max(.6,oz*.7));
+    const center = screen(node.x,node.y,12);
+    ctx.strokeStyle = active?C.porcelain:alpha(C.asphalt,.55);
+    ctx.lineWidth = Math.max(1,oz*1.6);
+    ctx.beginPath();ctx.moveTo(center.x-7*oz,center.y+3*oz);ctx.lineTo(center.x,center.y-2*oz);ctx.lineTo(center.x+7*oz,center.y+3*oz);ctx.stroke();
+  }
+
+  function drawSign(node,local,arrival,color){
+    const s = screen(node.x,node.y);
+    const oz = objectScale();
+    const active = local>=arrival;
+    ctx.save();
+    ctx.strokeStyle = '#A8A398';
+    ctx.lineWidth = 3*oz;
+    ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x,s.y-39*oz);ctx.stroke();
+    const bounce = active ? Math.sin(clamp((local-arrival)/.5,0,1)*Math.PI)*3*oz : 0;
+    rr(s.x-23*oz,s.y-57*oz-bounce,46*oz,23*oz,3*oz);
+    ctx.fillStyle = active?C.porcelain:'#D8D3C8';
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fillRect(s.x-23*oz,s.y-57*oz-bounce,46*oz,3*oz);
+    ctx.fillStyle = C.ink;
+    ctx.font = `bold ${Math.max(6,8*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(node.label || 'GO',s.x,s.y-44*oz-bounce);
+    ctx.restore();
+  }
+
+  function drawTransit(node,local,arrival,color){
+    const s = screen(node.x,node.y);
+    const oz = objectScale();
+    const p = ease((local-arrival)/.72);
+    const active = local>=arrival;
+    ctx.save();
+    ctx.fillStyle = 'rgba(23,25,30,.25)';
+    ctx.beginPath();ctx.ellipse(s.x,s.y+2*oz,27*oz,10*oz,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle = alpha(color,.55);
+    ctx.lineWidth = Math.max(.7,oz);
+    ctx.setLineDash([3*oz,3*oz]);
+    ctx.beginPath();ctx.ellipse(s.x,s.y+1*oz,23*oz,9*oz,0,0,Math.PI*2);ctx.stroke();
+    ctx.setLineDash([]);
+    const bx = s.x+(active?(1-p)*-34*oz:0);
+    const by = s.y-11*oz-Math.sin(p*Math.PI)*5*oz;
+    rr(bx-18*oz,by-13*oz,36*oz,17*oz,4*oz);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = '#DCE7E4';
+    ctx.fillRect(bx-12*oz,by-10*oz,9*oz,6*oz);
+    ctx.fillRect(bx+1*oz,by-10*oz,11*oz,6*oz);
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();ctx.arc(bx-11*oz,by+5*oz,2.7*oz,0,Math.PI*2);ctx.arc(bx+11*oz,by+5*oz,2.7*oz,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle = C.porcelain;
+    ctx.font = `${Math.max(5,6*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(branchIdShort(color),bx,by+2*oz);
+    if(active){
+      ctx.fillStyle = alpha(C.taxi,p);
+      ctx.beginPath();ctx.arc(bx+16*oz,by-8*oz,1.8*oz,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function branchIdShort(color){
+    return color === C.taxi ? 'TX' : color === C.transit ? 'TR' : 'BR';
+  }
+
+  function drawBeacon(node,local,arrival,color,sim){
+    const s = screen(node.x,node.y);
+    const oz = objectScale();
+    const p = clamp((local-arrival)/.55,0,1);
+    const active = local>=arrival;
+    ctx.save();
+    if(active){
+      const beam = ctx.createLinearGradient(0,s.y-100*oz,0,s.y);
+      beam.addColorStop(0,alpha(color,0));
+      beam.addColorStop(1,alpha(color,.17*ease(p)));
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(s.x-7*oz,s.y-5*oz);
+      ctx.lineTo(s.x-23*oz,s.y-105*oz);
+      ctx.lineTo(s.x+23*oz,s.y-105*oz);
+      ctx.lineTo(s.x+7*oz,s.y-5*oz);
+      ctx.closePath();ctx.fill();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 22*oz*ease(p);
+    }
+    ctx.fillStyle = '#777B78';
+    ctx.fillRect(s.x-2*oz,s.y-43*oz,4*oz,43*oz);
+    ctx.translate(s.x,s.y-47*oz);
+    ctx.rotate(Math.PI/4);
+    ctx.fillStyle = active?color:'#8C8D86';
+    ctx.fillRect(-8*oz,-8*oz,16*oz,16*oz);
+    ctx.strokeStyle = alpha(C.porcelain,active?.8:.3);
+    ctx.lineWidth = Math.max(.6,oz);
+    ctx.strokeRect(-8*oz,-8*oz,16*oz,16*oz);
+    ctx.restore();
+    if(active){
+      ctx.save();
+      ctx.font = `${Math.max(7,8*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = alpha(C.porcelain,.9);
+      ctx.fillText(`${formatTime(sim.eta)}s`,s.x,s.y-66*oz);
+      ctx.restore();
+    }
+  }
+
+  function drawStart(){
+    const s = screen(1,5);
+    const oz = objectScale();
+    const pulse = (Math.sin(state.time*3)+1)/2;
+    ctx.save();
+    ctx.strokeStyle = alpha(C.taxi,.25+.25*pulse);
+    ctx.lineWidth = Math.max(1,oz);
+    ctx.beginPath();ctx.ellipse(s.x,s.y,24*oz+pulse*5*oz,12*oz+pulse*2*oz,0,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle = '#23272D';
+    ctx.beginPath();ctx.ellipse(s.x,s.y+1*oz,19*oz,9*oz,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle = C.taxi;
+    ctx.beginPath();ctx.ellipse(s.x,s.y-3*oz,11*oz,6*oz,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle = C.ink;
+    ctx.font = `bold ${Math.max(6,7*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('01',s.x,s.y-3*oz);
+    ctx.restore();
+  }
+
+  function drawHub(){
+    const s = screen(5,5);
+    const oz = objectScale();
+    ctx.save();
+    ctx.strokeStyle = alpha(C.taxi,.55);
+    ctx.lineWidth = Math.max(1,oz);
+    ctx.beginPath();ctx.ellipse(s.x,s.y,17*oz,8*oz,0,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle = C.taxi;
+    for(let i=0;i<4;i++){
+      const a = i*Math.PI/2+Math.PI/4;
+      ctx.beginPath();
+      ctx.arc(s.x+Math.cos(a)*17*oz,s.y+Math.sin(a)*8*oz,Math.max(1,1.4*oz),0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.fillStyle = C.porcelain;
+    ctx.font = `${Math.max(6,7*oz)}px ui-monospace,SFMono-Regular,Consolas,monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText('SPLIT',s.x,s.y-12*oz);
+    ctx.restore();
+  }
+
+  const buildings = [];
+  for(let y=0;y<10;y++){
+    for(let x=0;x<11;x++){
+      if(routeCells.has(x+','+y)) continue;
+      const h = hash(x,y);
+      if(h>.43) buildings.push({x,y,h,height:18+hash(y,x)*58,tone:hash(x+3,y+7)});
+    }
+  }
+
+  function drawBuilding(b){
+    const z = camera.zoom;
+    const oz = objectScale();
+    const h = b.height*oz;
+    const x=b.x,y=b.y;
+    const top = [
+      screen(x-.3,y-.3,h),screen(x+.3,y-.3,h),
+      screen(x+.3,y+.3,h),screen(x-.3,y+.3,h)
+    ];
+    const base = [
+      screen(x-.3,y-.3),screen(x+.3,y-.3),
+      screen(x+.3,y+.3),screen(x-.3,y+.3)
+    ];
+    let wall,side,roof;
+    if(b.tone>.72){wall='#8B4D40';side='#713D35';roof='#B46B55';}
+    else if(b.tone<.25){wall='#AAA59A';side='#8B877F';roof='#C5C0B4';}
+    else{wall='#5B6268';side='#484F56';roof='#72797D';}
+    poly([top[1],top[2],base[2],base[1]],side,'rgba(23,25,30,.18)',Math.max(.4,z*.5));
+    poly([top[2],top[3],base[3],base[2]],wall,'rgba(23,25,30,.18)',Math.max(.4,z*.5));
+    poly(top,roof,'rgba(244,240,232,.13)',Math.max(.4,z*.5));
+    const floors = Math.max(1,Math.floor(b.h*3));
+    for(let f=1;f<=floors;f++){
+      const zz = h*(f/(floors+1));
+      const l = screen(x-.3,y+.3,zz);
+      const r = screen(x+.3,y+.3,zz);
+      ctx.strokeStyle = alpha(C.taxi,.25+b.h*.25);
+      ctx.lineWidth = Math.max(.55,oz*.9);
+      ctx.beginPath();ctx.moveTo(lerp(l.x,r.x,.18),lerp(l.y,r.y,.18));ctx.lineTo(lerp(l.x,r.x,.36),lerp(l.y,r.y,.36));ctx.stroke();
+      ctx.beginPath();ctx.moveTo(lerp(l.x,r.x,.64),lerp(l.y,r.y,.64));ctx.lineTo(lerp(l.x,r.x,.82),lerp(l.y,r.y,.82));ctx.stroke();
+    }
+    if(b.height>60){
+      const r = screen(x,y,h);
+      ctx.strokeStyle = alpha(C.porcelain,.45);
+      ctx.lineWidth = Math.max(.5,oz*.6);
+      ctx.beginPath();ctx.moveTo(r.x,r.y);ctx.lineTo(r.x,r.y-13*oz);ctx.stroke();
+      ctx.fillStyle = C.brick;
+      ctx.beginPath();ctx.arc(r.x,r.y-14*oz,Math.max(.8,oz),0,Math.PI*2);ctx.fill();
+    }
+  }
+
+  function drawCar(x,y,color,scale=1){
+    const s = screen(x,y);
+    const oz = objectScale()*scale;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.beginPath();ctx.ellipse(s.x,s.y+2*oz,13*oz,5*oz,0,0,Math.PI*2);ctx.fill();
+    rr(s.x-12*oz,s.y-11*oz,24*oz,12*oz,3*oz);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = '#D8E3E1';
+    ctx.fillRect(s.x-7*oz,s.y-9*oz,7*oz,4*oz);
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();ctx.arc(s.x-7*oz,s.y+1*oz,2*oz,0,Math.PI*2);ctx.arc(s.x+7*oz,s.y+1*oz,2*oz,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+
+  const ambientRoutes = [
+    {pts:[[0,4],[10,4]],speed:.026,offset:.12,color:C.taxi},
+    {pts:[[4,0],[4,9]],speed:.019,offset:.58,color:C.transit},
+    {pts:[[0,9],[10,9],[10,0]],speed:.014,offset:.34,color:C.brick}
+  ];
+
+  function ambientPosition(route,ambientTime){
+    const lengths = [];
+    let total = 0;
+    for(let i=0;i<route.pts.length-1;i++){
+      const len = Math.hypot(route.pts[i+1][0]-route.pts[i][0],route.pts[i+1][1]-route.pts[i][1]);
+      lengths.push(len);total+=len;
+    }
+    let d = ((ambientTime*route.speed+route.offset)%1)*total;
+    for(let i=0;i<lengths.length;i++){
+      if(d<=lengths[i]){
+        const f=d/lengths[i];
+        return {x:lerp(route.pts[i][0],route.pts[i+1][0],f),y:lerp(route.pts[i][1],route.pts[i+1][1],f)};
+      }
+      d-=lengths[i];
+    }
+    const last = route.pts[route.pts.length-1];
+    return {x:last[0],y:last[1]};
+  }
+
+  function drawTrunkNode(node,i,local){
+    const active = i<=trunkSim.activeCount;
+    if(node.type==='start') drawStart();
+    else if(node.type==='hub') drawHub();
+    else if(node.type==='gap') drawGap(node,trunkSim.times[i],local,trunk.nodes,active?i:-1,'trunk');
+    else drawDomino(node,trunkSim.times[i],local,trunk.nodes,active?i:-1,'trunk');
+  }
+
+  function drawBranchNode(branch,node,i,local){
+    const sim = branchSims[branch.id];
+    const active = i<=sim.activeCount;
+    const arrival = sim.times[i];
+    if(node.type==='gap') drawGap(node,arrival,local,branch.nodes,active?i:-1,branch.id);
+    else if(node.type==='domino') drawDomino(node,arrival,local,branch.nodes,active?i:-1,branch.id);
+    else{
+      const effectiveLocal = active ? local : -Infinity;
+      if(node.type==='ramp') drawRamp(node,effectiveLocal,arrival,branch.color);
+      else if(node.type==='sign') drawSign(node,effectiveLocal,arrival,branch.color);
+      else if(node.type==='transit') drawTransit(node,effectiveLocal,arrival,branch.color);
+      else if(node.type==='beacon') drawBeacon(node,effectiveLocal,arrival,branch.color,sim);
+    }
+  }
+
+  function drawObjects(ambientTime){
+    const items = [];
+    buildings.forEach(b => items.push({depth:b.x+b.y+.1,draw:() => drawBuilding(b)}));
+    trunk.nodes.forEach((node,i) => items.push({depth:node.x+node.y+.3,draw:() => drawTrunkNode(node,i,state.time)}));
+    Object.values(branches).forEach(branch => {
+      const local = branchLocal(branch);
+      branch.nodes.forEach((node,i) => items.push({depth:node.x+node.y+.35,draw:() => drawBranchNode(branch,node,i,local)}));
+    });
+    ambientRoutes.forEach((route,i) => {
+      const p = ambientPosition(route,ambientTime);
+      items.push({depth:p.x+p.y+.4,draw:() => drawCar(p.x,p.y,route.color,i===2?.8:1)});
+    });
+    items.sort((a,b) => a.depth-b.depth);
+    items.forEach(item => item.draw());
+  }
+
+  function pill(text,x,y,color){
+    ctx.save();
+    ctx.font = 'bold 8px ui-monospace,SFMono-Regular,Consolas,monospace';
+    const w = ctx.measureText(text).width+14;
+    rr(x-w/2,y-10,w,20,5);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = C.porcelain;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text,x,y);
+    ctx.restore();
+  }
+
+  function drawFailureLabels(){
+    if(trunkSim.blocked){
+      const node = trunk.nodes[trunkSim.blockedAt];
+      if(node){
+        const s = screen(node.x,node.y);
+        pill('TRUNK · '+trunkSim.reason.toUpperCase(),s.x,s.y-54*objectScale(),alpha(C.brick,.94));
+      }
+      return;
+    }
+    Object.values(branches).forEach(branch => {
+      const sim = branchSims[branch.id];
+      if(!sim.blocked || sim.blockedAt<0) return;
+      const node = branch.nodes[sim.blockedAt];
+      const s = screen(node.x,node.y);
+      const text = sim.reason.toUpperCase();
+      pill(text,s.x,s.y-59*objectScale(),alpha(C.brick,.94));
+    });
+  }
+
+  function wavefront(branchId){
+    const branch = branches[branchId];
+    const sim = branchSims[branchId];
+    if(sim.trunkBlocked) return null;
+    const points = [{x:5,y:5},...branch.nodes];
+    const times = [trunkSim.hubTime,...sim.times];
+    const trace = traceProgress(points,times,branchLocal(branch),sim.activeCount+1);
+    return trace ? trace.head : null;
+  }
+
+  function updateCamera(dt){
+    const targetZoomBase = baseZoom();
+    let target = {...home};
+    const running = state.playing && state.time>0 && state.time<state.duration-.6;
+    if(state.follow && running){
+      let focusId = state.hero;
+      let sim = branchSims[focusId];
+      if(sim.blocked || branchLocal(branches[focusId])>sim.eta+.45){
+        const remaining = Object.keys(branches).filter(id => {
+          const s = branchSims[id];
+          return !s.blocked && branchLocal(branches[id])<s.eta+.4;
+        });
+        if(remaining.length) focusId = remaining[remaining.length-1];
+      }
+      const wave = wavefront(focusId);
+      if(wave){
+        const wp = {x:(wave.x-wave.y)*48,y:(wave.x+wave.y)*24};
+        const strength = W<700?.2:.3;
+        target.x = home.x+(wp.x-home.x)*strength;
+        target.y = home.y+(wp.y-home.y)*strength;
+      }
+    }
+    const ending = state.time>=state.duration-.8;
+    const zoomTarget = targetZoomBase*(running?1.035:ending?.98:1);
+    const smooth = 1-Math.exp(-dt*2.8);
+    camera.x = lerp(camera.x,target.x,smooth);
+    camera.y = lerp(camera.y,target.y,smooth);
+    camera.zoom = lerp(camera.zoom || targetZoomBase,zoomTarget,smooth);
+  }
+
+  function drawCity(ambientTime,dt){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,W,H);
+    updateCamera(dt);
+    drawBackground();
+    drawGround();
+    drawGuides();
+    drawTrails();
+    drawObjects(ambientTime);
+    drawFailureLabels();
+    if(state.time<.3){
+      ctx.fillStyle = 'rgba(244,240,232,.35)';
+      ctx.font = '8px ui-monospace,SFMono-Regular,Consolas,monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('NORTH SPAN / 05',18,H-151);
+      ctx.textAlign = 'right';
+      ctx.fillText('DEPOT DISTRICT / 09',W-18,H-151);
+    }
+  }
+
+  function tx(t){
+    const left=40,right=14;
+    return left+(timelineW-left-right)*clamp(t/state.duration,0,1);
+  }
+
+  function drawTimeline(){
+    tctx.setTransform(DPR,0,0,DPR,0,0);
+    tctx.clearRect(0,0,timelineW,timelineH);
+    if(!timelineW) return;
+    const left=40,right=14;
+    const top=5;
+    const bottom=timelineH-12;
+    const bandX = tx(TARGET_MIN);
+    const bandW = tx(TARGET_MAX)-bandX;
+    tctx.fillStyle = 'rgba(244,240,232,.047)';
+    tctx.fillRect(bandX,top,bandW,bottom-top);
+    tctx.strokeStyle = 'rgba(244,240,232,.18)';
+    tctx.lineWidth = 1;
+    tctx.setLineDash([2,3]);
+    tctx.beginPath();tctx.moveTo(bandX,top);tctx.lineTo(bandX,bottom);tctx.stroke();
+    tctx.beginPath();tctx.moveTo(tx(TARGET_MAX),top);tctx.lineTo(tx(TARGET_MAX),bottom);tctx.stroke();
+    tctx.setLineDash([]);
+    tctx.fillStyle = 'rgba(244,240,232,.38)';
+    tctx.font = '6px ui-monospace,SFMono-Regular,Consolas,monospace';
+    tctx.textAlign = 'center';
+    tctx.fillText('FINALE',bandX+bandW/2,top+6);
+
+    Object.values(branches).forEach((branch,i) => {
+      const sim = branchSims[branch.id];
+      const local = branchLocal(branch);
+      const y = 18+i*17;
+      tctx.fillStyle = alpha(branch.color,.7);
+      tctx.font = '7px ui-monospace,SFMono-Regular,Consolas,monospace';
+      tctx.textAlign = 'left';
+      tctx.fillText(branch.short,4,y+2);
+      tctx.strokeStyle = 'rgba(244,240,232,.09)';
+      tctx.lineWidth = 2;
+      tctx.beginPath();tctx.moveTo(left,y);tctx.lineTo(timelineW-right,y);tctx.stroke();
+      const trunkEnd = Math.min(local,trunkSim.hubTime);
+      tctx.strokeStyle = 'rgba(244,240,232,.4)';
+      tctx.lineWidth = 1.5;
+      tctx.beginPath();tctx.moveTo(left,y);tctx.lineTo(tx(trunkEnd),y);tctx.stroke();
+      if(local>trunkSim.hubTime && sim.activeCount>=0){
+        const activeEnd = Math.min(local,sim.times[sim.activeCount]);
+        tctx.strokeStyle = alpha(branch.color,.82);
+        tctx.lineWidth = 2.5;
+        tctx.shadowColor = branch.color;
+        tctx.shadowBlur = 4;
+        tctx.beginPath();tctx.moveTo(tx(trunkSim.hubTime),y);tctx.lineTo(tx(activeEnd),y);tctx.stroke();
+        tctx.shadowBlur = 0;
+      }
+      if(Number.isFinite(sim.eta)){
+        const x = tx(sim.eta);
+        tctx.fillStyle = onCue(sim)?branch.color:alpha(C.brick,.9);
+        tctx.beginPath();tctx.arc(x,y,3,0,Math.PI*2);tctx.fill();
+        tctx.strokeStyle = alpha(C.porcelain,.55);
+        tctx.lineWidth = .7;
+        tctx.stroke();
+      }else if(sim.blocked && sim.blockedAt>=0){
+        const failTime = sim.trunkBlocked ? trunkSim.times[Math.max(0,trunkSim.blockedAt)] : sim.times[sim.blockedAt];
+        const x = tx(failTime);
+        tctx.strokeStyle = C.brick;
+        tctx.lineWidth = 1.5;
+        tctx.beginPath();tctx.moveTo(x-3,y-3);tctx.lineTo(x+3,y+3);tctx.moveTo(x+3,y-3);tctx.lineTo(x-3,y+3);tctx.stroke();
+      }
+      const dotX = tx(local);
+      tctx.fillStyle = branch.color;
+      tctx.beginPath();tctx.arc(dotX,y,2,0,Math.PI*2);tctx.fill();
+    });
+
+    tctx.fillStyle = 'rgba(244,240,232,.33)';
+    tctx.font = '7px ui-monospace,SFMono-Regular,Consolas,monospace';
+    tctx.textAlign = 'center';
+    const tickStep = state.duration>9?2:1;
+    for(let t=0;t<=state.duration+.01;t+=tickStep){
+      const x=tx(t);
+      tctx.fillText(t.toFixed(0)+'s',x,timelineH-2);
+    }
+    const px = tx(state.time);
+    tctx.strokeStyle = 'rgba(244,240,232,.9)';
+    tctx.lineWidth = 1;
+    tctx.beginPath();tctx.moveTo(px,2);tctx.lineTo(px,timelineH-11);tctx.stroke();
+    tctx.fillStyle = C.porcelain;
+    tctx.beginPath();tctx.moveTo(px-3,2);tctx.lineTo(px+3,2);tctx.lineTo(px,6);tctx.closePath();tctx.fill();
+  }
+
+  const branchRows = {};
+  function buildBranchRows(){
+    Object.values(branches).forEach(branch => {
+      const row = document.createElement('div');
+      row.className = 'branch-row';
+      row.style.setProperty('--branch',branch.color);
+      row.innerHTML = `<button class="branch-select" title="Follow ${branch.name}"><span class="branch-color"></span><span class="branch-copy"><strong>${branch.name}</strong><small>ARMED</small></span><span class="branch-eta">—</span></button><button class="rewind-btn" title="Rewind ${branch.name} only" aria-label="Rewind ${branch.name} only">↺</button>`;
+      ui.branchList.appendChild(row);
+      branchRows[branch.id] = {
+        root:row,
+        status:row.querySelector('small'),
+        eta:row.querySelector('.branch-eta')
+      };
+      row.querySelector('.branch-select').addEventListener('click',() => {
+        state.hero = branch.id;
+        updateStatus();
+        toast(`${branch.name} selected for camera follow`);
+      });
+      row.querySelector('.rewind-btn').addEventListener('click',() => rewindBranch(branch.id));
+    });
+  }
+
+  function updatePanel(){
+    const g = gaps[state.selected];
+    const placedCount = Object.values(gaps).filter(item => item.placed).length;
+    const spare = 4-placedCount;
+    ui.inventory.textContent = `${placedCount}/4 placed · ${spare} spare`;
+    ui.orientationArrow.textContent = DIR[state.orientation].arrow;
+    ui.orientationName.textContent = DIR[state.orientation].name.toUpperCase();
+    if(g){
+      ui.selectedName.textContent = g.placed ? g.name : `Empty ${g.name}`;
+      const branchName = g.branch==='trunk'?'First fall':branches[g.branch].name;
+      ui.selectedHint.textContent = `${branchName} · needs ${DIR[g.required].name}`;
+      ui.delayValue.textContent = g.placed ? g.delay.toFixed(1)+'s' : '—';
+      ui.delayDown.disabled = !g.placed;
+      ui.delayUp.disabled = !g.placed;
+      ui.lift.textContent = g.placed ? 'Lift piece' : 'Place here';
+      ui.lift.disabled = false;
+    }else{
+      ui.selectedName.textContent = 'Placement orientation';
+      ui.selectedHint.textContent = 'Select a socket on the city';
+      ui.delayValue.textContent = '—';
+      ui.delayDown.disabled = true;
+      ui.delayUp.disabled = true;
+      ui.lift.disabled = true;
+    }
+    ui.benchNote.textContent = spare ? 'Click the pulsing dashed socket to place the spare connector.' : 'Select a porcelain connector. Lift one to free a piece for placement.';
+  }
+
+  function updateStatus(){
+    Object.values(branches).forEach(branch => {
+      const sim = branchSims[branch.id];
+      const row = branchRows[branch.id];
+      if(!row) return;
+      const local = branchLocal(branch);
+      let status;
+      if(sim.blocked) status = sim.trunkBlocked ? 'TRUNK BLOCKED' : sim.reason.toUpperCase();
+      else if(local>=sim.eta) status = onCue(sim)?'ON CUE':'CASCADE COMPLETE';
+      else if(local>trunkSim.hubTime) status = 'RUNNING';
+      else status = 'ARMED';
+      row.status.textContent = status;
+      row.eta.textContent = formatTime(sim.eta)+'s';
+      row.eta.className = 'branch-eta '+(Number.isFinite(sim.eta)?onCue(sim)?'on-cue':sim.eta<TARGET_MIN?'early':'late':'late');
+      row.root.classList.toggle('hero',state.hero===branch.id);
+      row.root.title = sim.blocked ? sim.reason : `${branch.name}: projected finale ${formatTime(sim.eta)} seconds`;
+    });
+    if(anyBlocked()){
+      ui.sync.textContent = 'ROUTE INCOMPLETE';
+      ui.sync.className = 'sync-badge bad';
+    }else if(allOnCue()){
+      ui.sync.textContent = 'CITY IN SYNC';
+      ui.sync.className = 'sync-badge good';
+    }else{
+      ui.sync.textContent = 'RETUNE FINALES';
+      ui.sync.className = 'sync-badge';
+    }
+    ui.currentTime.textContent = state.time.toFixed(2);
+    ui.totalTime.textContent = state.duration.toFixed(2);
+    ui.playLabel.textContent = state.playing?'Pause':state.time>=state.duration-.01?'Replay':'Play';
+    ui.playIcon.textContent = state.playing?'Ⅱ':'▶';
+  }
+
+  function toast(message){
+    clearTimeout(toastTimer);
+    ui.toast.textContent = message;
+    ui.toast.classList.add('show');
+    toastTimer = setTimeout(() => ui.toast.classList.remove('show'),2800);
+  }
+
+  function resetRun(announce){
+    state.time = 0;
+    state.duration = baseDuration;
+    state.playing = false;
+    Object.values(branches).forEach(branch => branch.offset=0);
+    endAnnounced = false;
+    updateStatus();
+    if(announce) toast('Run rewound · every branch restored to its first fall');
+  }
+
+  function editCourse(message){
+    recompute();
+    state.time = 0;
+    state.duration = baseDuration;
+    state.playing = false;
+    Object.values(branches).forEach(branch => branch.offset=0);
+    endAnnounced = false;
+    updatePanel();
+    updateStatus();
+    if(message) toast(message);
+  }
+
+  function selectGap(id){
+    state.selected = id;
+    const g = gaps[id];
+    if(g.placed) state.orientation = g.orientation;
+    updatePanel();
+  }
+
+  function rotateSelected(){
+    const g = gaps[state.selected];
+    const next = DIR_ORDER[(DIR_ORDER.indexOf(state.orientation)+1)%4];
+    state.orientation = next;
+    if(g && g.placed){
+      g.orientation = next;
+      editCourse(`${g.name} rotated ${DIR[next].name} · timeline rewound`);
+    }else updatePanel();
+  }
+
+  function setDelay(delta){
+    const g = gaps[state.selected];
+    if(!g || !g.placed) return;
+    g.delay = clamp(Math.round((g.delay+delta)*10)/10,0,1.6);
+    editCourse(`${g.name} delay ${g.delay.toFixed(1)}s · branch ETAs updated`);
+  }
+
+  function liftOrPlace(){
+    const g = gaps[state.selected];
+    if(!g) return;
+    if(g.placed){
+      g.placed = false;
+      state.orientation = g.orientation;
+      editCourse(`${g.name} lifted · click its dashed socket to place it`);
+    }else{
+      g.placed = true;
+      g.orientation = state.orientation;
+      if(g.delay===0) g.delay = .4;
+      editCourse(`${g.name} placed facing ${DIR[g.orientation].name}`);
+    }
+  }
+
+  function restoreCourse(){
+    Object.keys(gaps).forEach(id => Object.assign(gaps[id],defaults[id]));
+    state.selected = 'trunk';
+    state.orientation = 'E';
+    editCourse('Original four-piece set restored');
+  }
+
+  function togglePlay(){
+    if(state.playing){
+      state.playing = false;
+    }else{
+      if(state.time>=state.duration-.01){
+        state.time = 0;
+        state.duration = baseDuration;
+        Object.values(branches).forEach(branch => branch.offset=0);
+        endAnnounced = false;
+      }
+      state.playing = true;
+    }
+    updateStatus();
+  }
+
+  function rewindBranch(id){
+    const branch = branches[id];
+    const sim = branchSims[id];
+    branch.offset = state.time;
+    state.hero = id;
+    const remaining = Number.isFinite(sim.eta)?sim.eta:4;
+    state.duration = Math.max(baseDuration,state.time+remaining+1);
+    state.playing = true;
+    endAnnounced = false;
+    toast(`${branch.name} rewound · all other trails stay in place`);
+    updateStatus();
+  }
+
+  function pickGap(x,y){
+    let best = null;
+    let bestDistance = 38*Math.max(camera.zoom,.5);
+    Object.values(gaps).forEach(g => {
+      const s = screen(g.x,g.y);
+      const d = Math.hypot(x-s.x,y-(s.y-10*objectScale()));
+      if(d<bestDistance){bestDistance=d;best=g.id;}
+    });
+    return best;
+  }
+
+  cityCanvas.addEventListener('pointermove',event => {
+    const rect = cityCanvas.getBoundingClientRect();
+    hoverGap = pickGap(event.clientX-rect.left,event.clientY-rect.top);
+    cityCanvas.style.cursor = hoverGap?'pointer':'grab';
+  });
+  cityCanvas.addEventListener('pointerleave',() => hoverGap=null);
+  cityCanvas.addEventListener('pointerdown',event => {
+    const rect = cityCanvas.getBoundingClientRect();
+    const id = pickGap(event.clientX-rect.left,event.clientY-rect.top);
+    cityCanvas.focus();
+    if(!id) return;
+    const g = gaps[id];
+    if(g.placed){
+      selectGap(id);
+      toast(`${g.name} selected · rotate or trim its entry delay`);
+    }else{
+      state.selected = id;
+      g.placed = true;
+      g.orientation = state.orientation;
+      g.delay = .4;
+      editCourse(`${g.name} placed facing ${DIR[g.orientation].name}`);
+    }
+  });
+
+  document.getElementById('rotateBtn').addEventListener('click',rotateSelected);
+  document.getElementById('delayDown').addEventListener('click',() => setDelay(-.2));
+  document.getElementById('delayUp').addEventListener('click',() => setDelay(.2));
+  document.getElementById('delayResetBtn').addEventListener('click',() => {
+    const g = gaps[state.selected];
+    if(g && g.placed){g.delay=0;editCourse(`${g.name} delay cleared`);}
+  });
+  ui.lift.addEventListener('click',liftOrPlace);
+  document.getElementById('restoreBtn').addEventListener('click',restoreCourse);
+  document.getElementById('playBtn').addEventListener('click',togglePlay);
+  document.getElementById('resetBtn').addEventListener('click',() => resetRun(true));
+  document.getElementById('followBtn').addEventListener('click',event => {
+    state.follow = !state.follow;
+    const button = event.currentTarget;
+    button.setAttribute('aria-pressed',String(state.follow));
+    toast(state.follow?'Camera follow enabled':'Camera follow released · full city held');
+  });
+
+  let scrubbing = false;
+  function scrubTimeline(event){
+    const rect = timelineCanvas.getBoundingClientRect();
+    const x = event.clientX-rect.left;
+    const left=40,right=14;
+    state.time = clamp((x-left)/(timelineW-left-right),0,1)*state.duration;
+    state.playing = false;
+    updateStatus();
+  }
+  timelineCanvas.addEventListener('pointerdown',event => {
+    scrubbing = true;
+    timelineCanvas.setPointerCapture(event.pointerId);
+    scrubTimeline(event);
+  });
+  timelineCanvas.addEventListener('pointermove',event => {
+    if(scrubbing) scrubTimeline(event);
+  });
+  timelineCanvas.addEventListener('pointerup',event => {
+    scrubbing = false;
+    if(timelineCanvas.hasPointerCapture(event.pointerId)) timelineCanvas.releasePointerCapture(event.pointerId);
+  });
+  timelineCanvas.addEventListener('pointercancel',() => scrubbing=false);
+
+  document.addEventListener('keydown',event => {
+    if(event.target && /BUTTON|INPUT|TEXTAREA/.test(event.target.tagName)) return;
+    if(event.code==='Space'){
+      event.preventDefault();
+      togglePlay();
+    }else if(event.key==='r' || event.key==='R'){
+      rotateSelected();
+    }else if(event.key==='Delete' || event.key==='Backspace'){
+      event.preventDefault();
+      const g = gaps[state.selected];
+      if(g && g.placed) liftOrPlace();
+    }else if(event.key==='['){
+      setDelay(-.2);
+    }else if(event.key===']'){
+      setDelay(.2);
+    }else if(event.key==='1' || event.key==='2' || event.key==='3'){
+      state.hero = ['taxi','transit','brick'][Number(event.key)-1];
+      updateStatus();
+    }
+  });
+
+  function resizeTimeline(){
+    const rect = timelineCanvas.getBoundingClientRect();
+    timelineW = Math.max(1,rect.width);
+    timelineH = Math.max(1,rect.height);
+    timelineCanvas.width = Math.round(timelineW*DPR);
+    timelineCanvas.height = Math.round(timelineH*DPR);
+  }
+
+  function resize(){
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1,2);
+    cityCanvas.width = Math.round(W*DPR);
+    cityCanvas.height = Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    bgGradient = ctx.createLinearGradient(0,0,0,H);
+    bgGradient.addColorStop(0,'#262B32');
+    bgGradient.addColorStop(.55,'#30363D');
+    bgGradient.addColorStop(1,'#23272D');
+    if(!camera.zoom) camera.zoom = baseZoom();
+    resizeTimeline();
+  }
+  window.addEventListener('resize',resize);
+
+  recompute();
+  state.duration = baseDuration;
+  buildBranchRows();
+  updatePanel();
+  updateStatus();
+  resize();
+
+  let last = performance.now();
+  let ambientTime = 0;
+  let introDelay = .65;
+  function frame(now){
+    const dt = Math.min(.05,Math.max(0,(now-last)/1000));
+    last = now;
+    ambientTime += dt;
+    if(state.playing){
+      if(introDelay>0) introDelay -= dt;
+      else{
+        state.time += dt;
+        if(state.time>=state.duration){
+          state.time = state.duration;
+          state.playing = false;
+          if(!endAnnounced){
+            endAnnounced = true;
+            const count = Object.values(branchSims).filter(onCue).length;
+            if(allOnCue() && !anyBlocked()) toast('Metropolis in sync · all three districts answer together');
+            else if(anyBlocked()) toast('Cascade interrupted · inspect the marked connector');
+            else toast(`${count}/3 finales inside the window · adjust delays and replay`);
+          }
+        }
+      }
+    }
+    drawCity(ambientTime,dt);
+    drawTimeline();
+    uiClock += dt;
+    if(uiClock>.09){
+      uiClock = 0;
+      updateStatus();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

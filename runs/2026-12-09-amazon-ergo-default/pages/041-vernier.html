@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Vernier — Precision Shop Calculator</title>
+<style>
+:root{
+  --steel:#AEB4B7;
+  --machine:#343B3E;
+  --safety:#E3A72F;
+  --blueprint:#285A78;
+  --oxide:#8A4B3A;
+  --ink:#22292B;
+  --pale:#E7EAE8;
+  --paper:#D9DCD8;
+  --line:rgba(52,59,62,.28);
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  --label:Arial,Helvetica,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{min-width:280px;background:var(--machine)}
+body{
+  margin:0;
+  min-width:280px;
+  color:var(--ink);
+  font-family:var(--mono);
+  background:
+    radial-gradient(circle at 12% 0%,rgba(174,180,183,.15),transparent 34rem),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 1px,transparent 1px 5px),
+    repeating-linear-gradient(0deg,rgba(0,0,0,.035) 0 1px,transparent 1px 4px),
+    #2C3336;
+  line-height:1.4;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  opacity:.24;
+  background:repeating-linear-gradient(117deg,transparent 0 19px,rgba(255,255,255,.016) 20px,transparent 21px 38px);
+  z-index:10;
+}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button,a,input,select,summary,[tabindex]{outline-offset:3px}
+:focus-visible{outline:2px solid var(--safety);outline-offset:3px}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{cursor:not-allowed;opacity:.45}
+.shop-shell{width:min(100%,1680px);margin:0 auto;padding:20px clamp(12px,2.2vw,36px) 28px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px;color:var(--steel)}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.brand-stamp{display:grid;place-items:center;width:54px;height:54px;flex:0 0 54px;border:2px solid var(--steel);border-radius:50%;box-shadow:inset 0 0 0 4px #2C3336,inset 0 0 0 5px rgba(174,180,183,.5);font-size:28px;font-weight:900;color:var(--safety);transform:rotate(-8deg)}
+.brand h1{margin:0;color:#EEF1F0;font-size:clamp(25px,3vw,40px);line-height:1;letter-spacing:.22em;font-weight:800;text-shadow:0 2px 0 #111}
+.brand p,.eyebrow{margin:7px 0 0;font-family:var(--label);font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase}
+.top-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}
+.local-status{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.08em;white-space:nowrap}
+.local-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--safety);box-shadow:0 0 9px rgba(227,167,47,.7);animation:pulse 2.8s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.unit-switch{display:flex;padding:3px;background:#202629;border:1px solid #555E61;border-radius:3px;box-shadow:inset 0 2px 5px rgba(0,0,0,.35)}
+.unit-switch button{min-width:50px;min-height:36px;border:0;border-radius:2px;background:transparent;color:var(--steel);font-size:12px;font-weight:800;letter-spacing:.08em}
+.unit-switch button[aria-pressed="true"]{color:var(--machine);background:var(--safety);box-shadow:0 1px 2px #111}
+.vernier-assembly{position:relative;margin-bottom:18px;padding:10px 16px 4px;color:var(--steel);background:linear-gradient(180deg,#41494C,#2B3235);border:1px solid #626A6D;border-radius:4px;box-shadow:0 5px 0 #1D2325,0 10px 22px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.13);overflow:hidden}
+.vernier-assembly::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.045) 48%,transparent 60%)}
+.scale-meta{display:flex;align-items:center;gap:12px;min-height:22px;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.scale-meta .scale-title{color:var(--safety);font-weight:900;white-space:nowrap}
+.scale-meta output{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scale-meta .scale-reading{margin-left:auto;color:#F2F4F3;font-weight:800;white-space:nowrap}
+#vernierScale{display:block;width:100%;height:auto;min-height:66px;max-height:124px}
+#vernierCarriage{will-change:transform}
+#vernierCarriage .coincident{stroke:var(--safety)!important;stroke-width:2.4!important}
+.workbench{display:grid;grid-template-columns:minmax(285px,360px) minmax(390px,1fr) minmax(255px,300px);gap:18px;align-items:start}
+.bench-panel,.diagram-panel,.ticket-panel{position:relative;min-width:0;border-radius:4px}
+.bench-panel{padding:18px;background:linear-gradient(145deg,rgba(255,255,255,.17),transparent 42%),repeating-linear-gradient(0deg,rgba(52,59,62,.018) 0 1px,transparent 1px 4px),var(--steel);border:1px solid #CBD0D1;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 0 #252B2D,0 13px 26px rgba(0,0,0,.3)}
+.bench-panel::before,.bench-panel::after,.diagram-panel::before,.diagram-panel::after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#D8DEDD,#60686B 70%);box-shadow:0 1px 1px rgba(0,0,0,.5);z-index:2}
+.bench-panel::before{left:8px;top:8px}.bench-panel::after{right:8px;top:8px}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 4px 15px;padding:2px 4px 11px;border-bottom:2px solid var(--machine)}
+.panel-heading h2{margin:0;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.panel-heading span{font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+.operation-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin-bottom:18px;background:var(--machine);border-radius:3px;box-shadow:inset 0 2px 5px rgba(0,0,0,.4)}
+.operation-tabs button{min-width:0;min-height:48px;padding:7px 3px;border:1px solid transparent;border-radius:2px;color:var(--steel);background:transparent;font-size:10px;font-weight:800;line-height:1.25;letter-spacing:.035em;text-transform:uppercase}
+.operation-tabs button small{display:block;margin-bottom:3px;font-size:8px;opacity:.7}
+.operation-tabs button[aria-selected="true"]{color:var(--machine);background:var(--safety);border-color:#F2C66D;box-shadow:0 2px 3px rgba(0,0,0,.35)}
+.operation-tabs button:not([aria-selected="true"]):hover{background:rgba(174,180,183,.1)}
+fieldset{min-width:0;margin:0;padding:0;border:0}
+.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 10px}
+.field{display:block;min-width:0}
+.field.full{grid-column:1/-1}
+.field-title{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:5px;font-family:var(--label);font-size:10px;font-weight:700;letter-spacing:.055em;text-transform:uppercase}
+.unit-tag{font-family:var(--mono);font-size:9px;font-weight:400;color:#414A4D;white-space:nowrap}
+.input-shell{display:flex;align-items:stretch;width:100%;height:42px;border:1px solid #30373A;border-radius:3px;background:#E4E7E5;box-shadow:inset 0 2px 4px rgba(0,0,0,.14);overflow:hidden}
+.input-shell:focus-within{border-color:var(--blueprint);box-shadow:inset 0 2px 4px rgba(0,0,0,.12),0 0 0 2px rgba(40,90,120,.2)}
+.input-shell input{width:100%;min-width:0;height:100%;padding:7px 4px;border:0;border-radius:0;color:var(--ink);background:transparent;text-align:center;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;outline:0;appearance:textfield;moz-appearance:textfield}
+.input-shell input::-webkit-inner-spin-button,.input-shell input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.input-shell input[aria-invalid="true"]{color:#7C3025;background:rgba(138,75,58,.1)}
+.stepper{flex:0 0 31px;width:31px;padding:0;border:0;color:var(--machine);background:rgba(52,59,62,.09);font-size:18px;line-height:1;touch-action:manipulation}
+.stepper:first-child{border-right:1px solid rgba(52,59,62,.2)}
+.stepper:last-child{border-left:1px solid rgba(52,59,62,.2)}
+.stepper:hover{color:#111;background:rgba(227,167,47,.4)}
+.select-shell{position:relative}.select-shell::after{content:"▾";position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:11px}
+.select-shell select{width:100%;height:42px;padding:7px 30px 7px 9px;border:1px solid #30373A;border-radius:3px;color:var(--ink);background:#E4E7E5;font-size:11px;font-weight:700;appearance:none;box-shadow:inset 0 2px 4px rgba(0,0,0,.12)}
+.field-hint{display:block;margin-top:4px;color:#465155;font-family:var(--label);font-size:9px;line-height:1.3}
+.field-error{display:block;color:#712F24;font-family:var(--label);font-size:10px;font-weight:700;line-height:1.3}
+.field-error:not(:empty){margin-top:4px}
+.baseline-button,.reset-button{min-height:38px;border:1px solid var(--machine);border-radius:2px;font-family:var(--label);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.baseline-button{grid-column:1/-1;color:var(--steel);background:var(--machine)}
+.baseline-button:hover{color:var(--safety)}
+.form-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px}
+.reset-button{padding:7px 11px;color:var(--machine);background:transparent}
+.reset-button:hover{background:rgba(255,255,255,.18)}
+.instant-note{display:flex;align-items:center;gap:6px;font-size:9px;letter-spacing:.05em;text-transform:uppercase}
+.instant-note::before{content:"";width:6px;height:6px;background:var(--blueprint);border-radius:50%}
+.error-summary{margin:13px 0 0;padding:9px 10px;border-left:4px solid var(--oxide);color:#F4E9E5;background:var(--oxide);font-family:var(--label);font-size:11px;font-weight:700}
+.formula-box{margin-top:16px;border-top:1px dashed rgba(52,59,62,.5);color:var(--machine)}
+.formula-box summary{display:flex;align-items:center;justify-content:space-between;min-height:42px;cursor:pointer;list-style:none;font-family:var(--label);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.formula-box summary::-webkit-details-marker{display:none}
+.formula-box summary::after{content:"+";font-family:var(--mono);font-size:18px}
+.formula-box[open] summary::after{content:"−"}
+.formula-content{padding:11px;border:1px solid rgba(52,59,62,.35);background:rgba(231,234,232,.45);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.formula-content p{margin:0 0 8px}.formula-content p:last-child{margin-bottom:0}
+.formula-main{font-size:13px;font-weight:800}.formula-sub{color:#364246}.formula-note{font-family:var(--label);font-size:10px}
+.diagram-panel{padding:16px;color:var(--steel);background:linear-gradient(145deg,#41494C,#30373A);border:1px solid #60686B;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 6px 0 #202629,0 13px 26px rgba(0,0,0,.3)}
+.diagram-panel::before{left:8px;top:8px}.diagram-panel::after{right:8px;top:8px}
+.diagram-heading{margin:0 5px 13px;border-color:rgba(174,180,183,.45)}
+.diagram-heading h2{color:#F0F2F1;margin:0;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.live-chip{display:inline-flex;align-items:center;gap:6px;color:var(--safety);font-size:9px;letter-spacing:.1em}
+.live-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--safety)}
+.blueprint{position:relative;border:1px solid #7192A4;background:var(--blueprint);box-shadow:inset 0 0 30px rgba(7,30,43,.38),0 2px 5px rgba(0,0,0,.3);overflow:hidden}
+.blueprint::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 5px rgba(40,90,120,.2)}
+#diagram{display:block;width:100%;min-height:220px}
+#diagram svg{display:block;width:100%;height:auto;min-height:220px}
+#diagram text{font-family:var(--mono);font-variant-numeric:tabular-nums}
+#diagram .fig-label{font-size:11px;font-weight:800;letter-spacing:1.5px;fill:#C5DCE5}
+#diagram .micro{font-size:9px;letter-spacing:.6px;fill:#A9C6D1}
+#diagram .dim-text{font-size:11px;font-weight:700;fill:#F2E7C6;paint-order:stroke;stroke:#285A78;stroke-width:4px;stroke-linejoin:round}
+#diagram .dimension{fill:none;stroke:#D4E5E8;stroke-width:1.1;vector-effect:non-scaling-stroke}
+#diagram .dimension .tick{stroke:#F0C46A;stroke-width:1.4;vector-effect:non-scaling-stroke}
+#diagram .object-line{fill:none;stroke:#D8E7EA;stroke-width:1.6;vector-effect:non-scaling-stroke}
+#diagram .hidden-line{fill:none;stroke:#9DBFCA;stroke-width:1;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+#diagram .safety-line{fill:none;stroke:#E3A72F;stroke-width:1.7;vector-effect:non-scaling-stroke}
+#diagram .hole{cursor:pointer;outline:none}
+#diagram .hole .hole-ring{fill:#285A78;stroke:#D8E7EA;stroke-width:1.5;vector-effect:non-scaling-stroke;transition:fill .15s,stroke .15s}
+#diagram .hole:hover .hole-ring,#diagram .hole:focus .hole-ring,#diagram .hole.selected .hole-ring{fill:#E3A72F;stroke:#FFF0BD;stroke-width:2.2}
+#diagram .hole text{pointer-events:none}
+.result-deck{display:grid;grid-template-columns:minmax(150px,1.25fr) repeat(2,minmax(110px,1fr));border:1px solid #657074;border-top:0;background:#293135}
+.result-cell{min-width:0;padding:13px 14px;border-right:1px solid #515A5E}
+.result-cell:last-child{border-right:0}
+.result-cell .result-label{display:block;margin-bottom:5px;color:#AEB4B7;font-family:var(--label);font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.result-cell strong{display:block;color:#F3F5F4;font-size:clamp(18px,2.1vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.result-cell:not(.primary-result) strong{font-size:clamp(14px,1.5vw,20px);color:#E4E9E7}
+.result-cell strong small{font-size:.48em;font-weight:700;color:var(--safety);letter-spacing:.04em}
+.result-cell .result-sub{display:block;margin-top:5px;color:#9FA9AC;font-size:9px;overflow-wrap:anywhere}
+.primary-result{background:linear-gradient(120deg,rgba(227,167,47,.1),transparent)}
+.primary-result strong{color:var(--safety)}
+.shop-note{min-height:30px;margin:0;padding:8px 11px;border:1px solid #596367;border-top:0;color:#B9C4C5;background:#252C2F;font-family:var(--label);font-size:9px;line-height:1.45;letter-spacing:.025em}
+.coordinates{margin-top:15px;border:1px solid #606C70;background:#252E33}
+.coordinates-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-bottom:1px solid #536168}
+.coordinates-header h3{margin:0;color:#E5ECEE;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.coordinates-header span{color:#9DBFCA;font-family:var(--label);font-size:9px}
+.coordinate-scroll{max-height:220px;overflow:auto;scrollbar-color:var(--safety) #252E33;scrollbar-width:thin}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:10px;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;z-index:1;padding:7px 10px;color:#AFC5CC;background:#2D3B42;font-family:var(--label);font-size:8px;letter-spacing:.08em;text-transform:uppercase}
+td{padding:7px 10px;border-top:1px solid rgba(174,180,183,.12);color:#DCE5E7;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.selected{background:rgba(227,167,47,.13)}tbody tr.selected td{color:#F4CB72}
+tbody tr:focus{outline:1px solid var(--safety);outline-offset:-2px}
+.ticket-panel{padding:0 16px 15px;color:var(--ink);background:linear-gradient(rgba(255,255,255,.25),transparent 25%),repeating-linear-gradient(0deg,transparent 0 31px,rgba(40,90,120,.09) 31px 32px),var(--paper);border:1px solid #E5E7E4;border-top:7px solid var(--safety);box-shadow:0 6px 0 #202629,0 13px 26px rgba(0,0,0,.3),inset 0 0 35px rgba(52,59,62,.08)}
+.ticket-panel::before{content:"";position:absolute;top:14px;bottom:12px;left:9px;border-left:1px dashed rgba(52,59,62,.28);pointer-events:none}
+.ticket-head{padding:16px 3px 12px 13px;border-bottom:2px dashed rgba(52,59,62,.45)}
+.ticket-kicker{display:flex;justify-content:space-between;gap:8px;font-family:var(--label);font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.ticket-head h2{margin:8px 0 2px;font-size:21px;letter-spacing:.07em}.ticket-date{font-size:9px;color:#515B5E}
+.ticket-body{padding:13px 3px 12px 13px}
+.ticket-op{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-family:var(--label);font-size:10px;font-weight:700;text-transform:uppercase}.ticket-op span:last-child{color:var(--oxide)}
+.ticket-main{padding:10px 0;border-top:1px solid rgba(52,59,62,.35);border-bottom:1px solid rgba(52,59,62,.35)}
+.ticket-main span{display:block;font-family:var(--label);font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.ticket-main strong{display:block;margin-top:3px;font-size:23px;line-height:1.2;overflow-wrap:anywhere}.ticket-main strong small{font-size:11px;color:var(--oxide)}
+.ticket-lines{margin:10px 0 0}.ticket-lines div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dotted rgba(52,59,62,.25);font-size:10px}.ticket-lines dt{color:#4F5A5D;font-family:var(--label);font-size:9px;text-transform:uppercase}.ticket-lines dd{margin:0;text-align:right;font-weight:800;overflow-wrap:anywhere}
+.ticket-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 3px 13px 13px}
+.ticket-actions button{min-height:42px;padding:8px 5px;border:1px solid var(--machine);border-radius:2px;font-family:var(--label);font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.copy-button{color:var(--machine);background:transparent}.copy-button:hover{background:rgba(52,59,62,.09)}
+.save-button{color:var(--machine);background:var(--safety);border-color:#B78320!important}.save-button:hover{background:#EDB646}
+.recent-wrap{margin:0 3px 0 13px;padding-top:12px;border-top:2px dashed rgba(52,59,62,.45)}
+.recent-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.recent-heading h3{margin:0;font-family:var(--label);font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+.text-button{padding:4px;border:0;color:var(--oxide);background:transparent;font-family:var(--label);font-size:8px;font-weight:800;text-transform:uppercase}
+.text-button:hover{text-decoration:underline}.empty-jobs{margin:10px 0;color:#5B6466;font-family:var(--label);font-size:10px;line-height:1.5}
+.recent-job{position:relative;padding:9px 0;border-top:1px dotted rgba(52,59,62,.35)}
+.recent-job:first-of-type{border-top:0}.job-restore{display:block;width:100%;padding:0 25px 0 0;border:0;color:var(--ink);background:transparent;text-align:left}
+.job-restore .job-name{display:flex;justify-content:space-between;gap:7px;font-size:10px;font-weight:900}.job-restore .job-name time{font-size:8px;font-weight:400;color:#5D6668}
+.job-restore .job-summary{display:block;margin-top:4px;font-size:9px;line-height:1.45;overflow-wrap:anywhere}.job-restore:hover .job-name{color:var(--oxide)}
+.job-delete{position:absolute;right:0;top:8px;width:25px;height:29px;padding:0;border:0;color:#6B4A41;background:transparent;font-size:17px}.job-delete:hover{color:#3F2019;background:rgba(138,75,58,.1)}
+.ticket-foot{margin:13px 3px 0 13px;padding-top:9px;border-top:1px solid rgba(52,59,62,.35);color:#535D60;font-family:var(--label);font-size:8px;line-height:1.5;text-transform:uppercase;letter-spacing:.04em}
+.page-footer{display:flex;justify-content:space-between;gap:16px;padding:20px 3px 0;color:#8F999C;font-family:var(--label);font-size:9px;letter-spacing:.055em;text-transform:uppercase}.page-footer span:last-child{text-align:right}
+.toast{position:fixed;right:20px;bottom:20px;z-index:30;max-width:min(380px,calc(100vw - 40px));padding:12px 16px;border:1px solid #F3C765;border-left:5px solid var(--oxide);color:var(--machine);background:var(--safety);box-shadow:0 8px 30px rgba(0,0,0,.4);font-family:var(--label);font-size:11px;font-weight:800;transform:translateY(20px);opacity:0;pointer-events:none;transition:transform .22s ease,opacity .22s ease}.toast.show{transform:translateY(0);opacity:1}
+@media(max-width:1180px){
+  .workbench{grid-template-columns:minmax(285px,1fr) minmax(255px,310px)}
+  .diagram-panel{grid-column:1/-1;grid-row:1}
+  .bench-panel{grid-row:2}.ticket-panel{grid-row:2}
+}
+@media(max-width:760px){
+  .shop-shell{padding-top:13px}.topbar{align-items:flex-start}.local-status{display:none}
+  .workbench{grid-template-columns:minmax(0,1fr);gap:14px}
+  .diagram-panel,.bench-panel,.ticket-panel{grid-column:1;grid-row:auto}
+  .diagram-panel{grid-row:1}.bench-panel{grid-row:2}.ticket-panel{grid-row:3}
+  .result-deck{grid-template-columns:1.2fr 1fr 1fr}.vernier-assembly{padding-inline:10px}
+  .page-footer{padding-bottom:10px}
+}
+@media(max-width:520px){
+  .shop-shell{padding:11px 9px 20px}.brand{gap:10px}.brand-stamp{width:43px;height:43px;flex-basis:43px;font-size:23px}
+  .brand h1{letter-spacing:.14em}.brand p{font-size:8px;letter-spacing:.11em}.top-actions{gap:6px}.unit-switch button{min-width:43px}
+  .scale-meta{gap:7px;font-size:8px}.scale-meta .scale-title{display:none}.scale-reading{font-size:9px}
+  .vernier-assembly{margin-bottom:14px}.workbench{gap:12px}.bench-panel,.diagram-panel{padding:13px}.ticket-panel{padding-inline:12px}
+  .panel-heading{margin-inline:2px}.operation-tabs button{font-size:9px}.field-grid{gap:11px 8px}
+  .input-shell{height:44px}.stepper{flex-basis:32px;width:32px}.input-shell input{font-size:13px}
+  .result-deck{grid-template-columns:1fr 1fr}.primary-result{grid-column:1/-1;border-bottom:1px solid #515A5E}.result-cell:nth-child(2){border-right:1px solid #515A5E}
+  .result-cell{padding:11px}.result-cell strong{font-size:23px}.result-cell:not(.primary-result) strong{font-size:17px}
+  .coordinates-header span{display:none}th,td{padding:7px}.page-footer{display:block}.page-footer span{display:block}.page-footer span:last-child{margin-top:5px;text-align:left}
+  .toast{right:12px;bottom:12px}
+}
+@media(max-width:360px){.field-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.baseline-button{grid-column:auto}.brand p{max-width:170px}.ticket-main strong{font-size:21px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="shop-shell">
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-stamp" aria-hidden="true">V</div>
+    <div>
+      <h1>VERNIER</h1>
+      <p>Precision shop calculator · Sheet No. 041</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="local-status">LOCAL / READY</span>
+    <div class="unit-switch" role="group" aria-label="Measurement units">
+      <button type="button" data-units="in" aria-pressed="true">IN</button>
+      <button type="button" data-units="mm" aria-pressed="false">MM</button>
+    </div>
+  </div>
+</header>
+
+<section class="vernier-assembly" aria-label="Linked vernier scale">
+  <div class="scale-meta">
+    <span class="scale-title">Vernier link</span>
+    <output id="scaleReadout">TOOL DIAMETER</output>
+    <output id="scaleValue" class="scale-reading">0.500 in</output>
+  </div>
+  <svg id="vernierScale" viewBox="0 0 1000 120" role="img" aria-label="Animated vernier caliper scale linked to the last adjusted value">
+    <defs>
+      <linearGradient id="scaleSteel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#D7DBDC"/>
+        <stop offset=".48" stop-color="#AEB4B7"/>
+        <stop offset="1" stop-color="#858E91"/>
+      </linearGradient>
+      <linearGradient id="carriageSteel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#B9C0C2"/>
+        <stop offset="1" stop-color="#8D9699"/>
+      </linearGradient>
+    </defs>
+    <rect x="15" y="7" width="970" height="48" rx="3" fill="url(#scaleSteel)" stroke="#D8DCDD" stroke-width=".6"/>
+    <path d="M30 48H970" stroke="#616A6D" stroke-width="1"/>
+    <g id="fixedTicks" fill="none" stroke="#30373A" stroke-width=".9"/>
+    <g id="fixedLabels" fill="#2B3336" font-family="ui-monospace, Consolas, monospace" font-size="9" text-anchor="middle"/>
+    <g id="vernierCarriage" transform="translate(245 0)">
+      <rect x="0" y="57" width="320" height="55" rx="3" fill="url(#carriageSteel)" stroke="#D8DCDD" stroke-width=".6"/>
+      <rect x="5" y="62" width="310" height="44" rx="2" fill="none" stroke="rgba(52,59,62,.35)" stroke-width=".7"/>
+      <g id="vernierTicks" fill="none" stroke="#273033" stroke-width=".9"/>
+      <g id="vernierLabels" fill="#293134" font-family="ui-monospace, Consolas, monospace" font-size="8" text-anchor="middle"/>
+      <path d="M308 57V112" stroke="#E3A72F" stroke-width="1.4"/>
+      <path d="M303 57H313L308 51Z" fill="#E3A72F"/>
+    </g>
+  </svg>
+</section>
+
+<main class="workbench">
+<section class="bench-panel" aria-labelledby="setupHeading">
+  <div class="panel-heading">
+    <h2 id="setupHeading">01 / Job setup</h2>
+    <span>Engraved input</span>
+  </div>
+  <div class="operation-tabs" role="tablist" aria-label="Machining operation">
+    <button type="button" id="tab-feed" role="tab" aria-selected="true" aria-controls="fields-feed" data-mode="feed"><small>01</small>Feeds + speeds</button>
+    <button type="button" id="tab-taper" role="tab" aria-selected="false" aria-controls="fields-taper" data-mode="taper" tabindex="-1"><small>02</small>Taper</button>
+    <button type="button" id="tab-bolt" role="tab" aria-selected="false" aria-controls="fields-bolt" data-mode="bolt" tabindex="-1"><small>03</small>Bolt circle</button>
+  </div>
+
+  <form id="calculator" autocomplete="off" novalidate>
+    <fieldset id="fields-feed" data-panel="feed" role="tabpanel" aria-labelledby="tab-feed">
+      <div class="field-grid">
+        <label class="field">
+          <span class="field-title">Tool diameter <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="feed-diameter" data-direction="-1" aria-label="Decrease tool diameter">−</button>
+            <input id="feed-diameter" data-mode="feed" data-key="diameter" data-label="Tool diameter" data-scale-kind="length" type="number" min="0" step="0.001" value="0.5" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="feed-diameter" data-direction="1" aria-label="Increase tool diameter">+</button>
+          </span>
+          <span class="field-hint">Cutting diameter, not shank.</span>
+          <span class="field-error" id="err-feed-diameter"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Flutes <span class="unit-tag">z</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="feed-flutes" data-direction="-1" aria-label="Decrease flute count">−</button>
+            <input id="feed-flutes" data-mode="feed" data-key="flutes" data-label="Flute count" data-scale-kind="flutes" type="number" min="1" max="100" step="1" value="4" inputmode="numeric">
+            <button type="button" class="stepper" data-step-target="feed-flutes" data-direction="1" aria-label="Increase flute count">+</button>
+          </span>
+          <span class="field-hint">Whole number, 1–100.</span>
+          <span class="field-error" id="err-feed-flutes"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Chip load <span class="unit-tag" data-unit-length>in</span>/tooth</span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="feed-chipLoad" data-direction="-1" aria-label="Decrease chip load">−</button>
+            <input id="feed-chipLoad" data-mode="feed" data-key="chipLoad" data-label="Chip load" data-scale-kind="chip" type="number" min="0" step="0.0001" value="0.002" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="feed-chipLoad" data-direction="1" aria-label="Increase chip load">+</button>
+          </span>
+          <span class="field-hint">Feed per tooth, fz.</span>
+          <span class="field-error" id="err-feed-chipLoad"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Cutting speed <span class="unit-tag" data-unit-speed>SFM</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="feed-cuttingSpeed" data-direction="-1" aria-label="Decrease cutting speed">−</button>
+            <input id="feed-cuttingSpeed" data-mode="feed" data-key="cuttingSpeed" data-label="Cutting speed" data-scale-kind="speed" type="number" min="0" step="1" value="650" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="feed-cuttingSpeed" data-direction="1" aria-label="Increase cutting speed">+</button>
+          </span>
+          <span class="field-hint">Surface speed, Vc.</span>
+          <span class="field-error" id="err-feed-cuttingSpeed"></span>
+        </label>
+        <label class="field full">
+          <span class="field-title">Material</span>
+          <span class="select-shell">
+            <select id="feed-material" data-mode="feed" data-key="material">
+              <option value="aluminum">6061 aluminum</option>
+              <option value="steel">Mild steel</option>
+              <option value="stainless">Stainless steel</option>
+              <option value="castIron">Cast iron</option>
+              <option value="brass">Brass</option>
+              <option value="polymer">Delrin / polymer</option>
+            </select>
+          </span>
+        </label>
+        <label class="field full">
+          <span class="field-title">Tool material</span>
+          <span class="select-shell">
+            <select id="feed-tool" data-mode="feed" data-key="tool">
+              <option value="carbide">Carbide</option>
+              <option value="hss">High-speed steel</option>
+            </select>
+          </span>
+        </label>
+        <button type="button" class="baseline-button" id="applyBaseline">Apply material baseline</button>
+      </div>
+    </fieldset>
+
+    <fieldset id="fields-taper" data-panel="taper" role="tabpanel" aria-labelledby="tab-taper" hidden>
+      <div class="field-grid">
+        <label class="field">
+          <span class="field-title">Large diameter <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="taper-large" data-direction="-1" aria-label="Decrease large diameter">−</button>
+            <input id="taper-large" data-mode="taper" data-key="large" data-label="Large diameter" data-scale-kind="length" type="number" min="0" step="0.001" value="1.25" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="taper-large" data-direction="1" aria-label="Increase large diameter">+</button>
+          </span>
+          <span class="field-hint">Diameter D at the large end.</span>
+          <span class="field-error" id="err-taper-large"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Small diameter <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="taper-small" data-direction="-1" aria-label="Decrease small diameter">−</button>
+            <input id="taper-small" data-mode="taper" data-key="small" data-label="Small diameter" data-scale-kind="length" type="number" min="0" step="0.001" value="0.75" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="taper-small" data-direction="1" aria-label="Increase small diameter">+</button>
+          </span>
+          <span class="field-hint">Diameter d; zero is a point.</span>
+          <span class="field-error" id="err-taper-small"></span>
+        </label>
+        <label class="field full">
+          <span class="field-title">Taper length <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="taper-length" data-direction="-1" aria-label="Decrease taper length">−</button>
+            <input id="taper-length" data-mode="taper" data-key="length" data-label="Taper length" data-scale-kind="length" type="number" min="0" step="0.001" value="3" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="taper-length" data-direction="1" aria-label="Increase taper length">+</button>
+          </span>
+          <span class="field-hint">Axial distance L between the two diameters.</span>
+          <span class="field-error" id="err-taper-length"></span>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset id="fields-bolt" data-panel="bolt" role="tabpanel" aria-labelledby="tab-bolt" hidden>
+      <div class="field-grid">
+        <label class="field">
+          <span class="field-title">Bolt circle Ø <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="bolt-pcd" data-direction="-1" aria-label="Decrease bolt circle diameter">−</button>
+            <input id="bolt-pcd" data-mode="bolt" data-key="pcd" data-label="Bolt circle diameter" data-scale-kind="pcd" type="number" min="0" step="0.001" value="4" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="bolt-pcd" data-direction="1" aria-label="Increase bolt circle diameter">+</button>
+          </span>
+          <span class="field-hint">Pitch circle diameter, PCD.</span>
+          <span class="field-error" id="err-bolt-pcd"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Hole count <span class="unit-tag">N</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="bolt-holes" data-direction="-1" aria-label="Decrease hole count">−</button>
+            <input id="bolt-holes" data-mode="bolt" data-key="holes" data-label="Hole count" data-scale-kind="holes" type="number" min="1" max="72" step="1" value="6" inputmode="numeric">
+            <button type="button" class="stepper" data-step-target="bolt-holes" data-direction="1" aria-label="Increase hole count">+</button>
+          </span>
+          <span class="field-hint">Equal spacing, 1–72 holes.</span>
+          <span class="field-error" id="err-bolt-holes"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Hole diameter <span class="unit-tag" data-unit-length>in</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="bolt-holeDiameter" data-direction="-1" aria-label="Decrease hole diameter">−</button>
+            <input id="bolt-holeDiameter" data-mode="bolt" data-key="holeDiameter" data-label="Hole diameter" data-scale-kind="holeDiameter" type="number" min="0" step="0.001" value="0.375" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="bolt-holeDiameter" data-direction="1" aria-label="Increase hole diameter">+</button>
+          </span>
+          <span class="field-hint">Finished hole or drill size.</span>
+          <span class="field-error" id="err-bolt-holeDiameter"></span>
+        </label>
+        <label class="field">
+          <span class="field-title">Start angle <span class="unit-tag">deg</span></span>
+          <span class="input-shell">
+            <button type="button" class="stepper" data-step-target="bolt-startAngle" data-direction="-1" aria-label="Decrease start angle">−</button>
+            <input id="bolt-startAngle" data-mode="bolt" data-key="startAngle" data-label="Start angle" data-scale-kind="angle" type="number" step="0.5" value="0" inputmode="decimal">
+            <button type="button" class="stepper" data-step-target="bolt-startAngle" data-direction="1" aria-label="Increase start angle">+</button>
+          </span>
+          <span class="field-hint">Hole 1, CCW from +X.</span>
+          <span class="field-error" id="err-bolt-startAngle"></span>
+        </label>
+      </div>
+    </fieldset>
+  </form>
+
+  <div class="error-summary" id="errorSummary" role="alert" hidden></div>
+  <div class="form-footer">
+    <button type="button" class="reset-button" id="resetOperation">Reset operation</button>
+    <span class="instant-note">Instant calculation</span>
+  </div>
+  <details class="formula-box" open>
+    <summary>Inspect formula / working</summary>
+    <div class="formula-content" id="formulaContent"></div>
+  </details>
+</section>
+
+<section class="diagram-panel" aria-labelledby="diagramHeading">
+  <div class="panel-heading diagram-heading">
+    <h2 id="diagramHeading">02 / Dimensioned layout</h2>
+    <span class="live-chip">LIVE PLATE</span>
+  </div>
+  <div class="blueprint" id="blueprint"><div id="diagram"></div></div>
+  <div class="result-deck" id="resultDeck" aria-live="polite"></div>
+  <p class="shop-note" id="shopNote"></p>
+  <div class="coordinates" id="coordinates" hidden>
+    <div class="coordinates-header">
+      <h3>Hole coordinates / origin at center</h3>
+      <span>Select a hole on the plate or in the table</span>
+    </div>
+    <div class="coordinate-scroll">
+      <table>
+        <thead><tr><th>Hole</th><th>Angle</th><th>X</th><th>Y</th></tr></thead>
+        <tbody id="coordinateBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<aside class="ticket-panel" aria-labelledby="ticketHeading">
+  <div class="ticket-head">
+    <div class="ticket-kicker"><span>Shop traveler</span><span>Form 041-A</span></div>
+    <h2 id="ticketHeading">JOB <span id="ticketJobNumber">#001</span></h2>
+    <div class="ticket-date" id="ticketDate"></div>
+  </div>  <div class="ticket-body" id="ticketBody"></div>
+  <div class="ticket-actions">
+    <button type="button" class="copy-button" id="copyResults">Copy results</button>
+    <button type="button" class="save-button" id="saveJob">Save job</button>
+  </div>
+  <div class="recent-wrap">
+    <div class="recent-heading">
+      <h3>Recent jobs / local</h3>
+      <button type="button" class="text-button" id="clearJobs">Clear</button>
+    </div>
+    <div id="recentJobs"></div>
+  </div>
+  <div class="ticket-foot">Theoretical values only. Confirm machine limits, tool holding, work holding, coolant, and material condition before cutting.</div>
+</aside>
+</main>
+
+<footer class="page-footer">
+  <span>Vernier · Feeds / speeds · Tapers · Bolt circles</span>
+  <span>Diagrams schematic, not to scale · All data stays on this device</span>
+</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+  const STORAGE_KEY = 'vernier-041-jobs-v1';
+  const TAU = Math.PI * 2;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const materials = {
+    aluminum:{name:'6061 ALUMINUM',carbide:800,hss:350,chip:.002},
+    steel:{name:'MILD STEEL',carbide:350,hss:90,chip:.0015},
+    stainless:{name:'STAINLESS STEEL',carbide:220,hss:55,chip:.0012},
+    castIron:{name:'CAST IRON',carbide:300,hss:80,chip:.002},
+    brass:{name:'BRASS',carbide:650,hss:250,chip:.0025},
+    polymer:{name:'DELRIN / POLYMER',carbide:1000,hss:500,chip:.004}
+  };
+
+  function defaultsFor(units){
+    const inch = units === 'in';
+    return {
+      feed:{diameter:inch?.5:12,flutes:4,chipLoad:inch?.002:.05,cuttingSpeed:inch?650:200,material:'aluminum',tool:'carbide'},
+      taper:{large:inch?1.25:32,small:inch?.75:20,length:inch?3:75},
+      bolt:{pcd:inch?4:100,holes:6,holeDiameter:inch?.375:10,startAngle:0,selectedHole:0}
+    };
+  }
+
+  const initial = defaultsFor('in');
+  let state = {mode:'feed',units:'in',feed:initial.feed,taper:initial.taper,bolt:initial.bolt};
+  let toastTimer;
+  let scalePosition = .35;
+  let scaleFrame = 0;
+  let store = loadStore();
+
+  function clamp(value,min,max){return Math.min(max,Math.max(min,value));}
+  function finite(value){return typeof value === 'number' && Number.isFinite(value);}
+  function round(value,places){
+    const factor = Math.pow(10,places || 6);
+    return Math.round((value + Number.EPSILON) * factor) / factor;
+  }
+  function fmt(value,decimals){
+    if(!finite(Number(value))) return '—';
+    const number = Number(value);
+    if(Math.abs(number) >= 1e10) return number.toExponential(3);
+    return number.toLocaleString('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+  }
+  function dimension(value){
+    return fmt(value,state.units === 'in' ? 3 : 2);
+  }
+  function esc(value){
+    return String(value).replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  }
+  function lengthUnit(){return state.units === 'in' ? 'in' : 'mm';}
+  function speedUnit(){return state.units === 'in' ? 'SFM' : 'm/min';}
+  function feedUnit(){return state.units === 'in' ? 'in/min' : 'mm/min';}
+  function taperRateUnit(){return state.units === 'in' ? 'in/ft' : 'mm/m';}
+  function materialName(){return (materials[state.feed.material] || materials.aluminum).name;}
+  function toolName(){return state.feed.tool === 'hss' ? 'HSS' : 'CARBIDE';}
+
+  function loadStore(){
+    try{
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if(parsed && Array.isArray(parsed.jobs)){
+        return {
+          seq:finite(parsed.seq) ? Math.max(0,Math.floor(parsed.seq)) : parsed.jobs.length,
+          jobs:parsed.jobs.filter(job => job && finite(job.id) && ['feed','taper','bolt'].includes(job.mode) && ['in','mm'].includes(job.units) && job.state).slice(0,8)
+        };
+      }
+    }catch(error){}
+    return {seq:0,jobs:[]};
+  }
+
+  function persistStore(){
+    try{
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
+      return true;
+    }
+  catch(error){
+      return false;
+    }
+  }
+
+  function showToast(message){
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'),2800);
+  }
+
+  function buildScale(){
+    let fixedTicks = '';
+    let fixedLabels = '';
+    for(let i=0;i<=100;i++){
+      const x = 45 + i * 9.1;
+      const major = i % 10 === 0;
+      const mid = i % 5 === 0;
+      const end = major ? 45 : mid ? 39 : 33;
+      fixedTicks += `<path d="M${x.toFixed(2)} 13V${end}" stroke-width="${major?1.35:mid?1.05:.75}"/>`;
+      if(major) fixedLabels += `<text x="${x.toFixed(2)}" y="18">${i}</text>`;
+    }
+    $('#fixedTicks').innerHTML = fixedTicks;
+    $('#fixedLabels').innerHTML = fixedLabels;
+
+    let vernierTicks = '';
+    let vernierLabels = '';
+    for(let i=0;i<=20;i++){
+      const x = 12 + i * 14.8;
+      const major = i % 5 === 0;
+      const top = major ? 61 : 66;
+      vernierTicks += `<path data-vtick="${i}" d="M${x.toFixed(2)} 105V${top}" stroke-width="${major?1.25:.8}"/>`;
+      if(major) vernierLabels += `<text x="${x.toFixed(2)}" y="96">${i}</text>`;
+    }
+    $('#vernierTicks').innerHTML = vernierTicks;
+    $('#vernierLabels').innerHTML = vernierLabels;
+    $('#vernierCarriage').setAttribute('transform',`translate(${35 + scalePosition * 610} 0)`);
+  }
+
+  function scaleRange(input){
+    const key = input.dataset.mode + '.' + input.dataset.key;
+    const inch = state.units === 'in';
+    const ranges = {
+      'feed.diameter':inch?[0,4]:[0,100],
+      'feed.flutes':[1,24],
+      'feed.chipLoad':inch?[0,.02]:[0,.5],
+      'feed.cuttingSpeed':inch?[0,1200]:[0,400],
+      'taper.large':inch?[0,12]:[0,300],
+      'taper.small':inch?[0,12]:[0,300],
+      'taper.length':inch?[0,24]:[0,600],
+      'bolt.pcd':inch?[0,24]:[0,600],
+      'bolt.holes':[1,72],
+      'bolt.holeDiameter':inch?[0,4]:[0,100],
+      'bolt.startAngle':[0,360]
+    };
+    return ranges[key] || [0,100];
+  }
+
+  function scaleUnit(input){
+    const kind = input.dataset.scaleKind;
+    if(kind === 'length' || kind === 'chip' || kind === 'pcd' || kind === 'holeDiameter'){
+      return input.dataset.key === 'chipLoad' ? lengthUnit() + '/tooth' : lengthUnit();
+    }
+    if(kind === 'speed') return speedUnit();
+    if(kind === 'flutes') return 'flutes';
+    if(kind === 'holes') return 'holes';
+    if(kind === 'angle') return 'deg';
+    return '';
+  }
+
+  function linkVernier(input){
+    if(!input) return;
+    const value = input.valueAsNumber;
+    const range = scaleRange(input);
+    const normalized = finite(value) ? clamp((value - range[0]) / (range[1] - range[0]),0,1) : 0;
+    const position = .025 + normalized * .95;
+    const label = input.dataset.label || 'Parameter';
+    $('#scaleReadout').textContent = label;
+    $('#scaleValue').textContent = finite(value) ? `${input.value} ${scaleUnit(input)}` : 'Awaiting value';
+    $$('#vernierTicks .coincident').forEach(tick => tick.classList.remove('coincident'));
+    const coincidence = $(`[data-vtick="${Math.round(normalized * 20)}"]`);
+    if(coincidence) coincidence.classList.add('coincident');
+    moveVernier(position);
+  }
+
+  function moveVernier(target){
+    cancelAnimationFrame(scaleFrame);
+    const startPosition = scalePosition;
+    const startTime = performance.now();
+    const duration = reducedMotion ? 0 : 430;
+    function frame(now){
+      const progress = duration === 0 ? 1 : clamp((now - startTime) / duration,0,1);
+      const eased = 1 - Math.pow(1 - progress,3);
+      scalePosition = startPosition + (target - startPosition) * eased;
+      $('#vernierCarriage').setAttribute('transform',`translate(${35 + scalePosition * 610} 0)`);
+      if(progress < 1) scaleFrame = requestAnimationFrame(frame);
+    }
+    scaleFrame = requestAnimationFrame(frame);
+  }
+
+  function validate(){
+    const errors = {};
+    if(state.mode === 'feed'){
+      const f = state.feed;
+      if(!finite(f.diameter) || f.diameter <= 0) errors['feed.diameter'] = 'Diameter must be greater than zero.';
+      if(!finite(f.flutes) || !Number.isInteger(f.flutes) || f.flutes < 1 || f.flutes > 100) errors['feed.flutes'] = 'Use a whole flute count from 1 to 100.';
+      if(!finite(f.chipLoad) || f.chipLoad <= 0) errors['feed.chipLoad'] = 'Chip load must be greater than zero.';
+      if(!finite(f.cuttingSpeed) || f.cuttingSpeed <= 0) errors['feed.cuttingSpeed'] = 'Cutting speed must be greater than zero.';
+    }else if(state.mode === 'taper'){
+      const t = state.taper;
+      if(!finite(t.large) || t.large <= 0) errors['taper.large'] = 'Large diameter must be greater than zero.';
+      if(!finite(t.small) || t.small < 0) errors['taper.small'] = 'Small diameter must be zero or greater.';
+      if(!finite(t.length) || t.length <= 0) errors['taper.length'] = 'Length must be greater than zero.';
+      if(finite(t.large) && finite(t.small) && t.large > 0 && t.small >= 0 && t.small > t.large){
+        errors['taper.small'] = 'Small diameter cannot exceed large diameter.';
+      }
+    }else{
+      const b = state.bolt;
+      if(!finite(b.pcd) || b.pcd <= 0) errors['bolt.pcd'] = 'Bolt circle diameter must be greater than zero.';
+      if(!finite(b.holes) || !Number.isInteger(b.holes) || b.holes < 1 || b.holes > 72) errors['bolt.holes'] = 'Use a whole hole count from 1 to 72.';
+      if(!finite(b.holeDiameter) || b.holeDiameter <= 0) errors['bolt.holeDiameter'] = 'Hole diameter must be greater than zero.';
+      if(finite(b.pcd) && finite(b.holes) && finite(b.holeDiameter) && b.pcd > 0 && b.holes > 1 && b.holeDiameter >= b.pcd){
+        errors['bolt.holeDiameter'] = 'For multiple holes, hole diameter must be less than PCD.';
+      }
+      if(!finite(b.startAngle)) errors['bolt.startAngle'] = 'Enter a finite start angle.';
+    }
+    return errors;
+  }
+
+  function calculate(){
+    if(state.mode === 'feed'){
+      const f = state.feed;
+      const rpm = f.cuttingSpeed * (state.units === 'in' ? 12 : 1000) / (Math.PI * f.diameter);
+      const feedPerRev = f.flutes * f.chipLoad;
+      const feedRate = rpm * feedPerRev;
+      if(!finite(rpm) || !finite(feedRate)) return null;
+      return {rpm,feedRate,feedPerRev};
+    }
+    if(state.mode === 'taper'){
+      const t = state.taper;
+      const delta = t.large - t.small;
+      const sideAngle = Math.atan(delta / (2 * t.length)) * 180 / Math.PI;
+      const includedAngle = sideAngle * 2;
+      const rate = delta / t.length * (state.units === 'in' ? 12 : 1000);
+      const ratio = delta > 0 ? t.length / delta : Infinity;
+      return {delta,sideAngle,includedAngle,rate,ratio};
+    }
+    const b = state.bolt;
+    const step = 360 / b.holes;
+    const chord = b.holes > 1 ? b.pcd * Math.sin(Math.PI / b.holes) : 0;
+    const arc = Math.PI * b.pcd / b.holes;
+    const holes = [];
+    for(let i=0;i<b.holes;i++){
+      const angle = ((b.startAngle + i * step) % 360 + 360) % 360;
+      const radians = angle * Math.PI / 180;
+      holes.push({number:i+1,angle,x:b.pcd / 2 * Math.cos(radians),y:b.pcd / 2 * Math.sin(radians)});
+    }
+    if(state.bolt.selectedHole >= holes.length) state.bolt.selectedHole = 0;
+    return {step,chord,arc,holes};
+  }
+
+  function paintErrors(errors){
+    $$('.field-error').forEach(node => node.textContent = '');
+    $$('input[data-mode]').forEach(input => input.removeAttribute('aria-invalid'));
+    Object.keys(errors).forEach(key => {
+      const [mode,name] = key.split('.');
+      const input = $(`input[data-mode="${mode}"][data-key="${name}"]`);
+      if(input) input.setAttribute('aria-invalid','true');
+      const error = $(`#err-${mode}-${name}`);
+      if(error) error.textContent = errors[key];
+    });
+    const summary = $('#errorSummary');
+    const messages = Object.values(errors);
+    summary.hidden = messages.length === 0;
+    summary.textContent = messages.length ? `CHECK ${messages.length} VALUE${messages.length > 1 ? 'S' : ''}: ${messages.join(' ')}` : '';
+  }
+
+  function renderFormula(result){
+    const target = $('#formulaContent');
+    if(state.mode === 'feed'){
+      const f = state.feed;
+      const factor = state.units === 'in' ? 12 : 1000;
+      target.innerHTML = `<p class="formula-main">N = Vc × ${factor} / (π × D)</p><p class="formula-main">Vf = N × z × fz</p>` +
+        (result ? `<p class="formula-sub">N = ${fmt(f.cuttingSpeed,2)} × ${factor} / (π × ${dimension(f.diameter)}) = <strong>${fmt(result.rpm,2)} rpm</strong><br>Vf = ${fmt(result.rpm,2)} × ${f.flutes} × ${fmt(f.chipLoad,state.units === 'in'?4:3)} = <strong>${fmt(result.feedRate,2)} ${feedUnit()}</strong></p>` : '<p class="formula-sub">Enter valid positive values to substitute the working.</p>') +
+        `<p class="formula-note">N is spindle speed; Vf is table feed. Vc uses ${speedUnit()}, D uses ${lengthUnit()}, and fz uses ${lengthUnit()}/tooth.</p>`;
+    }else if(state.mode === 'taper'){
+      const t = state.taper;
+      target.innerHTML = `<p class="formula-main">θ = atan((D − d) / 2L)</p><p class="formula-main">Included angle = 2θ</p>` +
+        (result ? `<p class="formula-sub">Δ = ${dimension(t.large)} − ${dimension(t.small)} = ${dimension(result.delta)} ${lengthUnit()}<br>θ = atan(${dimension(result.delta)} / (2 × ${dimension(t.length)})) = <strong>${fmt(result.sideAngle,3)}°</strong><br>Taper rate = Δ / L × ${state.units === 'in'?12:1000} = <strong>${fmt(result.rate,3)} ${taperRateUnit()}</strong></p>` : '<p class="formula-sub">Enter valid dimensions to substitute the working.</p>') +
+        '<p class="formula-note">θ is the angle per side from the centerline. The included angle is the full angle between opposing tapered sides.</p>';
+    }else{
+      const b = state.bolt;
+      target.innerHTML = `<p class="formula-main">X = (PCD / 2) cos θ &nbsp; Y = (PCD / 2) sin θ</p><p class="formula-main">Chord = PCD × sin(π / N)</p>` +
+        (result ? `<p class="formula-sub">Angular step = 360 / ${b.holes} = <strong>${fmt(result.step,3)}°</strong><br>Chord = ${dimension(b.pcd)} × sin(π / ${b.holes}) = <strong>${dimension(result.chord)} ${lengthUnit()}</strong><br>θ<sub>i</sub> = ${fmt(b.startAngle,2)}° + (i − 1) × ${fmt(result.step,3)}°</p>` : '<p class="formula-sub">Enter a valid pattern to substitute the working.</p>') +
+        '<p class="formula-note">Coordinates use a centered origin, +X to the right and +Y upward. Angles are measured counterclockwise from +X.</p>';
+    }
+  }
+
+  function renderResults(result){
+    const deck = $('#resultDeck');
+    if(state.mode === 'feed'){
+      if(!result){
+        deck.innerHTML = '<div class="result-cell primary-result"><span class="result-label">Spindle speed</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Feed rate</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Feed / revolution</span><strong>—</strong></div>';
+        return;
+      }
+      deck.innerHTML = `<div class="result-cell primary-result"><span class="result-label">Spindle speed</span><strong>${fmt(result.rpm,0)} <small>RPM</small></strong><span class="result-sub">${dimension(state.feed.diameter)} ${lengthUnit()} tool · ${materialName()}</span></div><div class="result-cell"><span class="result-label">Feed rate</span><strong>${fmt(result.feedRate,2)} <small>${feedUnit()}</small></strong><span class="result-sub">Vf = N × z × fz</span></div><div class="result-cell"><span class="result-label">Feed / revolution</span><strong>${fmt(result.feedPerRev,state.units === 'in'?4:3)} <small>${lengthUnit()}</small></strong><span class="result-sub">${state.feed.flutes} flutes × ${fmt(state.feed.chipLoad,state.units === 'in'?4:3)} ${lengthUnit()}</span></div>`;
+    }else if(state.mode === 'taper'){
+      if(!result){
+        deck.innerHTML = '<div class="result-cell primary-result"><span class="result-label">Included angle</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Angle per side</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Taper rate</span><strong>—</strong></div>';
+        return;
+      }
+      deck.innerHTML = `<div class="result-cell primary-result"><span class="result-label">Included angle</span><strong>${fmt(result.includedAngle,3)}<small> DEG</small></strong><span class="result-sub">Full angle between tapered sides</span></div><div class="result-cell"><span class="result-label">Angle per side</span><strong>${fmt(result.sideAngle,3)} <small>DEG</small></strong><span class="result-sub">From the taper centerline</span></div><div class="result-cell"><span class="result-label">Taper rate</span><strong>${fmt(result.rate,2)} <small>${taperRateUnit()}</small></strong><span class="result-sub">${result.delta > 0 ? 'Ratio 1 : ' + fmt(result.ratio,2) : 'Parallel / no taper'}</span></div>`;
+    }else{
+      if(!result){
+        deck.innerHTML = '<div class="result-cell primary-result"><span class="result-label">Angular spacing</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Chord spacing</span><strong>—</strong></div><div class="result-cell"><span class="result-label">Arc spacing</span><strong>—</strong></div>';
+        return;
+      }
+      deck.innerHTML = `<div class="result-cell primary-result"><span class="result-label">Angular spacing</span><strong>${fmt(result.step,3)}<small> DEG</small></strong><span class="result-sub">${state.bolt.holes} equal divisions</span></div><div class="result-cell"><span class="result-label">Chord spacing</span><strong>${dimension(result.chord)} <small>${lengthUnit()}</small></strong><span class="result-sub">Straight line between holes</span></div><div class="result-cell"><span class="result-label">Arc spacing</span><strong>${dimension(result.arc)} <small>${lengthUnit()}</small></strong><span class="result-sub">Distance along pitch circle</span></div>`;
+    }
+  }
+
+  function svgStart(title,description){
+    return `<svg viewBox="0 0 640 420" role="img" aria-labelledby="svgTitle svgDesc" shape-rendering="geometricPrecision"><title id="svgTitle">${esc(title)}</title><desc id="svgDesc">${esc(description)}</desc><defs><pattern id="blueprintGrid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#A5C1CE" stroke-width=".5" opacity=".2"/></pattern><pattern id="crossHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#AEB4B7" stroke-width="1" opacity=".22"/></pattern><linearGradient id="toolSteel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#697478"/><stop offset=".28" stop-color="#D8DEDF"/><stop offset=".54" stop-color="#AEB4B7"/><stop offset="1" stop-color="#596468"/></linearGradient><marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#D8E7EA"/></marker><marker id="arrowSafety" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#E3A72F"/></marker></defs><rect width="640" height="420" fill="#285A78"/><rect width="640" height="420" fill="url(#blueprintGrid)"/>`;
+  }
+
+  function dimText(x,y,text,rotate){
+    return `<text class="dim-text" x="${x}" y="${y}" text-anchor="middle"${rotate ? ` transform="rotate(${rotate} ${x} ${y})"` : ''}>${esc(text)}</text>`;
+  }
+
+  function horizontalDimension(x1,x2,y,label,extensionY){
+    const ext = finite(extensionY) ? `<path d="M${x1} ${extensionY}V${y + 5}M${x2} ${extensionY}V${y + 5}"/>` : '';
+    return `<g class="dimension">${ext}<path d="M${x1} ${y}H${x2}"/><path class="tick" d="M${x1 - 4} ${y - 4}L${x1 + 4} ${y + 4}M${x2 - 4} ${y - 4}L${x2 + 4} ${y + 4}"/></g>${dimText((x1+x2)/2,y-8,label)}`;
+  }
+
+  function verticalDimension(x,y1,y2,label,extensionX){
+    const ext = finite(extensionX) ? `<path d="M${extensionX} ${y1}H${x + 5}M${extensionX} ${y2}H${x + 5}"/>` : '';
+    return `<g class="dimension">${ext}<path d="M${x} ${y1}V${y2}"/><path class="tick" d="M${x - 4} ${y1 - 4}L${x + 4} ${y1 + 4}M${x - 4} ${y2 - 4}L${x + 4} ${y2 + 4}"/></g>${dimText(x-10,(y1+y2)/2,label,-90)}`;
+  }
+
+  function renderInvalidDiagram(){
+    $('#diagram').innerHTML = svgStart('Awaiting valid dimensions','The machining diagram will redraw when all dimensions are valid') +
+      '<path d="M320 105V315M215 210H425" class="hidden-line"/><rect x="218" y="155" width="204" height="110" fill="none" stroke="#9DBFCA" stroke-width="1" stroke-dasharray="5 5"/><text class="fig-label" x="320" y="197" text-anchor="middle">AWAITING VALID DIMENSIONS</text><text class="micro" x="320" y="222" text-anchor="middle">CHECK THE ENGRAVED INPUT FIELDS</text></svg>';
+  }
+
+  function renderDiagram(result){
+    if(!result){
+      renderInvalidDiagram();
+      return;
+    }
+    if(state.mode === 'feed'){
+      const f = state.feed;
+      const diameterInches = state.units === 'in' ? f.diameter : f.diameter / 25.4;
+      const radius = clamp(29 + diameterInches * 29,40,106);
+      const cx = 320;
+      const top = 92;
+      const bottom = 266;
+      let flutes = '';
+      const fluteCount = Math.min(f.flutes,14);
+      for(let i=0;i<fluteCount;i++){
+        const x = cx - radius + 8 + (i + .5) * ((radius * 2 - 16) / fluteCount);
+        flutes += `<path d="M${x.toFixed(1)} ${top + 22}L${(x - 9).toFixed(1)} ${bottom - 7}" stroke="#3C484D" stroke-width="3" opacity=".72"/>`;
+      }
+      const content = svgStart('Dimensioned feed and speed diagram',`End mill ${dimension(f.diameter)} ${lengthUnit()} diameter turning at ${fmt(result.rpm,0)} rpm with feed ${fmt(result.feedRate,2)} ${feedUnit()}`) +
+        `<text class="fig-label" x="22" y="28">FIG. 01 / FEEDS + SPEEDS</text><text class="micro" x="618" y="28" text-anchor="end">${esc(materialName())} · ${esc(toolName())}</text>` +
+        `<path d="M75 280H565V350H75Z" fill="#1D455F" stroke="#D8E7EA" stroke-width="1.5"/><path d="M75 280H565V350H75Z" fill="url(#crossHatch)"/>` +
+        `<path d="M85 301H555M85 323H555" stroke="#7FA7B7" stroke-width=".7" stroke-dasharray="3 6"/>` +
+        `<path d="M${cx-radius} ${top}Q${cx-radius-4} 76 ${cx-radius+7} 72H${cx+radius-7}Q${cx+radius+4} 76 ${cx+radius} ${top}V224L${cx+radius-8} ${bottom}H${cx-radius+8}L${cx-radius} 224Z" fill="url(#toolSteel)" stroke="#E1E6E6" stroke-width="1.4"/>${flutes}` +
+        `<path d="M${cx-radius+8} ${bottom}L${cx-radius+17} 248M${cx+radius-8} ${bottom}L${cx+radius-17} 248" stroke="#F0C46A" stroke-width="1.6"/>` +
+        `<path d="M${cx-radius-24} 151A${radius+24} ${radius+24} 0 0 1 ${cx+radius+18} 126" class="safety-line" marker-end="url(#arrowSafety)"/><text class="micro" x="${cx}" y="55">${fmt(result.rpm,0)} RPM</text>` +
+        horizontalDimension(cx-radius,cx+radius,75,`Ø ${dimension(f.diameter)} ${lengthUnit()}`,top) +
+        `<path d="M145 382H485" class="safety-line" marker-end="url(#arrowSafety)"/><path d="M145 377V387M485 377V387" stroke="#E3A72F" stroke-width="1"/>${dimText(315,374,`FEED ${fmt(result.feedRate,2)} ${feedUnit()}`)}` +
+        `<text class="micro" x="22" y="408">CLIMB / CONVENTIONAL DIRECTION SET AT MACHINE</text><text class="micro" x="618" y="408" text-anchor="end">SCHEMATIC · NOT TO SCALE</text></svg>`;
+      $('#diagram').innerHTML = content;
+    }else if(state.mode === 'taper'){
+      const t = state.taper;
+      const largeInches = state.units === 'in' ? t.large : t.large / 25.4;
+      const largeRadius = clamp(34 + largeInches * 13,47,111);
+      const smallRadius = t.large > 0 ? largeRadius * t.small / t.large : 0;
+      const cy = 211, left = 133, right = 500;
+      const shape = `M${left} ${cy-largeRadius}L${right} ${cy-smallRadius}L${right} ${cy+smallRadius}L${left} ${cy+largeRadius}Z`;
+      const clipId = 'taperClip';
+      const content = svgStart('Dimensioned taper diagram',`Taper from ${dimension(t.large)} to ${dimension(t.small)} ${lengthUnit()} over ${dimension(t.length)} ${lengthUnit()}, included angle ${fmt(result.includedAngle,3)} degrees`) +
+        `<text class="fig-label" x="22" y="28">FIG. 02 / TAPER GEOMETRY</text><text class="micro" x="618" y="28" text-anchor="end">D − d = ${dimension(result.delta)} ${lengthUnit()}</text>` +
+        `<defs><clipPath id="${clipId}"><path d="${shape}"/></clipPath></defs><path d="${shape}" fill="#3D718B" stroke="#E0E8E9" stroke-width="1.8"/><path d="${shape}" fill="url(#crossHatch)" clip-path="url(#${clipId})"/>` +
+        `<path d="M92 ${cy}H550" class="hidden-line"/><path d="M${left} ${cy-largeRadius}L${left} ${cy+largeRadius}M${right} ${cy-smallRadius}V${cy+smallRadius}" class="object-line"/>` +
+        `<path d="M${right-86} ${cy-smallRadius-29}L${right} ${cy}L${right-86} ${cy+smallRadius+29}" fill="none" stroke="#E3A72F" stroke-width="1" stroke-dasharray="4 4"/>` +
+        verticalDimension(82,cy-largeRadius,cy+largeRadius,`Ø ${dimension(t.large)} ${lengthUnit()}`,left) +
+        verticalDimension(560,cy-smallRadius,cy+smallRadius,`Ø ${dimension(t.small)} ${lengthUnit()}`,right) +
+        horizontalDimension(left,right,354,`L ${dimension(t.length)} ${lengthUnit()}`,cy+largeRadius) +
+        `<path d="M332 88H495" class="safety-line"/><path d="M495 88L443 ${cy-smallRadius}" stroke="#E3A72F" stroke-width="1" stroke-dasharray="4 3"/>${dimText(413,79,`INCLUDED ${fmt(result.includedAngle,3)}°`)}${dimText(413,104,`${fmt(result.sideAngle,3)}° PER SIDE`)}` +
+        `<text class="micro" x="22" y="407">θ = atan((D − d) / 2L)</text><text class="micro" x="618" y="407" text-anchor="end">${fmt(result.rate,2)} ${taperRateUnit()} · SCHEMATIC</text></svg>`;
+      $('#diagram').innerHTML = content;
+    }else{
+      const b = state.bolt;
+      const cx = 320, cy = 207, radius = 141;
+      const holeRadius = clamp(b.holeDiameter / b.pcd * radius,3,29);
+      let holes = '';
+      result.holes.forEach((hole,index) => {
+        const a = hole.angle * Math.PI / 180;
+        const x = cx + radius * Math.cos(a);
+        const y = cy - radius * Math.sin(a);
+        const selected = index === state.bolt.selectedHole;
+        const label = b.holes <= 18 ? `<text x="${(cx + (radius + 23) * Math.cos(a)).toFixed(1)}" y="${(cy - (radius + 23) * Math.sin(a) + 3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#C5DCE5">${hole.number}</text>` : '';
+        holes += `<g class="hole${selected?' selected':''}" data-hole="${index}" tabindex="0" role="button" aria-label="Hole ${hole.number}, X ${dimension(hole.x)}, Y ${dimension(hole.y)}"><title>Hole ${hole.number}: X ${dimension(hole.x)}, Y ${dimension(hole.y)} ${lengthUnit()}</title><circle class="hole-ring" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${holeRadius.toFixed(2)}"/><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(holeRadius*.62).toFixed(2)}" fill="none" stroke="#9DBFCA" stroke-width=".6"/></g>${label}`;
+      });
+      const firstAngle = result.holes[0].angle * Math.PI / 180;
+      const firstX = cx + radius * Math.cos(firstAngle);
+      const firstY = cy - radius * Math.sin(firstAngle);
+      const arcEndX = cx + 47 * Math.cos(firstAngle);
+      const arcEndY = cy - 47 * Math.sin(firstAngle);
+      const arcPath = b.startAngle % 360 !== 0 ? `<path d="M${cx+47} ${cy}A47 47 0 0 0 ${arcEndX.toFixed(2)} ${arcEndY.toFixed(2)}" class="safety-line" marker-end="url(#arrowSafety)"/>` : '';
+      const content = svgStart('Dimensioned bolt circle diagram',`${b.holes} holes equally spaced on a ${dimension(b.pcd)} ${lengthUnit()} bolt circle, selected hole ${state.bolt.selectedHole+1}`) +
+        `<text class="fig-label" x="22" y="28">FIG. 03 / BOLT CIRCLE</text><text class="micro" x="618" y="28" text-anchor="end">${b.holes} × Ø ${dimension(b.holeDiameter)} ${lengthUnit()}</text>` +
+        `<path d="M${cx-radius-35} ${cy}H${cx+radius+35}M${cx} ${cy-radius-35}V${cy+radius+35}" class="hidden-line"/><circle cx="${cx}" cy="${cy}" r="${radius}" fill="rgba(20,55,75,.18)" stroke="#B8D0D8" stroke-width="1.1" stroke-dasharray="7 5"/><circle cx="${cx}" cy="${cy}" r="4" fill="#E3A72F"/><path d="M${cx-8} ${cy}H${cx+8}M${cx} ${cy-8}V${cy+8}" stroke="#F4D58B" stroke-width="1"/>` +
+        `<path d="M${cx} ${cy}L${firstX.toFixed(2)} ${firstY.toFixed(2)}" class="safety-line"/>${arcPath}${holes}` +
+        horizontalDimension(cx-radius,cx+radius,cy,`PCD Ø ${dimension(b.pcd)} ${lengthUnit()}`) +
+        `<path d="M${firstX.toFixed(1)} ${firstY.toFixed(1)}L515 69H590" fill="none" stroke="#E3A72F" stroke-width="1"/><text class="dim-text" x="588" y="58" text-anchor="end">${b.holes} × Ø ${dimension(b.holeDiameter)} ${lengthUnit()}</text>` +
+        `<text class="micro" x="22" y="407">X RIGHT · Y UP · ORIGIN 0,0</text><text class="micro" x="618" y="407" text-anchor="end">START ${fmt(b.startAngle,2)}° · STEP ${fmt(result.step,3)}°</text></svg>`;
+      $('#diagram').innerHTML = content;
+      $$('#diagram [data-hole]').forEach(node => {
+        const choose = () => selectHole(Number(node.dataset.hole));
+        node.addEventListener('click',choose);
+        node.addEventListener('keydown',event => {
+          if(event.key === 'Enter' || event.key === ' '){
+            event.preventDefault();
+            choose();
+          }
+        });
+      });
+    }
+  }
+
+  function renderCoordinates(result){
+    const container = $('#coordinates');
+    if(state.mode !== 'bolt'){
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    const body = $('#coordinateBody');
+    if(!result){
+      body.innerHTML = '<tr><td colspan="4">No valid coordinates</td></tr>';
+      return;
+    }
+    body.innerHTML = result.holes.map((hole,index) => `<tr data-coordinate="${index}" tabindex="0" class="${index === state.bolt.selectedHole?'selected':''}"><td>${hole.number}</td><td>${fmt(hole.angle,2)}°</td><td>${dimension(hole.x)}</td><td>${dimension(hole.y)}</td></tr>`).join('');
+    $$('#coordinateBody [data-coordinate]').forEach(row => {
+      const choose = () => selectHole(Number(row.dataset.coordinate));
+      row.addEventListener('click',choose);
+      row.addEventListener('keydown',event => {
+        if(event.key === 'Enter' || event.key === ' '){
+          event.preventDefault();
+          choose();
+        }
+      });
+    });
+  }
+
+  function selectHole(index){
+    if(index < 0 || index >= state.bolt.holes) return;
+    state.bolt.selectedHole = index;
+    render();
+  }
+
+  function renderTicket(result){
+    $('#ticketJobNumber').textContent = '#' + String(store.seq + 1).padStart(3,'0');
+    const body = $('#ticketBody');
+    if(state.mode === 'feed'){
+      body.innerHTML = `<div class="ticket-op"><span>Feed / speed</span><span>${state.units.toUpperCase()}</span></div><div class="ticket-main"><span>Spindle / table feed</span><strong>${result ? fmt(result.rpm,0) + ' <small>RPM</small>' : '—'}</strong></div><dl class="ticket-lines"><div><dt>Feed rate</dt><dd>${result ? fmt(result.feedRate,2) + ' ' + feedUnit() : '—'}</dd></div><div><dt>Tool</dt><dd>Ø ${dimension(state.feed.diameter)} ${lengthUnit()} × ${finite(state.feed.flutes)?state.feed.flutes:'—'} fl.</dd></div><div><dt>Material</dt><dd>${esc(materialName())}</dd></div><div><dt>Tool stock</dt><dd>${esc(toolName())}</dd></div></dl>`;
+    }else if(state.mode === 'taper'){
+      body.innerHTML = `<div class="ticket-op"><span>Taper layout</span><span>${state.units.toUpperCase()}</span></div><div class="ticket-main"><span>Included angle</span><strong>${result ? fmt(result.includedAngle,3) + ' <small>DEG</small>' : '—'}</strong></div><dl class="ticket-lines"><div><dt>Per side</dt><dd>${result ? fmt(result.sideAngle,3) + '°' : '—'}</dd></div><div><dt>D / d</dt><dd>${dimension(state.taper.large)} / ${dimension(state.taper.small)} ${lengthUnit()}</dd></div><div><dt>Length</dt><dd>${dimension(state.taper.length)} ${lengthUnit()}</dd></div><div><dt>Taper rate</dt><dd>${result ? fmt(result.rate,2) + ' ' + taperRateUnit() : '—'}</dd></div></dl>`;
+    }else{
+      const selected = result && result.holes[state.bolt.selectedHole];
+      body.innerHTML = `<div class="ticket-op"><span>Bolt circle</span><span>${state.units.toUpperCase()}</span></div><div class="ticket-main"><span>Pattern spacing</span><strong>${result ? fmt(result.step,3) + ' <small>DEG</small>' : '—'}</strong></div><dl class="ticket-lines"><div><dt>Pattern</dt><dd>${finite(state.bolt.holes)?state.bolt.holes:'—'} × Ø ${dimension(state.bolt.holeDiameter)} ${lengthUnit()}</dd></div><div><dt>Pitch circle</dt><dd>Ø ${dimension(state.bolt.pcd)} ${lengthUnit()}</dd></div><div><dt>Chord</dt><dd>${result ? dimension(result.chord) + ' ' + lengthUnit() : '—'}</dd></div><div><dt>Hole ${selected?selected.number:'—'}</dt><dd>${selected ? 'X ' + dimension(selected.x) + ' / Y ' + dimension(selected.y) : '—'}</dd></div></dl>`;
+    }
+  }
+
+  function updateShopNote(result){
+    const note = $('#shopNote');
+    const warnings = [];
+    if(result && state.mode === 'feed'){
+      if(result.rpm > 60000) warnings.push('Spindle speed exceeds 60,000 rpm; verify the machine and holder rating.');
+      if(result.feedRate > 10000) warnings.push('Feed rate is unusually high; verify axis limits.');
+      if(state.feed.diameter < (state.units === 'in'?.03:0.75)) warnings.push('Small tool: runout and actual chip evacuation deserve extra attention.');
+    }else if(result && state.mode === 'taper'){
+      if(result.delta === 0) warnings.push('Parallel form: taper rate is zero and the diameter ratio is infinite.');
+      if(result.includedAngle > 30) warnings.push('Steep included angle; verify compound-slide travel and tool clearance.');
+    }else if(result && state.mode === 'bolt'){
+      if(state.bolt.holes > 1 && state.bolt.holeDiameter > result.chord) warnings.push('Hole diameter exceeds chord spacing; adjacent hole circles will overlap.');
+      if(state.bolt.holes > 36) warnings.push('Dense pattern: hole labels are simplified on the plate.');
+    }
+    note.textContent = warnings.length ? 'SHOP CHECK: ' + warnings.join(' ') : 'SHOP CHECK: Theoretical values. Confirm machine limits, holder runout, work holding, coolant, and material condition before cutting.';
+  }
+
+  function render(){
+    const errors = validate();
+    paintErrors(errors);
+    const result = Object.keys(errors).length ? null : calculate();
+    renderFormula(result);
+    renderResults(result);
+    renderDiagram(result);
+    renderCoordinates(result);
+    renderTicket(result);
+    updateShopNote(result);
+    $('#diagramHeading').textContent = state.mode === 'feed' ? '02 / Feed + speed plate' : state.mode === 'taper' ? '02 / Taper layout plate' : '02 / Bolt-circle plate';
+    return result;
+  }
+
+  function syncControls(){
+    $$('input[data-mode], select[data-mode]').forEach(control => {
+      const mode = control.dataset.mode;
+      const key = control.dataset.key;
+      if(state[mode] && Object.prototype.hasOwnProperty.call(state[mode],key)){
+        if(control.tagName === 'SELECT'){
+          control.value = String(state[mode][key]);
+        }else{
+          control.value = finite(state[mode][key]) ? String(state[mode][key]) : '';
+        }
+      }
+    });
+    $$('[data-unit-length]').forEach(node => node.textContent = lengthUnit());
+    $$('[data-unit-speed]').forEach(node => node.textContent = speedUnit());
+    $$('[data-units]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.units === state.units)));
+    const steps = state.units === 'in' ? {
+      diameter:.001,chipLoad:.0001,cuttingSpeed:1,large:.001,small:.001,length:.001,pcd:.001,holeDiameter:.001
+    } : {
+      diameter:.1,chipLoad:.001,cuttingSpeed:1,large:.1,small:.1,length:.1,pcd:.1,holeDiameter:.1
+    };
+    $$('input[data-key]').forEach(input => {
+      if(steps[input.dataset.key]) input.step = steps[input.dataset.key];
+    });
+    updateModeUI();
+  }
+
+  function updateModeUI(){
+    $$('.operation-tabs [role="tab"]').forEach(tab => {
+      const active = tab.dataset.mode === state.mode;
+      tab.setAttribute('aria-selected',String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+    $$('[data-panel]').forEach(panel => panel.hidden = panel.dataset.panel !== state.mode);
+  }
+
+  function setMode(mode,moveScale){
+    if(!['feed','taper','bolt'].includes(mode)) return;
+    state.mode = mode;
+    updateModeUI();
+    render();
+    if(moveScale !== false){
+      const first = $(`input[data-mode="${mode}"]`);
+      linkVernier(first);
+    }
+  }
+
+  function switchUnits(units){
+    if(units === state.units || !['in','mm'].includes(units)) return;
+    const toMM = units === 'mm';
+    const lengthFactor = toMM ? 25.4 : 1 / 25.4;
+    const speedFactor = toMM ? .3048 : 1 / .3048;
+    ['diameter','chipLoad'].forEach(key => state.feed[key] = round(state.feed[key] * (key === 'diameter' ? lengthFactor : lengthFactor),6));
+    state.feed.cuttingSpeed = round(state.feed.cuttingSpeed * speedFactor,6);
+    ['large','small','length'].forEach(key => state.taper[key] = round(state.taper[key] * lengthFactor,6));
+    state.bolt.pcd = round(state.bolt.pcd * lengthFactor,6);
+    state.bolt.holeDiameter = round(state.bolt.holeDiameter * lengthFactor,6);
+    state.units = units;
+    syncControls();
+    render();
+    linkVernier($(`input[data-mode="${state.mode}"]`));
+  }
+
+  function applyBaseline(notify){
+    const preset = materials[state.feed.material];
+    if(!preset) return;
+    let diameterInches = state.units === 'in' ? state.feed.diameter : state.feed.diameter / 25.4;
+    if(!finite(diameterInches) || diameterInches <= 0) diameterInches = .5;
+    const chipInches = preset.chip * Math.sqrt(clamp(diameterInches,.125,2) / .5);
+    const speed = preset[state.feed.tool];
+    state.feed.cuttingSpeed = round(state.units === 'in' ? speed : speed * .3048,state.units === 'in'?1:2);
+    state.feed.chipLoad = round(state.units === 'in' ? chipInches : chipInches * 25.4,state.units === 'in'?5:4);
+    syncControls();
+    render();
+    linkVernier($('#feed-chipLoad'));
+    if(notify !== false) showToast(`${preset.name} / ${toolName()} baseline loaded`);
+  }
+
+  function resetCurrentOperation(){
+    const defaults = defaultsFor(state.units);
+    if(state.mode === 'feed') state.feed = defaults.feed;
+    if(state.mode === 'taper') state.taper = defaults.taper;
+    if(state.mode === 'bolt') state.bolt = defaults.bolt;
+    syncControls();
+    render();
+    linkVernier($(`input[data-mode="${state.mode}"]`));
+    showToast('Operation reset to shop defaults');
+  }
+
+  function buildCopyText(result){
+    const lines = [
+      'VERNIER / PRECISION SHOP CALCULATOR / SHEET 041',
+      `DATE: ${new Date().toLocaleString()}`,
+      `UNITS: ${state.units === 'in' ? 'INCH' : 'METRIC'}`,
+      ''
+    ];
+    if(state.mode === 'feed'){
+      lines.push(
+        'OPERATION: FEEDS + SPEEDS',
+        `MATERIAL: ${materialName()}`,
+        `TOOL: ${toolName()}, ${state.feed.flutes} FLUTES`,
+        `DIAMETER: ${dimension(state.feed.diameter)} ${lengthUnit()}`,
+        `CUTTING SPEED: ${fmt(state.feed.cuttingSpeed,2)} ${speedUnit()}`,
+        `CHIP LOAD: ${fmt(state.feed.chipLoad,state.units === 'in'?4:3)} ${lengthUnit()}/tooth`,
+        '',
+        `SPINDLE SPEED: ${fmt(result.rpm,2)} RPM`,
+        `FEED RATE: ${fmt(result.feedRate,2)} ${feedUnit()}`,
+        `FEED PER REV: ${fmt(result.feedPerRev,state.units === 'in'?4:3)} ${lengthUnit()}`,
+        '',
+        `FORMULA: N = Vc × ${state.units === 'in'?12:1000} / (πD); Vf = N × z × fz`
+      );
+    }else if(state.mode === 'taper'){
+      lines.push(
+        'OPERATION: TAPER',
+        `LARGE D: ${dimension(state.taper.large)} ${lengthUnit()}`,
+        `SMALL d: ${dimension(state.taper.small)} ${lengthUnit()}`,
+        `LENGTH L: ${dimension(state.taper.length)} ${lengthUnit()}`,
+        '',
+        `INCLUDED ANGLE: ${fmt(result.includedAngle,3)}°`,
+        `ANGLE PER SIDE: ${fmt(result.sideAngle,3)}°`,
+        `TAPER RATE: ${fmt(result.rate,3)} ${taperRateUnit()}`,
+        `DIAMETER RATIO: ${result.delta > 0 ? '1 : ' + fmt(result.ratio,3) : 'PARALLEL / INFINITE'}`,
+        '',
+        'FORMULA: θ = atan((D-d)/(2L)); INCLUDED = 2θ'
+      );
+    }else{
+      lines.push(
+        'OPERATION: BOLT CIRCLE',
+        `PCD: Ø ${dimension(state.bolt.pcd)} ${lengthUnit()}`,
+        `HOLES: ${state.bolt.holes} × Ø ${dimension(state.bolt.holeDiameter)} ${lengthUnit()}`,
+        `START ANGLE: ${fmt(state.bolt.startAngle,2)}° CCW FROM +X`,
+        `ANGULAR STEP: ${fmt(result.step,3)}°`,
+        `CHORD: ${dimension(result.chord)} ${lengthUnit()}`,
+        `ARC: ${dimension(result.arc)} ${lengthUnit()}`,
+        '',
+        'COORDINATES: X RIGHT / Y UP / ORIGIN AT CENTER',
+        ...result.holes.map(hole => `HOLE ${String(hole.number).padStart(2,'0')}: ${fmt(hole.angle,2)}°  X ${dimension(hole.x)}  Y ${dimension(hole.y)} ${lengthUnit()}`),
+        '',
+        'FORMULA: X=(PCD/2)cosθ; Y=(PCD/2)sinθ; CHORD=PCD sin(π/N)'
+      );
+    }
+    lines.push('','THEORETICAL VALUES — VERIFY SETUP AND MACHINE LIMITS.');
+    return lines.join('\n');
+  }
+
+  function fallbackCopy(text){
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly','');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try{copied = document.execCommand('copy');}catch(error){}
+    area.remove();
+    return copied;
+  }
+
+  async function copyResults(){
+    const result = render();
+    if(!result){
+      showToast('Resolve the highlighted values before copying.');
+      return;
+    }
+    const text = buildCopyText(result);
+    let copied = false;
+    if(navigator.clipboard && window.isSecureContext){
+      try{
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }catch(error){}
+    }
+    if(!copied) copied = fallbackCopy(text);
+    showToast(copied ? 'Results copied to the clipboard.' : 'Clipboard unavailable. Select and copy the job values manually.');
+  }
+
+  function summaryFor(mode,result){
+    if(mode === 'feed') return `${fmt(result.rpm,0)} RPM · ${fmt(result.feedRate,2)} ${feedUnit()}`;
+    if(mode === 'taper') return `${fmt(result.includedAngle,3)}° INCLUDED · ${fmt(result.rate,2)} ${taperRateUnit()}`;
+    return `${state.bolt.holes} HOLES · ${fmt(result.step,3)}° · PCD ${dimension(state.bolt.pcd)} ${lengthUnit()}`;
+  }
+
+  function saveJob(){
+    const result = render();
+    if(!result){
+      showToast('Resolve the highlighted values before saving.');
+      return;
+    }
+    store.seq += 1;
+    const snapshot = JSON.parse(JSON.stringify(state));
+    const job = {
+      id:Date.now() + Math.random(),
+      number:store.seq,
+      mode:state.mode,
+      units:state.units,
+      state:snapshot,
+      summary:summaryFor(state.mode,result),
+      created:Date.now()
+    };
+    store.jobs.unshift(job);
+    store.jobs = store.jobs.slice(0,8);
+    const persisted = persistStore();
+    renderJobs();
+    renderTicket(result);
+    showToast(persisted ? `JOB-${String(job.number).padStart(3,'0')} saved on this device.` : 'Local storage is unavailable; job kept for this session only.');
+  }
+
+  function renderJobs(){
+    const container = $('#recentJobs');
+    $('#clearJobs').disabled = store.jobs.length === 0;
+    if(!store.jobs.length){
+      container.innerHTML = '<p class="empty-jobs">No saved jobs. Calculate a setup, then punch “Save job” to keep a traveler here.</p>';
+      return;
+    }
+    container.innerHTML = store.jobs.map(job => {
+      const mode = job.mode === 'feed' ? 'FEED / SPEED' : job.mode === 'taper' ? 'TAPER' : 'BOLT CIRCLE';
+      const date = finite(job.created) ? new Date(job.created) : new Date();
+      const time = `${String(date.getMonth()+1).padStart(2,'0')}.${String(date.getDate()).padStart(2,'0')} ${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
+      return `<div class="recent-job"><button type="button" class="job-restore" data-restore="${job.id}" aria-label="Restore job ${job.number}"><span class="job-name"><span>JOB-${String(job.number).padStart(3,'0')} / ${mode}</span><time>${time}</time></span><span class="job-summary">${esc(job.summary || 'Saved setup')} · ${String(job.units).toUpperCase()}</span></button><button type="button" class="job-delete" data-delete="${job.id}" aria-label="Delete job ${job.number}">×</button></div>`;
+    }).join('');
+    $$('[data-restore]',container).forEach(button => button.addEventListener('click',() => restoreJob(Number(button.dataset.restore))));
+    $$('[data-delete]',container).forEach(button => button.addEventListener('click',() => deleteJob(Number(button.dataset.delete))));
+  }
+
+  function restoreJob(id){
+    const job = store.jobs.find(item => item.id === id);
+    if(!job) return;
+    const defaults = defaultsFor(job.units);
+    const saved = job.state || {};
+    state = {
+      mode:job.mode,
+      units:job.units,
+      feed:Object.assign({},defaults.feed,saved.feed || {}),
+      taper:Object.assign({},defaults.taper,saved.taper || {}),
+      bolt:Object.assign({},defaults.bolt,saved.bolt || {})
+    };
+    state.bolt.selectedHole = 0;
+    if(!materials[state.feed.material]) state.feed.material = 'aluminum';
+    if(!['carbide','hss'].includes(state.feed.tool)) state.feed.tool = 'carbide';
+    syncControls();
+    render();
+    linkVernier($(`input[data-mode="${state.mode}"]`));
+    showToast(`JOB-${String(job.number).padStart(3,'0')} restored to the bench.`);
+  }
+
+  function deleteJob(id){
+    store.jobs = store.jobs.filter(job => job.id !== id);
+    persistStore();
+    renderJobs();
+    const result = Object.keys(validate()).length ? null : calculate();
+    renderTicket(result);
+    showToast('Saved job removed.');
+  }
+
+  function clearAllJobs(){
+    if(!store.jobs.length) return;
+    if(!window.confirm('Clear all saved Vernier jobs from this device?')) return;
+    store.jobs = [];
+    persistStore();
+    renderJobs();
+    const result = Object.keys(validate()).length ? null : calculate();
+    renderTicket(result);
+    showToast('Local job history cleared.');
+  }
+
+  $$('.operation-tabs [role="tab"]').forEach(tab => {
+    tab.addEventListener('click',() => setMode(tab.dataset.mode,true));
+    tab.addEventListener('keydown',event => {
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const modes = ['feed','taper','bolt'];
+      let index = modes.indexOf(state.mode);
+      if(event.key === 'ArrowRight') index = (index + 1) % modes.length;
+      if(event.key === 'ArrowLeft') index = (index + modes.length - 1) % modes.length;
+      if(event.key === 'Home') index = 0;
+      if(event.key === 'End') index = modes.length - 1;
+      setMode(modes[index],true);
+      $(`#tab-${modes[index]}`).focus();
+    });
+  });
+
+  $$('input[data-mode]').forEach(input => {
+    input.addEventListener('input',() => {
+      const value = input.valueAsNumber;
+      state[input.dataset.mode][input.dataset.key] = finite(value) ? value : NaN;
+      if(input.dataset.mode === 'bolt' && input.dataset.key === 'holes' && finite(value)) state.bolt.selectedHole = 0;
+      render();
+      linkVernier(input);
+    });
+  });
+
+  $$('select[data-mode]').forEach(select => {
+    select.addEventListener('change',() => {
+      state[select.dataset.mode][select.dataset.key] = select.value;
+      if(select.dataset.mode === 'feed' && (select.dataset.key === 'material' || select.dataset.key === 'tool')) applyBaseline(true);
+      else render();
+    });
+  });
+
+  $$('[data-step-target]').forEach(button => {
+    button.addEventListener('click',() => {
+      const input = $('#' + button.dataset.stepTarget);
+      const direction = Number(button.dataset.direction);
+      let value = finite(input.valueAsNumber) ? input.valueAsNumber : 0;
+      const step = Number(input.step) || 1;
+      const decimals = (String(input.step).split('.')[1] || '').length;
+      value = round(value + direction * step,Math.min(6,decimals + 2));
+      if(input.min !== '' && value < Number(input.min)) value = Number(input.min);
+      if(input.max !== '' && value > Number(input.max)) value = Number(input.max);
+      input.value = String(value);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.focus({preventScroll:true});
+    });
+  });
+
+  $$('[data-units]').forEach(button => button.addEventListener('click',() => switchUnits(button.dataset.units)));
+  $('#applyBaseline').addEventListener('click',() => applyBaseline(true));
+  $('#resetOperation').addEventListener('click',resetCurrentOperation);
+  $('#copyResults').addEventListener('click',copyResults);
+  $('#saveJob').addEventListener('click',saveJob);
+  $('#clearJobs').addEventListener('click',clearAllJobs);
+  $('#calculator').addEventListener('submit',event => event.preventDefault());
+
+  $('#ticketDate').textContent = new Date().toLocaleDateString('en-US',{weekday:'short',year:'numeric',month:'short',day:'2-digit'}).toUpperCase();
+  buildScale();
+  syncControls();
+  renderJobs();
+  render();
+  linkVernier($('#feed-diameter'));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloud Shepherd</title>
+<style>
+  :root {
+    --sky: #8FBDD3;
+    --cloud: #EDEBE3;
+    --sun: #E9B75F;
+    --hill: #718565;
+    --storm: #5D647D;
+    --ink: #465165;
+    --glass: rgba(237, 235, 227, 0.78);
+    --line: rgba(93, 100, 125, 0.22);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--sky);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  button { font: inherit; }
+
+  #app, #world {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #world {
+    display: block;
+    touch-action: none;
+    outline: none;
+  }
+
+  #world:focus-visible { outline: 2px solid rgba(237,235,227,.65); outline-offset: -4px; }
+
+  .topbar {
+    position: fixed;
+    z-index: 8;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 20px 24px;
+    pointer-events: none;
+  }
+
+  .brand { color: var(--storm); text-shadow: 0 1px 0 rgba(237,235,227,.35); }
+  .brand-title { font-size: 15px; font-weight: 700; letter-spacing: .2em; }
+  .brand-subtitle {
+    margin-top: 5px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 11px;
+    font-style: italic;
+    letter-spacing: .04em;
+    opacity: .76;
+  }
+
+  .level-switch {
+    display: flex;
+    gap: 7px;
+    padding: 5px;
+    border: 1px solid rgba(237,235,227,.38);
+    border-radius: 30px;
+    background: rgba(237,235,227,.25);
+    backdrop-filter: blur(8px);
+    pointer-events: auto;
+  }
+
+  .level-switch button {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--storm);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background .2s, color .2s, transform .2s;
+  }
+
+  .level-switch button:hover:not(:disabled) { transform: translateY(-1px); background: rgba(237,235,227,.6); }
+  .level-switch button.active { background: var(--storm); color: var(--cloud); }
+  .level-switch button:disabled { opacity: .32; cursor: default; }
+
+  .brief, .status {
+    position: fixed;
+    z-index: 7;
+    border: 1px solid rgba(237,235,227,.65);
+    background: var(--glass);
+    box-shadow: 0 12px 36px rgba(93,100,125,.11);
+    backdrop-filter: blur(14px);
+    pointer-events: none;
+  }
+
+  .brief {
+    top: 88px;
+    left: 24px;
+    width: 318px;
+    padding: 17px 19px 15px;
+    border-radius: 22px 22px 22px 5px;
+  }
+
+  .eyebrow {
+    color: var(--storm);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .19em;
+    text-transform: uppercase;
+    opacity: .72;
+  }
+
+  .brief h2 {
+    margin: 6px 0 7px;
+    color: var(--storm);
+    font-size: 21px;
+    font-weight: 560;
+    letter-spacing: -.02em;
+  }
+
+  .note {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #515b68;
+  }
+
+  .objectives { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+
+  .objective {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 25px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(237,235,227,.48);
+    font-size: 9px;
+    letter-spacing: .04em;
+  }
+
+  .objective i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hill);
+  }
+
+  .objective.done i { background: var(--sun); box-shadow: 0 0 0 3px rgba(233,183,95,.2); }
+
+  .hint {
+    margin: 12px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 10px;
+    font-style: italic;
+    line-height: 1.5;
+    opacity: .72;
+  }
+
+  .status {
+    top: 96px;
+    right: 158px;
+    width: 172px;
+    padding: 13px 14px;
+    border-radius: 16px 16px 4px 16px;
+  }
+
+  .status-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  #cloudState {
+    color: var(--storm);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 11px;
+    font-style: italic;
+  }
+
+  .meter { margin-top: 8px; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+  .meter-label span:last-child { font-variant-numeric: tabular-nums; opacity: .7; }
+  .track { height: 4px; margin-top: 4px; overflow: hidden; border-radius: 4px; background: rgba(93,100,125,.13); }
+  .fill { width: 0; height: 100%; border-radius: inherit; transition: width .15s linear; }
+  #waterFill { background: var(--sky); }
+  #rainFill { background: var(--hill); }
+  #chargeFill { background: var(--sun); }
+  #chargeFill.danger { background: var(--storm); }
+
+  .controls {
+    position: fixed;
+    z-index: 10;
+    left: 24px;
+    bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .control {
+    min-height: 38px;
+    padding: 9px 14px;
+    border: 1px solid rgba(237,235,227,.65);
+    border-radius: 20px;
+    background: var(--glass);
+    color: var(--storm);
+    box-shadow: 0 6px 20px rgba(93,100,125,.1);
+    backdrop-filter: blur(10px);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    cursor: pointer;
+    transition: transform .18s, background .18s;
+  }
+
+  .control:hover { transform: translateY(-2px); background: rgba(237,235,227,.94); }
+  #playButton { min-width: 112px; background: var(--storm); color: var(--cloud); border-color: var(--storm); }
+  #playButton:hover { background: #4e566c; }
+  .speed { min-width: 42px; padding-left: 10px; padding-right: 10px; font-variant-numeric: tabular-nums; }
+
+  .crook {
+    position: fixed;
+    z-index: 12;
+    top: 50%;
+    right: 25px;
+    width: 120px;
+    height: 320px;
+    transform: translateY(-39%);
+    pointer-events: none;
+  }
+
+  .staff { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .staff path { fill: none; stroke: rgba(237,235,227,.76); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 2px 3px rgba(93,100,125,.16)); }
+  .staff .thin { stroke-width: 1; stroke: rgba(93,100,125,.2); }
+  .staff-mobile { display: none; }
+
+  .tool {
+    position: absolute;
+    width: 59px;
+    height: 59px;
+    padding: 0;
+    border: 1px solid rgba(237,235,227,.85);
+    border-radius: 50%;
+    background: rgba(237,235,227,.86);
+    color: var(--storm);
+    box-shadow: 0 7px 18px rgba(93,100,125,.17);
+    backdrop-filter: blur(9px);
+    cursor: pointer;
+    pointer-events: auto;
+    transition: transform .2s, background .2s, box-shadow .2s;
+  }
+
+  .tool:hover { transform: scale(1.07); background: rgba(237,235,227,.98); }
+  .tool.active { background: var(--sun); border-color: rgba(237,235,227,.95); box-shadow: 0 7px 22px rgba(233,183,95,.35); transform: scale(1.08); }
+  .tool.empty { opacity: .55; }
+  .tool svg { width: 24px; height: 24px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .tool[data-tool="warm"] { left: 32px; top: 20px; }
+  .tool[data-tool="shade"] { left: 60px; top: 94px; }
+  .tool[data-tool="moisture"] { left: 47px; top: 172px; }
+  .tool[data-tool="erase"] { left: 14px; top: 250px; width: 48px; height: 48px; }
+
+  .tool-name {
+    position: absolute;
+    top: 50%;
+    right: 69px;
+    width: 86px;
+    transform: translateY(-50%);
+    color: var(--storm);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 10px;
+    font-style: italic;
+    text-align: right;
+    text-shadow: 0 1px 2px rgba(237,235,227,.7);
+    opacity: 0;
+    transition: opacity .2s;
+    pointer-events: none;
+  }
+
+  .tool:hover .tool-name, .tool.active .tool-name { opacity: .9; }
+
+  .count {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border: 2px solid rgba(237,235,227,.9);
+    border-radius: 50%;
+    background: var(--storm);
+    color: var(--cloud);
+    font-size: 8px;
+    font-weight: 700;
+  }
+
+  .key {
+    position: absolute;
+    bottom: -13px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--storm);
+    font-size: 7px;
+    opacity: .55;
+  }
+
+  .crook-caption {
+    position: absolute;
+    left: -4px;
+    top: 142px;
+    width: 90px;
+    transform: rotate(-90deg);
+    transform-origin: left top;
+    color: var(--storm);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 9px;
+    font-style: italic;
+    letter-spacing: .08em;
+    opacity: .55;
+  }
+
+  #toast {
+    position: fixed;
+    z-index: 20;
+    left: 50%;
+    bottom: 82px;
+    max-width: min(440px, calc(100vw - 40px));
+    padding: 10px 16px;
+    border: 1px solid rgba(237,235,227,.65);
+    border-radius: 18px;
+    background: rgba(93,100,125,.91);
+    color: var(--cloud);
+    box-shadow: 0 8px 24px rgba(93,100,125,.18);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 11px;
+    font-style: italic;
+    line-height: 1.45;
+    text-align: center;
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    transition: opacity .3s, transform .3s;
+    pointer-events: none;
+  }
+
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .modal {
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(93,100,125,.2);
+    backdrop-filter: blur(5px);
+  }
+
+  .modal[hidden] { display: none; }
+
+  .card {
+    width: min(440px, 100%);
+    max-height: calc(100dvh - 40px);
+    overflow: auto;
+    padding: 30px 32px 27px;
+    border: 1px solid rgba(237,235,227,.85);
+    border-radius: 30px 30px 30px 7px;
+    background: rgba(237,235,227,.95);
+    box-shadow: 0 24px 80px rgba(93,100,125,.25);
+    text-align: center;
+  }
+
+  .card-mark {
+    width: 66px;
+    height: 38px;
+    margin: 0 auto 14px;
+    color: var(--storm);
+  }
+
+  .card-mark svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+  .card h1, .card h2 { margin: 7px 0 10px; color: var(--storm); font-weight: 500; letter-spacing: -.035em; }
+  .card h1 { font-size: 36px; }
+  .card h2 { font-size: 29px; }
+  .card p { margin: 0 auto; max-width: 340px; font-family: Georgia, "Times New Roman", serif; font-size: 13px; line-height: 1.65; color: #59616d; }
+
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 21px 0;
+  }
+
+  .step { padding: 11px 7px; border: 1px solid var(--line); border-radius: 13px; font-size: 9px; line-height: 1.45; }
+  .step b { display: block; margin-bottom: 4px; color: var(--storm); font-family: Georgia, "Times New Roman", serif; font-size: 17px; font-weight: 400; }
+
+  .card-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .primary, .secondary { min-height: 40px; padding: 10px 19px; border-radius: 22px; font-size: 10px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
+  .primary { border: 1px solid var(--storm); background: var(--storm); color: var(--cloud); }
+  .secondary { border: 1px solid var(--line); background: transparent; color: var(--storm); }
+  .primary:hover, .secondary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 900px) {
+    .status { right: 145px; top: 88px; }
+    .brief { left: 18px; }
+  }
+
+  @media (max-width: 700px) {
+    .topbar { padding: 14px 13px; }
+    .brand-title { font-size: 12px; }
+    .brand-subtitle { display: none; }
+    .level-switch { gap: 2px; padding: 3px; }
+    .level-switch button { width: 27px; height: 27px; }
+
+    .brief {
+      top: 61px;
+      left: 12px;
+      right: 12px;
+      width: auto;
+      padding: 12px 14px;
+      border-radius: 17px 17px 17px 4px;
+    }
+
+    .brief h2 { display: inline; margin-left: 7px; font-size: 16px; }
+    .brief .note { margin-top: 6px; font-size: 11px; line-height: 1.45; }
+    .objectives { margin-top: 8px; }
+    .objective { min-height: 22px; padding: 3px 7px; font-size: 8px; }
+    .hint { display: none; }
+
+    .status {
+      top: 218px;
+      right: 12px;
+      width: 143px;
+      padding: 10px 11px;
+      border-radius: 13px 13px 3px 13px;
+    }
+
+    .status-head { margin-bottom: 5px; }
+    .status-head .eyebrow { font-size: 7px; }
+    #cloudState { font-size: 9px; }
+    .meter { margin-top: 6px; }
+    .meter-label { font-size: 7px; }
+
+    .controls { left: 12px; right: 12px; bottom: 103px; justify-content: space-between; }
+    .control { min-height: 34px; padding: 8px 12px; font-size: 9px; }
+    #playButton { min-width: 104px; }
+
+    .crook {
+      top: auto;
+      right: auto;
+      bottom: 10px;
+      left: 50%;
+      width: min(310px, calc(100vw - 24px));
+      height: 82px;
+      transform: translateX(-50%);
+    }
+
+    .staff-desktop { display: none; }
+    .staff-mobile { display: block; }
+    .crook-tools { display: flex; align-items: center; justify-content: space-around; height: 76px; padding: 0 13px; }
+    .tool,
+    .tool[data-tool] {
+      position: relative;
+      left: auto;
+      top: auto;
+      flex: 0 0 auto;
+      width: 52px;
+      height: 52px;
+      transform: translateY(-4px);
+    }
+
+    .tool:hover, .tool.active { transform: translateY(-4px) scale(1.06); }
+    .tool[data-tool="erase"] { width: 44px; height: 44px; }
+    .tool svg { width: 21px; height: 21px; }
+    .tool-name, .key, .crook-caption { display: none; }
+    .count { width: 17px; height: 17px; font-size: 7px; }
+    #toast { bottom: 145px; max-width: calc(100vw - 34px); font-size: 10px; }
+  }
+
+  @media (max-height: 620px) {
+    .brief { padding-top: 10px; padding-bottom: 10px; }
+    .brief .note { line-height: 1.35; }
+    .objectives { margin-top: 6px; }
+    .status { top: 194px; }
+    .card { padding: 22px; }
+    .card-mark { display: none; }
+    .steps { margin: 14px 0; }
+  }
+
+  @media (max-width: 360px) {
+    .brand-title { font-size: 10px; letter-spacing: .13em; }
+    .level-switch button { width: 25px; height: 25px; }
+    .brief { top: 56px; }
+    .brief h2 { font-size: 14px; }
+    .brief .note { font-size: 10px; }
+    .status { top: 207px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="world" tabindex="0" aria-label="Cloud Shepherd game. Place weather tools on the fields, then guide drifting clouds so they rain on every garden without overcharging.">Your browser needs HTML5 canvas to play Cloud Shepherd.</canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-title">CLOUD SHEPHERD</div>
+      <div class="brand-subtitle">a convection puzzle</div>
+    </div>
+    <nav class="level-switch" id="levelSwitch" aria-label="Choose a level"></nav>
+  </header>
+
+  <section class="brief" aria-live="polite">
+    <span class="eyebrow" id="levelEyebrow">Level I</span>
+    <h2 id="levelName">First Rain</h2>
+    <p class="note" id="levelNote"></p>
+    <div class="objectives" id="objectives"></div>
+    <p class="hint" id="levelHint"></p>
+  </section>
+
+  <section class="status" aria-label="Current cloud conditions">
+    <div class="status-head">
+      <span class="eyebrow">Cloud</span>
+      <span id="cloudState">Drifting</span>
+    </div>
+    <div class="meter">
+      <div class="meter-label"><span>Water</span><span id="waterValue">0</span></div>
+      <div class="track"><div class="fill" id="waterFill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-label"><span>Rain potential</span><span id="rainValue">0</span></div>
+      <div class="track"><div class="fill" id="rainFill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-label"><span>Storm charge</span><span id="chargeValue">0</span></div>
+      <div class="track"><div class="fill" id="chargeFill"></div></div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button class="control" id="playButton" aria-label="Release the cloud">Release cloud</button>
+    <button class="control speed" id="speedButton" aria-label="Change simulation speed">1×</button>
+    <button class="control" id="resetButton">Reset</button>
+  </div>
+
+  <nav class="crook" aria-label="Weather tools">
+    <svg class="staff staff-desktop" viewBox="0 0 120 320" aria-hidden="true">
+      <path d="M62 7 C111 34 121 95 98 143 C79 184 44 198 33 235 C26 259 34 280 50 290"/>
+      <path class="thin" d="M64 12 C105 43 111 96 91 137"/>
+    </svg>
+    <svg class="staff staff-mobile" viewBox="0 0 310 90" aria-hidden="true">
+      <path d="M10 57 Q155 -7 300 57"/>
+      <path class="thin" d="M15 62 Q155 5 295 62"/>
+    </svg>
+    <div class="crook-tools">
+      <button class="tool active" data-tool="warm" aria-pressed="true" aria-label="Warm land tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+        <span class="tool-name">Warm land</span><span class="count">1</span><span class="key">1</span>
+      </button>
+      <button class="tool" data-tool="shade" aria-pressed="false" aria-label="Shade tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13a9 9 0 0 1 18 0zM12 13v7m0 0a2 2 0 0 0 4 0M12 4V2"/></svg>
+        <span class="tool-name">Shade</span><span class="count">1</span><span class="key">2</span>
+      </button>
+      <button class="tool" data-tool="moisture" aria-pressed="false" aria-label="Moisture source tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13Z"/><path d="M9 16a3 3 0 0 0 3 3"/></svg>
+        <span class="tool-name">Moisture</span><span class="count">0</span><span class="key">3</span>
+      </button>
+      <button class="tool" data-tool="erase" aria-pressed="false" aria-label="Eraser tool">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15 14 5l5 5-9 9H5l-2-2a2 2 0 0 1 1-3ZM10 9l5 5M9 20h11"/></svg>
+        <span class="tool-name">Gather tool</span><span class="key">4</span>
+      </button>
+    </div>
+    <span class="crook-caption">the shepherd's crook</span>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div class="sr-only" id="announcer" aria-live="assertive"></div>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="card">
+      <div class="card-mark" aria-hidden="true">
+        <svg viewBox="0 0 66 38"><path d="M15 31h40a8 8 0 0 0 1-16 15 15 0 0 0-28-3A10 10 0 0 0 15 31Z"/><path d="M18 35v2M32 35v2M47 35v2"/></svg>
+      </div>
+      <div class="eyebrow" id="modalEyebrow">A convection puzzle</div>
+      <h1 id="modalTitle">Cloud Shepherd</h1>
+      <p id="modalText">The gardens cannot chase the weather. Shape the air beneath each cloud, and let the sky do the wandering.</p>
+      <div class="steps" id="modalSteps">
+        <div class="step"><b>1</b>Place warm land, shade, and springs</div>
+        <div class="step"><b>2</b>Release the cloud into the currents</div>
+        <div class="step"><b>3</b>Rain on each garden; spare the valley from lightning</div>
+      </div>
+      <div class="card-actions">
+        <button class="primary" id="modalPrimary">Set the weather</button>
+        <button class="secondary" id="modalSecondary" hidden>Keep watching</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SKY = "#8FBDD3";
+  const CLOUD = "#EDEBE3";
+  const SUN = "#E9B75F";
+  const HILL = "#718565";
+  const STORM = "#5D647D";
+  const COLS = 8;
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  const LEVELS = [
+    {
+      name: "First Rain",
+      roman: "I",
+      note: "A little warmth will lift the cloud into quicker air. Cool it above the garden and let it fall.",
+      hint: "Warm earth raises a cloud. Shade gathers its vapor into rain.",
+      tools: { warm: 1, shade: 1, moisture: 0 },
+      cloud: { x: .09, y: .43, water: 62, charge: 8 },
+      gardens: [{ col: 5, target: 65 }],
+      storms: 3
+    },
+    {
+      name: "A Drink from Below",
+      roman: "II",
+      note: "This cloud is only a whisper. Lead it over a spring before asking it to water the lower garden.",
+      hint: "Moisture fills a cloud. Warm, wet air can also build a charge.",
+      tools: { warm: 1, shade: 1, moisture: 1 },
+      cloud: { x: .07, y: .5, water: 28, charge: 5 },
+      gardens: [{ col: 6, target: 75 }],
+      storms: 3
+    },
+    {
+      name: "Two Gardens",
+      roman: "III",
+      note: "One cloud, two gardens. Replenish it between showers, and keep the storm below breaking point.",
+      hint: "Rain spends water. A spring between gardens can renew the cloud.",
+      tools: { warm: 1, shade: 2, moisture: 1 },
+      cloud: { x: .06, y: .4, water: 48, charge: 20 },
+      gardens: [{ col: 2, target: 60 }, { col: 5, target: 70 }],
+      storms: 2
+    },
+    {
+      name: "The Darkening",
+      roman: "IV",
+      note: "A heavy cloud arrives already restless. Shade bleeds off its charge; warm, wet air feeds it.",
+      hint: "Three gardens, three shade sources. Warmth is a risk, not a requirement.",
+      tools: { warm: 1, shade: 3, moisture: 0 },
+      cloud: { x: .06, y: .32, water: 84, charge: 48 },
+      gardens: [{ col: 2, target: 55 }, { col: 5, target: 60 }, { col: 7, target: 65 }],
+      storms: 2
+    }
+  ];
+
+  const canvas = document.getElementById("world");
+  const ctx = canvas.getContext("2d");
+  const levelSwitch = document.getElementById("levelSwitch");
+  const levelEyebrow = document.getElementById("levelEyebrow");
+  const levelName = document.getElementById("levelName");
+  const levelNote = document.getElementById("levelNote");
+  const levelHint = document.getElementById("levelHint");
+  const objectives = document.getElementById("objectives");
+  const cloudState = document.getElementById("cloudState");
+  const waterFill = document.getElementById("waterFill");
+  const rainFill = document.getElementById("rainFill");
+  const chargeFill = document.getElementById("chargeFill");
+  const waterValue = document.getElementById("waterValue");
+  const rainValue = document.getElementById("rainValue");
+  const chargeValue = document.getElementById("chargeValue");
+  const playButton = document.getElementById("playButton");
+  const speedButton = document.getElementById("speedButton");
+  const resetButton = document.getElementById("resetButton");
+  const toast = document.getElementById("toast");
+  const announcer = document.getElementById("announcer");
+  const modal = document.getElementById("modal");
+  const modalEyebrow = document.getElementById("modalEyebrow");
+  const modalTitle = document.getElementById("modalTitle");
+  const modalText = document.getElementById("modalText");
+  const modalSteps = document.getElementById("modalSteps");
+  const modalPrimary = document.getElementById("modalPrimary");
+  const modalSecondary = document.getElementById("modalSecondary");
+  const cardMark = document.querySelector(".card-mark");
+
+  let W = 0;
+  let H = 0;
+  let horizon = 0;
+  let dpr = 1;
+  let time = 0;
+  let last = performance.now();
+  let levelIndex = 0;
+  let unlocked = 1;
+  let tools = [];
+  let gardens = [];
+  let cloud = null;
+  let selected = "warm";
+  let running = false;
+  let speed = 1;
+  let strikes = 0;
+  let pass = 0;
+  let hoverCol = -1;
+  let rain = [];
+  let splashes = [];
+  let bolts = [];
+  let rainBank = 0;
+  let flash = 0;
+  let shake = 0;
+  let respawnTimer = 0;
+  let completed = false;
+  let failed = false;
+  let intro = true;
+  let session = 0;
+  let toastTimer = 0;
+  let statusTimer = 0;
+
+  function makeSprite(core, middle) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(64, 64, 2, 64, 64, 63);
+    grad.addColorStop(0, core);
+    grad.addColorStop(.42, middle);
+    grad.addColorStop(1, "rgba(237,235,227,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    return c;
+  }
+
+  const sprites = {
+    cloud: makeSprite("rgba(237,235,227,.88)", "rgba(237,235,227,.46)"),
+    storm: makeSprite("rgba(93,100,125,.88)", "rgba(93,100,125,.48)")
+  };
+
+  const colWidth = () => W / COLS;
+  const colX = col => (col + .5) * colWidth();
+  const groundDepth = () => H - horizon;
+  const gardenY = () => horizon + groundDepth() * .27;
+  const toolY = () => horizon + groundDepth() * .7;
+
+  function createCloud() {
+    const data = LEVELS[levelIndex].cloud;
+    const rx = clamp(W * .105, 54, 112);
+    const count = W < 600 ? 68 : 105;
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const r = Math.sqrt(Math.random());
+      particles.push({
+        nx: Math.cos(a) * r,
+        ny: Math.sin(a) * r,
+        size: 19 + Math.random() * 34,
+        seed: Math.random() * 100,
+        phase: Math.random() * TAU,
+        edge: r
+      });
+    }
+    return {
+      x: data.x * W,
+      y: data.y * horizon,
+      rx,
+      ry: rx * .39,
+      vx: 0,
+      vy: 0,
+      water: data.water,
+      charge: data.charge,
+      condensation: 0,
+      rainRate: 0,
+      particles,
+      struck: false,
+      strikeTimer: 0,
+      warned: false
+    };
+  }
+
+  function loadLevel(index) {
+    session++;
+    levelIndex = index;
+    const level = LEVELS[index];
+    tools = Array(COLS).fill(null);
+    gardens = level.gardens.map(g => ({ col: g.col, target: g.target, water: 0 }));
+    strikes = 0;
+    pass = 0;
+    rain = [];
+    splashes = [];
+    bolts = [];
+    rainBank = 0;
+    flash = 0;
+    shake = 0;
+    respawnTimer = 0;
+    completed = false;
+    failed = false;
+    running = false;
+    selected = "warm";
+    hoverCol = -1;
+    cloud = createCloud();
+    levelEyebrow.textContent = `Level ${level.roman} · ${level.storms} strikes allowed`;
+    levelName.textContent = level.name;
+    levelNote.textContent = level.note;
+    levelHint.textContent = level.hint;
+    closeModal();
+    updateLevelSwitch();
+    updateObjectives();
+    updateToolbar();
+    updatePlay();
+    updateStatus();
+  }
+
+  function updateLevelSwitch() {
+    levelSwitch.innerHTML = "";
+    LEVELS.forEach((level, i) => {
+      const b = document.createElement("button");
+      b.textContent = level.roman;
+      b.disabled = i >= unlocked;
+      b.classList.toggle("active", i === levelIndex);
+      b.setAttribute("aria-label", `Level ${level.roman}: ${level.name}`);
+      b.addEventListener("click", () => loadLevel(i));
+      levelSwitch.appendChild(b);
+    });
+  }
+
+  function updateObjectives() {
+    objectives.innerHTML = "";
+    gardens.forEach((g, i) => {
+      const chip = document.createElement("span");
+      const pct = Math.round(clamp(g.water / g.target, 0, 1) * 100);
+      chip.className = "objective" + (pct >= 100 ? " done" : "");
+      chip.innerHTML = `<i></i>Garden ${i + 1} · ${pct}%`;
+      objectives.appendChild(chip);
+    });
+  }
+
+  function updateToolbar() {
+    document.querySelectorAll(".tool").forEach(button => {
+      const type = button.dataset.tool;
+      button.classList.toggle("active", selected === type);
+      button.setAttribute("aria-pressed", selected === type ? "true" : "false");
+      if (type !== "erase") {
+        const budget = LEVELS[levelIndex].tools[type];
+        const used = tools.filter(t => t === type).length;
+        const left = Math.max(0, budget - used);
+        button.querySelector(".count").textContent = left;
+        button.classList.toggle("empty", left === 0);
+      }
+    });
+  }
+
+  function updatePlay() {
+    playButton.textContent = running ? "Pause cloud" : "Release cloud";
+    playButton.setAttribute("aria-label", running ? "Pause simulation" : "Release cloud");
+  }
+
+  function updateStatus() {
+    if (!cloud) {
+      cloudState.textContent = "Clear sky";
+      waterFill.style.width = "0%";
+      rainFill.style.width = "0%";
+      chargeFill.style.width = "0%";
+      waterValue.textContent = "0";
+      rainValue.textContent = "0";
+      chargeValue.textContent = "0";
+      return;
+    }
+    const water = Math.round(cloud.water);
+    const potential = Math.round(clamp(cloud.condensation, 0, 1) * 100);
+    const charge = Math.round(cloud.charge);
+    let state = "Drifting";
+    if (cloud.struck) state = "Discharging";
+    else if (cloud.rainRate > .05) state = "Raining";
+    else if (cloud.charge > 72) state = "Storm charged";
+    else if (cloud.condensation > .3) state = "Condensing";
+    else if (cloud.water < 30) state = "Thin wisp";
+    cloudState.textContent = state;
+    waterFill.style.width = `${water}%`;
+    rainFill.style.width = `${potential}%`;
+    chargeFill.style.width = `${charge}%`;
+    waterValue.textContent = water;
+    rainValue.textContent = potential;
+    chargeValue.textContent = charge;
+    chargeFill.classList.toggle("danger", charge > 70);
+  }
+
+  function showToast(text, duration = 3200) {
+    clearTimeout(toastTimer);
+    toast.textContent = text;
+    toast.classList.add("show");
+    toastTimer = setTimeout(() => toast.classList.remove("show"), duration);
+  }
+
+  function openModal(config) {
+    modalEyebrow.textContent = config.eyebrow;
+    modalTitle.textContent = config.title;
+    modalText.textContent = config.text;
+    modalSteps.innerHTML = config.steps || "";
+    modalSteps.hidden = !config.steps;
+    cardMark.hidden = !!config.noMark;
+    modalPrimary.textContent = config.primary;
+    modalPrimary.onclick = config.onPrimary;
+    modalSecondary.hidden = !config.secondary;
+    if (config.secondary) {
+      modalSecondary.textContent = config.secondary;
+      modalSecondary.onclick = config.onSecondary;
+    }
+    modal.hidden = false;
+    setTimeout(() => modalPrimary.focus(), 30);
+  }
+
+  function closeModal() {
+    modal.hidden = true;
+  }
+
+  function showIntro() {
+    openModal({
+      eyebrow: "A convection puzzle",
+      title: "Cloud Shepherd",
+      text: "The gardens cannot chase the weather. Shape the air beneath each cloud, and let the sky do the wandering.",
+      steps: '<div class="step"><b>1</b>Place warm land, shade, and springs</div><div class="step"><b>2</b>Release the cloud into the currents</div><div class="step"><b>3</b>Rain on each garden; spare the valley from lightning</div>',
+      primary: "Set the weather",
+      onPrimary: () => {
+        intro = false;
+        closeModal();
+        canvas.focus({ preventScroll: true });
+        showToast("Choose a tool, then select a field. Release the cloud when your weather is set.", 5200);
+      }
+    });
+  }
+
+  function completeLevel() {
+    if (failed || completed) return;
+    completed = true;
+    running = false;
+    updatePlay();
+    unlocked = Math.max(unlocked, Math.min(LEVELS.length, levelIndex + 2));
+    updateLevelSwitch();
+    announcer.textContent = `${LEVELS[levelIndex].name} complete. Every garden is watered.`;
+    const final = levelIndex === LEVELS.length - 1;
+    const token = session;
+    setTimeout(() => {
+      if (token !== session || failed) return;
+      openModal({
+        eyebrow: final ? "The valley is thriving" : `Level ${LEVELS[levelIndex].roman} complete`,
+        title: final ? "A gentler sky" : "Every garden drinks",
+        text: final
+          ? "From the first small shower to the darkening storm, each cloud has found its purpose. The patchwork valley hums below a calm, open sky."
+          : `All gardens are watered with ${strikes === 0 ? "no lightning strikes" : `${strikes} lightning ${strikes === 1 ? "strike" : "strikes"}`}. The next stretch of valley is ready.`,
+        primary: final ? "Shepherd again" : "Next valley",
+        secondary: "Stay here",
+        onPrimary: () => loadLevel(final ? 0 : levelIndex + 1),
+        onSecondary: closeModal,
+        noMark: false
+      });
+    }, 650);
+  }
+
+  function strike() {
+    if (!cloud || cloud.struck || failed) return;
+    strikes++;
+    cloud.struck = true;
+    cloud.strikeTimer = 1.35;
+    cloud.rainRate = 0;
+    cloud.charge = 0;
+    flash = 1;
+    shake = 10;
+    const points = [];
+    let x = cloud.x;
+    let y = cloud.y + 12;
+    points.push({ x, y });
+    while (y < horizon + 8) {
+      y += 18 + Math.random() * 28;
+      x += (Math.random() - .5) * 55;
+      points.push({ x, y: Math.min(y, horizon + 8) });
+    }
+    bolts.push({ points, life: .65, max: .65 });
+    showToast(strikes >= LEVELS[levelIndex].storms ? "The storm breaks over the valley." : "Lightning! Shade cools a charged cloud.", 3000);
+    announcer.textContent = "Lightning strike. Use shade to reduce storm charge.";
+    if (strikes >= LEVELS[levelIndex].storms) {
+      failed = true;
+      running = false;
+      updatePlay();
+      const token = session;
+      setTimeout(() => {
+        if (token !== session) return;
+        openModal({
+          eyebrow: "The sky needs a gentler hand",
+          title: "Storm over the valley",
+          text: "Too much charge gathered in the cloud. Shade releases electrical tension; avoid warming an already saturated cloud.",
+          primary: "Try this valley again",
+          secondary: "Keep watching",
+          onPrimary: () => loadLevel(levelIndex),
+          onSecondary: closeModal,
+          noMark: true
+        });
+      }, 900);
+    }
+  }
+
+  function influence(type) {
+    if (!cloud) return 0;
+    let total = 0;
+    const reach = colWidth() * (type === "shade" ? .84 : .78);
+    tools.forEach((tool, i) => {
+      if (tool !== type) return;
+      const d = Math.abs(cloud.x - colX(i));
+      if (d < reach) {
+        const t = 1 - d / reach;
+        total += t * t * (3 - 2 * t);
+      }
+    });
+    return Math.min(1.35, total);
+  }
+
+  function updateCloud(dt) {
+    if (!cloud) {
+      respawnTimer -= dt;
+      if (respawnTimer <= 0) cloud = createCloud();
+      return;
+    }
+
+    if (cloud.struck) {
+      cloud.strikeTimer -= dt;
+      if (cloud.strikeTimer <= 0 && !failed) {
+        pass++;
+        cloud = createCloud();
+      }
+      return;
+    }
+
+    const warm = influence("warm");
+    const shade = influence("shade");
+    const moisture = influence("moisture");
+
+    const lift = -warm * H * .105 + shade * H * .15 - moisture * H * .026;
+    cloud.vy += (lift - cloud.vy) * Math.min(1, dt * 1.5);
+    cloud.y += cloud.vy * dt;
+
+    const top = horizon * .12;
+    const bottom = horizon * .79;
+    if (cloud.y < top) {
+      cloud.y = top;
+      cloud.vy = Math.max(10, cloud.vy * .25);
+    }
+    if (cloud.y > bottom) {
+      cloud.y = bottom;
+      cloud.vy = Math.min(-8, cloud.vy * .25);
+    }
+
+    const altitude = clamp(1 - cloud.y / horizon, 0, 1);
+    cloud.vx = W * (.018 + altitude * .022) * (1 + Math.sin(time * .23) * .035);
+    cloud.x += cloud.vx * dt;
+
+    cloud.water = clamp(cloud.water + moisture * 9.5 * dt - warm * .75 * dt, 0, 100);
+
+    let chargeRate = -.45;
+    if (warm > 0) chargeRate += (cloud.water > 55 ? 8 : 2.5) * warm;
+    if (moisture > 0) chargeRate += (cloud.water > 72 ? 4 : 1.3) * moisture;
+    if (shade > 0) chargeRate -= 15 * shade;
+    cloud.charge = clamp(cloud.charge + chargeRate * dt, 0, 100);
+
+    const moistureFactor = clamp((cloud.water - 25) / 60, 0, 1);
+    const cooling = Math.max(0, .16 + shade * 1.15 - warm * .28);
+    const target = clamp(moistureFactor * cooling, 0, 1);
+    cloud.condensation += (target - cloud.condensation) * Math.min(1, dt * .95);
+    cloud.rainRate = cloud.water > 34
+      ? clamp((cloud.condensation - .3) * 1.48, 0, 1) * (shade > .03 ? 1 : .22)
+      : 0;
+
+    cloud.water = clamp(cloud.water - cloud.rainRate * 4 * dt, 0, 100);
+
+    if (cloud.charge >= 75 && !cloud.warned) {
+      cloud.warned = true;
+      showToast("The cloud crackles. Shade will bleed off its charge.");
+    }
+    if (cloud.charge >= 100) {
+      strike();
+      return;
+    }
+
+    if (cloud.rainRate > .03) {
+      rainBank += cloud.rainRate * 52 * dt;
+      while (rainBank >= 1) {
+        rainBank--;
+        rain.push({
+          x: cloud.x + (Math.random() - .5) * cloud.rx * 1.9,
+          y: cloud.y + cloud.ry * .45 + Math.random() * 12,
+          vy: H * (.43 + Math.random() * .18),
+          len: 7 + Math.random() * 10,
+          alpha: .2 + Math.random() * .32
+        });
+      }
+      gardens.forEach(g => {
+        const dx = Math.abs(cloud.x - colX(g.col));
+        if (dx < colWidth() * .48) {
+          const coverage = 1 - dx / (colWidth() * .65);
+          g.water = clamp(g.water + cloud.rainRate * 32 * coverage * dt, 0, g.target);
+        }
+      });
+      if (gardens.every(g => g.water >= g.target)) completeLevel();
+    }
+
+    if (cloud.x > W + cloud.rx + 35) {
+      cloud = null;
+      rainBank = 0;
+      respawnTimer = 1.15;
+      pass++;
+    }
+  }
+
+  function updateEffects(dt, active) {
+    if (active) {
+      rain.forEach(drop => {
+        drop.y += drop.vy * dt;
+        drop.x += W * .006 * dt;
+      });
+      const remaining = [];
+      rain.forEach(drop => {
+        if (drop.y >= horizon + 7) {
+          if (Math.random() < .32 && splashes.length < 90) {
+            splashes.push({ x: drop.x, y: horizon + 7, life: .35, max: .35 });
+          }
+        } else remaining.push(drop);
+      });
+      rain = remaining;
+      splashes.forEach(s => s.life -= dt);
+      splashes = splashes.filter(s => s.life > 0);
+    }
+    bolts.forEach(b => b.life -= dt);
+    bolts = bolts.filter(b => b.life > 0);
+    flash = Math.max(0, flash - dt * 2.2);
+    shake = Math.max(0, shake - dt * 18);
+    if (rain.length > 420) rain = rain.slice(-420);
+  }
+
+  function drawSky() {
+    const gradient = ctx.createLinearGradient(0, 0, 0, horizon);
+    gradient.addColorStop(0, SKY);
+    gradient.addColorStop(.66, "#A8CBD7");
+    gradient.addColorStop(1, "#C6DADF");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, horizon + 2);
+
+    const sunX = W * .83;
+    const sunY = horizon * .18;
+    const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
+    glow.addColorStop(0, "rgba(233,183,95,.52)");
+    glow.addColorStop(.42, "rgba(233,183,95,.18)");
+    glow.addColorStop(1, "rgba(233,183,95,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(sunX - 100, sunY - 100, 200, 200);
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 27, 0, TAU);
+    ctx.fillStyle = "rgba(233,183,95,.82)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(sunX - 7, sunY - 7, 17, 0, TAU);
+    ctx.fillStyle = "rgba(237,235,227,.18)";
+    ctx.fill();
+
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let lane = 0; lane < 5; lane++) {
+      const y = horizon * (.16 + lane * .145);
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 20) {
+        const yy = y + Math.sin(x * .009 + lane * 1.4 + time * .12) * (5 + lane);
+        if (x === -20) ctx.moveTo(x, yy);
+        else ctx.lineTo(x, yy);
+      }
+      ctx.setLineDash([2, 20 + lane * 2]);
+      ctx.lineDashOffset = -time * (8 + lane * 2);
+      ctx.strokeStyle = `rgba(237,235,227,${.23 - lane * .02})`;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.moveTo(0, horizon);
+    for (let x = 0; x <= W + 20; x += 20) {
+      ctx.lineTo(x, horizon - 24 - Math.sin(x * .009 + 1) * 12 - Math.sin(x * .021) * 5);
+    }
+    ctx.lineTo(W, horizon + 4);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(113,133,101,.34)";
+    ctx.fill();
+  }
+
+  function drawGround() {
+    const cw = colWidth();
+    const depth = groundDepth();
+    const colors = ["#718565", "#7B8D6A", "#697C5E", "#839172", "#758763", "#7E8D6C", "#687A5B", "#879374"];
+    ctx.fillStyle = HILL;
+    ctx.fillRect(0, horizon, W, depth);
+
+    for (let i = 0; i < COLS; i++) {
+      const x = i * cw;
+      ctx.fillStyle = colors[(i + levelIndex) % colors.length];
+      ctx.fillRect(x, horizon, cw + 1, depth);
+      ctx.fillStyle = "rgba(237,235,227,.055)";
+      ctx.beginPath();
+      ctx.moveTo(x, horizon);
+      ctx.lineTo(x + cw, horizon);
+      ctx.lineTo(x + cw * .88, H);
+      ctx.lineTo(x + cw * .08, H);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(237,235,227,.12)";
+      ctx.lineWidth = 1;
+      for (let row = 1; row < 5; row++) {
+        const y = horizon + row * depth / 5;
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y);
+        ctx.quadraticCurveTo(x + cw / 2, y + (row % 2 ? 5 : -4), x + cw - 3, y);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(93,100,125,.15)";
+      for (let p = 0; p < 5; p++) {
+        const px = x + cw * (.12 + p * .18);
+        const py = horizon + depth * (.19 + ((p + i) % 3) * .23);
+        ctx.beginPath();
+        ctx.arc(px, py, 1.2 + ((i + p) % 2), 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    ctx.fillStyle = "rgba(93,100,125,.11)";
+    ctx.beginPath();
+    ctx.moveTo(0, horizon + depth * .51);
+    ctx.bezierCurveTo(W * .25, horizon + depth * .42, W * .55, horizon + depth * .67, W, horizon + depth * .48);
+    ctx.lineTo(W, horizon + depth * .56);
+    ctx.bezierCurveTo(W * .58, horizon + depth * .75, W * .28, horizon + depth * .5, 0, horizon + depth * .6);
+    ctx.closePath();
+    ctx.fill();
+
+    if (hoverCol >= 0 && hoverCol < COLS && !intro && modal.hidden) {
+      const x = hoverCol * cw;
+      ctx.fillStyle = "rgba(233,183,95,.09)";
+      ctx.fillRect(x, horizon, cw, depth);
+      ctx.save();
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = "rgba(237,235,227,.55)";
+      ctx.strokeRect(x + 4, horizon + 4, cw - 8, depth - 8);
+      ctx.restore();
+    }
+  }
+
+  function drawGarden(g, index) {
+    const x = colX(g.col);
+    const y = gardenY();
+    const cw = colWidth();
+    const progress = clamp(g.water / g.target, 0, 1);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(93,100,125,.17)";
+    ctx.beginPath();
+    ctx.ellipse(0, 8, cw * .34, 13, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(237,235,227,.24)";
+    ctx.beginPath();
+    ctx.ellipse(0, 3, cw * .31, 12, 0, 0, TAU);
+    ctx.fill();
+
+    for (let i = -2; i <= 2; i++) {
+      const px = i * cw * .105;
+      const height = 6 + progress * (10 + (i + 3) % 3 * 3);
+      ctx.strokeStyle = progress > .55 ? "#526B4D" : "#687A58";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(px, 4);
+      ctx.quadraticCurveTo(px + Math.sin(time + i) * 2, -height / 2, px + i % 2 * 2, -height);
+      ctx.stroke();
+      ctx.fillStyle = progress > .72 ? SUN : "rgba(237,235,227,.65)";
+      ctx.beginPath();
+      ctx.arc(px + i % 2 * 2, -height, progress > .72 ? 2.8 : 1.8, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = "rgba(93,100,125,.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 1, cw * .36, -Math.PI / 2, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = progress >= 1 ? SUN : SKY;
+    ctx.beginPath();
+    ctx.arc(0, 1, cw * .36, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(70,81,101,.72)";
+    ctx.font = "700 7px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`GARDEN ${index + 1}`, 0, 27);
+    ctx.restore();
+  }
+
+  function drawTool(type, col) {
+    const x = colX(col);
+    const y = toolY();
+    const cw = colWidth();
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = "rgba(70,81,90,.13)";
+    ctx.beginPath();
+    ctx.ellipse(0, 8, cw * .3, 10, 0, 0, TAU);
+    ctx.fill();
+
+    if (type === "warm") {
+      ctx.fillStyle = "rgba(233,183,95,.72)";
+      ctx.beginPath();
+      ctx.ellipse(0, 3, cw * .27, 9, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(233,183,95,.62)";
+      ctx.lineWidth = 1.5;
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        for (let j = 0; j < 7; j++) {
+          const yy = -j * 13;
+          const xx = k * cw * .13 + Math.sin(time * 2 + j * .8 + k) * 4;
+          if (j === 0) ctx.moveTo(xx, yy);
+          else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = STORM;
+      ctx.globalAlpha = .65;
+      ctx.font = "700 7px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("WARM LAND", 0, 25);
+    } else if (type === "shade") {
+      ctx.fillStyle = "rgba(93,100,125,.2)";
+      ctx.beginPath();
+      ctx.ellipse(5, 7, cw * .32, 10, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "#65705F";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, -28);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(93,100,125,.82)";
+      ctx.beginPath();
+      ctx.arc(-8, -27, 13, 0, TAU);
+      ctx.arc(7, -31, 16, 0, TAU);
+      ctx.arc(16, -21, 10, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "rgba(237,235,227,.2)";
+      ctx.beginPath();
+      ctx.arc(3, -35, 8, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = STORM;
+      ctx.globalAlpha = .65;
+      ctx.font = "700 7px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SHADE", 0, 25);
+    } else if (type === "moisture") {
+      ctx.fillStyle = "rgba(143,189,211,.85)";
+      ctx.beginPath();
+      ctx.ellipse(0, 3, cw * .28, 10, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(237,235,227,.65)";
+      ctx.lineWidth = 1;
+      for (let r = 0; r < 2; r++) {
+        const pulse = (time * .45 + r * .5) % 1;
+        ctx.globalAlpha = .65 * (1 - pulse);
+        ctx.beginPath();
+        ctx.ellipse(0, 3, 5 + pulse * cw * .22, 2 + pulse * 6, 0, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = .7;
+      ctx.strokeStyle = SKY;
+      ctx.lineWidth = 1.5;
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        for (let j = 0; j < 5; j++) {
+          const yy = -8 - j * 12;
+          const xx = k * cw * .12 + Math.sin(time * 1.6 + j + k) * 3;
+          if (j === 0) ctx.moveTo(xx, yy);
+          else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = .65;
+      ctx.fillStyle = STORM;
+      ctx.font = "700 7px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SPRING", 0, 25);
+    }
+    ctx.restore();
+  }
+
+  function drawCloud() {
+    if (!cloud) return;
+    const altitude = clamp(cloud.y / horizon, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = .12 + altitude * .06;
+    ctx.fillStyle = STORM;
+    ctx.beginPath();
+    ctx.ellipse(cloud.x + 12, horizon + 7, cloud.rx * (.75 + altitude * .25), 10 + altitude * 5, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    const stormMix = clamp((cloud.charge - 35) / 65, 0, 1);
+    const breathe = .5 + .5 * Math.sin(time * .38);
+    const rx = cloud.rx * (1 + cloud.condensation * .09);
+    const ry = cloud.ry * (.88 + cloud.condensation * .23);
+
+    cloud.particles.forEach(p => {
+      const localWave = .5 + .5 * Math.sin(time * (.33 + p.edge * .15) + p.phase);
+      const evap = clamp(.32 + cloud.condensation * .78 + localWave * .2 - p.edge * .16, .06, .96);
+      const driftX = Math.sin(time * .32 + p.seed) * (3 + p.edge * 5);
+      const driftY = Math.cos(time * .27 + p.seed * .7) * 3;
+      const x = cloud.x + p.nx * rx * 1.13 + driftX;
+      const y = cloud.y + p.ny * ry * 1.35 + driftY;
+      const size = p.size * (.72 + localWave * .25) * (.87 + cloud.condensation * .2) * clamp(W / 850, .7, 1.15);
+      ctx.globalAlpha = evap * .7;
+      ctx.drawImage(sprites.cloud, x - size, y - size, size * 2, size * 2);
+      if (stormMix > .02) {
+        ctx.globalAlpha = evap * stormMix * .78;
+        ctx.drawImage(sprites.storm, x - size, y - size, size * 2, size * 2);
+      }
+    });
+
+    ctx.globalAlpha = .1 * breathe;
+    ctx.fillStyle = CLOUD;
+    ctx.beginPath();
+    ctx.ellipse(cloud.x - rx * .18, cloud.y - ry * .26, rx * .54, ry * .32, -.12, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawWeather() {
+    ctx.save();
+    ctx.lineCap = "round";
+    rain.forEach(drop => {
+      ctx.globalAlpha = drop.alpha;
+      ctx.strokeStyle = SKY;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x - 2, drop.y + drop.len);
+      ctx.stroke();
+    });
+    splashes.forEach(s => {
+      ctx.globalAlpha = .35 * (s.life / s.max);
+      ctx.strokeStyle = CLOUD;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 4 * (1 - s.life / s.max), Math.PI, TAU);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    bolts.forEach(bolt => {
+      ctx.save();
+      ctx.globalAlpha = clamp(bolt.life / bolt.max, 0, 1);
+      ctx.strokeStyle = CLOUD;
+      ctx.lineWidth = 4;
+      ctx.shadowColor = SUN;
+      ctx.shadowBlur = 15;
+      ctx.beginPath();
+      bolt.points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      ctx.stroke();
+      ctx.strokeStyle = SUN;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    drawSky();
+    drawGround();
+    gardens.forEach(drawGarden);
+    tools.forEach((tool, i) => { if (tool) drawTool(tool, i); });
+    drawCloud();
+    drawWeather();
+    ctx.restore();
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(237,235,227,${flash * .52})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function placeAt(col) {
+    if (col < 0 || col >= COLS || failed || completed) return;
+    const existing = tools[col];
+    if (selected === "erase") {
+      if (!existing) {
+        showToast("This field is already clear.");
+        return;
+      }
+      tools[col] = null;
+      showToast(`${existing === "warm" ? "Warm land" : existing === "shade" ? "Shade" : "Spring"} gathered back into the crook.`);
+    } else if (existing === selected) {
+      tools[col] = null;
+      showToast("Tool gathered. Select another field to move it.");
+    } else {
+      const budget = LEVELS[levelIndex].tools[selected];
+      const used = tools.filter(t => t === selected).length;
+      if (used >= budget) {
+        const names = { warm: "warm land", shade: "shade", moisture: "springs" };
+        showToast(`No ${names[selected]} left. Gather one with the eraser.`);
+        return;
+      }
+      tools[col] = selected;
+      const names = { warm: "Warm land", shade: "Shade", moisture: "Spring" };
+      showToast(`${names[selected]} placed in field ${col + 1}.`);
+    }
+    updateToolbar();
+  }
+
+  function togglePlay() {
+    if (intro || !modal.hidden || failed || completed) return;
+    running = !running;
+    updatePlay();
+    if (running) showToast("The cloud is loose. Watch the currents and the storm charge.", 2200);
+  }
+
+  document.querySelectorAll(".tool").forEach(button => {
+    button.addEventListener("click", () => {
+      if (intro || !modal.hidden) return;
+      selected = button.dataset.tool;
+      updateToolbar();
+      const hints = {
+        warm: "Warm land: select a field to raise the air above it.",
+        shade: "Shade: select a field to cool and condense a cloud.",
+        moisture: "Spring: select a field to feed water into the air.",
+        erase: "Gather a placed tool by selecting its field."
+      };
+      showToast(hints[selected], 2200);
+    });
+  });
+
+  playButton.addEventListener("click", togglePlay);
+  resetButton.addEventListener("click", () => {
+    if (intro || !modal.hidden) return;
+    loadLevel(levelIndex);
+    showToast("The valley is reset. The tools are yours to place again.");
+  });
+  speedButton.addEventListener("click", () => {
+    speed = speed === 1 ? 2 : 1;
+    speedButton.textContent = `${speed}×`;
+    showToast(speed === 2 ? "The currents quicken." : "The currents return to a gentle pace.", 1500);
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    hoverCol = y >= horizon - 10 ? clamp(Math.floor(x / colWidth()), 0, COLS - 1) : -1;
+    canvas.style.cursor = hoverCol >= 0 ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    hoverCol = -1;
+    canvas.style.cursor = "default";
+  });
+
+  canvas.addEventListener("pointerdown", event => {
+    if (intro || !modal.hidden) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (y >= horizon - 10) {
+      const col = clamp(Math.floor(x / colWidth()), 0, COLS - 1);
+      hoverCol = col;
+      placeAt(col);
+    }
+  });
+
+  document.addEventListener("keydown", event => {
+    if (intro || !modal.hidden || event.target.closest("button")) return;
+    if (event.key >= "1" && event.key <= "4") {
+      selected = ["warm", "shade", "moisture", "erase"][Number(event.key) - 1];
+      updateToolbar();
+    } else if (event.code === "Space") {
+      event.preventDefault();
+      togglePlay();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const dir = event.key === "ArrowLeft" ? -1 : 1;
+      hoverCol = (hoverCol < 0 ? 0 : hoverCol + dir + COLS) % COLS;
+    } else if (event.key === "Enter" && hoverCol >= 0) {
+      placeAt(hoverCol);
+    }
+  });
+
+  function resize() {
+    const oldW = W;
+    const oldHorizon = horizon;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    horizon = Math.round(H * (W <= 700 ? .7 : .72));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    if (cloud && oldW && oldHorizon) {
+      cloud.x = cloud.x / oldW * W;
+      cloud.y = cloud.y / oldHorizon * horizon;
+      cloud.rx = clamp(W * .105, 54, 112);
+      cloud.ry = cloud.rx * .39;
+    }
+    rain = [];
+    splashes = [];
+  }
+
+  function frame(now) {
+    const rawDt = Math.min(.04, Math.max(0, (now - last) / 1000));
+    last = now;
+    time += rawDt;
+    const dt = running ? rawDt * speed : 0;
+    if (running && !failed && !completed) updateCloud(dt);
+    updateEffects(dt, running && !failed && !completed);
+    draw();
+    statusTimer += rawDt;
+    if (statusTimer > .1) {
+      statusTimer = 0;
+      updateStatus();
+      updateObjectives();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+  loadLevel(0);
+  showIntro();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

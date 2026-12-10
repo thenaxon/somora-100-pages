@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#EEE5CF">
+<title>Word Warren</title>
+<style>
+:root {
+  --parchment: #EEE5CF;
+  --ink: #25231F;
+  --hedge: #49604A;
+  --thread: #C45142;
+  --moonlight: #8296B2;
+  --line: rgba(37, 35, 31, .24);
+  --soft-line: rgba(37, 35, 31, .12);
+  --paper-light: rgba(255, 252, 239, .34);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { min-width: 320px; background: var(--parchment); scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 16% 4%, rgba(130, 150, 178, .14), transparent 37%),
+    radial-gradient(ellipse at 88% 74%, rgba(73, 96, 74, .09), transparent 43%),
+    repeating-linear-gradient(0deg, rgba(37, 35, 31, .014) 0, rgba(37, 35, 31, .014) 1px, transparent 1px, transparent 4px),
+    var(--parchment);
+  font-family: "Courier New", Courier, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .32;
+  background: repeating-radial-gradient(circle at 20% 30%, transparent 0, transparent 3px, rgba(37, 35, 31, .018) 4px, transparent 5px);
+}
+button, input { font: inherit; }
+button { color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--thread); outline-offset: 4px; }
+::selection { color: var(--parchment); background: var(--thread); }
+.app { position: relative; z-index: 1; }
+.topbar {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 22px clamp(16px, 3.2vw, 46px) 17px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 13px; }
+.brand-mark {
+  position: relative;
+  width: 45px;
+  height: 45px;
+  flex: 0 0 45px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  font: 27px/1 Georgia, "Times New Roman", serif;
+  box-shadow: inset 0 0 0 4px var(--parchment), inset 0 0 0 5px var(--soft-line);
+}
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--thread);
+}
+h1 {
+  margin: 0;
+  font: normal clamp(27px, 3.2vw, 40px)/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.045em;
+}
+.subtitle {
+  margin: 5px 0 0;
+  color: var(--hedge);
+  font-size: 10px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.edition { text-align: right; font-size: 10px; line-height: 1.8; letter-spacing: .11em; text-transform: uppercase; }
+.edition strong { display: block; color: var(--thread); font-size: 12px; font-weight: normal; }
+.game-shell {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 20px clamp(14px, 3.2vw, 46px) 16px;
+  display: grid;
+  grid-template-columns: 255px minmax(0, 1fr);
+  grid-template-areas: "story maze" "rail rail";
+  gap: 18px;
+}
+.panel {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: rgba(238, 229, 207, .72);
+  box-shadow: 3px 4px 0 rgba(37, 35, 31, .07);
+}
+.story-panel { grid-area: story; padding: 22px 20px 18px; }
+.story-panel::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--soft-line);
+  pointer-events: none;
+}
+.eyebrow, .section-label, .rail-top, .maze-toolbar, .rail-bottom {
+  font-size: 9px;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.eyebrow { position: relative; margin: 0 0 12px; color: var(--thread); }
+.story-panel h2 {
+  position: relative;
+  margin: 0;
+  font: normal 25px/1.14 Georgia, "Times New Roman", serif;
+  letter-spacing: -.025em;
+}
+.story-intro {
+  position: relative;
+  min-height: 80px;
+  margin: 13px 0 19px;
+  font: 14px/1.58 Georgia, "Times New Roman", serif;
+}
+.passage-block, .thread-line, .marginalia-block, .how-to { position: relative; border-top: 1px solid var(--soft-line); }
+.passage-block { padding: 14px 0; }
+.section-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.passage-dots { display: flex; gap: 6px; margin-top: 11px; }
+.passage-dots span {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--hedge);
+  border-radius: 50%;
+  transition: background .25s, transform .25s;
+}
+.passage-dots span.done { background: var(--hedge); }
+.passage-dots span.current { border-color: var(--thread); background: var(--thread); transform: scale(1.25); box-shadow: 0 0 0 3px rgba(196, 81, 66, .12); }
+.thread-line { padding: 13px 0; }
+.thread-line p { margin: 8px 0 0; color: var(--hedge); font: italic 13px/1.45 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.marginalia-block { padding: 13px 0; }
+.marginalia-list { list-style: none; padding: 0; margin: 11px 0 0; display: grid; gap: 10px; }
+.marginalia-list li { display: grid; grid-template-columns: 23px minmax(0, 1fr); gap: 7px; align-items: start; }
+.marginalia-list .empty { display: block; color: rgba(37, 35, 31, .54); font: italic 12px/1.45 Georgia, "Times New Roman", serif; }
+.margin-icon { color: var(--thread); font: 19px/1 Georgia, "Times New Roman", serif; text-align: center; }
+.margin-copy { min-width: 0; }
+.margin-copy strong { display: block; font-size: 10px; font-weight: normal; letter-spacing: .08em; text-transform: uppercase; }
+.margin-copy p { margin: 3px 0 0; font: 11px/1.4 Georgia, "Times New Roman", serif; }
+.how-to { padding-top: 13px; color: rgba(37, 35, 31, .66); font-size: 9px; line-height: 1.75; letter-spacing: .035em; }
+.how-to p { margin: 0; }
+.how-to b { color: var(--ink); font-weight: normal; text-transform: uppercase; }
+.maze-panel { grid-area: maze; overflow: hidden; }
+.maze-toolbar { min-height: 43px; padding: 10px 13px 10px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--soft-line); }
+.maze-toolbar .map-name { color: var(--hedge); font-weight: bold; }
+.maze-toolbar .location { margin-left: auto; color: rgba(37, 35, 31, .58); }
+.small-button, .primary-button {
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  transition: color .18s, background .18s, transform .18s;
+}
+.small-button { padding: 6px 9px; color: var(--hedge); background: transparent; font-size: 8px; }
+.small-button:hover { color: var(--parchment); background: var(--hedge); }
+.maze-wrap {
+  position: relative;
+  min-height: 330px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 252, 239, .34), transparent 60%),
+    linear-gradient(rgba(73, 96, 74, .025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(73, 96, 74, .025) 1px, transparent 1px);
+  background-size: auto, 23px 23px, 23px 23px;
+}
+#warren { position: relative; z-index: 1; display: block; width: 100%; height: auto; max-height: 650px; }
+.corridor-wall, .corridor-floor, .corridor-thread { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.corridor-wall { stroke: var(--hedge); stroke-width: 19; opacity: .8; }
+.corridor-floor { stroke: #E9DFC7; stroke-width: 13; opacity: .96; }
+.corridor-thread { stroke: var(--thread); stroke-width: 2.4; stroke-dasharray: 7 5; animation: threadTravel 1.8s linear infinite; }
+.corridor-type { fill: var(--ink); opacity: .48; font: 8px "Courier New", Courier, monospace; letter-spacing: 1px; }
+.edge.available .corridor-wall { stroke: #65785D; }
+.edge.available .corridor-floor { stroke: #EEE5CF; }
+.maze-node { transition: opacity .35s; }
+.maze-node.current { cursor: pointer; }
+.maze-node.ahead { opacity: .69; }
+.maze-node.bypass { opacity: .28; }
+.node-frame { fill: var(--parchment); stroke: var(--hedge); stroke-width: 1.6; transition: stroke .25s, fill .25s; }
+.node-inner { fill: none; stroke: var(--soft-line); stroke-width: 1; }
+.maze-node.done .node-frame { fill: #E3D8BE; }
+.maze-node.current .node-frame { stroke: var(--thread); stroke-width: 3; animation: nodeBreathe 2.3s ease-in-out infinite; }
+.maze-node.current:hover .node-frame { fill: #F2EADB; }
+.node-kicker { fill: var(--hedge); font: 9px "Courier New", Courier, monospace; letter-spacing: 1.5px; }
+.node-excerpt { fill: var(--ink); font: 13px Georgia, "Times New Roman", serif; }
+.node-status { fill: var(--thread); font: 8px "Courier New", Courier, monospace; letter-spacing: 1.2px; }
+.node-caret { stroke: var(--thread); stroke-width: 2; animation: blink 1s steps(1) infinite; }
+.traveler { animation: arrive .65s cubic-bezier(.2, .8, .2, 1); transform-box: fill-box; transform-origin: center; }
+.traveler .halo { fill: var(--moonlight); opacity: .28; animation: halo 2s ease-in-out infinite; }
+.traveler .dot { fill: var(--thread); stroke: var(--parchment); stroke-width: 2; }
+.traveler-label { fill: var(--thread); font: bold 8px "Courier New", Courier, monospace; letter-spacing: 1px; }
+.ghost-layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.ghost-word {
+  position: absolute;
+  max-width: 42%;
+  color: rgba(37, 35, 31, .13);
+  font: italic 15px/1.25 Georgia, "Times New Roman", serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(var(--ghost-rotation));
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .67), -1px -1px 0 rgba(37, 35, 31, .07);
+  animation: ghostIn 1s ease-out both;
+}
+.toast {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 17px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 9px 13px;
+  color: var(--parchment);
+  background: var(--ink);
+  border-left: 3px solid var(--thread);
+  box-shadow: 3px 4px 0 rgba(37, 35, 31, .16);
+  font-size: 10px;
+  line-height: 1.45;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition: opacity .25s, transform .25s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.map-legend { display: flex; flex-wrap: wrap; gap: 9px 18px; padding: 10px 15px; border-top: 1px solid var(--soft-line); color: rgba(37, 35, 31, .62); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-swatch { display: inline-block; width: 17px; height: 3px; background: var(--hedge); }
+.legend-swatch.thread { background: var(--thread); }
+.legend-swatch.moon { height: 8px; width: 8px; border-radius: 50%; background: var(--moonlight); }
+.reading-rail { grid-area: rail; padding: clamp(17px, 2.5vw, 29px); }
+.rail-top { display: flex; justify-content: space-between; gap: 14px; color: var(--hedge); }
+#characterCount { color: rgba(37, 35, 31, .52); letter-spacing: .05em; }
+.type-progress { height: 2px; margin-top: 13px; overflow: hidden; background: var(--soft-line); }
+.type-progress div { width: 0; height: 100%; background: var(--thread); transition: width .12s linear; }
+.sentence {
+  min-height: 3.35em;
+  margin: 19px 0 20px;
+  font: normal clamp(20px, 2.35vw, 30px)/1.66 "Courier New", Courier, monospace;
+  letter-spacing: .005em;
+  overflow-wrap: normal;
+}
+.word { position: relative; display: inline-block; white-space: nowrap; }
+.glyph { position: relative; display: inline-block; transition: color .13s, opacity .13s, background .13s, transform .13s; }
+.glyph.correct { color: var(--hedge); opacity: .48; }
+.glyph.current { color: var(--ink); background: rgba(130, 150, 178, .3); border-radius: 2px; box-shadow: 0 0 0 2px rgba(130, 150, 178, .1); }
+.glyph.current::after { content: ""; position: absolute; right: -1px; top: 6%; width: 2px; height: 88%; background: var(--thread); animation: blink 1s steps(1) infinite; }
+.glyph.space { width: .55em; }
+.glyph.stumble { color: var(--parchment); background: var(--thread); animation: stumble .35s ease-out; }
+.word.has-marginalia { border-bottom: 1px dotted var(--thread); }
+.word.has-marginalia::after {
+  content: attr(data-icon);
+  position: absolute;
+  top: -1.18em;
+  right: -.45em;
+  color: var(--thread);
+  font: 11px/1 Georgia, "Times New Roman", serif;
+}
+.word.collected { border-bottom-color: var(--hedge); }
+.word.collected::after { color: var(--hedge); }
+.type-box { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 15px; padding-top: 16px; border-top: 1px solid var(--soft-line); }
+.type-box label { font-size: 9px; line-height: 1.6; letter-spacing: .1em; text-transform: uppercase; }
+#typeInput {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+  color: var(--ink);
+  background: rgba(255, 252, 239, .25);
+  caret-color: var(--thread);
+  font-size: 13px;
+  outline: none;
+}
+#typeInput:focus { border-color: var(--thread); background: rgba(130, 150, 178, .13); box-shadow: 0 2px 0 var(--thread); }
+#typeInput:disabled { opacity: .48; }
+.junction { margin: 4px 0 18px; padding: 16px; border: 1px solid rgba(130, 150, 178, .55); background: rgba(130, 150, 178, .1); }
+.junction-header { margin: 0 0 13px; font: 16px/1.45 Georgia, "Times New Roman", serif; }
+.junction-header strong { color: var(--thread); font-style: italic; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.choice {
+  min-width: 0;
+  min-height: 92px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 3px 8px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: rgba(238, 229, 207, .74);
+  cursor: pointer;
+  transition: border-color .18s, background .18s, transform .18s;
+}
+.choice:hover { border-color: var(--thread); background: var(--parchment); transform: translateY(-2px); }
+.choice-number { grid-row: 1 / 3; color: var(--thread); font-size: 11px; }
+.choice-word { font: 20px/1.2 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.choice-gloss { align-self: end; color: var(--hedge); font-size: 8px; line-height: 1.45; letter-spacing: .04em; }
+.rail-bottom { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; color: rgba(37, 35, 31, .55); }
+.rail-bottom .hint { margin-left: auto; color: var(--hedge); }
+.stat-value { color: var(--ink); }
+.footer { max-width: 1500px; margin: 0 auto; padding: 5px clamp(16px, 3.2vw, 46px) 25px; display: flex; justify-content: space-between; gap: 16px; color: rgba(37, 35, 31, .52); font: italic 11px/1.5 Georgia, "Times New Roman", serif; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  padding: 18px;
+  display: grid;
+  place-items: center;
+  background: rgba(37, 35, 31, .67);
+  backdrop-filter: blur(4px);
+}
+.modal {
+  position: relative;
+  width: min(630px, 100%);
+  max-height: 91vh;
+  overflow: auto;
+  padding: clamp(25px, 5vw, 48px);
+  border: 1px solid var(--ink);
+  background:
+    radial-gradient(circle at 90% 8%, rgba(130, 150, 178, .2), transparent 32%),
+    var(--parchment);
+  box-shadow: 10px 12px 0 rgba(20, 19, 17, .3);
+}
+.modal::before { content: ""; position: absolute; inset: 8px; border: 1px solid var(--soft-line); pointer-events: none; }
+.modal-sigil {
+  width: 55px;
+  height: 55px;
+  margin-bottom: 20px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--hedge);
+  border-radius: 50%;
+  color: var(--thread);
+  font: italic 29px Georgia, "Times New Roman", serif;
+  box-shadow: inset 0 0 0 5px var(--parchment), inset 0 0 0 6px var(--soft-line);
+}
+.modal h2 { position: relative; margin: 0 0 13px; font: normal clamp(34px, 7vw, 53px)/1.02 Georgia, "Times New Roman", serif; letter-spacing: -.045em; }
+.modal .modal-subtitle { position: relative; margin: 0 0 20px; color: var(--thread); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+.modal .lead { position: relative; font: 17px/1.58 Georgia, "Times New Roman", serif; }
+.instructions { position: relative; margin: 22px 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; list-style: none; }
+.instructions li { padding-top: 10px; border-top: 1px solid var(--line); font-size: 9px; line-height: 1.6; }
+.instructions b { display: block; color: var(--hedge); font-size: 11px; font-weight: normal; text-transform: uppercase; }
+.primary-button { position: relative; padding: 13px 20px; color: var(--parchment); background: var(--hedge); font-size: 10px; }
+.primary-button:hover { background: var(--thread); transform: translateY(-1px); }
+.modal .fine-print { position: relative; margin: 14px 0 0; color: rgba(37, 35, 31, .55); font: italic 11px/1.5 Georgia, "Times New Roman", serif; }
+.final-story { position: relative; margin: 22px 0; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.final-story p { margin: 0 0 13px; font: 15px/1.65 Georgia, "Times New Roman", serif; }
+.final-story p:last-child { margin-bottom: 0; }
+.final-stats { position: relative; margin: -7px 0 21px; color: var(--hedge); font-size: 9px; line-height: 1.7; letter-spacing: .07em; text-transform: uppercase; }
+.reflow .corridor-wall { animation: wallShift .72s ease-in-out; }
+.reflow .corridor-floor { animation: floorShift .72s ease-in-out; }
+.reflow .maze-node .node-frame { animation: typeNudge .72s ease-in-out; }
+.reflow .maze-node .node-excerpt { animation: nudgeType .72s ease-in-out; }
+.nudge .corridor-wall { animation: nudgeWall .34s ease-in-out; }
+.nudge .corridor-type { animation: nudgeType .34s ease-in-out; }
+.nudge .maze-node.current .node-frame { animation: nudgeNode .34s ease-in-out; }
+.rewrite .sentence { animation: railRewrite .62s ease-in-out; }
+@keyframes blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
+@keyframes threadTravel { to { stroke-dashoffset: -24; } }
+@keyframes nodeBreathe { 50% { filter: drop-shadow(0 0 7px rgba(130, 150, 178, .72)); } }
+@keyframes halo { 50% { opacity: .48; transform: scale(1.15); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-12px) scale(.6); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes ghostIn { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
+@keyframes stumble { 30% { transform: translateX(-3px) rotate(-4deg); } 65% { transform: translateX(3px) rotate(3deg); } }
+@keyframes wallShift { 25% { transform: translate(3px, -3px); stroke-dasharray: 26 5; } 55% { transform: translate(-3px, 2px); stroke-dasharray: 5 9; } }
+@keyframes floorShift { 30% { transform: translate(-2px, 2px); } 65% { transform: translate(2px, -1px); } }
+@keyframes typeNudge { 30% { transform: translate(3px, -2px) rotate(.5deg); } 65% { transform: translate(-2px, 2px) rotate(-.4deg); } }
+@keyframes nudgeWall { 50% { transform: translateY(-1.5px); stroke-dashoffset: 5; } }
+@keyframes nudgeType { 50% { transform: translateX(4px); opacity: .75; } }
+@keyframes nudgeNode { 50% { transform: translate(1px, -1px); } }
+@keyframes railRewrite { 25% { transform: translateX(4px); letter-spacing: .025em; } 60% { transform: translateX(-3px); letter-spacing: -.015em; } }
+@media (min-width: 1200px) {
+  .game-shell { grid-template-columns: 275px minmax(0, 1fr); }
+  .story-panel { padding: 25px 23px 20px; }
+}
+@media (max-width: 800px) {
+  .game-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "story" "maze" "rail"; padding-top: 13px; gap: 13px; }
+  .story-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .story-panel::before { inset: 6px; }
+  .story-panel .eyebrow, .story-panel h2, .story-intro { grid-column: 1; }
+  .passage-block { grid-column: 2; grid-row: 1; align-self: start; margin-top: 30px; border-top: 0; }
+  .thread-line { grid-column: 2; grid-row: 2; }
+  .marginalia-block { grid-column: 1 / 3; grid-row: 3; }
+  .marginalia-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .how-to { grid-column: 1 / 3; }
+  .story-intro { min-height: 0; }
+  .maze-wrap { min-height: 300px; }
+}
+@media (max-width: 540px) {
+  .topbar { padding-top: 16px; align-items: center; }
+  .brand-mark { width: 38px; height: 38px; flex-basis: 38px; font-size: 23px; }
+  .subtitle { font-size: 8px; letter-spacing: .08em; }
+  .edition { display: none; }
+  .game-shell { padding-left: 10px; padding-right: 10px; }
+  .story-panel { display: block; padding: 19px 17px 15px; }
+  .story-panel h2 { font-size: 23px; }
+  .story-intro { margin-bottom: 14px; font-size: 13px; }
+  .passage-block { margin-top: 0; border-top: 1px solid var(--soft-line); }
+  .marginalia-list { grid-template-columns: 1fr; }
+  .how-to { display: none; }
+  .maze-toolbar { gap: 8px; padding-left: 11px; }
+  .maze-toolbar .location { display: none; }
+  .maze-toolbar .map-name { margin-right: auto; }
+  .maze-wrap { min-height: 280px; }
+  .map-legend { gap: 7px 11px; padding: 9px 11px; font-size: 7px; }
+  .reading-rail { padding: 17px 15px; }
+  .rail-top { font-size: 8px; }
+  .sentence { margin-top: 17px; line-height: 1.7; }
+  .type-box { grid-template-columns: 1fr; gap: 7px; }
+  .type-box label { line-height: 1.3; }
+  #typeInput { min-height: 44px; font-size: 16px; }
+  .choices { grid-template-columns: 1fr; }
+  .choice { min-height: 68px; padding: 10px 12px; }
+  .choice-word { font-size: 18px; }
+  .rail-bottom .hint { width: 100%; margin-left: 0; }
+  .junction { padding: 13px; }
+  .instructions { grid-template-columns: 1fr; gap: 8px; }
+  .instructions li { padding: 7px 0; border-top: 0; border-bottom: 1px solid var(--soft-line); }
+  .modal { padding: 28px 24px; }
+  .footer { padding-left: 13px; padding-right: 13px; }
+  .footer span:last-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">W</div>
+      <div>
+        <h1>Word Warren</h1>
+        <p class="subtitle">A typing maze in five paragraphs</p>
+      </div>
+    </div>
+    <div class="edition">The movable-type edition<strong id="warrenNumber">No. 0000</strong></div>
+  </header>
+
+  <main class="game-shell">
+    <aside class="panel story-panel" aria-label="Story and collection">
+      <p class="eyebrow">Tonight's procedural story</p>
+      <h2 id="storyTitle">The Warren</h2>
+      <p class="story-intro" id="storyIntro"></p>
+
+      <div class="passage-block">
+        <div class="section-label"><span>Passage</span><span id="passageCount">1 / 5</span></div>
+        <div class="passage-dots" id="passageDots" aria-hidden="true"></div>
+      </div>
+
+      <div class="thread-line">
+        <div class="section-label"><span>Thread</span><span>Synonyms taken</span></div>
+        <p id="threadWords">Not yet chosen</p>
+      </div>
+
+      <div class="marginalia-block">
+        <div class="section-label"><span>Marginalia</span><span id="marginCount">00</span></div>
+        <ul class="marginalia-list" id="marginaliaList"></ul>
+      </div>
+
+      <div class="how-to">
+        <p><b>Type</b> the reading rail to move.</p>
+        <p><b>Choose</b> 1–3 at each green junction.</p>
+        <p><b>Err</b>, and the warren rewrites itself.</p>
+      </div>
+    </aside>
+
+    <section class="panel maze-panel" id="mazePanel" aria-label="Overhead warren map">
+      <div class="maze-toolbar">
+        <span class="map-name">The Warren</span>
+        <span class="location" id="locationLabel">CENTER · 1/5</span>
+        <button class="small-button" id="focusType" type="button">Type here</button>
+      </div>
+      <div class="maze-wrap" id="mazeWrap">
+        <svg id="warren" viewBox="0 0 1040 520" role="img" aria-labelledby="mapTitle">
+          <title id="mapTitle">An overhead branching maze made from paragraphs.</title>
+          <g id="edgesLayer"></g>
+          <g id="nodesLayer"></g>
+          <g id="travelerLayer"></g>
+        </svg>
+        <div class="ghost-layer" id="ghostLayer" aria-hidden="true"></div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+      <div class="map-legend" aria-hidden="true">
+        <span class="legend-item"><i class="legend-swatch"></i>Hedge corridor</span>
+        <span class="legend-item"><i class="legend-swatch thread"></i>Your thread</span>
+        <span class="legend-item"><i class="legend-swatch moon"></i>Caret</span>
+        <span class="legend-item">Faint words are erased architecture</span>
+      </div>
+    </section>
+
+    <section class="panel reading-rail" id="readingRail" aria-label="Current sentence reading rail">
+      <div class="rail-top">
+        <span id="railStatus">Passage 1 · Center corridor</span>
+        <span id="characterCount">0 / 0 characters</span>
+      </div>      <div class="type-progress" aria-hidden="true"><div id="typeProgress"></div></div>
+      <div class="sentence" id="sentence"></div>
+
+      <div class="junction" id="junction" hidden>
+        <p class="junction-header">The sentence forks at <strong id="junctionRoot">path</strong>. Choose a synonym; change the architecture.</p>
+        <div class="choices" id="choices"></div>
+      </div>
+
+      <div class="type-box" id="typeBox">
+        <label for="typeInput">Footsteps<br>Type the rail</label>
+        <input id="typeInput" type="text" inputmode="text" autocapitalize="sentences" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Begin with the first capital letter…" aria-describedby="typingHint">
+      </div>
+
+      <div class="rail-bottom">
+        <span>Wrong turns <span class="stat-value" id="errorCount">0</span></span>
+        <span>Rewrites <span class="stat-value" id="rewriteCount">0</span></span>
+        <span class="hint" id="typingHint">Match capitals &amp; punctuation · Backspace is allowed</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>A wrong word is still a direction.</span>
+    <span>Set in movable type. Printed on moonlight.</span>
+  </footer>
+</div>
+
+<div class="modal-backdrop" id="introModal" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+  <div class="modal">
+    <div class="modal-sigil" aria-hidden="true">W</div>
+    <p class="modal-subtitle">An experiment in perambulatory prose</p>
+    <h2 id="introTitle">Word Warren</h2>
+    <p class="lead">The corridors are sentences, and the hedges have read them all before. Type accurately to move; choose synonyms at junctions; escape with a story that did not exist until you arrived.</p>
+    <ul class="instructions">
+      <li><b>01 · Type</b>Each correct character moves the caret through the enlarged reading rail.</li>
+      <li><b>02 · Turn</b>Pick a synonym to choose a branch. Marked words leave marginalia in your pocket.</li>
+      <li><b>03 · Err</b>Mistakes move walls, rewrite unread clauses, and emboss their erased words in the paper.</li>
+    </ul>
+    <button class="primary-button" id="startBtn" type="button">Enter the warren</button>
+    <p class="fine-print">Five passages. Three ways onward. Keyboard and touch supported.</p>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="escapeModal" role="dialog" aria-modal="true" aria-labelledby="finalTitle" hidden>
+  <div class="modal">
+    <div class="modal-sigil" aria-hidden="true">☾</div>
+    <p class="modal-subtitle" id="finalKicker">The warren lets you go—for now.</p>
+    <h2 id="finalTitle">Your story</h2>
+    <p class="lead">You found the loose sentence. This is the story your route assembled, including the turns you took.</p>
+    <div class="final-story" id="finalStory"></div>
+    <p class="final-stats" id="finalStats"></p>
+    <button class="primary-button" id="againBtn" type="button">Wander another warren</button>
+    <p class="fine-print">A new seed builds a new story, new branches, and new places for the walls to hide.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const PASSAGES = 5;
+  const LANES = ['west', 'center', 'east'];
+  const $ = id => document.getElementById(id);
+  const els = {
+    mazePanel: $('mazePanel'), mazeSvg: $('warren'), mapTitle: $('mapTitle'),
+    edgesLayer: $('edgesLayer'), nodesLayer: $('nodesLayer'), travelerLayer: $('travelerLayer'),
+    ghostLayer: $('ghostLayer'), toast: $('toast'), sentence: $('sentence'),
+    typeInput: $('typeInput'), typeBox: $('typeBox'), typeProgress: $('typeProgress'),
+    characterCount: $('characterCount'), railStatus: $('railStatus'), readingRail: $('readingRail'),
+    junction: $('junction'), junctionRoot: $('junctionRoot'), choices: $('choices'),
+    storyTitle: $('storyTitle'), storyIntro: $('storyIntro'), warrenNumber: $('warrenNumber'),
+    passageCount: $('passageCount'), passageDots: $('passageDots'), threadWords: $('threadWords'),
+    marginaliaList: $('marginaliaList'), marginCount: $('marginCount'),
+    errorCount: $('errorCount'), rewriteCount: $('rewriteCount'), locationLabel: $('locationLabel'),
+    introModal: $('introModal'), escapeModal: $('escapeModal'), finalTitle: $('finalTitle'),
+    finalKicker: $('finalKicker'), finalStory: $('finalStory'), finalStats: $('finalStats')
+  };
+
+  const JUNCTION_SETS = [
+    { root: 'passage', words: ['passage', 'corridor', 'gallery'] },
+    { root: 'path', words: ['path', 'track', 'trail'] },
+    { root: 'door', words: ['door', 'gate', 'portal'] },
+    { root: 'light', words: ['light', 'glow', 'radiance'] },
+    { root: 'whisper', words: ['whisper', 'murmur', 'mutter'] },
+    { root: 'story', words: ['story', 'tale', 'narrative'] },
+    { root: 'shadow', words: ['shadow', 'shade', 'silhouette'] },
+    { root: 'letter', words: ['letter', 'note', 'missive'] },
+    { root: 'key', words: ['key', 'clue', 'cipher'] }
+  ];
+  const GLOSSES = [
+    ['west · beneath the hedge', 'west · a greener reading', 'west · follow the wall'],
+    ['center · along the red thread', 'center · the direct quotation', 'center · keep the caret steady'],
+    ['east · toward the paper moon', 'east · through the blue hour', 'east · a marginal detour']
+  ];
+  const NAMES = ['Mara', 'Ivo', 'Noor', 'Ellis', 'Sable', 'Tomas', 'Wren', 'Aster'];
+  const ROLES = ['a mapmaker', 'a night gardener', 'a locksmith', 'a translator', 'a bookbinder', 'a lighthouse keeper', 'an apprentice eraser'];
+  const QUESTS = ['the sentence that ate the moon', 'a door with no outside', 'the margin note left by tomorrow', 'the last unpublished star', 'a way out of a borrowed dream'];
+  const ADJECTIVES = ['narrow', 'crooked', 'hushed', 'silver', 'little', 'hidden', 'amber', 'velvet', 'patient', 'impossible'];
+  const PLACES = ['orchard', 'archive', 'aviary', 'kitchen', 'observatory', 'library', 'cistern', 'ballroom'];
+  const CREATURES = ['hedgehog', 'magpie', 'moth', 'fox', 'tortoise', 'mouse'];
+  const OBJECTS = ['a brass key', 'a bowl of rain', 'three blue buttons', 'a broken compass', 'a cup of tea', 'an unsigned letter'];
+  const DETAILS = ['the footnotes were still wet', 'someone had alphabetized the stars', 'the shadows were shelved by size', 'a comma slept beneath a leaf', 'the moon had left its bookmark behind', 'every footprint ended in a question mark'];
+  const ICONS = ['☾', '※', '§', '¶', '†', '❦'];
+  const NOTES = ['Do not trust the shortest route.', 'This word was here before the wall.', 'Read it again on your way out.', 'The author denies everything.', 'A good place to leave a footprint.', 'The margin is wider on the inside.'];
+  const STOPWORDS = new Set(['the', 'and', 'that', 'with', 'where', 'while', 'from', 'into', 'this', 'there', 'were', 'was', 'for', 'had', 'have', 'should', 'would', 'could', 'about', 'after', 'before', 'under', 'just', 'beyond']);
+
+  let rng = Math.random;
+  let story = null;
+  let state = null;
+  let mapGeom = { portrait: false, width: 1040, height: 520 };
+  let toastTimer = null;
+  let resizeTimer = null;
+  let composing = false;
+
+  function pick(list) { return list[Math.floor(rng() * list.length)]; }
+  function cap(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+  function makeRng(seed) {
+    return function() {
+      seed |= 0;
+      seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function svgEl(tag, attrs, text) {
+    const el = document.createElementNS(NS, tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => el.setAttribute(key, value));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function currentNode() { return state.nodes[state.depth][state.lane]; }
+
+  function buildSentence(depth, root) {
+    const p = story.protagonist;
+    const P = cap(p);
+    const quest = story.quest;
+    if (depth === 0) {
+      return pick([
+        `${P} entered the warren through a ${root} painted ${pick(['green', 'midnight blue', 'thread red'])}, looking for ${quest}.`,
+        `At ${pick(['midnight', 'dusk', 'the thirteenth chime'])}, ${p} found a ${root} in a wall of ${pick(['leaves', 'paper', 'thorns'])}, with ${quest} just beyond it.`,
+        `${P} arrived carrying ${pick(OBJECTS)} and a question about ${quest}; the ${root} opened before anyone knocked.`
+      ]);
+    }
+    if (depth === PASSAGES - 1) {
+      return pick([
+        `At the last ${root}, ${p} ${pick(['spelled', 'whispered', 'stitched'])} ${quest} into the ${pick(['morning', 'margin', 'light'])}, and the warren ${pick(['unfolded into a road', 'forgot to keep its walls', 'let the ending go'])}.`,
+        `${P} ${pick(['lifted', 'opened', 'erased'])} the final ${root}; beyond it lay ${pick(['an ordinary morning, newly underlined', 'a field of blank pages', 'the moon, waiting to be read'])}, and the warren ${pick(['sighed', 'laughed', 'bowed'])}.`,
+        `The last ${root} was only a ${pick(['comma', 'full stop', 'red thread'])}; ${p} stepped through it, carrying ${quest} into ${pick(['the unwritten morning', 'a smaller sky', 'the reader’s pocket'])}.`
+      ]);
+    }
+    return pick([
+      `The ${pick(ADJECTIVES)} ${root} ${pick(['curved', 'wandered', 'leaned'])} past ${pick(OBJECTS)}, where ${pick(DETAILS)}.`,
+      `A ${pick(ADJECTIVES)} ${pick(CREATURES)} ${pick(['guarded', 'polished', 'mispronounced'])} the ${root}, ${pick(['whispering', 'murmuring', 'insisting'])} that ${p} should ${pick(['turn back', 'take the long way', 'leave a word behind'])}.`,
+      `${P} followed the ${root} ${pick(['slowly', 'sideways', 'without blinking'])} while ${pick(DETAILS)}.`,
+      `Beyond the ${root}, a ${pick(ADJECTIVES)} ${pick(PLACES)} ${pick(['hummed', 'waited', 'spelled itself'])}; ${pick(DETAILS)}.`
+    ]);
+  }
+
+  function assignMarginalia(node, after = 0) {
+    const matches = [...node.sentence.matchAll(/[A-Za-z][A-Za-z'-]{3,}/g)]
+      .filter(match => match.index >= after && !STOPWORDS.has(match[0].toLowerCase()));
+    if (!matches.length) {
+      node.marginalia = null;
+      return;
+    }
+    const match = pick(matches);
+    const word = match[0];
+    const icon = pick(ICONS);
+    node.marginalia = {
+      word,
+      start: match.index,
+      end: match.index + word.length,
+      icon,
+      collected: false,
+      note: `${icon} “${word}” — ${pick(NOTES)}`
+    };
+  }
+
+  function createRun() {
+    const seed = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
+    rng = makeRng(seed);
+    const shortName = pick(NAMES);
+    const protagonist = `${shortName}, ${pick(ROLES)}`;
+    const quest = pick(QUESTS);
+    const title = `The ${pick(['Cartographer', 'Gardener', 'Locksmith', 'Bookbinder', 'Apprentice', 'Keeper'])} of ${pick(['Small Hours', 'Unfinished Letters', 'Borrowed Moons', 'Paper Weather', 'Left Turns', 'Unpublished Stars'])}`;
+    story = {
+      seed,
+      shortName,
+      protagonist,
+      quest,
+      title,
+      intro: `${cap(protagonist)} has come looking for ${quest}. The warren has other plans, most of them alphabetical.`
+    };
+    const nodes = [];
+    for (let depth = 0; depth < PASSAGES; depth++) {
+      nodes[depth] = [];
+      for (let lane = 0; lane < 3; lane++) {
+        const set = pick(JUNCTION_SETS);
+        const options = shuffle(set.words.map((word, index) => ({
+          word,
+          lane: index,
+          gloss: GLOSSES[index][Math.floor(rng() * GLOSSES[index].length)]
+        })));
+        const node = {
+          depth,
+          lane,
+          sentence: buildSentence(depth, set.root),
+          junction: { root: set.root, options },
+          marginalia: null,
+          completed: false,
+          rewrites: 0
+        };
+        assignMarginalia(node);
+        nodes[depth][lane] = node;
+      }
+    }
+    state = {
+      nodes,
+      depth: 0,
+      lane: 1,
+      position: 0,
+      errors: 0,
+      rewrites: 0,
+      inventory: [],
+      turns: [],
+      segments: [],
+      path: [{ depth: 0, lane: 1 }],
+      traveled: [],
+      mode: 'typing',
+      startedAt: Date.now()
+    };
+    els.ghostLayer.replaceChildren();
+    els.junction.hidden = true;
+    els.typeBox.hidden = false;
+    els.typeInput.disabled = false;
+    els.typeInput.value = '';
+    els.toast.classList.remove('show');
+    renderAll();
+  }
+
+  function renderAll() {
+    els.storyTitle.textContent = story.title;
+    els.storyIntro.textContent = story.intro;
+    els.warrenNumber.textContent = `No. ${story.seed.toString(36).toUpperCase().padStart(6, '0').slice(-6)}`;
+    renderHUD();
+    renderMap();
+    renderSentence();
+    renderInventory();
+    updateProgress();
+  }
+
+  function renderHUD() {
+    const node = currentNode();
+    els.passageCount.textContent = `${state.depth + 1} / ${PASSAGES}`;
+    els.railStatus.textContent = `Passage ${state.depth + 1} · ${cap(LANES[state.lane])} corridor`;
+    els.locationLabel.textContent = `${LANES[state.lane].toUpperCase()} · ${state.depth + 1}/${PASSAGES}`;
+    els.errorCount.textContent = state.errors;
+    els.rewriteCount.textContent = state.rewrites;
+    els.threadWords.textContent = state.turns.length ? state.turns.map(turn => turn.word).join(' → ') : 'Not yet chosen';
+    els.passageDots.replaceChildren();
+    for (let i = 0; i < PASSAGES; i++) {
+      const dot = document.createElement('span');
+      if (i < state.depth || (i === state.depth && node.completed)) dot.className = 'done';
+      if (i === state.depth && state.mode !== 'escaped') dot.className = 'current';
+      els.passageDots.appendChild(dot);
+    }
+  }
+
+  function renderInventory() {
+    els.marginaliaList.replaceChildren();
+    els.marginCount.textContent = String(state.inventory.length).padStart(2, '0');
+    if (!state.inventory.length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'No marks yet. Type a dotted word to collect its note.';
+      els.marginaliaList.appendChild(empty);
+      return;
+    }
+    state.inventory.forEach(item => {
+      const li = document.createElement('li');
+      const icon = document.createElement('span');
+      icon.className = 'margin-icon';
+      icon.textContent = item.icon;
+      const copy = document.createElement('div');
+      copy.className = 'margin-copy';
+      const word = document.createElement('strong');
+      word.textContent = `${item.word} · passage ${item.passage}`;
+      const note = document.createElement('p');
+      note.textContent = item.note;
+      copy.append(word, note);
+      li.append(icon, copy);
+      els.marginaliaList.appendChild(li);
+    });
+  }
+
+  function renderSentence() {
+    const node = currentNode();
+    const text = node.sentence;
+    let index = 0;
+    els.sentence.replaceChildren();
+    els.sentence.setAttribute('aria-label', text);
+    text.split(/(\s+)/).forEach(token => {
+      if (!token) return;
+      if (/^\s+$/.test(token)) {
+        for (const char of token) {
+          if (index === state.position) {
+            const space = document.createElement('span');
+            space.className = 'glyph current space';
+            space.textContent = '\u00A0';
+            els.sentence.appendChild(space);
+          } else {
+            els.sentence.appendChild(document.createTextNode(char));
+          }
+          index++;
+        }
+        return;
+      }
+      const start = index;
+      const wordEl = document.createElement('span');
+      wordEl.className = 'word';
+      if (node.marginalia && start === node.marginalia.start) {
+        wordEl.classList.add('has-marginalia');
+        if (node.marginalia.collected) wordEl.classList.add('collected');
+        wordEl.dataset.icon = node.marginalia.icon;
+      }
+      for (const char of token) {
+        const glyph = document.createElement('span');
+        glyph.className = 'glyph';
+        if (index < state.position) glyph.classList.add('correct');
+        if (index === state.position) glyph.classList.add('current');
+        glyph.textContent = char;
+        wordEl.appendChild(glyph);
+        index++;
+      }
+      els.sentence.appendChild(wordEl);
+    });
+  }
+
+  function updateProgress() {
+    const length = currentNode().sentence.length;
+    els.typeProgress.style.width = `${length ? state.position / length * 100 : 0}%`;
+    els.characterCount.textContent = `${state.position} / ${length} characters`;
+  }
+
+  function nodePosition(depth, lane) {
+    if (mapGeom.portrait) return { x: 90 + lane * 190, y: 70 + depth * 170 };
+    return { x: 80 + depth * 220, y: 90 + lane * 160 };
+  }
+
+  function edgePath(depth, fromLane, toLane) {
+    const a = nodePosition(depth, fromLane);
+    const b = nodePosition(depth + 1, toLane);
+    if (mapGeom.portrait) {
+      const middle = (a.y + b.y) / 2;
+      return `M ${a.x} ${a.y + 47} C ${a.x} ${middle}, ${b.x} ${middle}, ${b.x} ${b.y - 47}`;
+    }
+    const middle = (a.x + b.x) / 2;
+    return `M ${a.x + 71} ${a.y} C ${middle} ${a.y}, ${middle} ${b.y}, ${b.x - 71} ${b.y}`;
+  }
+
+  function renderMap() {
+    const portrait = window.innerWidth < 800;
+    mapGeom = portrait ? { portrait, width: 560, height: 860 } : { portrait, width: 1040, height: 520 };
+    els.mazeSvg.setAttribute('viewBox', `0 0 ${mapGeom.width} ${mapGeom.height}`);
+    els.edgesLayer.replaceChildren();
+    els.nodesLayer.replaceChildren();
+    els.travelerLayer.replaceChildren();
+
+    for (let depth = 0; depth < PASSAGES - 1; depth++) {
+      for (let lane = 0; lane < 3; lane++) {
+        for (let nextLane = 0; nextLane < 3; nextLane++) {
+          const id = `corridor-${depth}-${lane}-${nextLane}`;
+          const traveled = state.traveled.includes(`${depth}-${lane}-${nextLane}`);
+          const available = state.mode === 'junction' && state.depth === depth && state.lane === lane;
+          const group = svgEl('g', { class: `edge${traveled ? ' traveled' : ''}${available ? ' available' : ''}` });
+          const d = edgePath(depth, lane, nextLane);
+          group.appendChild(svgEl('path', { id, class: 'corridor-wall', d }));
+          group.appendChild(svgEl('path', { class: 'corridor-floor', d }));
+          if (traveled) group.appendChild(svgEl('path', { class: 'corridor-thread', d }));
+          const snippet = state.nodes[depth + 1][nextLane].sentence.slice(0, 53);
+          const label = svgEl('text', { class: 'corridor-type' });
+          label.appendChild(svgEl('textPath', {
+            href: `#${id}`,
+            startOffset: `${10 + ((depth * 7 + lane * 11 + nextLane * 5) % 38)}%`
+          }, snippet));
+          group.appendChild(label);
+          els.edgesLayer.appendChild(group);
+        }
+      }
+    }
+
+    for (let depth = 0; depth < PASSAGES; depth++) {
+      for (let lane = 0; lane < 3; lane++) {
+        const node = state.nodes[depth][lane];
+        const pos = nodePosition(depth, lane);
+        const current = depth === state.depth && lane === state.lane;
+        const visited = state.path.some(step => step.depth === depth && step.lane === lane);
+        const width = portrait ? 150 : 140;
+        const height = portrait ? 92 : 80;
+        let className = 'maze-node';
+        if (current) className += ' current';
+        if (node.completed) className += ' done';
+        if (depth > state.depth) className += ' ahead';
+        if (depth < state.depth && !visited) className += ' bypass';
+        const group = svgEl('g', { class: className, transform: `translate(${pos.x} ${pos.y})` });
+        group.appendChild(svgEl('title', {}, node.sentence));
+        group.appendChild(svgEl('rect', { class: 'node-frame', x: -width / 2, y: -height / 2, width, height, rx: 14 }));
+        group.appendChild(svgEl('rect', { class: 'node-inner', x: -width / 2 + 5, y: -height / 2 + 5, width: width - 10, height: height - 10, rx: 10 }));
+        group.appendChild(svgEl('text', { class: 'node-kicker', x: -width / 2 + 12, y: -height / 2 + 19 }, `0${depth + 1} · ${LANES[lane].toUpperCase()}`));
+        const words = node.sentence.replace(/[.!?;]/g, '').split(/\s+/);
+        group.appendChild(svgEl('text', { class: 'node-excerpt', x: -width / 2 + 12, y: -3 }, words.slice(0, 3).join(' ')));
+        group.appendChild(svgEl('text', { class: 'node-excerpt', x: -width / 2 + 12, y: 16 }, words.slice(3, 6).join(' ')));
+        const status = current && !node.completed ? '● READING' : node.completed ? 'READ' : depth > state.depth ? 'AHEAD' : 'UNTAKEN';
+        group.appendChild(svgEl('text', { class: 'node-status', x: -width / 2 + 12, y: height / 2 - 10 }, status));
+        if (current) {
+          group.appendChild(svgEl('line', { class: 'node-caret', x1: width / 2 - 13, y1: -height / 2 + 9, x2: width / 2 - 13, y2: -height / 2 + 24 }));
+          group.addEventListener('click', focusInput);
+        }
+        els.nodesLayer.appendChild(group);
+      }
+    }
+
+    const pos = nodePosition(state.depth, state.lane);
+    const traveler = svgEl('g', { transform: `translate(${pos.x} ${pos.y - (portrait ? 61 : 54)})` });
+    const travelerMark = svgEl('g', { class: 'traveler' });
+    travelerMark.appendChild(svgEl('circle', { class: 'halo', r: 14 }));
+    travelerMark.appendChild(svgEl('circle', { class: 'dot', r: 6 }));
+    travelerMark.appendChild(svgEl('text', { class: 'traveler-label', x: 13, y: 4 }, 'YOU'));
+    traveler.appendChild(travelerMark);
+    els.travelerLayer.appendChild(traveler);
+    els.mapTitle.textContent = `Overhead branching warren. Passage ${state.depth + 1}, ${LANES[state.lane]} branch.`;
+  }
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    els.toast.textContent = message;
+    els.toast.classList.add('show');
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+  }
+
+  function addGhost(text) {
+    const clean = (text || '').trim();
+    if (!clean) return;
+    const pos = nodePosition(state.depth, state.lane);
+    const ghost = document.createElement('span');
+    ghost.className = 'ghost-word';
+    ghost.textContent = clean.length > 58 ? `${clean.slice(0, 58)}…` : clean;
+    const left = Math.max(4, Math.min(94, pos.x / mapGeom.width * 100 + (Math.random() - .5) * 19));
+    const top = Math.max(4, Math.min(94, pos.y / mapGeom.height * 100 + (Math.random() - .5) * 22));
+    ghost.style.left = `${left}%`;
+    ghost.style.top = `${top}%`;
+    ghost.style.setProperty('--ghost-rotation', `${(Math.random() - .5) * 13}deg`);
+    els.ghostLayer.appendChild(ghost);
+    while (els.ghostLayer.children.length > 16) els.ghostLayer.firstElementChild.remove();
+  }
+
+  function reflowArchitecture(hard) {
+    els.mazePanel.classList.remove('reflow');
+    void els.mazePanel.offsetWidth;
+    els.mazePanel.classList.add('reflow');
+    setTimeout(() => els.mazePanel.classList.remove('reflow'), 760);
+    if (hard) {
+      els.readingRail.classList.remove('rewrite');
+      void els.readingRail.offsetWidth;
+      els.readingRail.classList.add('rewrite');
+      setTimeout(() => els.readingRail.classList.remove('rewrite'), 680);
+    }
+  }
+
+  function nudgeWarren() {
+    els.mazePanel.classList.remove('nudge');
+    void els.mazePanel.offsetWidth;
+    els.mazePanel.classList.add('nudge');
+    setTimeout(() => els.mazePanel.classList.remove('nudge'), 380);
+  }
+
+  function rewriteFuture(node) {
+    const sentence = node.sentence;
+    const boundary = sentence.indexOf(' ', state.position);
+    if (boundary === -1 || sentence.length - boundary < 14) return false;
+    const prefix = sentence.slice(0, boundary).replace(/[\s,;]+$/g, '');
+    if (prefix.length < state.position) return false;
+    const oldTail = sentence.slice(boundary).trim();
+    const root = node.junction.root;
+    const clause = pick([
+      `the ${root} divides into three green interpretations`,
+      `the ${root} is moved three inches to the left`,
+      `the ${root} forgets where it was going`,
+      `the margin borrows the ${root} for a moment`,
+      `every ${root} in the warren changes its mind`,
+      `a hedgehog files the ${root} under N for nevertheless`
+    ]);
+    const terminal = /[.!?]$/.test(prefix);
+    const separator = terminal || /[,:;]$/.test(prefix) ? ' ' : '; ';
+    node.sentence = prefix + separator + (terminal ? cap(clause) : clause);
+    node.rewrites++;
+    state.rewrites++;
+    if (node.marginalia && !node.marginalia.collected && node.marginalia.start >= boundary) {
+      assignMarginalia(node, state.position);
+    }
+    addGhost(oldTail);
+    return true;
+  }
+
+  function wordAround(text, position) {
+    const before = text.slice(0, position).match(/[A-Za-z']+$/);
+    const after = text.slice(position).match(/^[A-Za-z']*/);
+    const start = position - (before ? before[0].length : 0);
+    return text.slice(start, position + (after ? after[0].length : 0));
+  }
+
+  function onMistake(actual) {
+    const node = currentNode();
+    state.errors++;
+    addGhost(wordAround(node.sentence, state.position) || actual);
+    const rewritten = rewriteFuture(node);
+    renderSentence();
+    renderMap();
+    renderHUD();
+    updateProgress();
+    reflowArchitecture(rewritten);
+    const current = els.sentence.querySelector('.glyph.current');
+    if (current) current.classList.add('stumble');
+    showToast(rewritten ? pick([
+      'Wrong turn. The unread architecture has been rewritten.',
+      'The hedges exchange places. Your mistake is now marginalia.',
+      'A wall moves three inches left. The sentence disagrees.',
+      'The warren revises itself around your caret.'
+    ]) : pick([
+      'A misstep. The hedges shiver but hold their sentence.',
+      'Not that letter. The caret stays; the walls lean closer.',
+      'The paper remembers the letter you did not mean.'
+    ]));
+  }
+
+  function collectMarginalia(node) {
+    const mark = node.marginalia;
+    mark.collected = true;
+    state.inventory.push({
+      icon: mark.icon,
+      word: mark.word,
+      note: mark.note,
+      passage: state.depth + 1
+    });
+    renderInventory();
+    showToast(`${mark.icon} Marginalia collected: “${mark.word}”`);
+  }
+
+  function onCorrect() {
+    const node = currentNode();
+    if (node.marginalia && !node.marginalia.collected && state.position >= node.marginalia.end) {
+      collectMarginalia(node);
+    }
+    renderSentence();
+    updateProgress();
+    if (state.position >= node.sentence.length) {
+      completePassage();
+      return;
+    }
+    const previous = node.sentence[state.position - 1];
+    if (previous === ' ' || /[.!?;,:]/.test(previous)) nudgeWarren();
+  }
+
+  function handleInput() {
+    if (composing || state.mode !== 'typing') return;
+    const node = currentNode();
+    const raw = els.typeInput.value;
+    const base = state.position;
+    if (raw.length < base) {
+      if (raw === node.sentence.slice(0, raw.length)) {
+        state.position = raw.length;
+        renderSentence();
+        updateProgress();
+      } else {
+        els.typeInput.value = node.sentence.slice(0, state.position);
+      }
+      return;
+    }
+    if (raw.slice(0, base) !== node.sentence.slice(0, base)) {
+      els.typeInput.value = node.sentence.slice(0, state.position);
+      return;
+    }
+    for (let i = base; i < raw.length; i++) {
+      if (raw[i] === node.sentence[state.position]) {
+        state.position++;
+        onCorrect();
+        if (state.mode !== 'typing') break;
+      } else {
+        onMistake(raw[i]);
+        break;
+      }
+    }
+    if (state.mode === 'typing') {
+      els.typeInput.value = node.sentence.slice(0, state.position);
+    }
+  }
+
+  function completePassage() {
+    if (state.mode !== 'typing') return;
+    const node = currentNode();
+    state.mode = 'completing';
+    node.completed = true;
+    state.segments.push(node.sentence);
+    els.typeInput.disabled = true;
+    renderHUD();
+    renderMap();
+    showToast(pick(['The corridor accepts your version.', 'A full stop. Somewhere, a gate unlocks.', 'The sentence closes behind you like a door.']));
+    setTimeout(() => {
+      if (state.depth === PASSAGES - 1) escapeRun();
+      else showJunction();
+    }, 620);
+  }
+
+  function showJunction() {
+    if (state.mode !== 'completing') return;
+    state.mode = 'junction';
+    const node = currentNode();
+    els.junctionRoot.textContent = node.junction.root;
+    els.choices.replaceChildren();
+    node.junction.options.forEach((option, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'choice';
+      button.setAttribute('aria-label', `Choose ${option.word}, ${option.gloss}`);
+      const number = document.createElement('span');
+      number.className = 'choice-number';
+      number.textContent = `0${index + 1}`;
+      const word = document.createElement('span');
+      word.className = 'choice-word';
+      word.textContent = option.word;
+      const gloss = document.createElement('span');
+      gloss.className = 'choice-gloss';
+      gloss.textContent = option.gloss;
+      button.append(number, word, gloss);
+      button.addEventListener('click', () => chooseJunction(index));
+      els.choices.appendChild(button);
+    });
+    els.junction.hidden = false;
+    els.typeBox.hidden = true;
+    renderMap();
+  }
+
+  function chooseJunction(index) {
+    if (state.mode !== 'junction') return;
+    const node = currentNode();
+    const option = node.junction.options[index];
+    if (!option) return;
+    state.turns.push({ root: node.junction.root, word: option.word });
+    state.traveled.push(`${state.depth}-${state.lane}-${option.lane}`);
+    state.depth++;
+    state.lane = option.lane;
+    state.position = 0;
+    state.path.push({ depth: state.depth, lane: state.lane });
+    state.mode = 'typing';
+    els.junction.hidden = true;
+    els.typeBox.hidden = false;
+    els.typeInput.disabled = false;
+    els.typeInput.value = '';
+    renderHUD();
+    renderMap();
+    renderSentence();
+    updateProgress();
+    showToast(`You take the ${option.word}. The ${LANES[state.lane]} corridor opens.`);
+    nudgeWarren();
+    focusInput();
+  }
+
+  function escapeRun() {
+    if (state.mode === 'escaped') return;
+    state.mode = 'escaped';
+    renderHUD();
+    renderMap();
+    els.finalTitle.textContent = story.title;
+    els.finalKicker.textContent = pick([
+      'The warren lets you go—for now.',
+      'An exit, underlined in red.',
+      'You have reached the loose sentence.'
+    ]);
+    els.finalStory.replaceChildren();
+    state.segments.forEach((segment, index) => {
+      const paragraph = document.createElement('p');
+      const turn = state.turns[index];
+      paragraph.textContent = segment + (turn ? ` At the ${turn.root} junction, ${story.shortName} chose the ${turn.word}.` : '');
+      els.finalStory.appendChild(paragraph);
+    });
+    const seconds = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
+    const time = `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
+    els.finalStats.textContent = `${time} · ${state.errors} wrong turns · ${state.rewrites} rewrites · ${state.inventory.length} marginalia · Warren ${story.seed.toString(36).toUpperCase()}`;
+    setTimeout(() => {
+      els.escapeModal.hidden = false;
+      $('againBtn').focus({ preventScroll: true });
+    }, 350);
+  }
+
+  function focusInput() {
+    if (!state || state.mode !== 'typing') return;
+    els.typeInput.disabled = false;
+    try { els.typeInput.focus({ preventScroll: true }); }
+    catch { els.typeInput.focus(); }
+  }
+
+  function beginRun() {
+    els.introModal.hidden = true;
+    els.escapeModal.hidden = true;
+    createRun();
+    if (window.innerWidth > 800) focusInput();
+  }
+
+  els.typeInput.addEventListener('input', handleInput);
+  els.typeInput.addEventListener('compositionstart', () => { composing = true; });
+  els.typeInput.addEventListener('compositionend', () => {
+    composing = false;
+    handleInput();
+  });
+  $('focusType').addEventListener('click', () => {
+    els.readingRail.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    focusInput();
+  });
+  $('startBtn').addEventListener('click', beginRun);
+  $('againBtn').addEventListener('click', beginRun);
+
+  document.addEventListener('keydown', event => {
+    if (!els.introModal.hidden) {
+      if (event.key === 'Enter' && event.target !== $('startBtn')) {
+        event.preventDefault();
+        beginRun();
+      }
+      return;
+    }
+    if (!els.escapeModal.hidden) {
+      if (event.key === 'Enter' && event.target !== $('againBtn')) {
+        event.preventDefault();
+        beginRun();
+      }
+      return;
+    }
+    if (state.mode === 'junction' && /^[1-3]$/.test(event.key)) {
+      event.preventDefault();
+      chooseJunction(Number(event.key) - 1);
+    } else if (event.key === '/' && state.mode === 'typing' && document.activeElement !== els.typeInput) {
+      event.preventDefault();
+      els.readingRail.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      focusInput();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderMap, 160);
+  });
+
+  createRun();
+  state.mode = 'intro';
+  els.typeInput.disabled = true;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comet Curling</title>
+<style>
+:root {
+  --void: #0B1024;
+  --ice: #B9E3E5;
+  --comet: #E88B58;
+  --team: #7357A6;
+  --marker: #F3D57B;
+  --ink: #080D1D;
+  --line: rgba(185, 227, 229, 0.16);
+  --muted: rgba(185, 227, 229, 0.62);
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  color: var(--ice);
+  font-family: var(--sans);
+  background:
+    radial-gradient(circle at 12% 4%, rgba(115, 87, 166, 0.2), transparent 32rem),
+    radial-gradient(circle at 92% 32%, rgba(232, 139, 88, 0.08), transparent 28rem),
+    linear-gradient(160deg, #0D1530 0%, var(--void) 52%, #070B19 100%);
+  padding: 18px;
+  overflow-x: hidden;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(rgba(185, 227, 229, 0.45) 0.55px, transparent 0.7px);
+  background-size: 29px 29px;
+  mask-image: linear-gradient(to bottom, black, transparent 75%);
+}
+button, input { font: inherit; }
+button { touch-action: manipulation; }
+button:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--marker);
+  outline-offset: 3px;
+}
+.masthead {
+  width: min(100%, 1040px);
+  margin: 0 auto 16px;
+  padding: 4px 2px 16px;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.eyebrow, .micro-label, .hint, .range-ends, .rink-bar, .trace-caption, .log-meta {
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+.eyebrow {
+  margin: 0 0 5px;
+  color: var(--marker);
+  font-size: 9px;
+  font-weight: 700;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(34px, 6vw, 64px);
+  line-height: 0.94;
+  letter-spacing: -0.065em;
+  font-weight: 850;
+  font-style: italic;
+  text-transform: uppercase;
+}
+h1 span { color: var(--comet); }
+.tagline {
+  margin: 0 0 3px;
+  max-width: 210px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+.scoreboard {
+  width: min(100%, 1040px);
+  margin: 0 auto 14px;
+  display: grid;
+  grid-template-columns: 1fr minmax(130px, 0.85fr) 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+.team-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: rgba(185, 227, 229, 0.035);
+  transition: border-color 180ms, background 180ms, transform 180ms;
+}
+.team-card.violet { flex-direction: row-reverse; text-align: right; }
+.team-card.is-active {
+  border-color: rgba(243, 213, 123, 0.58);
+  background: rgba(243, 213, 123, 0.065);
+  transform: translateY(-1px);
+}
+.team-id { min-width: 0; }
+.team-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.violet .team-name { justify-content: flex-end; }
+.team-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--comet);
+  box-shadow: 0 0 12px var(--comet);
+}
+.violet .team-dot { background: var(--team); box-shadow: 0 0 12px var(--team); }
+.team-card small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+.score {
+  color: var(--marker);
+  font-family: var(--mono);
+  font-size: clamp(24px, 4vw, 36px);
+  line-height: 1;
+  font-weight: 800;
+}
+.match-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px;
+  text-align: center;
+  font-family: var(--mono);
+}
+.match-center span { color: var(--muted); font-size: 9px; }
+.match-center b { color: var(--ice); font-size: 10px; letter-spacing: 0.08em; }
+.match-center #nudgeLabel { color: var(--marker); font-size: 8px; }
+.game-layout {
+  width: min(100%, 1040px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 650px);
+  justify-content: center;
+  gap: 16px;
+  align-items: start;
+}
+.rink-card {
+  padding: 9px;
+  border: 1px solid rgba(185, 227, 229, 0.2);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(185, 227, 229, 0.065), rgba(8, 13, 29, 0.68));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34), inset 0 1px rgba(255, 255, 255, 0.04);
+}
+.rink-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px 10px;
+  color: var(--muted);
+  font-size: 8px;
+}
+#statusPill {
+  color: var(--marker);
+  padding: 4px 8px;
+  border: 1px solid rgba(243, 213, 123, 0.26);
+  border-radius: 999px;
+  letter-spacing: 0.08em;
+}
+#rink {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 480 / 780;
+  border-radius: 17px;
+  background: var(--void);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.4);
+}
+.flight-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 9px;
+}
+.nudge-button {
+  min-height: 43px;
+  border: 1px solid rgba(243, 213, 123, 0.3);
+  border-radius: 12px;
+  color: var(--marker);
+  background: rgba(243, 213, 123, 0.055);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 750;
+  transition: transform 120ms, background 120ms;
+}
+.nudge-button:hover:not(:disabled) { background: rgba(243, 213, 123, 0.12); }
+.nudge-button:active:not(:disabled) { transform: scale(0.97); }
+button:disabled { opacity: 0.36; cursor: not-allowed; }
+.notebook {
+  position: relative;
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background-color: rgba(10, 17, 38, 0.88);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 29px,
+    rgba(185, 227, 229, 0.047) 29px,
+    rgba(185, 227, 229, 0.047) 30px
+  );
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.notebook::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 38px;
+  width: 1px;
+  background: rgba(232, 139, 88, 0.13);
+  pointer-events: none;
+}
+.notebook > * { position: relative; }
+.notebook h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.1;
+  font-weight: 850;
+  font-style: italic;
+  letter-spacing: -0.025em;
+}
+.notebook-subtitle {
+  margin: 5px 0 20px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+.micro-label { color: var(--comet); font-size: 8px; font-weight: 700; }
+.control-head .micro-label { color: var(--muted); }
+.slider-block { margin: 0 0 17px; }
+.slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.slider-label output {
+  color: var(--marker);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-align: right;
+}
+input[type="range"] {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--team), var(--ice), var(--comet));
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--team), var(--ice), var(--comet));
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 3px solid var(--void);
+  border-radius: 50%;
+  background: var(--marker);
+  box-shadow: 0 0 0 1px var(--marker), 0 0 15px rgba(243, 213, 123, 0.45);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 3px solid var(--void);
+  border-radius: 50%;
+  background: var(--marker);
+  box-shadow: 0 0 0 1px var(--marker);
+}
+input[type="range"]:disabled { opacity: 0.42; cursor: not-allowed; }
+.range-ends {
+  display: flex;
+  justify-content: space-between;
+  color: rgba(185, 227, 229, 0.43);
+  font-size: 7px;
+  letter-spacing: 0.04em;
+}
+.primary {
+  width: 100%;
+  min-height: 49px;
+  margin: 2px 0 9px;
+  border: 0;
+  border-radius: 13px;
+  color: var(--void);
+  background: linear-gradient(105deg, var(--marker), #F5DEA6);
+  box-shadow: 0 8px 25px rgba(243, 213, 123, 0.14);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 850;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  transition: transform 120ms, box-shadow 120ms;
+}
+.primary:hover:not(:disabled) { box-shadow: 0 10px 32px rgba(243, 213, 123, 0.25); }
+.primary:active:not(:disabled) { transform: translateY(2px); }
+.hint { margin: 10px 0 18px; color: var(--muted); font-size: 7px; line-height: 1.8; letter-spacing: 0.04em; }
+kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ice);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+.result-card {
+  margin: 0 0 18px;
+  padding: 13px;
+  border: 1px solid rgba(243, 213, 123, 0.4);
+  border-radius: 13px;
+  background: rgba(243, 213, 123, 0.07);
+}
+.result-card span { color: var(--marker); font-family: var(--mono); font-size: 8px; letter-spacing: 0.1em; }
+.result-card strong { display: block; margin: 4px 0; font-size: 18px; font-style: italic; }
+.result-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.trace-section { padding-top: 16px; border-top: 1px dashed var(--line); }
+.trace-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.trace-head h3 { margin: 0; font-size: 12px; font-style: italic; }
+.trace-caption { color: var(--muted); font-size: 7px; letter-spacing: 0.04em; text-align: right; }
+#trace {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  margin: 10px 0 8px;
+  border: 1px solid rgba(185, 227, 229, 0.12);
+  border-radius: 11px;
+  background: var(--void);
+}
+.legend { display: flex; gap: 14px; color: var(--muted); font-family: var(--mono); font-size: 7px; text-transform: uppercase; }
+.legend span { display: flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 16px; height: 2px; background: var(--ice); }
+.legend span:last-child i { background: var(--comet); }
+.log-section { margin-top: 19px; padding-top: 16px; border-top: 1px dashed var(--line); }
+.log-section h3 { margin: 0 0 10px; font-size: 12px; font-style: italic; }
+.shot-log { list-style: none; margin: 0; padding: 0; max-height: 222px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--team) transparent; }
+.shot-log li {
+  margin: 0 0 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(185, 227, 229, 0.1);
+  border-radius: 10px;
+  background: rgba(185, 227, 229, 0.035);
+}
+.shot-log .empty { color: var(--muted); font-size: 10px; font-style: italic; line-height: 1.5; }
+.log-top { display: flex; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 9px; }
+.log-top b { color: var(--ice); }
+.log-result { margin-top: 5px; color: var(--marker); font-size: 10px; }
+.log-meta { margin-top: 4px; color: var(--muted); font-size: 7px; letter-spacing: 0.03em; }
+.log-swatch { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; }
+details { margin-top: 17px; border-top: 1px dashed var(--line); padding-top: 14px; }
+summary { cursor: pointer; color: var(--ice); font-size: 11px; font-weight: 750; }
+details p { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.footer {
+  width: min(100%, 1040px);
+  margin: 15px auto 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  color: rgba(185, 227, 229, 0.42);
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@media (min-width: 880px) {
+  body { padding: 24px; }
+  .game-layout { grid-template-columns: minmax(390px, 650px) minmax(285px, 350px); justify-content: center; }
+  .notebook { position: sticky; top: 18px; }
+}
+@media (max-width: 600px) {
+  body { padding: 11px; }
+  .masthead { margin-bottom: 11px; padding-bottom: 12px; }
+  .tagline { display: none; }
+  .scoreboard { grid-template-columns: 1fr 100px 1fr; gap: 6px; margin-bottom: 9px; }
+  .team-card { padding: 9px; border-radius: 12px; }
+  .team-name { font-size: 10px; gap: 5px; }
+  .team-card small { font-size: 6px; }
+  .match-center span { font-size: 7px; }
+  .match-center b { font-size: 8px; }
+  .match-center #nudgeLabel { font-size: 6px; }
+  .rink-card { padding: 7px; border-radius: 19px; }
+  #rink { border-radius: 13px; }
+  .notebook { padding: 17px; }
+  .footer { justify-content: center; text-align: center; }
+  .footer span:last-child { display: none; }
+}
+@media (max-width: 370px) {
+  .scoreboard { grid-template-columns: 1fr 82px 1fr; }
+  .team-card { padding: 8px 7px; }
+  .team-name { font-size: 9px; }
+  .team-dot { width: 7px; height: 7px; }
+  .score { font-size: 23px; }
+  .match-center { padding: 4px 0; }
+  .notebook { padding: 15px; }
+  .nudge-button { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-card, .primary, .nudge-button { transition: none; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div>
+    <p class="eyebrow">Orbital Sports Club · Sheet 040</p>
+    <h1>Comet <span>Curling</span></h1>
+  </div>
+  <p class="tagline">Small planets. Big curl energy.<br>One end. Three comets each.</p>
+</header>
+
+<section class="scoreboard" aria-label="Match scoreboard">
+  <div class="team-card ember is-active" id="teamACard">
+    <div class="team-id">
+      <div class="team-name"><span class="team-dot"></span>Ember</div>
+      <small>PLAYER ONE</small>
+    </div>
+    <strong class="score" id="scoreA">0</strong>
+  </div>
+  <div class="match-center">
+    <span id="turnLabel" aria-live="polite">Ember to launch</span>
+    <b id="shotLabel">STONE 1 / 6</b>
+    <span id="nudgeLabel">Nudges · 2 / 2</span>
+  </div>
+  <div class="team-card violet" id="teamBCard">
+    <div class="team-id">
+      <div class="team-name"><span class="team-dot"></span>Violet</div>
+      <small>PLAYER TWO</small>
+    </div>
+    <strong class="score" id="scoreB">0</strong>
+  </div>
+</section>
+
+<main class="game-layout">
+  <section class="rink-card" aria-label="Comet curling rink">
+    <div class="rink-bar">
+      <span>Low Orbit · Rink 07</span>
+      <span id="statusPill">On the hack</span>
+    </div>
+    <canvas id="rink" width="480" height="780">A vertical orbital curling rink with three small gravity planets.</canvas>
+    <div class="flight-actions">
+      <button class="nudge-button" id="nudgeLeft" disabled aria-label="Apply a gravity nudge to the left">← Gravity nudge</button>
+      <button class="nudge-button" id="nudgeRight" disabled aria-label="Apply a gravity nudge to the right">Gravity nudge →</button>
+    </div>
+  </section>
+
+  <aside class="notebook">
+    <h2>Trajectory notebook</h2>
+    <p class="notebook-subtitle">Plot the ice. Borrow a little gravity. Nudge only when it matters.</p>
+
+    <div class="control-head">
+      <span class="micro-label">01 · Launch solution</span>
+      <span class="micro-label">Local two-player</span>
+    </div>
+    <div class="slider-block">
+      <label class="slider-label" for="angle">Launch angle <output id="angleOut">0° · straight</output></label>
+      <input id="angle" type="range" min="-45" max="45" step="1" value="0">
+      <div class="range-ends"><span>−45° left</span><span>+45° right</span></div>
+    </div>
+    <div class="slider-block">
+      <label class="slider-label" for="spin">Curl spin <output id="spinOut">0.0 · neutral</output></label>
+      <input id="spin" type="range" min="-5" max="5" step="0.1" value="0">
+      <div class="range-ends"><span>−5 left curl</span><span>+5 right curl</span></div>
+    </div>
+    <button class="primary" id="release">Release comet ↗</button>
+    <p class="hint"><kbd>Space</kbd> release · <kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> nudge in flight</p>
+
+    <div class="result-card" id="resultCard" hidden aria-live="polite"></div>
+
+    <section class="trace-section">
+      <div class="trace-head">
+        <h3>Last trajectory</h3>
+        <span class="trace-caption" id="traceCaption">Current prediction</span>
+      </div>
+      <canvas id="trace" width="320" height="160">Notebook trace comparing predicted and actual comet paths.</canvas>
+      <div class="legend"><span><i></i>Predicted</span><span><i></i>Actual braid</span></div>
+    </section>
+
+    <section class="log-section">
+      <h3>Shot ledger</h3>
+      <ol class="shot-log" id="shotLog">
+        <li class="empty">No shots yet. The ice is listening.</li>
+      </ol>
+    </section>
+
+    <details>
+      <summary>How to play</summary>
+      <p>Players alternate launching three comets each. Angle sets the initial line; spin bends the flight. Each player has two gravity nudges per match, usable only while their comet flies. After six stones, the team with the closest comet scores one point for every stone nearer to the button than the opponent’s closest. Near misses bend the spacetime grid and may reveal a useful gravity assist.</p>
+    </details>
+  </aside>
+</main>
+
+<footer class="footer">
+  <span>Sheet 040 · Cold hands, warm rivalry</span>
+  <span>No network · Just two players and a little gravity</span>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  const VOID = "#0B1024";
+  const ICE = "#B9E3E5";
+  const COMET = "#E88B58";
+  const TEAM = "#7357A6";
+  const MARKER = "#F3D57B";
+  const W = 480;
+  const H = 780;
+  const TAU = Math.PI * 2;
+  const DT = 1 / 120;
+  const TOTAL_SHOTS = 6;
+  const LAUNCH_SPEED = 300;
+  const launcher = { x: 240, y: 684 };
+  const house = { x: 240, y: 132, r: 96 };
+  const lane = { left: 42, right: 438 };
+  const planets = [
+    { x: 130, y: 455, r: 26, mu: 850000, name: "BRRR", tone: ICE, ring: true },
+    { x: 350, y: 330, r: 22, mu: 700000, name: "NIB", tone: COMET, ring: false },
+    { x: 140, y: 265, r: 17, mu: 450000, name: "PIP", tone: TEAM, ring: true }
+  ];
+  const names = ["Ember", "Violet"];
+  const colors = [COMET, TEAM];
+
+  const canvas = document.getElementById("rink");
+  const ctx = canvas.getContext("2d");
+  const traceCanvas = document.getElementById("trace");
+  const tctx = traceCanvas.getContext("2d");
+  const angleInput = document.getElementById("angle");
+  const spinInput = document.getElementById("spin");
+  const angleOut = document.getElementById("angleOut");
+  const spinOut = document.getElementById("spinOut");
+  const releaseButton = document.getElementById("release");
+  const nudgeLeftButton = document.getElementById("nudgeLeft");
+  const nudgeRightButton = document.getElementById("nudgeRight");
+  const turnLabel = document.getElementById("turnLabel");
+  const shotLabel = document.getElementById("shotLabel");
+  const nudgeLabel = document.getElementById("nudgeLabel");
+  const statusPill = document.getElementById("statusPill");
+  const scoreA = document.getElementById("scoreA");
+  const scoreB = document.getElementById("scoreB");
+  const teamACard = document.getElementById("teamACard");
+  const teamBCard = document.getElementById("teamBCard");
+  const shotLog = document.getElementById("shotLog");
+  const resultCard = document.getElementById("resultCard");
+  const traceCaption = document.getElementById("traceCaption");
+
+  let DPR = 1;
+  let traceDPR = 1;
+  let state = "aim";
+  let current = 0;
+  let shotIndex = 0;
+  let score = [0, 0];
+  let nudges = [2, 2];
+  let aims = [{ angle: 0, spin: 0 }, { angle: 0, spin: 0 }];
+  let stones = [];
+  let active = null;
+  let aimPrediction = [];
+  let ripples = [];
+  let particles = [];
+  let floaters = [];
+  let resolveAt = 0;
+  let lastTime = performance.now();
+  let accumulator = 0;
+
+  let randomSeed = 40;
+  const random = () => {
+    randomSeed = (randomSeed * 16807) % 2147483647;
+    return (randomSeed - 1) / 2147483646;
+  };
+  const stars = Array.from({ length: 95 }, () => ({
+    x: random() * W,
+    y: random() * H,
+    r: 0.35 + random() * 1.15,
+    phase: random() * TAU,
+    speed: 0.4 + random() * 1.4
+  }));
+
+  function fitRink() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function fitTrace() {
+    traceDPR = Math.min(2, window.devicePixelRatio || 1);
+    traceCanvas.width = 320 * traceDPR;
+    traceCanvas.height = 160 * traceDPR;
+    tctx.setTransform(traceDPR, 0, 0, traceDPR, 0, 0);
+  }
+
+  function roundedRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function acceleration(x, y, vx, vy, spin, time, withNoise, seed) {
+    let ax = 0;
+    let ay = 0;
+    for (const p of planets) {
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const d2 = dx * dx + dy * dy;
+      const d = Math.sqrt(d2) || 1;
+      if (d < 285) {
+        const softened = Math.max(d2, (p.r + 8) * (p.r + 8));
+        const pull = p.mu / softened;
+        const falloff = Math.min(1, Math.max(0, (285 - d) / 70));
+        ax += dx / d * pull * falloff;
+        ay += dy / d * pull * falloff;
+      }
+    }
+    ax += -vy * spin * 0.055;
+    ay += vx * spin * 0.055;
+    const speed = Math.hypot(vx, vy);
+    if (speed > 0.01) {
+      ax -= vx / speed * 78;
+      ay -= vy / speed * 78;
+    }
+    if (withNoise) {
+      ax += Math.sin(time * 3.1 + seed) * 2.2;
+      ay += Math.cos(time * 2.7 + seed * 1.3) * 1.5;
+    }
+    return [ax, ay];
+  }
+
+  function railBounce(o) {
+    let hit = false;
+    if (o.x < lane.left + 10) {
+      o.x = lane.left + 10;
+      o.vx = Math.abs(o.vx) * 0.66;
+      hit = true;
+    } else if (o.x > lane.right - 10) {
+      o.x = lane.right - 10;
+      o.vx = -Math.abs(o.vx) * 0.66;
+      hit = true;
+    }
+    return hit;
+  }
+
+  function simulatePrediction(angle, spin) {
+    const o = {
+      x: launcher.x,
+      y: launcher.y,
+      vx: Math.sin(angle * Math.PI / 180) * LAUNCH_SPEED,
+      vy: -Math.cos(angle * Math.PI / 180) * LAUNCH_SPEED
+    };
+    const points = [{ x: o.x, y: o.y }];
+    const step = 1 / 60;
+    let time = 0;
+    for (let i = 0; i < 840; i++) {
+      const a = acceleration(o.x, o.y, o.vx, o.vy, spin, time, false, 0);
+      o.vx += a[0] * step;
+      o.vy += a[1] * step;
+      o.x += o.vx * step;
+      o.y += o.vy * step;
+      time += step;
+      railBounce(o);
+      points.push({ x: o.x, y: o.y });
+      let crashed = false;
+      for (const p of planets) {
+        if (Math.hypot(o.x - p.x, o.y - p.y) < p.r + 8) {
+          crashed = true;
+          break;
+        }
+      }
+      if (crashed || o.y < 18 || o.y > H + 30) break;
+      if (time > 0.8 && Math.hypot(o.vx, o.vy) < 8) break;
+    }
+    return points;
+  }
+
+  function spawnRipple(x, y, strength = 16, speed = 135, life = 1.5) {
+    ripples.push({ x, y, strength, speed, life, born: performance.now() });
+  }
+
+  function burst(x, y, color, count = 16, speed = 75) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const v = speed * (0.3 + Math.random() * 0.8);
+      const life = 0.45 + Math.random() * 0.75;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        life,
+        max: life,
+        size: 0.7 + Math.random() * 1.8,
+        color
+      });
+    }
+  }
+
+  function addFloater(x, y, text, color = MARKER) {
+    floaters.push({ x, y, text, color, born: performance.now(), life: 1.35 });
+  }
+
+  function launch() {
+    if (state !== "aim") return;
+    const team = current;
+    const aim = aims[team];
+    const stone = {
+      team,
+      x: launcher.x,
+      y: launcher.y,
+      vx: Math.sin(aim.angle * Math.PI / 180) * LAUNCH_SPEED,
+      vy: -Math.cos(aim.angle * Math.PI / 180) * LAUNCH_SPEED,
+      spin: aim.spin,
+      angle: aim.angle,
+      seed: Math.random() * TAU,
+      time: 0,
+      tick: 0,
+      path: [{ x: launcher.x, y: launcher.y }],
+      predicted: simulatePrediction(aim.angle, aim.spin),
+      nudges: 0,
+      nearPlanets: new Set(),
+      resting: false,
+      crashed: false,
+      crashPlanet: null,
+      finishedAt: 0,
+      divergence: 0
+    };
+    stones.push(stone);
+    active = stone;
+    state = "flying";
+    burst(launcher.x, launcher.y, colors[team], 22, 95);
+    spawnRipple(launcher.x, launcher.y, 9, 100, 0.8);
+    addFloater(launcher.x, launcher.y - 30, "COMET AWAY", colors[team]);
+    updateUI();
+  }
+
+  function nudge(direction) {
+    if (state !== "flying" || !active || nudges[current] <= 0) return;
+    nudges[current]--;
+    active.nudges++;
+    active.vx += direction * 62;
+    active.vy -= 7;
+    spawnRipple(active.x, active.y, 15, 115, 0.95);
+    burst(active.x, active.y, MARKER, 9, 55);
+    addFloater(active.x, active.y - 18, direction < 0 ? "LEFT NUDGE" : "RIGHT NUDGE", MARKER);
+    updateUI();
+  }
+
+  function beginResolve() {
+    if (state !== "flying" || !active) return;
+    active.vx = 0;
+    active.vy = 0;
+    active.resting = !active.crashed && active.y >= 18 && active.y <= H + 30;
+    active.finishedAt = performance.now();
+    if (active.path.length === 0 || active.path[active.path.length - 1].x !== active.x) {
+      active.path.push({ x: active.x, y: active.y });
+    }
+    state = "resolving";
+    resolveAt = performance.now() + 680;
+    updateUI();
+  }
+
+  function physicsStep(dt) {
+    const s = active;
+    if (!s) return;
+    s.time += dt;
+    s.tick++;
+    const a = acceleration(s.x, s.y, s.vx, s.vy, s.spin, s.time, true, s.seed);
+    s.vx += a[0] * dt;
+    s.vy += a[1] * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+
+    if (railBounce(s)) {
+      spawnRipple(s.x, s.y, 8, 90, 0.7);
+      addFloater(s.x, s.y - 14, "RAIL KISS", ICE);
+    }
+
+    for (let i = 0; i < planets.length; i++) {
+      const p = planets[i];
+      const dx = s.x - p.x;
+      const dy = s.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < p.r + 8) {
+        s.crashed = true;
+        s.crashPlanet = p;
+        s.x = p.x + dx / d * (p.r + 9);
+        s.y = p.y + dy / d * (p.r + 9);
+        burst(s.x, s.y, p.tone, 34, 125);
+        spawnRipple(p.x, p.y, 26, 170, 1.8);
+        addFloater(p.x, p.y - p.r - 15, "SPLASHDOWN", COMET);
+        beginResolve();
+        return;
+      }
+      if (d < p.r + 58 && !s.nearPlanets.has(i)) {
+        s.nearPlanets.add(i);
+        spawnRipple(p.x, p.y, 23, 155, 1.8);
+        burst(s.x, s.y, ICE, 10, 48);
+        addFloater(p.x, p.y - p.r - 13, "GRAVITY ASSIST", MARKER);
+      }
+    }
+
+    for (const other of stones) {
+      if (other === s || !other.resting || other.crashed) continue;
+      const dx = s.x - other.x;
+      const dy = s.y - other.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 20) {
+        const nx = dx / d;
+        const ny = dy / d;
+        s.x = other.x + nx * 20;
+        s.y = other.y + ny * 20;
+        const dot = s.vx * nx + s.vy * ny;
+        if (dot < 0) {
+          s.vx -= 1.65 * dot * nx;
+          s.vy -= 1.65 * dot * ny;
+          s.vx *= 0.82;
+          s.vy *= 0.82;
+          other.x -= nx * 3;
+          other.y -= ny * 3;
+          spawnRipple((s.x + other.x) / 2, (s.y + other.y) / 2, 9, 90, 0.75);
+          burst(s.x, s.y, colors[other.team], 7, 42);
+        }
+      }
+    }
+
+    if (s.tick % 2 === 0) {
+      s.path.push({ x: s.x, y: s.y });
+      const index = Math.min(s.path.length - 1, s.predicted.length - 1);
+      const pp = s.predicted[index];
+      if (pp) s.divergence = Math.hypot(s.x - pp.x, s.y - pp.y);
+    }
+
+    const speed = Math.hypot(s.vx, s.vy);
+    if ((speed < 8 && s.time > 0.8) || s.time > 13 || s.y < 18 || s.y > H + 30) {
+      beginResolve();
+    }
+  }
+
+  function calculateScore() {
+    const distances = stones.map(s => {
+      if (s.crashed || !s.resting) return null;
+      return Math.hypot(s.x - house.x, s.y - house.y);
+    });
+    const a = distances.map((d, i) => d !== null && stones[i].team === 0 && d <= house.r ? d : null).filter(d => d !== null);
+    const b = distances.map((d, i) => d !== null && stones[i].team === 1 && d <= house.r ? d : null).filter(d => d !== null);
+    if (!a.length && !b.length) return [0, 0];
+    if (!a.length) return [0, b.length];
+    if (!b.length) return [a.length, 0];
+    const minA = Math.min(...a);
+    const minB = Math.min(...b);
+    if (Math.abs(minA - minB) < 0.01) return [0, 0];
+    if (minA < minB) return [a.filter(d => d < minB).length, 0];
+    return [0, b.filter(d => d < minA).length];
+  }
+
+  function addLogEntry(stone, drift) {
+    const empty = shotLog.querySelector(".empty");
+    if (empty) empty.remove();
+    const distance = Math.hypot(stone.x - house.x, stone.y - house.y);
+    let result;
+    if (stone.crashed) {
+      result = `Splashdown around ${stone.crashPlanet.name}`;
+    } else if (stone.resting && distance <= house.r) {
+      result = `House · ${Math.round(distance)} px from the button`;
+    } else {
+      result = `Adrift · ${Math.round(distance)} px from the house`;
+    }
+    const spinText = `${stone.spin >= 0 ? "+" : ""}${stone.spin.toFixed(1)}`;
+    const angleText = `${stone.angle > 0 ? "+" : ""}${stone.angle}°`;
+    const teamStoneNumber = stones.filter(s => s.team === stone.team).length;
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="log-top"><b><span class="log-swatch" style="background:${colors[stone.team]};box-shadow:0 0 8px ${colors[stone.team]}"></span>${names[stone.team]} · Stone ${teamStoneNumber}</b><span>${angleText} / ${spinText}</span></div><div class="log-result">${result}</div><div class="log-meta">${stone.nudges} nudge${stone.nudges === 1 ? "" : "s"} · ${Math.round(drift)} px braid drift · ${stone.nearPlanets.size} gravity assist${stone.nearPlanets.size === 1 ? "" : "s"}</div>`;
+    shotLog.prepend(li);
+  }
+
+  function endMatch() {
+    state = "gameover";
+    active = null;
+    score = calculateScore();
+    const tied = score[0] === score[1];
+    const winner = score[0] > score[1] ? 0 : 1;
+    const headline = tied ? "The ice shares the crown" : `${names[winner]} takes the end`;
+    const detail = tied
+      ? "No score this time. The planets demand a rematch."
+      : `${names[winner]} scores ${score[winner]} point${score[winner] === 1 ? "" : "s"} with ${score[winner] === 1 ? "a closer comet" : "closer comets"}. Well curled.`;
+    resultCard.hidden = false;
+    resultCard.innerHTML = `<span>FINAL · ${score[0]} — ${score[1]}</span><strong>${headline}</strong><p>${detail}</p>`;
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="log-top"><b>END COMPLETE</b><span>${score[0]} — ${score[1]}</span></div><div class="log-result">${headline}</div>`;
+    shotLog.prepend(li);
+    updateUI();
+  }
+
+  function finishShot() {
+    if (!active) return;
+    const end = active.path[active.path.length - 1];
+    const predictedEnd = active.predicted[active.predicted.length - 1];
+    const drift = Math.hypot(end.x - predictedEnd.x, end.y - predictedEnd.y);
+    addLogEntry(active, drift);
+    shotIndex++;
+    if (shotIndex >= TOTAL_SHOTS) {
+      endMatch();
+    } else {
+      current = shotIndex % 2;
+      active = null;
+      state = "aim";
+      syncAimInputs();
+      aimPrediction = simulatePrediction(aims[current].angle, aims[current].spin);
+      updateUI();
+    }
+  }
+
+  function newMatch() {
+    state = "aim";
+    current = 0;
+    shotIndex = 0;
+    score = [0, 0];
+    nudges = [2, 2];
+    aims = [{ angle: 0, spin: 0 }, { angle: 0, spin: 0 }];
+    stones = [];
+    active = null;
+    ripples = [];
+    particles = [];
+    floaters = [];
+    resultCard.hidden = true;
+    resultCard.innerHTML = "";
+    shotLog.innerHTML = '<li class="empty">No shots yet. The ice is listening.</li>';
+    syncAimInputs();
+    aimPrediction = simulatePrediction(0, 0);
+    updateUI();
+  }
+
+  function updateAimOutputs() {
+    const a = aims[current].angle;
+    const s = aims[current].spin;
+    angleOut.textContent = a === 0 ? "0° · straight" : `${Math.abs(a)}° ${a < 0 ? "left" : "right"}`;
+    const direction = Math.abs(s) < 0.05 ? "neutral" : s < 0 ? "left curl" : "right curl";
+    spinOut.textContent = `${s >= 0 ? "+" : ""}${s.toFixed(1)} · ${direction}`;
+  }
+
+  function syncAimInputs() {
+    angleInput.value = aims[current].angle;
+    spinInput.value = aims[current].spin;
+    updateAimOutputs();
+  }
+
+  function updateUI() {
+    scoreA.textContent = score[0];
+    scoreB.textContent = score[1];
+    teamACard.classList.toggle("is-active", current === 0 && state !== "gameover");
+    teamBCard.classList.toggle("is-active", current === 1 && state !== "gameover");
+    turnLabel.textContent = state === "gameover" ? "End complete" : `${names[current]} to launch`;
+    shotLabel.textContent = state === "gameover" ? "FINAL · ONE END" : `STONE ${Math.min(shotIndex + 1, TOTAL_SHOTS)} / ${TOTAL_SHOTS}`;
+    nudgeLabel.textContent = `Nudges · ${nudges[0]} / ${nudges[1]}`;
+    statusPill.textContent = {
+      aim: "On the hack",
+      flying: "In orbit",
+      resolving: "Reading the ice",
+      gameover: "Final"
+    }[state];
+    const aiming = state === "aim";
+    angleInput.disabled = !aiming;
+    spinInput.disabled = !aiming;
+    releaseButton.disabled = !(aiming || state === "gameover");
+    releaseButton.textContent = state === "gameover" ? "Rematch · reset rink ↗" : aiming ? "Release comet ↗" : "Comet in flight · watch the braid";
+    const canNudge = state === "flying" && nudges[current] > 0;
+    nudgeLeftButton.disabled = !canNudge;
+    nudgeRightButton.disabled = !canNudge;
+    updateAimOutputs();
+  }
+
+  function warpPoint(x, y, now) {
+    let wx = x;
+    let wy = y;
+    for (const p of planets) {
+      const dx = x - p.x;
+      const dy = y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(0.25, p.r * 0.0065) * Math.exp(-d / 125);
+      wx -= dx * pull;
+      wy -= dy * pull;
+    }
+    for (const r of ripples) {
+      const age = (now - r.born) / 1000;
+      const fade = Math.max(0, 1 - age / r.life);
+      const dx = x - r.x;
+      const dy = y - r.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const band = d - age * r.speed;
+      const wave = Math.exp(-(band * band) / 2450) * Math.sin(band * 0.12 - age * 8);
+      const push = wave * r.strength * fade;
+      wx += dx / d * push;
+      wy += dy / d * push;
+    }
+    return [wx, wy];
+  }
+
+  function drawBackground(now) {
+    const gradient = ctx.createLinearGradient(0, 0, 0, H);
+    gradient.addColorStop(0, "#0D1732");
+    gradient.addColorStop(0.48, VOID);
+    gradient.addColorStop(1, "#070B19");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    for (const star of stars) {
+      ctx.globalAlpha = 0.18 + 0.48 * (0.5 + 0.5 * Math.sin(now * 0.001 * star.speed + star.phase));
+      ctx.fillStyle = star.r > 1.1 ? MARKER : ICE;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, star.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.lineWidth = 0.65;
+    for (let x = 22; x <= W; x += 40) {
+      ctx.beginPath();
+      for (let y = 20; y <= H; y += 22) {
+        const p = warpPoint(x, y, now);
+        if (y === 20) ctx.moveTo(p[0], p[1]);
+        else ctx.lineTo(p[0], p[1]);
+      }
+      ctx.strokeStyle = x % 80 === 22 ? "rgba(185,227,229,0.085)" : "rgba(185,227,229,0.052)";
+      ctx.stroke();
+    }
+    for (let y = 20; y <= H; y += 40) {
+      ctx.beginPath();
+      for (let x = 20; x <= W; x += 22) {
+        const p = warpPoint(x, y, now);
+        if (x === 20) ctx.moveTo(p[0], p[1]);
+        else ctx.lineTo(p[0], p[1]);
+      }
+      ctx.strokeStyle = "rgba(185,227,229,0.055)";
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawLane() {
+    ctx.save();
+    roundedRectPath(ctx, 32, 24, 416, 732, 36);
+    ctx.fillStyle = "rgba(185,227,229,0.018)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(185,227,229,0.19)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.setLineDash([3, 12]);
+    ctx.strokeStyle = "rgba(243,213,123,0.13)";
+    ctx.beginPath();
+    ctx.moveTo(launcher.x, launcher.y - 24);
+    ctx.lineTo(house.x, house.y + house.r + 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = "rgba(185,227,229,0.26)";
+    ctx.beginPath();
+    ctx.moveTo(lane.left, 58);
+    ctx.lineTo(lane.left, H - 48);
+    ctx.moveTo(lane.right, 58);
+    ctx.lineTo(lane.right, H - 48);
+    ctx.stroke();
+
+    for (let y = 90; y < H - 60; y += 55) {
+      ctx.strokeStyle = "rgba(185,227,229,0.18)";
+      ctx.beginPath();
+      ctx.moveTo(lane.left, y);
+      ctx.lineTo(lane.left + 7, y);
+      ctx.moveTo(lane.right - 7, y);
+      ctx.lineTo(lane.right, y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "rgba(185,227,229,0.42)";
+    ctx.font = "8px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.fillText("ORBITAL LANE / 07", 53, 48);
+    ctx.fillText("HACK", launcher.x - 12, 738);
+    ctx.fillStyle = "rgba(243,213,123,0.55)";
+    ctx.fillText("TARGET HOUSE", house.x - 31, 28);
+    ctx.restore();
+  }
+
+  function drawHouse(now) {
+    ctx.save();
+    ctx.translate(house.x, house.y);
+    const glow = ctx.createRadialGradient(0, 0, 15, 0, 0, 125);
+    glow.addColorStop(0, "rgba(243,213,123,0.11)");
+    glow.addColorStop(0.6, "rgba(115,87,166,0.06)");
+    glow.addColorStop(1, "rgba(11,16,36,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 125, 0, TAU);
+    ctx.fill();
+
+    const rings = [
+      { r: 96, fill: "rgba(115,87,166,0.16)", stroke: "rgba(185,227,229,0.42)" },
+      { r: 74, fill: "rgba(185,227,229,0.10)", stroke: "rgba(185,227,229,0.35)" },
+      { r: 51, fill: "rgba(232,139,88,0.15)", stroke: "rgba(232,139,88,0.5)" },
+      { r: 27, fill: "rgba(185,227,229,0.13)", stroke: "rgba(185,227,229,0.45)" },
+      { r: 10, fill: "rgba(243,213,123,0.48)", stroke: MARKER }
+    ];
+    for (const ring of rings) {
+      ctx.beginPath();
+      ctx.arc(0, 0, ring.r, 0, TAU);
+      ctx.fillStyle = ring.fill;
+      ctx.fill();
+      ctx.strokeStyle = ring.stroke;
+      ctx.lineWidth = ring.r === 10 ? 1.5 : 1;
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.rotate(now * 0.00008);
+    ctx.setLineDash([2, 8]);
+    ctx.strokeStyle = "rgba(243,213,123,0.42)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 106 + Math.sin(now * 0.002) * 2, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(185,227,229,0.25)";
+    ctx.beginPath();
+    ctx.moveTo(-112, 0);
+    ctx.lineTo(112, 0);
+    ctx.moveTo(0, -112);
+    ctx.lineTo(0, 112);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlanets(now) {
+    for (const p of planets) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      ctx.save();
+      ctx.rotate(now * 0.00016);
+      ctx.setLineDash([2, 7]);
+      ctx.strokeStyle = "rgba(185,227,229,0.17)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r + 14, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+
+      if (p.ring) {
+        ctx.save();
+        ctx.rotate(-0.35);
+        ctx.scale(1, 0.38);
+        ctx.strokeStyle = p.tone === TEAM ? "rgba(243,213,123,0.58)" : "rgba(185,227,229,0.55)";
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = p.tone;
+        ctx.shadowBlur = 7;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r + 9, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const g = ctx.createRadialGradient(-p.r * 0.35, -p.r * 0.42, 1, 0, 0, p.r);
+      g.addColorStop(0, "#F1FAFA");
+      g.addColorStop(0.34, p.tone);
+      g.addColorStop(1, "#111831");
+      ctx.fillStyle = g;
+      ctx.shadowColor = p.tone;
+      ctx.shadowBlur = 15;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(11,16,36,0.24)";
+      ctx.beginPath();
+      ctx.arc(-p.r * 0.42, p.r * 0.25, p.r * 0.16, 0, TAU);
+      ctx.arc(p.r * 0.4, -p.r * 0.34, p.r * 0.12, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(11,16,36,0.7)";
+      ctx.beginPath();
+      ctx.arc(-p.r * 0.27, -p.r * 0.07, Math.max(1.1, p.r * 0.075), 0, TAU);
+      ctx.arc(p.r * 0.27, -p.r * 0.07, Math.max(1.1, p.r * 0.075), 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(11,16,36,0.65)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, p.r * 0.12, p.r * 0.25, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(185,227,229,0.62)";
+      ctx.font = "7px ui-monospace, SFMono-Regular, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(p.name, 0, p.r + 24);
+      ctx.restore();
+    }
+  }
+
+  function tracePath(points, map) {
+    if (!points || points.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(map(points[0]).x, map(points[0]).y);
+    for (let i = 1; i < points.length; i++) {
+      const p = map(points[i]);
+      ctx.lineTo(p.x, p.y);
+    }
+  }
+
+  function drawPredicted(points, alpha, now, isAim = false) {
+    if (!points || points.length < 2) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = isAim ? MARKER : ICE;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 8]);
+    ctx.lineDashOffset = -now * 0.008;
+    tracePath(points, p => p);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const end = points[points.length - 1];
+    ctx.strokeStyle = isAim ? MARKER : ICE;
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, 12, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(end.x - 17, end.y);
+    ctx.lineTo(end.x + 17, end.y);
+    ctx.moveTo(end.x, end.y - 17);
+    ctx.lineTo(end.x, end.y + 17);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBraid(stone, alpha, now) {
+    const points = stone.path;
+    if (points.length < 2) return;
+    const strandColors = stone.team === 0 ? [COMET, MARKER, ICE] : [TEAM, ICE, COMET];
+    const spread = 2.4 + Math.min(4.5, stone.divergence * 0.035);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = colors[stone.team];
+    ctx.shadowBlur = 8;
+    for (let strand = 0; strand < 3; strand++) {
+      ctx.beginPath();
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const prev = points[Math.max(0, i - 1)];
+        const next = points[Math.min(points.length - 1, i + 1)];
+        const tx = next.x - prev.x;
+        const ty = next.y - prev.y;
+        const length = Math.hypot(tx, ty) || 1;
+        const nx = -ty / length;
+        const ny = tx / length;
+        const envelope = Math.min(1, i / 9);
+        const weave = Math.sin(i * 0.32 - now * 0.004 + strand * TAU / 3) * spread * envelope;
+        const x = p.x + nx * weave;
+        const y = p.y + ny * weave;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.globalAlpha = alpha * (strand === 0 ? 0.92 : 0.55);
+      ctx.strokeStyle = strandColors[strand];
+      ctx.lineWidth = strand === 0 ? 1.6 : 0.9;
+      ctx.stroke();
+    }
+
+    if (stone.predicted && stone.predicted.length > 2) {
+      const limit = Math.min(points.length, stone.predicted.length);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = MARKER;
+      ctx.lineWidth = 0.6;
+      for (let i = 12; i < limit; i += 14) {
+        const a = points[i];
+        const b = stone.predicted[i];
+        ctx.globalAlpha = alpha * 0.12;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTrails(now) {
+    for (const stone of stones) {
+      if (stone.path.length < 2) continue;
+      const isActive = stone === active && (state === "flying" || state === "resolving");
+      const age = stone.finishedAt ? (now - stone.finishedAt) / 1000 : 99;
+      if (isActive || age < 7) {
+        drawPredicted(stone.predicted, isActive ? 0.47 : Math.max(0.08, 0.3 - age * 0.035), now);
+        drawBraid(stone, isActive ? 0.9 : Math.max(0.12, 0.62 - age * 0.075), now);
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.13;
+        ctx.strokeStyle = colors[stone.team];
+        ctx.lineWidth = 1;
+        tracePath(stone.path, p => p);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawStone(stone, x, y, ghost = false) {
+    if (stone.crashed && !ghost) return;
+    const color = colors[stone.team];
+    ctx.save();
+    ctx.translate(x, y);
+    if (ghost) ctx.globalAlpha = 0.78;
+    const speed = Math.hypot(stone.vx || 0, stone.vy || 0);
+    if (speed > 20 && !ghost) {
+      ctx.save();
+      ctx.rotate(Math.atan2(stone.vy, stone.vx));
+      const tail = ctx.createLinearGradient(0, 0, -42, 0);
+      tail.addColorStop(0, color);
+      tail.addColorStop(1, "rgba(11,16,36,0)");
+      ctx.globalAlpha *= 0.5;
+      ctx.fillStyle = tail;
+      ctx.beginPath();
+      ctx.moveTo(-5, -6);
+      ctx.quadraticCurveTo(-28, 0, -43, 0);
+      ctx.quadraticCurveTo(-28, 0, -5, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 25);
+    glow.addColorStop(0, color);
+    glow.addColorStop(0.42, color);
+    glow.addColorStop(1, "rgba(11,16,36,0)");
+    ctx.globalAlpha *= 0.35;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 25, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = ghost ? 0.78 : 1;
+
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, TAU);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = ICE;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha *= 0.75;
+    ctx.stroke();
+    ctx.globalAlpha = ghost ? 0.78 : 1;
+    ctx.fillStyle = ICE;
+    ctx.beginPath();
+    ctx.arc(-2.5, -3, 3.2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = MARKER;
+    ctx.beginPath();
+    ctx.arc(3, 3, 1.5, 0, TAU);
+    ctx.fill();
+
+    if (ghost) {
+      ctx.setLineDash([2, 4]);
+      ctx.strokeStyle = MARKER;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16 + Math.sin(performance.now() * 0.004) * 2, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawLauncher(now) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(185,227,229,0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(launcher.x - 38, launcher.y + 20);
+    ctx.lineTo(launcher.x - 17, launcher.y + 7);
+    ctx.moveTo(launcher.x + 38, launcher.y + 20);
+    ctx.lineTo(launcher.x + 17, launcher.y + 7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(launcher.x, launcher.y, 20, 0, TAU);
+    ctx.strokeStyle = "rgba(243,213,123,0.24)";
+    ctx.stroke();
+
+    if (state === "aim") {
+      const angle = aims[current].angle * Math.PI / 180;
+      const ex = launcher.x + Math.sin(angle) * 88;
+      const ey = launcher.y - Math.cos(angle) * 88;
+      ctx.setLineDash([5, 7]);
+      ctx.strokeStyle = "rgba(243,213,123,0.65)";
+      ctx.beginPath();
+      ctx.moveTo(launcher.x, launcher.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const tx = Math.cos(angle);
+      const ty = Math.sin(angle);
+      ctx.fillStyle = MARKER;
+      ctx.beginPath();
+      ctx.moveTo(ex + Math.sin(angle) * 8, ey - Math.cos(angle) * 8);
+      ctx.lineTo(ex - tx * 8, ey - ty * 8);
+      ctx.lineTo(ex + tx * 8, ey + ty * 8);
+      ctx.closePath();
+      ctx.fill();
+
+      const ghost = { team: current, vx: 0, vy: 0 };
+      drawStone(ghost, launcher.x, launcher.y, true);
+      ctx.fillStyle = colors[current];
+      ctx.globalAlpha = 0.65 + Math.sin(now * 0.004) * 0.2;
+      ctx.font = "italic 700 8px ui-monospace, SFMono-Regular, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(names[current].toUpperCase(), launcher.x, launcher.y + 38);
+    }
+    ctx.restore();
+  }
+
+  function drawEffects(now, elapsed) {
+    ripples = ripples.filter(r => now - r.born < r.life * 1000);
+    for (const r of ripples) {
+      const age = (now - r.born) / 1000;
+      const progress = age / r.life;
+      const radius = age * r.speed;
+      ctx.save();
+      ctx.globalAlpha = (1 - progress) * 0.48;
+      ctx.strokeStyle = MARKER;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, radius, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha *= 0.45;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, radius * 0.72, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    particles = particles.filter(p => p.life > 0);
+    for (const p of particles) {
+      p.life -= elapsed;
+      p.x += p.vx * elapsed;
+      p.y += p.vy * elapsed;
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      if (p.life <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    floaters = floaters.filter(f => now - f.born < f.life * 1000);
+    for (const f of floaters) {
+      const age = (now - f.born) / 1000;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - age / f.life);
+      ctx.fillStyle = f.color;
+      ctx.shadowColor = f.color;
+      ctx.shadowBlur = 8;
+      ctx.font = "italic 700 9px ui-monospace, SFMono-Regular, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(f.text, f.x, f.y - age * 22);
+      ctx.restore();
+    }
+  }
+
+  function render(now, elapsed) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawBackground(now);
+    drawLane();
+    drawHouse(now);
+    if (state === "aim") drawPredicted(aimPrediction, 0.62, now, true);
+    drawTrails(now);
+    drawPlanets(now);
+    for (const stone of stones) {
+      if (stone.resting || stone === active) drawStone(stone, stone.x, stone.y);
+    }
+    drawLauncher(now);
+    drawEffects(now, elapsed);
+  }
+
+  function drawTrace(now) {
+    tctx.setTransform(traceDPR, 0, 0, traceDPR, 0, 0);
+    tctx.clearRect(0, 0, 320, 160);
+    tctx.fillStyle = VOID;
+    tctx.fillRect(0, 0, 320, 160);
+    tctx.strokeStyle = "rgba(185,227,229,0.07)";
+    tctx.lineWidth = 0.6;
+    for (let x = 0; x <= 320; x += 32) {
+      tctx.beginPath();
+      tctx.moveTo(x, 0);
+      tctx.lineTo(x, 160);
+      tctx.stroke();
+    }
+    for (let y = 0; y <= 160; y += 32) {
+      tctx.beginPath();
+      tctx.moveTo(0, y);
+      tctx.lineTo(320, y);
+      tctx.stroke();
+    }
+
+    const sx = 320 / W;
+    const sy = 160 / H;
+    const map = p => ({ x: p.x * sx, y: p.y * sy });
+    const hp = map(house);
+    tctx.fillStyle = "rgba(115,87,166,0.2)";
+    tctx.strokeStyle = "rgba(185,227,229,0.38)";
+    tctx.beginPath();
+    tctx.ellipse(hp.x, hp.y, house.r * sx, house.r * sy, 0, 0, TAU);
+    tctx.fill();
+    tctx.stroke();
+    tctx.fillStyle = MARKER;
+    tctx.beginPath();
+    tctx.arc(hp.x, hp.y, 2.5, 0, TAU);
+    tctx.fill();
+
+    for (const p of planets) {
+      const mp = map(p);
+      tctx.fillStyle = p.tone;
+      tctx.globalAlpha = 0.7;
+      tctx.beginPath();
+      tctx.arc(mp.x, mp.y, Math.max(2, p.r * sy), 0, TAU);
+      tctx.fill();
+      tctx.globalAlpha = 1;
+    }
+
+    const stone = active || stones[stones.length - 1];
+    const predicted = stone ? stone.predicted : aimPrediction;
+    const actual = stone ? stone.path : [];
+    if (predicted && predicted.length > 1) {
+      tctx.strokeStyle = ICE;
+      tctx.globalAlpha = 0.65;
+      tctx.lineWidth = 1;
+      tctx.setLineDash([3, 5]);
+      tctx.lineDashOffset = -now * 0.008;
+      tctx.beginPath();
+      predicted.forEach((p, i) => {
+        const mp = map(p);
+        if (i === 0) tctx.moveTo(mp.x, mp.y);
+        else tctx.lineTo(mp.x, mp.y);
+      });
+      tctx.stroke();
+      tctx.setLineDash([]);
+      tctx.globalAlpha = 1;
+    }
+    if (actual.length > 1) {
+      tctx.strokeStyle = colors[stone.team];
+      tctx.shadowColor = colors[stone.team];
+      tctx.shadowBlur = 5;
+      tctx.lineWidth = 1.5;
+      tctx.beginPath();
+      actual.forEach((p, i) => {
+        const mp = map(p);
+        if (i === 0) tctx.moveTo(mp.x, mp.y);
+        else tctx.lineTo(mp.x, mp.y);
+      });
+      tctx.stroke();
+      tctx.shadowBlur = 0;
+    } else {
+      tctx.fillStyle = "rgba(185,227,229,0.45)";
+      tctx.font = "italic 9px system-ui, sans-serif";
+      tctx.textAlign = "center";
+      tctx.fillText("The next line is still unwritten.", 160, 145);
+    }
+    traceCaption.textContent = stone ? `${names[stone.team]} · ${Math.round(stone.divergence)} px live drift` : "Current prediction";
+  }
+
+  function frame(now) {
+    const elapsed = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+    if (state === "flying") {
+      accumulator += elapsed;
+      while (accumulator >= DT && state === "flying") {
+        physicsStep(DT);
+        accumulator -= DT;
+      }
+    } else {
+      accumulator = 0;
+    }
+    if (state === "resolving" && now >= resolveAt) finishShot();
+    render(now, elapsed);
+    drawTrace(now);
+    requestAnimationFrame(frame);
+  }
+
+  angleInput.addEventListener("input", () => {
+    if (state !== "aim") return;
+    aims[current].angle = Number(angleInput.value);
+    aimPrediction = simulatePrediction(aims[current].angle, aims[current].spin);
+    updateAimOutputs();
+  });
+
+  spinInput.addEventListener("input", () => {
+    if (state !== "aim") return;
+    aims[current].spin = Number(spinInput.value);
+    aimPrediction = simulatePrediction(aims[current].angle, aims[current].spin);
+    updateAimOutputs();
+  });
+
+  releaseButton.addEventListener("click", () => {
+    if (state === "gameover") newMatch();
+    else launch();
+  });
+
+  nudgeLeftButton.addEventListener("click", () => nudge(-1));
+  nudgeRightButton.addEventListener("click", () => nudge(1));
+
+  window.addEventListener("keydown", event => {
+    if (event.repeat) return;
+    if (event.code === "Space" && state === "aim" && event.target.tagName !== "BUTTON") {
+      event.preventDefault();
+      launch();
+    } else if (state === "flying" && (event.code === "ArrowLeft" || event.code === "KeyA")) {
+      event.preventDefault();
+      nudge(-1);
+    } else if (state === "flying" && (event.code === "ArrowRight" || event.code === "KeyD")) {
+      event.preventDefault();
+      nudge(1);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    const nextDPR = Math.min(2, window.devicePixelRatio || 1);
+    if (nextDPR !== DPR) fitRink();
+    if (nextDPR !== traceDPR) fitTrace();
+  });
+
+  fitRink();
+  fitTrace();
+  newMatch();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

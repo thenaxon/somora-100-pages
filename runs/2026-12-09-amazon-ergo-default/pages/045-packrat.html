@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Packrat — Packing List Generator</title>
+<style>
+:root {
+  --canvas: #C7A97C;
+  --navy: #2E4052;
+  --zipper: #D1D3CE;
+  --tag: #D9634C;
+  --lining: #7C9A8B;
+  --paper: #F6F2E9;
+  --ink: #243544;
+  --muted: #68747A;
+  --white: #FFFCF6;
+  --shadow: 0 18px 50px rgba(46, 64, 82, .12);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--ink);
+  background:
+    linear-gradient(rgba(46,64,82,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(46,64,82,.025) 1px, transparent 1px),
+    var(--paper);
+  background-size: 28px 28px;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  line-height: 1.45;
+}
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button, input, select { border-radius: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--tag);
+  outline-offset: 3px;
+}
+button:disabled { cursor: not-allowed; opacity: .4; }
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 20;
+  padding: 10px 14px;
+  color: var(--white);
+  background: var(--navy);
+}
+.skip-link:focus { top: 12px; }
+.app-header {
+  width: min(1460px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 24px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid rgba(46,64,82,.18);
+}
+.brand { display: flex; align-items: center; gap: 13px; }
+.brand-mark {
+  width: 46px;
+  height: 52px;
+  position: relative;
+  border: 3px solid var(--navy);
+  border-radius: 8px 8px 11px 11px;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--navy);
+}
+.brand-mark::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 11px;
+  left: 10px;
+  top: -11px;
+  border: 3px solid var(--navy);
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+.brand-mark::after {
+  content: "P";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+  font-weight: 900;
+  font-size: 23px;
+}
+.brand h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1;
+  letter-spacing: .13em;
+  font-weight: 900;
+}
+.brand p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.library { display: flex; align-items: end; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.library-select { display: grid; gap: 4px; }
+.library-select label, .eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.library-select select {
+  width: 190px;
+  height: 40px;
+  padding: 0 32px 0 11px;
+  border: 1px solid rgba(46,64,82,.3);
+  color: var(--navy);
+  background: var(--white);
+  font-weight: 700;
+}
+.button {
+  min-height: 40px;
+  padding: 9px 13px;
+  border: 1px solid var(--navy);
+  color: var(--navy);
+  background: transparent;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: .02em;
+  transition: transform .18s ease, background .18s ease, color .18s ease;
+}
+.button:hover { transform: translateY(-2px); background: var(--navy); color: var(--white); }
+.button.primary { background: var(--navy); color: var(--white); }
+.button.primary:hover { background: var(--tag); border-color: var(--tag); }
+.button.danger:hover { background: var(--tag); border-color: var(--tag); }
+.save-state {
+  flex-basis: 100%;
+  text-align: right;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+}
+.save-state::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--lining);
+}
+.shell {
+  width: min(1460px, calc(100% - 40px));
+  margin: 22px auto 50px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 342px;
+  gap: 20px;
+  align-items: start;
+}
+.panel {
+  background: rgba(255,252,246,.92);
+  border: 1px solid rgba(46,64,82,.17);
+  box-shadow: var(--shadow);
+}
+.case-panel { padding: 22px; min-width: 0; }
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.panel-heading h2, .manifest-header h2 { margin: 3px 0 0; font-size: 25px; line-height: 1.15; }
+.case-stats { display: flex; gap: 8px; }
+.stat {
+  min-width: 92px;
+  padding: 8px 11px;
+  border-left: 3px solid var(--canvas);
+  background: rgba(199,169,124,.12);
+}
+.stat span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.stat strong { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 17px; }
+.tag-board {
+  position: relative;
+  padding: 15px 16px 17px;
+  border: 1px solid rgba(46,64,82,.3);
+  background-color: var(--canvas);
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.055) 0 2px, transparent 2px 7px);
+  overflow: hidden;
+}
+.tag-board::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed rgba(46,64,82,.35);
+  pointer-events: none;
+}
+.tag-board-header { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.tag-board h3 { margin: 0; color: var(--navy); font-size: 14px; text-transform: uppercase; letter-spacing: .09em; }
+.tag-board-header p { margin: 0; color: rgba(46,64,82,.75); font-size: 11px; }
+.tags { position: relative; z-index: 2; display: flex; gap: 11px; overflow-x: auto; padding: 4px 2px 7px; scrollbar-width: thin; }
+.tag-wrap { position: relative; flex: 0 0 154px; padding-top: 7px; }
+.tag-wrap::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  width: 8px;
+  height: 24px;
+  left: 23px;
+  top: 0;
+  border-radius: 3px;
+  background: var(--navy);
+  box-shadow: inset 0 -5px rgba(255,255,255,.15);
+}
+.luggage-tag {
+  min-height: 91px;
+  padding: 10px 10px 8px 27px;
+  position: relative;
+  color: var(--white);
+  background: var(--tag);
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+  transition: transform .25s ease, filter .25s ease;
+}
+.luggage-tag:hover { transform: rotate(-2deg) translateY(-2px); }
+.luggage-tag::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 13px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--zipper);
+  border-radius: 50%;
+}
+.luggage-tag.is-packed { filter: saturate(.7); transform: rotate(1deg); }
+.luggage-tag.is-packed::after {
+  content: "PACKED";
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  color: rgba(255,255,255,.6);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 8px;
+  letter-spacing: .12em;
+  transform: rotate(-8deg);
+}
+.tag-top { display: flex; align-items: center; gap: 7px; padding-right: 2px; }
+.tag-top strong { font-size: 12px; line-height: 1.15; }
+.tag-note { display: block; min-height: 15px; margin-top: 4px; color: rgba(255,255,255,.8); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; }
+.tag-bottom > span { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9px; }
+.tag-qty { display: flex; align-items: center; gap: 4px; }
+.tag-qty button {
+  width: 24px;
+  height: 23px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.55);
+  color: var(--white);
+  background: rgba(46,64,82,.15);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.tag-qty b { min-width: 15px; text-align: center; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+.check-input {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  display: grid;
+  place-content: center;
+  border: 1.5px solid var(--navy);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.check-input::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--white);
+  border-bottom: 2px solid var(--white);
+  transform: rotate(-45deg) scale(0);
+  transition: transform .15s ease;
+}
+.check-input:checked { background: var(--navy); }
+.check-input:checked::after { transform: rotate(-45deg) scale(1); }
+.luggage-tag .check-input { width: 17px; height: 17px; border-color: var(--white); }
+.luggage-tag .check-input:checked { background: var(--navy); border-color: var(--navy); }
+.suitcase-stage {
+  position: relative;
+  margin-top: 15px;
+  border: 1px solid rgba(46,64,82,.2);
+  background:
+    linear-gradient(rgba(46,64,82,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(46,64,82,.05) 1px, transparent 1px),
+    #ECE8DD;
+  background-size: 24px 24px;
+  overflow: hidden;
+}
+.stage-note {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 13px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: .12em;
+}
+.strain-badge {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  top: 40px;
+  padding: 6px 9px;
+  color: var(--white);
+  background: var(--tag);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  transform: rotate(3deg) scale(0);
+  transition: transform .3s cubic-bezier(.2,1.6,.4,1);
+}
+.strain-badge.visible { transform: rotate(3deg) scale(1); }
+#suitcaseSvg { display: block; width: 100%; height: auto; max-height: 670px; }
+#caseBody { transition: fill .3s ease; }
+#caseBody.over { fill: #263746; }
+#bulgeStraps { transition: opacity .3s ease; }
+.compartment-frame { transition: fill .3s ease; }
+.compartment-label { fill: var(--zipper); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; letter-spacing: 1.4px; }
+.compartment-load { fill: var(--canvas); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9px; text-anchor: end; }
+.tile { cursor: pointer; transform-box: fill-box; transform-origin: center; animation: tileIn .42s cubic-bezier(.2,.8,.2,1) both; }
+.tile:hover .tile-bg { stroke-width: 2.5; filter: brightness(1.06); }
+.tile-bg { stroke: var(--navy); stroke-width: 1; transition: stroke-width .15s ease, filter .15s ease; }
+.tile.unpacked .tile-bg { opacity: .47; stroke-dasharray: 4 3; }
+.tile text { pointer-events: none; font-family: "Trebuchet MS", Arial, sans-serif; }
+.tile .tile-qty { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 800; }
+.tile .tile-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 800; letter-spacing: .08em; }
+.empty-compartment { fill: var(--zipper); opacity: .6; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; text-anchor: middle; }
+@keyframes tileIn { from { opacity: 0; transform: scale(.78); } to { opacity: 1; transform: scale(1); } }
+.stage-caption { display: flex; justify-content: space-between; gap: 12px; padding: 10px 13px; border-top: 1px dashed rgba(46,64,82,.25); color: var(--muted); font-size: 10px; }
+.legend-solid, .legend-ghost { display: inline-block; width: 13px; height: 9px; margin-right: 5px; vertical-align: -1px; background: var(--canvas); border: 1px solid var(--navy); }
+.legend-ghost { opacity: .45; border-style: dashed; }
+.load-panel { margin-top: 15px; padding: 17px; border: 1px solid rgba(46,64,82,.18); background: var(--white); }
+.load-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.load-title { display: flex; align-items: center; gap: 10px; }
+.status-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--lining); box-shadow: 0 0 0 4px rgba(124,154,139,.17); }
+.status-dot.over { background: var(--tag); box-shadow: 0 0 0 4px rgba(217,99,76,.16); animation: pulse 1.4s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(217,99,76,0); } }
+.load-head h3 { margin: 0; font-size: 17px; }
+.load-head > p { margin: 0; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.meters { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 15px; }
+.meter-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; font-size: 11px; }
+.meter-label output { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; }
+.meter-track { height: 8px; padding: 2px; border: 1px solid rgba(46,64,82,.25); background: var(--paper); }
+.meter-fill { display: block; width: 0; height: 100%; background: var(--lining); transition: width .45s ease, background .3s ease; }
+.meter-fill.near { background: var(--canvas); }
+.meter-fill.over { background: var(--tag); }
+.suggestions { margin-top: 15px; }
+.balanced-note { margin: 0; padding: 11px 12px; border-left: 3px solid var(--lining); background: rgba(124,154,139,.1); font-size: 12px; }
+.suggestion-title { margin: 0 0 8px; color: var(--tag); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; animation: reveal .4s .55s both; }
+.suggestion-list { display: grid; gap: 7px; }
+.suggestion {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px dashed rgba(217,99,76,.55);
+  background: rgba(217,99,76,.055);
+  animation: reveal .4s .65s both;
+}
+.suggestion:nth-child(3) { animation-delay: .75s; }
+.suggestion strong { display: block; font-size: 12px; }
+.suggestion small { display: block; color: var(--muted); font-size: 10px; }
+.suggestion button { min-height: 32px; padding: 5px 9px; border: 1px solid var(--tag); color: var(--tag); background: transparent; font-size: 11px; font-weight: 800; }
+.suggestion button:hover { color: var(--white); background: var(--tag); }
+@keyframes reveal { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+.manifest { margin-top: 20px; padding-top: 20px; border-top: 2px solid var(--navy); }
+.manifest-header { display: flex; align-items: end; justify-content: space-between; gap: 15px; }
+.manifest-progress { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.manifest-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+.filters { display: flex; gap: 5px; flex-wrap: wrap; }
+.filter {
+  min-height: 33px;
+  padding: 6px 11px;
+  border: 1px solid rgba(46,64,82,.25);
+  color: var(--muted);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+}
+.filter[aria-pressed="true"] { color: var(--white); border-color: var(--navy); background: var(--navy); }
+.manifest-toolbar > span { color: var(--muted); font-size: 10px; }
+.manifest-group { margin-top: 13px; }
+.group-heading { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.group-heading::after { content: ""; height: 1px; flex: 1; background: rgba(46,64,82,.15); }
+.item-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid rgba(46,64,82,.13); }
+.item-row {
+  display: grid;
+  grid-template-columns: auto minmax(130px, 1fr) auto 74px 28px;
+  align-items: center;
+  gap: 11px;
+  min-height: 62px;
+  padding: 9px 5px;
+  border-bottom: 1px solid rgba(46,64,82,.13);
+  transition: background .2s ease, opacity .2s ease;
+}
+.item-row:hover { background: rgba(199,169,124,.09); }
+.item-row.is-packed .item-name { text-decoration: line-through; text-decoration-color: var(--lining); text-decoration-thickness: 2px; }
+.item-row.is-packed .item-copy { opacity: .63; }
+.item-copy { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.item-swatch { width: 34px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid rgba(46,64,82,.35); color: var(--navy); background: var(--swatch); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9px; font-weight: 900; }
+.item-name { display: block; font-size: 13px; }
+.item-copy small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+.qty-control { display: flex; align-items: center; }
+.qty-control button { width: 28px; height: 30px; padding: 0; border: 1px solid rgba(46,64,82,.3); color: var(--navy); background: var(--paper); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.qty-control button:hover { background: var(--canvas); }
+.qty-control input { width: 38px; height: 30px; padding: 0; border: 0; border-top: 1px solid rgba(46,64,82,.3); border-bottom: 1px solid rgba(46,64,82,.3); color: var(--navy); background: var(--white); text-align: center; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; font-weight: 800; appearance: textfield; }
+.qty-control input::-webkit-inner-spin-button, .qty-control input::-webkit-outer-spin-button { appearance: none; }
+.item-weight { text-align: right; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.remove-item { width: 28px; height: 28px; padding: 0; border: 0; color: var(--muted); background: transparent; font-size: 19px; line-height: 1; }
+.remove-item:hover { color: var(--tag); }
+.no-items { margin: 0; padding: 20px; border: 1px dashed rgba(46,64,82,.25); color: var(--muted); text-align: center; font-size: 12px; }
+.custom-details { margin-top: 16px; border: 1px solid rgba(46,64,82,.2); background: rgba(124,154,139,.07); }
+.custom-details summary { padding: 12px 14px; color: var(--navy); cursor: pointer; font-size: 12px; font-weight: 800; }
+.custom-form { display: grid; grid-template-columns: 2fr 1.2fr .7fr 1fr 1fr auto; gap: 9px; padding: 0 14px 14px; }
+.custom-form label { display: grid; gap: 4px; color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
+.custom-form input, .custom-form select { width: 100%; min-width: 0; height: 37px; padding: 6px 8px; border: 1px solid rgba(46,64,82,.3); color: var(--navy); background: var(--white); font-size: 12px; text-transform: none; }
+.custom-form .button { align-self: end; min-height: 37px; }
+.questionnaire { position: sticky; top: 16px; padding: 21px; }
+.questionnaire h2 { margin: 4px 0 5px; font-size: 26px; }
+.aside-intro { margin: 0 0 20px; color: var(--muted); font-size: 12px; }
+.field { margin-bottom: 18px; }
+.field > label, legend { display: block; width: 100%; margin: 0 0 8px; padding: 0; color: var(--navy); font-size: 12px; font-weight: 900; }
+legend span { float: right; color: var(--muted); font-size: 9px; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; }
+.field input[type="text"] { width: 100%; height: 42px; padding: 9px 11px; border: 1px solid rgba(46,64,82,.3); color: var(--navy); background: var(--white); font-weight: 700; }
+fieldset { min-width: 0; margin: 0 0 19px; padding: 0 0 19px; border: 0; border-bottom: 1px dashed rgba(46,64,82,.22); }
+.climate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.climate-grid label, .activity-chip, .laundry-options label { position: relative; cursor: pointer; }
+.climate-grid input, .activity-chip input, .laundry-options input { position: absolute; opacity: 0; pointer-events: none; }
+.climate-grid span { display: block; min-height: 66px; padding: 9px; border: 1px solid rgba(46,64,82,.23); background: var(--white); transition: border .18s ease, background .18s ease, transform .18s ease; }
+.climate-grid strong { display: block; font-size: 12px; }
+.climate-grid small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.25; }
+.climate-grid input:checked + span { border: 2px solid var(--navy); padding: 8px; background: rgba(199,169,124,.23); transform: translateY(-1px); }
+.climate-grid input:focus-visible + span, .activity-chip input:focus-visible + span, .laundry-options input:focus-visible + span { outline: 3px solid var(--tag); outline-offset: 2px; }
+.activities { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.activity-chip span { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 7px 8px; border: 1px solid rgba(46,64,82,.22); background: var(--white); font-size: 11px; font-weight: 700; }
+.activity-chip span::before { content: ""; width: 10px; height: 10px; border: 1px solid var(--navy); background: transparent; }
+.activity-chip input:checked + span { border-color: var(--lining); background: rgba(124,154,139,.17); }
+.activity-chip input:checked + span::before { background: var(--lining); box-shadow: inset 0 0 0 2px var(--white); }
+.laundry-options { display: grid; gap: 6px; }
+.laundry-options span { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid rgba(46,64,82,.2); background: var(--white); font-size: 11px; }
+.laundry-options small { color: var(--muted); font-size: 9px; }
+.laundry-options span::before { content: ""; width: 11px; height: 11px; flex: 0 0 auto; border: 1px solid var(--navy); border-radius: 50%; }
+.laundry-options input:checked + span { border-color: var(--navy); background: rgba(199,169,124,.18); }
+.laundry-options input:checked + span::before { background: var(--navy); box-shadow: inset 0 0 0 2px var(--white); }
+.days-control { display: grid; grid-template-columns: 39px 1fr 39px; align-items: center; }
+.days-control button { height: 40px; border: 1px solid var(--navy); color: var(--navy); background: var(--canvas); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 19px; }
+.days-control div { position: relative; }
+.days-control input { width: 100%; height: 40px; padding: 0 48px 0 10px; border: 1px solid rgba(46,64,82,.3); border-left: 0; border-right: 0; color: var(--navy); background: var(--white); text-align: center; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 18px; font-weight: 800; appearance: textfield; }
+.days-control input::-webkit-inner-spin-button, .days-control input::-webkit-outer-spin-button { appearance: none; }
+.days-control div span { position: absolute; right: 10px; top: 11px; color: var(--muted); font-size: 10px; pointer-events: none; }
+input[type="range"] { width: 100%; margin: 13px 0 0; accent-color: var(--tag); cursor: pointer; }
+.limit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.limit-row label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; }
+.limit-row input { width: 57px; height: 34px; padding: 5px; border: 1px solid rgba(46,64,82,.3); color: var(--navy); background: var(--white); text-align: center; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.limit-row small { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9px; }
+.questionnaire .secondary { width: 100%; margin-top: 18px; }
+.privacy { margin: 12px 0 0; color: var(--muted); text-align: center; font-size: 9px; }
+.privacy::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--lining); }
+.toast { position: fixed; z-index: 30; left: 50%; bottom: 22px; max-width: calc(100% - 30px); padding: 11px 17px; color: var(--white); background: var(--navy); box-shadow: var(--shadow); font-size: 12px; transform: translate(-50%, 25px); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 1050px) {
+  .shell { grid-template-columns: 1fr; }
+  .questionnaire { position: static; }
+  .questionnaire form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .questionnaire .field, .questionnaire fieldset { margin-bottom: 15px; }
+  .questionnaire .secondary, .privacy { grid-column: 1 / -1; }
+  .custom-form { grid-template-columns: 2fr 1fr 1fr; }
+}
+@media (max-width: 700px) {
+  .app-header { align-items: flex-start; flex-direction: column; }
+  .library { width: 100%; justify-content: flex-start; }
+  .library-select { flex: 1; }
+  .library-select select { width: 100%; }
+  .save-state { text-align: left; }
+  .case-panel { padding: 15px; }
+  .panel-heading { align-items: flex-start; flex-direction: column; }
+  .case-stats { width: 100%; }
+  .stat { flex: 1; }
+  .meters { grid-template-columns: 1fr; }
+  .manifest-toolbar { align-items: flex-start; flex-direction: column; }
+  .custom-form { grid-template-columns: 1fr 1fr; }
+  .custom-form label:first-child { grid-column: 1 / -1; }
+  .custom-form .button { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .app-header, .shell { width: calc(100% - 20px); }
+  .app-header { padding-top: 16px; gap: 14px; }
+  .brand-mark { width: 39px; height: 45px; }
+  .brand-mark::before { left: 8px; }
+  .brand p { font-size: 9px; }
+  .library { gap: 6px; }
+  .library .button { padding: 8px 10px; font-size: 11px; }
+  .shell { margin-top: 10px; gap: 10px; }
+  .case-panel, .questionnaire { padding: 12px; }
+  .panel-heading h2, .manifest-header h2 { font-size: 22px; }
+  .tag-board { padding: 13px 11px; }
+  .tag-board-header p { display: none; }
+  .tag-wrap { flex-basis: 145px; }
+  .stage-note { font-size: 7px; }
+  .stage-caption { flex-direction: column; gap: 4px; font-size: 9px; }
+  .strain-badge { right: 8px; top: 32px; font-size: 8px; }
+  .load-panel { padding: 13px; }
+  .load-head { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .suggestion { grid-template-columns: 1fr; }
+  .suggestion button { justify-self: start; }
+  .manifest-header { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .item-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 10px 2px; }
+  .item-copy { gap: 7px; }
+  .item-swatch { width: 29px; height: 34px; font-size: 8px; }
+  .item-name { font-size: 12px; }
+  .item-copy small { font-size: 9px; }
+  .qty-control { grid-column: 3; grid-row: 1; }
+  .item-weight { grid-column: 2; grid-row: 2; text-align: left; padding-left: 36px; }
+  .remove-item { grid-column: 3; grid-row: 2; justify-self: end; }
+  .questionnaire form { display: block; }
+  .custom-form { grid-template-columns: 1fr; }
+  .custom-form label:first-child, .custom-form .button { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the packing list</a>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"></div>
+    <div>
+      <h1>PACKRAT</h1>
+      <p>A place for everything.</p>
+    </div>
+  </div>
+  <div class="library">
+    <div class="library-select">
+      <label for="tripSelect">Saved trips</label>
+      <select id="tripSelect"></select>
+    </div>
+    <button class="button primary" id="newTrip" type="button">+ New</button>
+    <button class="button" id="duplicateTrip" type="button">Duplicate</button>
+    <button class="button danger" id="deleteTrip" type="button">Delete</button>
+    <span class="save-state" id="saveState">Saved locally</span>
+  </div>
+</header>
+<main class="shell" id="main">
+  <section class="panel case-panel" aria-labelledby="caseTitle">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">Cutaway No. 045 / 42 L</p>
+        <h2 id="caseTitle">The case</h2>
+      </div>
+      <div class="case-stats">
+        <div class="stat"><span>Case weight</span><strong id="totalWeight">0.0 kg</strong></div>
+        <div class="stat"><span>Occupied</span><strong id="totalVolume">0.0 L</strong></div>
+      </div>
+    </div>
+
+    <section class="tag-board" aria-labelledby="essentialsTitle">
+      <div class="tag-board-header">
+        <h3 id="essentialsTitle">Pinned essentials</h3>
+        <p>Keep these in your personal item.</p>
+      </div>
+      <div class="tags" id="essentialTags"></div>
+    </section>
+
+    <div class="suitcase-stage">
+      <span class="stage-note">FIG. A — PACKED OBJECT STUDY</span>
+      <span class="strain-badge" id="strainBadge">SEAM STRAIN</span>
+      <svg id="suitcaseSvg" viewBox="0 0 680 640" role="img" aria-label="Cutaway suitcase packing visualization">
+        <defs>
+          <pattern id="meshPattern" width="12" height="12" patternUnits="userSpaceOnUse">
+            <rect width="12" height="12" fill="#7C9A8B" opacity=".18"/>
+            <path d="M0 0L12 12M12 0L0 12" stroke="#D1D3CE" stroke-width=".7" opacity=".24"/>
+          </pattern>
+          <pattern id="tileWeave" width="8" height="8" patternUnits="userSpaceOnUse">
+            <path d="M0 1H8M0 5H8" stroke="#FFFCF6" stroke-width=".7" opacity=".25"/>
+            <path d="M2 0V8M6 0V8" stroke="#2E4052" stroke-width=".5" opacity=".08"/>
+          </pattern>
+        </defs>
+        <ellipse cx="340" cy="604" rx="263" ry="19" fill="#2E4052" opacity=".12"/>
+        <g aria-hidden="true">
+          <path d="M248 96V64Q248 42 270 42H410Q432 42 432 64V96" fill="none" stroke="#2E4052" stroke-width="18"/>
+          <path d="M248 64Q248 49 264 49H416Q432 49 432 64" fill="none" stroke="#D1D3CE" stroke-width="3"/>
+          <path d="M272 52H408" stroke="#C7A97C" stroke-width="6" stroke-linecap="round"/>
+        </g>
+        <path id="caseBody" d="" fill="#2E4052"/>
+        <path id="caseLining" d="" fill="none" stroke="#7C9A8B" stroke-width="8" opacity=".7"/>
+        <path id="zipperLine" d="" fill="none" stroke="#D1D3CE" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 10" opacity=".85"/>
+        <rect id="lidFrame" class="compartment-frame" fill="url(#meshPattern)" stroke="#D1D3CE" stroke-width="1.5" rx="10"/>
+        <rect id="mainFrame" class="compartment-frame" fill="#7C9A8B" fill-opacity=".18" stroke="#D1D3CE" stroke-width="1.5" rx="10"/>
+        <rect id="frontFrame" class="compartment-frame" fill="#C7A97C" fill-opacity=".14" stroke="#D1D3CE" stroke-width="1.5" rx="10"/>
+        <text id="lidLabel" class="compartment-label">01 / LID POCKET</text>
+        <text id="lidLoad" class="compartment-load"></text>
+        <text id="mainLabel" class="compartment-label">02 / MAIN HOLD</text>
+        <text id="mainLoad" class="compartment-load"></text>
+        <text id="frontLabel" class="compartment-label">03 / QUICK-ACCESS</text>
+        <text id="frontLoad" class="compartment-load"></text>
+        <g id="lidTiles"></g>
+        <g id="mainTiles"></g>
+        <g id="frontTiles"></g>
+        <g id="bulgeStraps" opacity="0" pointer-events="none">
+          <path id="strapOne" fill="none" stroke="#D9634C" stroke-width="10" opacity=".8"/>
+          <path id="strapTwo" fill="none" stroke="#D9634C" stroke-width="10" opacity=".8"/>
+          <path id="strapStitchOne" fill="none" stroke="#FFFCF6" stroke-width="1.5" stroke-dasharray="4 5" opacity=".7"/>
+          <path id="strapStitchTwo" fill="none" stroke="#FFFCF6" stroke-width="1.5" stroke-dasharray="4 5" opacity=".7"/>
+        </g>
+        <g id="wheels" aria-hidden="true">
+          <rect x="135" y="561" width="40" height="25" rx="9" fill="#2E4052"/>
+          <rect x="505" y="561" width="40" height="25" rx="9" fill="#2E4052"/>
+          <circle cx="155" cy="584" r="13" fill="#2E4052" stroke="#D1D3CE" stroke-width="3"/>
+          <circle cx="525" cy="584" r="13" fill="#2E4052" stroke="#D1D3CE" stroke-width="3"/>
+        </g>
+      </svg>
+      <div class="stage-caption">
+        <span><i class="legend-solid"></i>Packed &nbsp; <i class="legend-ghost"></i>Still to pack</span>
+        <span>Select any packed piece to check it off.</span>
+      </div>
+    </div>
+
+    <section class="load-panel" aria-labelledby="loadStatus">
+      <div class="load-head">
+        <div class="load-title">
+          <span class="status-dot" id="statusDot"></span>
+          <h3 id="loadStatus" aria-live="polite">Beautifully balanced</h3>
+        </div>
+        <p id="loadDetail">ROOM TO TUCK IN ONE MORE THING</p>
+      </div>
+      <div class="meters">
+        <div>
+          <div class="meter-label"><span>Weight limit</span><output id="weightMeterText">0 / 12 kg</output></div>
+          <div class="meter-track"><span class="meter-fill" id="weightMeter"></span></div>
+        </div>
+        <div>
+          <div class="meter-label"><span>Case volume</span><output id="volumeMeterText">0 / 42 L</output></div>
+          <div class="meter-track"><span class="meter-fill" id="volumeMeter"></span></div>
+        </div>
+      </div>
+      <div class="suggestions" id="suggestions"></div>
+    </section>
+
+    <section class="manifest" aria-labelledby="manifestTitle">
+      <div class="manifest-header">
+        <div>
+          <p class="eyebrow">The whole kit &amp; caboodle</p>
+          <h2 id="manifestTitle">Packing manifest</h2>
+        </div>
+        <span class="manifest-progress" id="manifestProgress">0 of 0 groups packed</span>
+      </div>
+      <div class="manifest-toolbar">
+        <div class="filters" aria-label="Filter packing list">
+          <button class="filter" type="button" data-filter="all" aria-pressed="true">All items</button>
+          <button class="filter" type="button" data-filter="unpacked" aria-pressed="false">Still to pack</button>
+          <button class="filter" type="button" data-filter="packed" aria-pressed="false">Packed</button>
+        </div>
+        <span>Quantities are editable. Changes save automatically.</span>
+      </div>
+      <div id="manifestList"></div>
+      <details class="custom-details" id="customDetails">
+        <summary>+ Add your own item</summary>
+        <form class="custom-form" id="customForm">
+          <label>Item name<input name="name" type="text" maxlength="32" required placeholder="Sketchbook"></label>
+          <label>Compartment<select name="compartment"><option value="main">Main hold</option><option value="lid">Lid pocket</option><option value="front">Quick-access</option></select></label>
+          <label>Quantity<input name="qty" type="number" min="1" max="30" value="1" required></label>
+          <label>Size<select name="size"><option value="small">Small / .5 L</option><option value="medium" selected>Medium / 1.4 L</option><option value="large">Large / 3 L</option></select></label>
+          <label>Weight each (kg)<input name="weight" type="number" min="0.01" max="15" step="0.01" value="0.30" required></label>
+          <button class="button primary" type="submit">Add item</button>
+        </form>
+      </details>
+    </section>
+  </section>
+
+  <aside class="panel questionnaire" aria-labelledby="questionnaireTitle">
+    <p class="eyebrow">Trip questionnaire</p>
+    <h2 id="questionnaireTitle">Where to?</h2>
+    <p class="aside-intro">Four answers. One cleverly packed case.</p>
+    <form id="tripForm">
+      <div class="field">
+        <label for="tripName">Trip name</label>
+        <input id="tripName" type="text" maxlength="42" autocomplete="off">
+      </div>
+      <fieldset>
+        <legend>01 / Climate</legend>
+        <div class="climate-grid">
+          <label><input type="radio" name="climate" value="warm"><span><strong>Warm</strong><small>Sun, heat &amp; light layers</small></span></label>
+          <label><input type="radio" name="climate" value="temperate"><span><strong>Temperate</strong><small>Mixed days &amp; cool evenings</small></span></label>
+          <label><input type="radio" name="climate" value="cold"><span><strong>Cold</strong><small>Insulation &amp; thermal layers</small></span></label>
+          <label><input type="radio" name="climate" value="rain"><span><strong>Rainy</strong><small>Shells, dry bags &amp; spares</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>02 / Activities <span>Choose any</span></legend>
+        <div class="activities">
+          <label class="activity-chip"><input type="checkbox" name="activity" value="city"><span>City walks</span></label>
+          <label class="activity-chip"><input type="checkbox" name="activity" value="hiking"><span>Hiking</span></label>
+          <label class="activity-chip"><input type="checkbox" name="activity" value="beach"><span>Beach</span></label>
+          <label class="activity-chip"><input type="checkbox" name="activity" value="formal"><span>Formal</span></label>
+          <label class="activity-chip"><input type="checkbox" name="activity" value="work"><span>Work</span></label>
+          <label class="activity-chip"><input type="checkbox" name="activity" value="photo"><span>Photography</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>03 / Laundry access</legend>
+        <div class="laundry-options">
+          <label><input type="radio" name="laundry" value="none"><span>No laundry <small>Pack the full run</small></span></label>
+          <label><input type="radio" name="laundry" value="washer"><span>Washer <small>Rewear halfway through</small></span></label>
+          <label><input type="radio" name="laundry" value="service"><span>Laundry service <small>Pack a compact capsule</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>04 / Trip length</legend>
+        <div class="days-control">
+          <button id="daysDec" type="button" aria-label="Decrease trip length">−</button>
+          <div><input id="days" type="number" min="1" max="30" value="5" aria-label="Trip length in days"><span>days</span></div>
+          <button id="daysInc" type="button" aria-label="Increase trip length">+</button>
+        </div>
+        <input id="daysRange" type="range" min="1" max="30" value="5" aria-label="Trip length slider">
+      </fieldset>
+      <div class="limit-row">
+        <label>Weight limit <input id="weightLimit" type="number" min="4" max="30" step="0.5" value="12"> kg</label>
+        <small>FIXED CASE / 42 L</small>
+      </div>
+      <button class="button secondary" id="rebuild" type="button">Restore suggested quantities</button>
+      <p class="privacy">Everything stays in this browser.</p>
+    </form>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  'use strict';
+
+  const CAPACITY = 42;
+  const COMPARTMENTS = {
+    main: { label: 'Main hold', capacity: 27 },
+    lid: { label: 'Lid pocket', capacity: 8 },
+    front: { label: 'Quick-access', capacity: 7 }
+  };
+  const STORAGE_KEY = 'packrat.100.045.v1';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = selector => document.querySelector(selector);
+  const $$ = selector => [...document.querySelectorAll(selector)];
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const esc = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const make = (id, name, code, qty, weight, volume, compartment, note, extra = {}) => ({ id, name, code, qty, weight, volume, compartment, note, ...extra });
+
+  function generateItems(config) {
+    const d = config.days;
+    const laundry = config.laundry !== 'none';
+    const items = [];
+    const add = (...args) => items.push(make(...args));
+    const tops = laundry ? Math.min(d, config.laundry === 'service' ? 3 : 4) : d;
+    const underwear = laundry ? Math.min(d + 1, 4) : d + 1;
+    const socks = laundry ? Math.min(d, 4) : d;
+    const bottoms = Math.max(1, Math.ceil((laundry ? Math.min(d, 6) : d) / 3));
+
+    add('tops', 'Everyday tops', 'TOP', tops, .22, 1.1, 'main', 'Breathable, mix-and-match layers');
+    add('bottoms', 'Bottoms', 'BTM', bottoms, .42, 1.6, 'main', 'One worn in transit');
+    add('underwear', 'Underwear', 'UND', underwear, .05, .18, 'main', laundry ? 'Laundry capsule' : 'One for every day, plus one');
+    add('socks', 'Everyday socks', 'SOK', socks, .06, .2, 'main', laundry ? 'Rewash cycle' : 'A fresh pair daily');
+    add('sleepwear', 'Sleepwear', 'ZZZ', 1, .25, .9, 'main', 'Lightweight and compressible');
+    add('toiletries', 'Toiletry kit', 'BAG', 1, .65, 1.2, 'front', 'Toothbrush, liquids and small care');
+
+    if (config.climate === 'warm') {
+      add('shorts', 'Shorts', 'SHO', Math.max(1, Math.ceil(d / 4)), .28, 1, 'main', 'Quick-drying');
+      add('sunhat', 'Sun hat', 'HAT', 1, .12, .8, 'lid', 'Pack flat or wear');
+      add('sunscreen', 'Sunscreen', 'SUN', 1, .18, .3, 'front', 'Travel-size bottle');
+      add('sandals', 'Sandals', 'SAN', 1, .48, 1.5, 'main', 'One pair, two straps');
+    } else if (config.climate === 'temperate') {
+      add('jacket', 'Light jacket', 'JKT', 1, .45, 1.8, 'main', 'Wear this on the journey');
+      add('sweater', 'Sweater', 'KNT', 1, .4, 1.7, 'main', 'Cool-evening layer');
+      add('walking-shoes', 'Walking shoes', 'SHOE', 1, .85, 2.6, 'main', 'Wear the bulkiest pair');
+    } else if (config.climate === 'cold') {
+      add('thermal-top', 'Thermal top', 'THM', 1, .25, 1, 'main', 'Warm base layer');
+      add('thermal-bottom', 'Thermal leggings', 'THM', 1, .25, .9, 'main', 'Warm base layer');
+      add('insulated-jacket', 'Insulated jacket', 'JKT', 1, 1.1, 5, 'main', 'Wear in transit');
+      add('warm-sweater', 'Warm sweater', 'KNT', 1, .5, 2.2, 'main', 'Mid-layer');
+      add('beanie', 'Beanie', 'BNE', 1, .1, .6, 'lid', 'Tuck into a pocket');
+      add('gloves', 'Gloves', 'GLV', 1, .12, .5, 'lid', 'Keep the pair together');
+      add('warm-socks', 'Warm socks', 'SOK', Math.max(1, Math.ceil(socks / 2)), .15, .4, 'main', 'Thermal blend');
+    } else if (config.climate === 'rain') {
+      add('rain-shell', 'Rain shell', 'RNJ', 1, .38, 1.5, 'lid', 'Lightweight waterproof');
+      add('umbrella', 'Compact umbrella', 'UMB', 1, .3, .8, 'front', 'Quick-access cover');
+      add('dry-bag', 'Dry pouch', 'DRY', 1, .2, .7, 'front', 'For documents and tech');
+      add('spare-socks', 'Spare socks', 'SOK', 2, .12, .4, 'main', 'Dry-feet insurance');
+    }
+
+    if (config.activities.includes('city')) {
+      add('city-shoes', 'City walkers', 'SHOE', 1, .9, 2.8, 'main', 'Comfortable soles');
+      add('day-bag', 'Packable day bag', 'BAG', 1, .35, 1.2, 'front', 'Folds into its pocket');
+    }
+    if (config.activities.includes('hiking')) {
+      add('hiking-shoes', 'Trail shoes', 'HIKE', 1, 1.05, 3, 'main', 'Broken in before departure');
+      add('daypack', 'Daypack', 'PACK', 1, .45, 1.8, 'main', 'Hydration-compatible');
+      add('bottle', 'Water bottle', 'H2O', 1, .15, .8, 'front', 'Empty through security');
+      add('first-aid', 'Trail first aid', 'AID', 1, .25, .6, 'front', 'Blister care included');
+      add('trail-socks', 'Trail socks', 'SOK', 2, .12, .4, 'main', 'Wool blend');
+    }
+    if (config.activities.includes('beach')) {
+      add('swimwear', 'Swimwear', 'SWIM', 1, .18, .6, 'main', 'Two pieces, little bulk');
+      add('towel', 'Quick-dry towel', 'TWL', 1, .3, 1.1, 'main', 'Microfiber');
+      if (config.climate !== 'warm') add('beach-sandals', 'Beach sandals', 'SAN', 1, .48, 1.5, 'main', 'Shake out the sand');
+      if (config.climate !== 'warm') add('beach-sunscreen', 'Sunscreen', 'SUN', 1, .18, .3, 'front', 'Travel-size bottle');
+    }
+    if (config.activities.includes('formal')) {
+      add('formal-outfit', 'Formal outfit', 'DRESS', 1, .7, 2.4, 'main', 'Fold with tissue');
+      add('formal-shoes', 'Formal shoes', 'SHOE', 1, .9, 2.8, 'main', 'Dust bags included');
+    }
+    if (config.activities.includes('work')) {
+      add('laptop', 'Laptop', 'TECH', 1, 1.4, 2.2, 'lid', 'Easy access at security');
+      add('notebook', 'Notebook', 'NOTE', 1, .3, .7, 'lid', 'Ideas need a landing strip');
+      add('tech-pouch', 'Tech pouch', 'TECH', 1, .4, 1, 'front', 'Cables, mouse and adapters');
+    }
+    if (config.activities.includes('photo')) {
+      add('camera', 'Camera body', 'CAM', 1, 1.1, 2.4, 'lid', 'Padded and protected');
+      add('lens', 'Extra lens', 'LENS', 1, .6, 1.5, 'lid', 'Rear caps on');
+      add('batteries', 'Camera batteries', 'PWR', 2, .15, .3, 'front', 'Charged before departure');
+    }
+
+    add('documents', 'Travel documents', 'DOCS', 1, .08, .1, 'tag', 'Passport · tickets', { essential: true });
+    add('phone', 'Phone', 'PHONE', 1, .2, .15, 'tag', 'Offline maps downloaded', { essential: true });
+    add('charger', 'Charging kit', 'PWR', 1, .18, .3, 'tag', 'Cable · plug · adapter', { essential: true });
+    add('wallet', 'Cards & cash', 'PAY', 1, .05, .1, 'tag', 'One backup card', { essential: true });
+    add('medication', 'Medication', 'MEDS', 1, .12, .25, 'tag', 'Original packaging', { essential: true });
+    return items;
+  }
+
+  function syncItems(oldItems, config, removed = [], reset = false) {
+    const oldMap = new Map(oldItems.map(item => [item.id, item]));
+    const merged = generateItems(config).filter(item => !removed.includes(item.id)).map(def => {
+      const old = oldMap.get(def.id);
+      if (!old) return { ...def, packed: false, touched: false };
+      return {
+        ...def,
+        qty: reset ? def.qty : (old.touched ? old.qty : def.qty),
+        packed: !!old.packed,
+        touched: reset ? false : !!old.touched
+      };
+    });
+    return merged.concat(oldItems.filter(item => item.custom).map(item => ({ ...item })));
+  }
+
+  function createList(name) {
+    const config = { climate: 'temperate', activities: ['city'], laundry: 'none', days: 5, limit: 12 };
+    return {
+      id: uid(),
+      name,
+      ...config,
+      removed: [],
+      items: syncItems([], config),
+      updatedAt: Date.now()
+    };
+  }
+
+  function loadState() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (parsed && Array.isArray(parsed.lists) && parsed.lists.length && parsed.lists.every(list => Array.isArray(list.items))) return parsed;
+    } catch (error) {}
+    const first = createList('First escape');
+    return { lists: [first], activeId: first.id };
+  }
+
+  let state = loadState();
+  if (!state.lists.some(list => list.id === state.activeId)) state.activeId = state.lists[0].id;
+  let currentFilter = 'all';
+  let currentSuggestions = [];
+  let currentBulge = 0;
+  let bulgeToken = 0;
+  let toastTimer;
+  let saveTimer;
+
+  const currentList = () => state.lists.find(list => list.id === state.activeId);
+  const listName = () => currentList().name.trim() || 'Untitled trip';
+
+  function save() {
+    currentList().updatedAt = Date.now();
+    $('#saveState').textContent = 'Saving…';
+    clearTimeout(saveTimer);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saveTimer = setTimeout(() => { $('#saveState').textContent = 'Saved locally'; }, 350);
+    } catch (error) {
+      $('#saveState').textContent = 'Local save unavailable';
+    }
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+  }
+
+  function calculateLoad() {
+    const items = currentList().items.filter(item => !item.essential && item.qty > 0);
+    const weight = items.reduce((sum, item) => sum + item.qty * item.weight, 0);
+    const volume = items.reduce((sum, item) => sum + item.qty * item.volume, 0);
+    const compartments = {};
+    Object.keys(COMPARTMENTS).forEach(id => {
+      compartments[id] = items.filter(item => item.compartment === id).reduce((sum, item) => sum + item.qty * item.volume, 0);
+    });
+    const compOver = Object.keys(compartments).filter(id => compartments[id] > COMPARTMENTS[id].capacity);
+    const limit = Number(currentList().limit) || 12;
+    const ratios = [weight / limit, volume / CAPACITY, ...Object.keys(compartments).map(id => compartments[id] / COMPARTMENTS[id].capacity)];
+    const maxRatio = Math.max(...ratios, 0);
+    return { items, weight, volume, compartments, compOver, maxRatio, over: weight > limit || volume > CAPACITY || compOver.length > 0, limit };
+  }
+
+  function renderTripOptions() {
+    $('#tripSelect').innerHTML = state.lists.map(list => `<option value="${list.id}">${esc(list.name.trim() || 'Untitled trip')}</option>`).join('');
+    $('#tripSelect').value = state.activeId;
+  }
+
+  function renderControls() {
+    const list = currentList();
+    $('#tripName').value = list.name;
+    $('#days').value = list.days;
+    $('#daysRange').value = list.days;
+    $('#weightLimit').value = list.limit;
+    $$('input[name="climate"]').forEach(input => { input.checked = input.value === list.climate; });
+    $$('input[name="activity"]').forEach(input => { input.checked = list.activities.includes(input.value); });
+    $$('input[name="laundry"]').forEach(input => { input.checked = input.value === list.laundry; });
+  }
+
+  function renderEssentials() {
+    const essentials = currentList().items.filter(item => item.essential);
+    $('#essentialTags').innerHTML = essentials.map(item => `
+      <div class="tag-wrap">
+        <article class="luggage-tag ${item.packed ? 'is-packed' : ''}" style="opacity:${item.qty === 0 ? .5 : 1}">
+          <div class="tag-top">
+            <input class="check-input" type="checkbox" data-action="toggle" data-id="${item.id}" ${item.packed ? 'checked' : ''} aria-label="Mark ${esc(item.name)} packed">
+            <strong>${esc(item.name)}</strong>
+          </div>
+          <span class="tag-note">${esc(item.note)}</span>
+          <div class="tag-bottom">
+            <span>QTY / KG ${(item.qty * item.weight).toFixed(2)}</span>
+            <div class="tag-qty">
+              <button type="button" data-action="dec" data-id="${item.id}" aria-label="Reduce ${esc(item.name)}">−</button>
+              <b>${item.qty}</b>
+              <button type="button" data-action="inc" data-id="${item.id}" aria-label="Increase ${esc(item.name)}">+</button>
+            </div>
+          </div>
+        </article>
+      </div>`).join('');
+  }
+
+  function itemRow(item) {
+    const swatches = { main: '#C7A97C', lid: '#7C9A8B', front: '#D1D3CE' };
+    return `
+      <li class="item-row ${item.packed ? 'is-packed' : ''}" data-row="${item.id}">
+        <input class="check-input" type="checkbox" data-action="toggle" data-id="${item.id}" ${item.packed ? 'checked' : ''} aria-label="Mark ${esc(item.name)} packed">
+        <div class="item-copy">
+          <span class="item-swatch" style="--swatch:${swatches[item.compartment]}">${esc(item.code.slice(0, 4))}</span>
+          <div><strong class="item-name">${esc(item.name)}</strong><small>${esc(item.note)} · ${item.volume.toFixed(1)} L each</small></div>
+        </div>
+        <div class="qty-control">
+          <button type="button" data-action="dec" data-id="${item.id}" aria-label="Reduce ${esc(item.name)}">−</button>
+          <input type="number" min="0" max="30" value="${item.qty}" data-action="qty" data-id="${item.id}" aria-label="Quantity of ${esc(item.name)}">
+          <button type="button" data-action="inc" data-id="${item.id}" aria-label="Increase ${esc(item.name)}">+</button>
+        </div>
+        <span class="item-weight">${(item.qty * item.weight).toFixed(2)} kg</span>
+        <button class="remove-item" type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${esc(item.name)}" title="Remove item">×</button>
+      </li>`;
+  }
+
+  function renderManifest() {
+    const list = currentList();
+    const eligible = list.items.filter(item => item.qty > 0);
+    const packed = eligible.filter(item => item.packed).length;
+    $('#manifestProgress').textContent = `${packed} of ${eligible.length} groups packed`;
+    $$('[data-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === currentFilter)));
+    const visible = item => {
+      if (item.essential) return false;
+      if (currentFilter === 'packed') return item.packed;
+      if (currentFilter === 'unpacked') return !item.packed;
+      return true;
+    };
+    const groups = Object.entries(COMPARTMENTS).map(([id, comp]) => {
+      const items = list.items.filter(item => item.compartment === id && visible(item));
+      if (!items.length) return '';
+      return `<section class="manifest-group"><h3 class="group-heading">${comp.label} / ${items.length}</h3><ul class="item-list">${items.map(itemRow).join('')}</ul></section>`;
+    }).join('');
+    $('#manifestList').innerHTML = groups || '<p class="no-items">Nothing in this view. Try another filter or restore the suggested kit.</p>';
+  }
+
+  function getCompartmentRects(b) {
+    return {
+      lid: { x: 128 - b * 8, y: 122, w: 424 + b * 16, h: 104 + b * 6 },
+      main: { x: 116 - b * 18, y: 248, w: 448 + b * 36, h: 210 + b * 12 },
+      front: { x: 142 - b * 12, y: 476, w: 396 + b * 24, h: 76 + b * 12 }
+    };
+  }
+
+  function bodyPath(b) {
+    const bottom = 558 + b * 35;
+    const leftTop = 92 - b * 30;
+    const leftBottom = 74 - b * 58;
+    const rightTop = 588 + b * 30;
+    const rightBottom = 606 + b * 58;
+    return `M112 90Q${leftTop} 90 ${leftTop - 2} 122L${leftBottom} 478Q${leftBottom - 4} ${bottom - 8} 140 ${bottom}H540Q${rightBottom + 4} ${bottom - 8} ${rightBottom} 478L${rightTop + 2} 122Q${rightTop} 90 568 90Z`;
+  }
+
+  function drawCase(b) {
+    const rects = getCompartmentRects(b);
+    const path = bodyPath(b);
+    $('#caseBody').setAttribute('d', path);
+    $('#caseLining').setAttribute('d', path);
+    $('#caseLining').setAttribute('transform', `translate(340 325) scale(${.94 + b * .008}) translate(-340 -325)`);
+    $('#zipperLine').setAttribute('d', path);
+    Object.entries(rects).forEach(([id, rect]) => {
+      const frame = $(`#${id}Frame`);
+      ['x', 'y', 'width', 'height'].forEach(attr => frame.setAttribute(attr === 'width' ? 'width' : attr === 'height' ? 'height' : attr, attr === 'width' ? rect.w : attr === 'height' ? 'h' : rect[attr]));
+      $(`#${id}Label`).setAttribute('x', rect.x);
+      $(`#${id}Label`).setAttribute('y', rect.y - 8);
+      $(`#${id}Load`).setAttribute('x', rect.x + rect.w);
+      $(`#${id}Load`).setAttribute('y', rect.y - 8);
+    });
+    const bottom = 558 + b * 35;
+    const strap1 = `M${185 - b * 14} 100Q${170 - b * 28} 320 ${190 - b * 20} ${bottom}`;
+    const strap2 = `M${495 + b * 14} 100Q${510 + b * 28} 320 ${490 + b * 20} ${bottom}`;
+    $('#strapOne').setAttribute('d', strap1);
+    $('#strapStitchOne').setAttribute('d', strap1);
+    $('#strapTwo').setAttribute('d', strap2);
+    $('#strapStitchTwo').setAttribute('d', strap2);
+    $('#bulgeStraps').setAttribute('opacity', b > .25 ? Math.min(1, (b - .2) * 1.3) : 0);
+    $('#wheels').setAttribute('transform', `translate(0 ${b * 32})`);
+  }
+
+  function squarify(nodes, rect) {
+    const totalValue = nodes.reduce((sum, node) => sum + node.value, 0);
+    const totalArea = rect.w * rect.h;
+    const pending = nodes.map(node => ({ ...node, area: node.value / totalValue * totalArea })).sort((a, b) => b.area - a.area);
+    const output = [];
+    const worst = (row, side) => {
+      const sum = row.reduce((total, node) => total + node.area, 0);
+      const high = Math.max(...row.map(node => node.area));
+      const low = Math.min(...row.map(node => node.area));
+      return Math.max(side * side * high / (sum * sum), sum * sum / (side * side * low));
+    };
+    function placeRow(row, box) {
+      const sum = row.reduce((total, node) => total + node.area, 0);
+      if (box.w >= box.h) {
+        const width = sum / box.h;
+        let y = box.y;
+        row.forEach(node => {
+          const height = node.area / width;
+          output.push({ ...node, x: box.x, y, w: width, h: height });
+          y += height;
+        });
+        return { x: box.x + width, y: box.y, w: box.w - width, h: box.h };
+      }
+      const height = sum / box.w;
+      let x = box.x;
+      row.forEach(node => {
+        const width = node.area / height;
+        output.push({ ...node, x, y: box.y, w: width, h: height });
+        x += width;
+      });
+      return { x: box.x, y: box.y + height, w: box.w, h: box.h - height };
+    }
+    function recurse(remaining, box) {
+      if (!remaining.length) return;
+      if (remaining.length === 1) {
+        output.push({ ...remaining[0], ...box });
+        return;
+      }
+      const side = Math.min(box.w, box.h);
+      let row = [remaining[0]];
+      let index = 1;
+      while (index < remaining.length) {
+        const candidate = [...row, remaining[index]];
+        if (worst(candidate, side) > worst(row, side)) break;
+        row = candidate;
+        index++;
+      }
+      const next = placeRow(row, box);
+      recurse(remaining.slice(row.length), next);
+    }
+    recurse(pending, rect);
+    return output;
+  }
+
+  function tileMarkup(node, index) {
+    const item = node.item;
+    const gap = Math.min(2, node.w / 4, node.h / 4);
+    const x = node.x + gap;
+    const y = node.y + gap;
+    const w = Math.max(.5, node.w - gap * 2);
+    const h = Math.max(.5, node.h - gap * 2);
+    const fills = ['#C7A97C', '#D1D3CE', '#7C9A8B', '#C7A97C', '#D1D3CE'];
+    const fill = fills[index % fills.length];
+    const textColor = '#2E4052';
+    const maxChars = Math.max(2, Math.floor((w - 12) / 6.5));
+    let name = item.name.length > maxChars ? item.name.slice(0, Math.max(2, maxChars - 1)) + '…' : item.name;
+    let content;
+    if (h >= 47 && w >= 66) {
+      content = `<text class="tile-code" x="${x + 7}" y="${y + 13}" fill="${textColor}" font-size="8">${esc(item.code.slice(0, 6))}</text>
+        <text x="${x + 7}" y="${y + 29}" fill="${textColor}" font-size="11" font-weight="700">${esc(name)}</text>
+        <text class="tile-qty" x="${x + 7}" y="${y + h - 7}" fill="${textColor}" font-size="11">× ${item.qty}</text>`;
+    } else if (h >= 28 && w >= 45) {
+      content = `<text class="tile-code" x="${x + 6}" y="${y + 13}" fill="${textColor}" font-size="8">${esc(item.code.slice(0, 5))}</text>
+        <text class="tile-qty" x="${x + 6}" y="${y + h - 6}" fill="${textColor}" font-size="10">× ${item.qty}</text>`;
+    } else {
+      content = `<text class="tile-qty" x="${x + w / 2}" y="${y + h / 2 + 3}" fill="${textColor}" font-size="${clamp(Math.min(w, h) / 3, 6, 10)}" text-anchor="middle">${esc(item.code.slice(0, 3))} ${item.qty}</text>`;
+    }
+    return `<g class="tile ${item.packed ? 'packed' : 'unpacked'}" data-tile-id="${item.id}" tabindex="0" role="button" aria-label="${esc(item.name)}, quantity ${item.qty}, ${item.packed ? 'packed' : 'still to pack'}. Activate to toggle." style="animation-delay:${Math.min(index * 24, 240)}ms">
+      <title>${esc(item.name)} — × ${item.qty}</title>
+      <rect class="tile-bg" x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${fill}"/>
+      ${w > 28 && h > 18 ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="url(#tileWeave)" pointer-events="none"/>` : ''}
+      ${content}
+      ${item.packed && w > 25 && h > 25 ? `<circle cx="${x + w - 8}" cy="${y + 8}" r="3.5" fill="#2E4052"/>` : ''}
+    </g>`;
+  }
+
+  function renderTiles(load) {
+    const rects = getCompartmentRects(currentBulge);
+    Object.keys(COMPARTMENTS).forEach(id => {
+      const rect = rects[id];
+      const box = { x: rect.x + 6, y: rect.y + 27, w: rect.w - 12, h: rect.h - 33 };
+      const items = load.items.filter(item => item.compartment === id);
+      const layer = $(`#${id}Tiles`);
+      if (!items.length) {
+        layer.innerHTML = `<text class="empty-compartment" x="${box.x + box.w / 2}" y="${box.y + box.h / 2}">EMPTY / READY FOR A CUSTOM ITEM</text>`;
+        return;
+      }
+      const nodes = squarify(items.map(item => ({ item, value: Math.max(.05, item.qty * item.volume) })), box);
+      layer.innerHTML = nodes.map(tileMarkup).join('');
+    });
+    Object.entries(load.compartments).forEach(([id, volume]) => {
+      $(`#${id}Load`).textContent = `${volume.toFixed(1)} / ${COMPARTMENTS[id].capacity} L`;
+    });
+    $('#suitcaseSvg').setAttribute('aria-label', `Cutaway suitcase with ${load.items.length} item groups, weighing ${load.weight.toFixed(1)} kilograms and occupying ${load.volume.toFixed(1)} liters. ${load.over ? 'The suitcase is visibly bulging.' : 'The load is balanced.'}`);
+  }
+
+  function animateBulge(target) {
+    const token = ++bulgeToken;
+    if (reducedMotion) {
+      currentBulge = target;
+      drawCase(currentBulge);
+      renderTiles(calculateLoad());
+      return;
+    }
+    const from = currentBulge;
+    const start = performance.now();
+    const duration = 650;
+    function frame(now) {
+      if (token !== bulgeToken) return;
+      const t = clamp((now - start) / duration, 0, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      currentBulge = from + (target - from) * eased;
+      drawCase(currentBulge);
+      if (t < 1) requestAnimationFrame(frame);
+      else renderTiles(calculateLoad());
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function buildSuggestions(load) {
+    const list = currentList();
+    const suggestions = [];
+    if (list.laundry === 'none' && list.days > 3) {
+      suggestions.push({ type: 'laundry', title: 'Plan one laundry reset', detail: 'Switch to washer access and shrink the clothing capsule.' });
+    }
+    let candidates = list.items.filter(item => !item.essential && item.qty > 0);
+    if (load.compOver.length) {
+      const crowded = candidates.filter(item => load.compOver.includes(item.compartment));
+      if (crowded.length) candidates = crowded;
+    }
+    candidates = candidates.map(item => ({ item, score: item.qty * item.weight + item.qty * item.volume / 10 })).sort((a, b) => b.score - a.score);
+    for (const entry of candidates) {
+      if (suggestions.length >= 3) break;
+      const item = entry.item;
+      const amount = item.qty > 1 ? (item.qty >= 4 ? Math.ceil(item.qty / 3) : 1) : 1;
+      suggestions.push({
+        type: 'reduce',
+        id: item.id,
+        amount,
+        title: `${item.name}: −${amount}`,
+        detail: `Frees ${(amount * item.volume).toFixed(1)} L and ${(amount * item.weight).toFixed(2)} kg.`
+      });
+    }
+    return suggestions.slice(0, 3);
+  }
+
+  function renderLoad(load) {
+    const list = currentList();
+    $('#totalWeight').textContent = `${load.weight.toFixed(1)} kg`;
+    $('#totalVolume').textContent = `${load.volume.toFixed(1)} L`;
+    $('#weightMeterText').textContent = `${load.weight.toFixed(1)} / ${load.limit} kg`;
+    $('#volumeMeterText').textContent = `${load.volume.toFixed(1)} / ${CAPACITY} L`;
+    const weightRatio = load.weight / load.limit;
+    const volumeRatio = load.volume / CAPACITY;
+    const weightMeter = $('#weightMeter');
+    const volumeMeter = $('#volumeMeter');
+    weightMeter.style.width = `${Math.min(100, weightRatio * 100)}%`;
+    volumeMeter.style.width = `${Math.min(100, volumeRatio * 100)}%`;
+    weightMeter.className = `meter-fill ${weightRatio > 1 ? 'over' : weightRatio > .85 ? 'near' : ''}`;
+    volumeMeter.className = `meter-fill ${volumeRatio > 1 || load.compOver.length ? 'over' : volumeRatio > .85 ? 'near' : ''}`;
+    const status = $('#loadStatus');
+    const detail = $('#loadDetail');
+    $('#statusDot').classList.toggle('over', load.over);
+    $('#caseBody').classList.toggle('over', load.over);
+    $('#strainBadge').classList.toggle('visible', load.over);
+    if (load.over) {
+      status.textContent = load.weight > load.limit && load.volume > CAPACITY ? 'Bulging at the seams' : load.weight > load.limit ? 'Over the weight limit' : 'Too much for the case';
+      const overWeight = Math.max(0, load.weight - load.limit);
+      const overVolume = Math.max(0, load.volume - CAPACITY);
+      detail.textContent = `${overWeight ? `${overWeight.toFixed(1)} KG OVER` : ''}${overWeight && overVolume ? ' / ' : ''}${overVolume ? `${overVolume.toFixed(1)} L OVER` : ''}${load.compOver.length && !overVolume ? `${load.compOver.map(id => COMPARTMENTS[id].label).join(', ').toUpperCase()} OVERFILLED` : ''}`;
+    } else if (load.maxRatio > .85) {
+      status.textContent = 'Full, but still shapely';
+      detail.textContent = 'CLOSE TO CAPACITY / CHECK THE FORECAST AGAIN';
+    } else {
+      status.textContent = 'Beautifully balanced';
+      detail.textContent = 'ROOM TO TUCK IN ONE MORE THING';
+    }
+    currentSuggestions = load.over ? buildSuggestions(load) : [];
+    if (!load.over) {
+      $('#suggestions').innerHTML = '<p class="balanced-note">No reductions needed. The case closes cleanly and every compartment has a job.</p>';
+    } else {
+      $('#suggestions').innerHTML = `<p class="suggestion-title">Lighten the load / quick fixes</p><div class="suggestion-list">${currentSuggestions.map((suggestion, index) => `
+        <div class="suggestion"><div><strong>${esc(suggestion.title)}</strong><small>${esc(suggestion.detail)}</small></div><button type="button" data-suggestion="${index}">Apply fix</button></div>`).join('')}</div>`;
+    }
+    const target = load.over ? clamp(.38 + (load.maxRatio - 1) * .9, .38, 1) : clamp((load.maxRatio - .72) * .3, 0, .16);
+    animateBulge(target);
+  }
+
+  function renderDynamic() {
+    const load = calculateLoad();
+    renderEssentials();
+    renderManifest();
+    renderTiles(load);
+    renderLoad(load);
+  }
+
+  function renderAll() {
+    renderTripOptions();
+    renderControls();
+    drawCase(currentBulge);
+    renderDynamic();
+  }
+
+  function regenerate(reset = false) {
+    const list = currentList();
+    if (reset) list.removed = [];
+    list.items = syncItems(list.items, list, list.removed, reset);
+    save();
+    renderDynamic();
+  }
+
+  function findItem(id) {
+    return currentList().items.find(item => item.id === id);
+  }
+
+  function togglePacked(id) {
+    const item = findItem(id);
+    if (!item) return;
+    if (item.qty === 0) {
+      item.qty = 1;
+      item.touched = true;
+      item.packed = true;
+    } else {
+      item.packed = !item.packed;
+    }
+    save();
+    renderDynamic();
+  }
+
+  function setQuantity(id, quantity) {
+    const item = findItem(id);
+    if (!item) return;
+    item.qty = clamp(Math.round(Number(quantity) || 0), 0, 30);
+    item.touched = true;
+    save();
+    renderDynamic();
+  }
+
+  function removeItem(id) {
+    const list = currentList();
+    const item = findItem(id);
+    if (!item) return;
+    if (item.custom) list.items = list.items.filter(entry => entry.id !== id);
+    else {
+      if (!list.removed.includes(id)) list.removed.push(id);
+      list.items = list.items.filter(entry => entry.id !== id);
+    }
+    save();
+    renderDynamic();
+    showToast(`${item.name} removed. Restore suggestions can bring it back.`);
+  }
+
+  function handleItemAction(target) {
+    const action = target.dataset.action;
+    const id = target.dataset.id;
+    if (!action || !id) return false;
+    const item = findItem(id);
+    if (!item) return false;
+    if (action === 'toggle') togglePacked(id);
+    if (action === 'inc') setQuantity(id, item.qty + 1);
+    if (action === 'dec') setQuantity(id, item.qty - 1);
+    if (action === 'remove') removeItem(id);
+    return true;
+  }
+
+  $('#manifestList').addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (button) handleItemAction(button);
+  });
+  $('#manifestList').addEventListener('change', event => {
+    const target = event.target;
+    if (target.dataset.action === 'toggle') togglePacked(target.dataset.id);
+    if (target.dataset.action === 'qty') setQuantity(target.dataset.id, target.value);
+  });
+  $('#essentialTags').addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (button) handleItemAction(button);
+  });
+  $('#essentialTags').addEventListener('change', event => {
+    if (event.target.dataset.action === 'toggle') togglePacked(event.target.dataset.id);
+  });
+
+  function toggleTile(target) {
+    const tile = target.closest('[data-tile-id]');
+    if (tile) togglePacked(tile.dataset.tileId);
+  }
+  $('#suitcaseSvg').addEventListener('click', event => toggleTile(event.target));
+  $('#suitcaseSvg').addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      const tile = event.target.closest('[data-tile-id]');
+      if (tile) {
+        event.preventDefault();
+        togglePacked(tile.dataset.tileId);
+      }
+    }
+  });
+
+  $$('[data-filter]').forEach(button => button.addEventListener('click', () => {
+    currentFilter = button.dataset.filter;
+    renderManifest();
+  }));
+
+  $('#suggestions').addEventListener('click', event => {
+    const button = event.target.closest('[data-suggestion]');
+    if (!button) return;
+    const suggestion = currentSuggestions[Number(button.dataset.suggestion)];
+    if (!suggestion) return;
+    if (suggestion.type === 'laundry') {
+      const list = currentList();
+      list.laundry = 'washer';
+      list.items = syncItems(list.items, list, list.removed);
+      save();
+      renderControls();
+      renderDynamic();
+      showToast('Laundry reset added. Clothing quantities recalculated.');
+    } else if (suggestion.type === 'reduce') {
+      const item = findItem(suggestion.id);
+      if (item) {
+        setQuantity(item.id, item.qty - suggestion.amount);
+        showToast(`${suggestion.amount} × ${item.name} removed from the case.`);
+      }
+    }
+  });
+
+  $('#tripName').addEventListener('input', event => {
+    currentList().name = event.target.value;
+    save();
+    renderTripOptions();
+  });
+  $('#tripSelect').addEventListener('change', event => {
+    state.activeId = event.target.value;
+    currentFilter = 'all';
+    save();
+    renderAll();
+  });
+  $('#newTrip').addEventListener('click', () => {
+    const list = createList(`Adventure ${state.lists.length + 1}`);
+    state.lists.push(list);
+    state.activeId = list.id;
+    save();
+    renderAll();
+    $('#tripName').focus();
+    $('#tripName').select();
+  });
+  $('#duplicateTrip').addEventListener('click', () => {
+    const source = currentList();
+    const copy = { ...JSON.parse(JSON.stringify(source)), id: uid(), name: `${listName()} copy`, updatedAt: Date.now() };
+    state.lists.push(copy);
+    state.activeId = copy.id;
+    save();
+    renderAll();
+    showToast('Trip duplicated with its quantities and checkmarks.');
+  });
+  $('#deleteTrip').addEventListener('click', () => {
+    if (!window.confirm(`Delete “${listName()}”? This cannot be undone.`)) return;
+    state.lists = state.lists.filter(list => list.id !== state.activeId);
+    if (!state.lists.length) state.lists.push(createList('First escape'));
+    state.activeId = state.lists[0].id;
+    save();
+    renderAll();
+    showToast('Trip deleted.');
+  });
+
+  $$('input[name="climate"]').forEach(input => input.addEventListener('change', () => {
+    const list = currentList();
+    list.climate = input.value;
+    regenerate();
+    showToast(`${input.value[0].toUpperCase() + input.value.slice(1)} kit recalculated.`);
+  }));
+  $$('input[name="activity"]').forEach(input => input.addEventListener('change', () => {
+    const list = currentList();
+    list.activities = $$('input[name="activity"]').filter(box => box.checked).map(box => box.value);
+    regenerate();
+  }));
+  $$('input[name="laundry"]').forEach(input => input.addEventListener('change', () => {
+    const list = currentList();
+    list.laundry = input.value;
+    regenerate();
+    showToast('Clothing quantities adjusted for laundry access.');
+  }));
+
+  function setDays(value) {
+    const list = currentList();
+    list.days = clamp(Math.round(Number(value) || 1), 1, 30);
+    list.items = syncItems(list.items, list, list.removed);
+    save();
+    renderControls();
+    renderDynamic();
+  }
+  $('#daysDec').addEventListener('click', () => setDays(currentList().days - 1));
+  $('#daysInc').addEventListener('click', () => setDays(currentList().days + 1));
+  $('#days').addEventListener('change', event => setDays(event.target.value));
+  $('#daysRange').addEventListener('input', event => setDays(event.target.value));
+  $('#weightLimit').addEventListener('change', event => {
+    const list = currentList();
+    list.limit = clamp(Number(event.target.value) || 12, 4, 30);
+    save();
+    renderControls();
+    renderDynamic();
+  });
+  $('#rebuild').addEventListener('click', () => {
+    regenerate(true);
+    showToast('Suggested quantities restored. Custom items were kept.');
+  });
+
+  $('#tripForm').addEventListener('submit', event => event.preventDefault());
+
+  $('#customForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const form = event.target;
+    const data = new FormData(form);
+    const name = String(data.get('name')).trim();
+    if (!name) return;
+    const sizes = { small: .5, medium: 1.4, large: 3 };
+    const code = name.split(/\s+/).map(word => word[0]).join('').toUpperCase().slice(0, 4) || 'ITEM';
+    const item = make(
+      `custom-${uid()}`,
+      name,
+      code,
+      clamp(Math.round(Number(data.get('qty')) || 1), 1, 30),
+      clamp(Number(data.get('weight')) || .3, .01, 15),
+      sizes[data.get('size')] || 1.4,
+      String(data.get('compartment')),
+      'Your own addition',
+      { custom: true, packed: false, touched: true }
+    );
+    currentList().items.push(item);
+    save();
+    renderDynamic();
+    form.reset();
+    $('#customDetails').open = false;
+    showToast(`${name} tessellated into the ${COMPARTMENTS[item.compartment].label}.`);
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

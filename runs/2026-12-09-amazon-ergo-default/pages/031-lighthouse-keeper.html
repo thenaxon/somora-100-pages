@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101D2E">
+<title>Lighthouse Keeper</title>
+<style>
+  :root {
+    --night: #101D2E;
+    --sea: #244F63;
+    --beam: #FFE09A;
+    --hull: #B65C45;
+    --foam: #C8DAD9;
+    --lamp: 0.18;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body { margin: 0; width: 100%; height: 100%; }
+
+  body {
+    overflow: hidden;
+    color: var(--foam);
+    background:
+      radial-gradient(circle at 78% 4%, rgba(36,79,99,.34), transparent 38%),
+      var(--night);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button { font: inherit; }
+
+  .app {
+    width: min(1400px, calc(100% - 32px));
+    height: 100dvh;
+    margin: 0 auto;
+    padding: 13px 0 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .masthead {
+    flex: 0 0 auto;
+    min-height: 40px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 2px;
+  }
+
+  .title-wrap { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+
+  h1 {
+    margin: 0;
+    color: #f2ead7;
+    font-size: clamp(20px, 2.3vw, 31px);
+    font-weight: 520;
+    line-height: 1;
+    letter-spacing: -.035em;
+  }
+
+  .collection, .mast-note, .footer, .eyebrow, .readout, .gauge-label,
+  .channel-name, .story-name, .game-over .code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  .collection {
+    color: rgba(200,218,217,.5);
+    font-size: 9px;
+    letter-spacing: .16em;
+    white-space: nowrap;
+  }
+
+  .mast-note {
+    color: rgba(200,218,217,.58);
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-align: right;
+  }
+
+  .game {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(215px, 23vw, 280px) minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid rgba(200,218,217,.2);
+    border-radius: 3px;
+    background: var(--sea);
+    box-shadow: 0 20px 60px rgba(0,0,0,.24);
+  }
+
+  .keeper {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+      linear-gradient(160deg, rgba(36,79,99,.12), transparent 50%),
+      var(--night);
+    border-right: 1px solid rgba(200,218,217,.18);
+  }
+
+  .tower-art {
+    flex: 1 1 auto;
+    min-height: 120px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .tower-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 3px,
+      rgba(200,218,217,.013) 4px
+    );
+  }
+
+  .tower-art svg { display: block; width: 100%; height: 100%; }
+  .lamp-aura { opacity: calc(.08 + var(--lamp) * .88); }
+  .lamp-window { fill: var(--beam); opacity: calc(.34 + var(--lamp) * .66); }
+
+  .console {
+    flex: 0 0 auto;
+    padding: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid rgba(200,218,217,.12);
+    background: rgba(16,29,46,.8);
+  }
+
+  .lore {
+    margin: 0;
+    color: rgba(200,218,217,.58);
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .gauge-block { display: grid; gap: 5px; }
+
+  .gauge-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: rgba(200,218,217,.64);
+    font-size: 9px;
+    letter-spacing: .1em;
+  }
+
+  .gauge-label output { color: var(--foam); letter-spacing: .02em; }
+
+  .gauge {
+    height: 5px;
+    overflow: hidden;
+    background: rgba(200,218,217,.1);
+    border-radius: 1px;
+  }
+
+  .gauge > i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(1);
+    transform-origin: left center;
+    background: var(--foam);
+  }
+
+  #chargeFill { transform: scaleX(0); background: var(--beam); }
+
+  .lamp-button {
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    color: var(--night);
+    text-align: left;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    border: 1px solid var(--beam);
+    border-radius: 2px;
+    background: var(--beam);
+    box-shadow: 0 0 0 rgba(255,224,154,0);
+    transition: background .15s, box-shadow .15s, transform .1s;
+  }
+
+  .lamp-button:hover { background: #ffe8b5; }
+  .lamp-button:active, .lamp-button.charging {
+    transform: translateY(1px);
+    background: #ffdda0;
+    box-shadow: 0 0 24px rgba(255,224,154,.2);
+  }
+
+  .lamp-button:focus-visible {
+    outline: 2px solid var(--foam);
+    outline-offset: 3px;
+  }
+
+  .lamp-button.sweeping {
+    color: var(--beam);
+    background: rgba(255,224,154,.08);
+    cursor: wait;
+  }
+
+  .button-dot {
+    width: 8px;
+    height: 8px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+  }
+
+  .charging .button-dot { background: currentColor; box-shadow: 0 0 9px currentColor; }
+
+  #buttonLabel {
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 720;
+    letter-spacing: .045em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .keycap {
+    padding: 2px 5px;
+    border: 1px solid rgba(16,29,46,.32);
+    border-radius: 2px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 8px;
+    text-transform: uppercase;
+  }
+
+  .control-note {
+    margin: -3px 0 0;
+    color: rgba(200,218,217,.43);
+    font-size: 9px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .channel-panel {
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    background: var(--sea);
+    isolation: isolate;
+  }
+
+  #channel { display: block; width: 100%; height: 100%; }
+
+  .channel-top {
+    position: absolute;
+    z-index: 3;
+    top: 12px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .channel-name {
+    color: rgba(200,218,217,.62);
+    font-size: 9px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+
+  .channel-name b {
+    display: block;
+    margin-top: 4px;
+    color: rgba(200,218,217,.38);
+    font-size: 8px;
+    font-weight: 400;
+  }
+
+  .readouts { display: flex; gap: 6px; }
+
+  .readout {
+    min-width: 84px;
+    padding: 6px 8px;
+    color: var(--beam);
+    border: 1px solid rgba(200,218,217,.14);
+    background: rgba(16,29,46,.58);
+    font-size: 9px;
+    letter-spacing: .035em;
+    text-align: center;
+    backdrop-filter: blur(3px);
+  }
+
+  .story {
+    position: absolute;
+    z-index: 4;
+    left: 14px;
+    bottom: 14px;
+    width: min(410px, calc(100% - 28px));
+    padding: 10px 13px 11px;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(7px);
+    border-left: 2px solid var(--beam);
+    background: rgba(16,29,46,.88);
+    box-shadow: 0 8px 28px rgba(16,29,46,.2);
+    transition: opacity .25s, transform .25s;
+  }
+
+  .story.visible { opacity: 1; transform: translateY(0); }
+
+  .story-name {
+    margin-bottom: 4px;
+    color: var(--beam);
+    font-size: 9px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+
+  .story-text { margin: 0; color: #eee7d5; font-size: 12px; line-height: 1.4; }
+
+  .notice {
+    position: absolute;
+    z-index: 5;
+    top: 62px;
+    left: 50%;
+    max-width: calc(100% - 32px);
+    padding: 6px 10px;
+    color: var(--foam);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -4px);
+    background: rgba(16,29,46,.76);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .06em;
+    text-align: center;
+    text-transform: uppercase;
+    transition: opacity .25s, transform .25s;
+  }
+
+  .notice.visible { opacity: 1; transform: translate(-50%, 0); }
+
+  .game-over {
+    position: absolute;
+    z-index: 7;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(16,29,46,.77);
+    backdrop-filter: blur(4px);
+  }
+
+  .game-over-card {
+    width: min(390px, 100%);
+    padding: 24px;
+    border: 1px solid rgba(255,224,154,.35);
+    background: var(--night);
+    text-align: center;
+  }
+
+  .game-over .code {
+    color: var(--hull);
+    font-size: 9px;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+  }
+
+  .game-over h2 { margin: 10px 0 8px; color: #f2ead7; font-size: 25px; font-weight: 500; }
+  .game-over p { margin: 0; color: rgba(200,218,217,.7); font-size: 12px; line-height: 1.55; }
+  .game-over strong { color: var(--beam); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+  .footer {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 2px;
+    color: rgba(200,218,217,.38);
+    font-size: 9px;
+    letter-spacing: .04em;
+  }
+
+  @media (max-width: 700px) {
+    .app { width: 100%; padding: 7px; gap: 7px; }
+    .masthead { min-height: 30px; align-items: center; }
+    .collection, .mast-note, .footer, .lore, .control-note { display: none; }
+    .game {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 140px minmax(0, 1fr);
+    }
+    .keeper {
+      display: grid;
+      grid-template-columns: 106px minmax(0, 1fr);
+      border-right: 0;
+      border-bottom: 1px solid rgba(200,218,217,.18);
+    }
+    .tower-art { height: 140px; min-height: 0; }
+    .console {
+      min-width: 0;
+      padding: 9px 10px;
+      gap: 7px;
+      justify-content: center;
+      border-top: 0;
+      border-left: 1px solid rgba(200,218,217,.1);
+    }
+    .lamp-button { min-height: 42px; }
+    .channel-top { top: 8px; left: 8px; right: 8px; }
+    .story { left: 8px; bottom: 8px; width: calc(100% - 16px); padding: 8px 10px; }
+    .story-text { font-size: 11px; }
+    .notice { top: 54px; }
+  }
+
+  @media (max-width: 380px) {
+    .app { padding: 6px; gap: 6px; }
+    .game { grid-template-rows: 128px minmax(0, 1fr); }
+    .keeper { grid-template-columns: 88px minmax(0, 1fr); }
+    .tower-art { height: 128px; }
+    .console { padding: 7px 8px; gap: 6px; }
+    .lamp-button { min-height: 38px; grid-template-columns: 8px minmax(0,1fr); padding: 7px 8px; }
+    .keycap { display: none; }
+    #buttonLabel { font-size: 9px; }
+    .gauge-label { font-size: 8px; }
+    .channel-name { max-width: 94px; font-size: 8px; }
+    .channel-name b { font-size: 7px; }
+    .readouts { gap: 3px; }
+    .readout { min-width: 69px; padding: 5px 4px; font-size: 8px; }
+    .story-name { font-size: 8px; }
+    .story-text { font-size: 10px; }
+  }
+
+  @media (max-height: 620px) {
+    .app { padding-top: 8px; gap: 7px; }
+    .masthead { min-height: 31px; }
+    .console { padding-top: 9px; padding-bottom: 9px; gap: 7px; }
+    .control-note, .footer { display: none; }
+    .tower-art { min-height: 90px; }
+  }
+
+  @media (max-height: 500px) and (max-width: 700px) {
+    .game { grid-template-rows: 112px minmax(0, 1fr); }
+    .keeper { grid-template-columns: 86px minmax(0, 1fr); }
+    .tower-art { height: 112px; }
+    .console { gap: 4px; padding: 5px 8px; }
+    .lamp-button { min-height: 34px; }
+    .gauge-block { gap: 3px; }
+    .story { padding-top: 6px; padding-bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="title-wrap">
+      <h1>Lighthouse Keeper</h1>
+      <span class="collection">100 HTML FILES · 031</span>
+    </div>
+    <div class="mast-note" id="scoreReadout">GUIDED 000 · LOST 0</div>
+  </header>
+
+  <main class="game">
+    <section class="keeper" aria-label="Lighthouse and lamp controls">
+      <div class="tower-art" aria-hidden="true">
+        <svg viewBox="0 0 220 360" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <radialGradient id="auraGradient">
+              <stop offset="0" stop-color="#FFE09A" stop-opacity=".8"/>
+              <stop offset=".35" stop-color="#FFE09A" stop-opacity=".24"/>
+              <stop offset="1" stop-color="#FFE09A" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="towerGradient" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#C8DAD9" stop-opacity=".7"/>
+              <stop offset=".48" stop-color="#C8DAD9"/>
+              <stop offset="1" stop-color="#8daCAF"/>
+            </linearGradient>
+            <filter id="rough">
+              <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="8" result="noise"/>
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4"/>
+            </filter>
+          </defs>
+          <circle cx="42" cy="48" r="1.2" fill="#C8DAD9" opacity=".55"/>
+          <circle cx="181" cy="72" r="1" fill="#C8DAD9" opacity=".45"/>
+          <circle cx="167" cy="29" r="1.4" fill="#FFE09A" opacity=".5"/>
+          <circle cx="28" cy="131" r="1" fill="#C8DAD9" opacity=".35"/>
+          <path d="M18 315 Q43 298 67 311 T114 306 T163 313 T209 302 L220 360 L0 360 L2 326 Z" fill="#0B1625"/>
+          <path d="M9 328 Q32 314 51 326 M153 324 Q181 306 211 321" fill="none" stroke="#244F63" stroke-width="4" stroke-linecap="round"/>
+          <ellipse class="lamp-aura" cx="112" cy="69" rx="88" ry="74" fill="url(#auraGradient)"/>
+          <g filter="url="(#rough)"></g>
+          <path d="M76 309 L84 100 L137 100 L148 309 Z" fill="url(#towerGradient)"/>
+          <path d="M83 171 Q109 178 141 170 L144 212 Q113 220 81 212 Z" fill="#B65C45"/>
+          <path d="M79 249 Q110 256 146 248 L148 278 Q114 286 77 278 Z" fill="#B65C45" opacity=".9"/>
+          <path d="M84 101 Q110 94 137 101 L139 112 Q111 117 82 111 Z" fill="#101D2E" opacity=".85"/>
+          <path d="M104 309 L105 266 Q111 253 118 266 L120 309 Z" fill="#101D2E"/>
+          <rect x="103" y="139" width="15" height="22" rx="7" fill="#101D2E"/>
+          <rect class="lamp-window" x="106" y="142" width="9" height="15" rx="4"/>
+          <path d="M78 100 L82 82 L139 82 L143 100 Z" fill="#101D2E"/>
+          <rect x="87" y="56" width="47" height="30" rx="2" fill="#172A3D" stroke="#C8DAD9" stroke-opacity=".65"/>
+          <rect class="lamp-window" x="96" y="60" width="29" height="21" rx="2"/>
+          <path d="M110 57 V85 M92 71 H129" stroke="#101D2E" stroke-width="3"/>
+          <path d="M80 56 L93 38 H128 L141 56 Z" fill="#B65C45"/>
+          <path d="M110 38 V27" stroke="#C8DAD9" stroke-width="2"/>
+          <circle cx="110" cy="25" r="3" fill="#B65C45"/>
+          <path d="M76 309 Q99 300 119 309 T153 307" fill="none" stroke="#C8DAD9" stroke-opacity=".36" stroke-width="2"/>
+          <path d="M24 337 Q51 326 75 337 T127 334 T177 338 T218 330" fill="none" stroke="#C8DAD9" stroke-opacity=".2" stroke-width="2"/>
+          <path d="M40 346 Q68 338 92 346 M145 346 Q173 336 203 344" fill="none" stroke="#C8DAD9" stroke-opacity=".13"/>
+        </svg>
+      </div>
+
+      <div class="console">
+        <p class="lore">The channel remembers every hull. Keep the lamp; learn their names.</p>
+        <div class="gauge-block">
+          <div class="gauge-label"><span>LAMP OIL</span><output id="oilText">082%</output></div>
+          <div class="gauge"><i id="oilFill"></i></div>
+        </div>
+        <div class="gauge-block">
+          <div class="gauge-label"><span>CHARGE</span><output id="chargeText">00%</output></div>
+          <div class="gauge"><i id="chargeFill"></i></div>
+        </div>
+        <button class="lamp-button" id="lampControl" type="button" aria-pressed="false" aria-label="Hold to charge the lighthouse lamp; release to sweep">
+          <span class="button-dot" aria-hidden="true"></span>
+          <span id="buttonLabel">Hold to charge</span>
+          <span class="keycap">Space</span>
+        </button>
+        <p class="control-note">Hold to charge · release to sweep<br>Space / Enter / touch</p>
+      </div>
+    </section>
+
+    <section class="channel-panel" aria-label="The Hollow Strait">
+      <canvas id="channel">A moonlit channel with three lanes, fog, ships, and a rocky reef.</canvas>
+      <div class="channel-top">
+        <div class="channel-name">The Hollow Strait<b>REEF LINE · THREE LANES</b></div>
+        <div class="readouts">
+          <span class="readout" id="distanceReadout">WAKE —</span>
+          <span class="readout" id="reachReadout">REACH —</span>
+        </div>
+      </div>
+      <div class="story" id="story" aria-live="polite">
+        <div class="story-name" id="storyName"></div>
+        <p class="story-text" id="storyText"></p>
+      </div>
+      <div class="notice" id="notice" role="status"></div>
+      <div class="game-over" id="gameOver" hidden>
+        <div class="game-over-card">
+          <div class="code" id="gameOverCode">THE LAST OIL IS BURNED</div>
+          <h2>The light goes quiet.</h2>
+          <p id="gameOverText">You guided <strong>0 ships</strong> and kept <strong>0 stories</strong>.</p>
+          <p>Press the lamp control to keep watch again.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>One lamp. One channel. Every hull has a name.</span>
+    <span>FARTHER WAKES NEED A fuller CHARGE</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const C = {
+    night: '#101D2E',
+    sea: '#244F63',
+    beam: '#FFE09A',
+    hull: '#B65C45',
+    foam: '#C8DAD9'
+  };
+
+  const canvas = document.getElementById('channel');
+  const ctx = canvas.getContext('2d');
+  const fogCanvas = document.createElement('canvas');
+  const fogCtx = fogCanvas.getContext('2d');
+  const ui = {
+    oilText: document.getElementById('oilText'),
+    oilFill: document.getElementById('oilFill'),
+    chargeText: document.getElementById('chargeText'),
+    chargeFill: document.getElementById('chargeFill'),
+    distance: document.getElementById('distanceReadout'),
+    reach: document.getElementById('reachReadout'),
+    score: document.getElementById('scoreReadout'),
+    button: document.getElementById('lampControl'),
+    buttonLabel: document.getElementById('buttonLabel'),
+    story: document.getElementById('story'),
+    storyName: document.getElementById('storyName'),
+    storyText: document.getElementById('storyText'),
+    notice: document.getElementById('notice'),
+    gameOver: document.getElementById('gameOver'),
+    gameOverCode: document.getElementById('gameOverCode'),
+    gameOverText: document.getElementById('gameOverText')
+  };
+
+  const stories = [
+    { name: 'The Salt Archivist', text: 'She is ferrying drowned letters to readers who never existed.', variant: 0 },
+    { name: 'The Orchard', text: 'A garden ship. Every apple remembers a different summer.', variant: 1 },
+    { name: 'The Pale Choir', text: 'Its crew hums in harmony to keep the hull from remembering it is wood.', variant: 2 },
+    { name: 'The Unfinished', text: 'The shipwright left one plank unnamed. It is still deciding what to become.', variant: 3 },
+    { name: 'The Night Post', text: 'Carrying apologies between islands that no longer speak.', variant: 4 },
+    { name: 'The Glass Migration', text: 'A vessel blown around a single migrating breath.', variant: 5 },
+    { name: 'The Small Hours', text: 'Three insomniacs sail forever through the minute before dawn.', variant: 6 },
+    { name: 'The Bell Below', text: 'It rings only when someone on shore forgives a debt.', variant: 7 }
+  ];
+
+  const laneNames = ['UPPER', 'MIDDLE', 'LOWER'];
+  const held = { pointer: false, key: false };
+  let W = 1;
+  let H = 1;
+  let dpr = 1;
+  let grain = [];
+  let ships = [];
+  let particles = [];
+  let oil = 82;
+  let charge = 0;
+  let charging = false;
+  let score = 0;
+  let saved = 0;
+  let lost = 0;
+  let gameTime = 0;
+  let nextSpawn = 0;
+  let nextId = 1;
+  let gameOver = false;
+  let noticeTime = 0;
+  let faintCooldown = 0;
+  let currentStoryId = 0;
+  let last = performance.now();
+  let beam = { active: false, angle: -0.92, charge: 0, time: 0, duration: 1, width: .1, range: 0 };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const reefX = () => Math.max(42, W * .19);
+  const laneY = lane => {
+    const top = Math.max(68, H * .235);
+    const bottom = Math.max(top + 50, H - Math.max(72, H * .22));
+    return top + (bottom - top) * lane / 2;
+  };
+
+  function randomFactory(seed) {
+    return () => {
+      seed |= 0;
+      seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function requiredCharge(ship) {
+    const distance = clamp((ship.x - reefX()) / Math.max(1, W - reefX()), 0, 1);
+    return .12 + .78 * distance;
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const oldW = W;
+    const oldH = H;
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    fogCanvas.width = canvas.width;
+    fogCanvas.height = canvas.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fogCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (oldW > 1 && ships.length) {
+      ships.forEach(s => {
+        s.x *= W / oldW;
+        s.y = clamp(s.y * H / oldH, laneY(0) - 15, laneY(2) + 15);
+      });
+    }
+    const random = randomFactory(9317 + Math.round(W) * 13 + Math.round(H));
+    grain = Array.from({ length: Math.min(230, Math.round(W * H / 1700)) }, () => ({
+      x: random() * W,
+      y: random() * H,
+      a: .018 + random() * .035,
+      r: random() > .82 ? 1.2 : .55
+    }));
+  }
+
+  function spawnShip(first = false) {
+    const lane = Math.floor(Math.random() * 3);
+    const targetLane = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
+    const data = stories[Math.floor(Math.random() * stories.length)];
+    const size = clamp(W * .052, 24, 44);
+    ships.push({
+      id: nextId++,
+      name: data.name,
+      text: data.text,
+      variant: data.variant,
+      lane,
+      targetLane,
+      x: first ? W * .82 : W + size * 2,
+      y: laneY(lane),
+      size,
+      speed: W * (.037 + Math.random() * .012),
+      seed: Math.random() * 10000,
+      revealed: false,
+      guided: false,
+      resolved: false,
+      reveal: 0,
+      lit: 0,
+      story: 0,
+      wreck: 0,
+      wakeOffset: Math.random() * 20
+    });
+  }
+
+  function resetGame() {
+    oil = 82;
+    charge = 0;
+    charging = false;
+    score = 0;
+    saved = 0;
+    lost = 0;
+    gameTime = 0;
+    nextSpawn = 4.8;
+    ships = [];
+    particles = [];
+    gameOver = false;
+    noticeTime = 0;
+    faintCooldown = 0;
+    currentStoryId = 0;
+    beam.active = false;
+    ui.gameOver.hidden = true;
+    ui.story.classList.remove('visible');
+    spawnShip(true);
+    showNotice('A SAIL BEYOND THE EASTERN REEF', 4);
+    updateUI();
+  }
+
+  function showNotice(text, duration = 2.5) {
+    ui.notice.textContent = text;
+    noticeTime = duration;
+    ui.notice.classList.add('visible');
+  }
+
+  function revealShip(ship) {
+    if (!ship.revealed) {
+      ship.revealed = true;
+      ship.guided = true;
+      ship.reveal = 4;
+      score += 15;
+      showNotice(`${ship.name} · ${laneNames[ship.targetLane]} LANE`, 2.4);
+    }
+  }
+
+  function burst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 12 + Math.random() * 48;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: .5 + Math.random() * .8,
+        max: 1.3,
+        color,
+        size: 1 + Math.random() * 2.5
+      });
+    }
+  }
+
+  function passShip(ship) {
+    ship.resolved = true;
+    ship.guided = true;
+    const points = 100 + saved * 8 + Math.round(Math.max(0, ship.x) / 20);
+    score += points;
+    saved++;
+    oil = Math.min(100, oil + 28);
+    burst(ship.x, ship.y, C.beam, 20);
+    showNotice(`GUIDED HOME · +${points} · OIL +28`, 3);
+  }
+
+  function wreckShip(ship) {
+    ship.resolved = true;
+    ship.wreck = 1.35;
+    ship.speed *= .12;
+    lost++;
+    oil = Math.max(0, oil - 5);
+    burst(ship.x, ship.y, C.hull, 28);
+    showNotice(`${ship.name} IS LOST TO THE REEF`, 3);
+    if (lost >= 3) endGame('THREE WAKES WITHOUT AN ANSWER');
+  }
+
+  function endGame(reason) {
+    if (gameOver) return;
+    gameOver = true;
+    charging = false;
+    beam.active = false;
+    ui.gameOverCode.textContent = reason;
+    ui.gameOverText.innerHTML = `You guided <strong>${saved} ship${saved === 1 ? '' : 's'}</strong> and kept <strong>${score} stories</strong>.`;
+    ui.gameOver.hidden = false;
+    ui.story.classList.remove('visible');
+  }
+
+  function startSweep() {
+    const power = clamp(charge, .035, 1);
+    beam = {
+      active: true,
+      angle: -.92,
+      charge: power,
+      time: 0,
+      duration: .72 + power * .68,
+      width: .065 + power * .115,
+      range: Math.hypot(W, H) * (.43 + power * .67)
+    };
+    charging = false;
+  }
+
+  function pressStart(source) {
+    if (held[source]) return;
+    held[source] = true;
+    if (gameOver) {
+      resetGame();
+      return;
+    }
+    if (!charging && !beam.active) {
+      charging = true;
+      charge = 0;
+    }
+  }
+
+  function pressEnd(source) {
+    if (!held[source]) return;
+    held[source] = false;
+    if (charging && !held.pointer && !held.key) startSweep();
+  }
+
+  function update(dt) {
+    if (noticeTime > 0) {
+      noticeTime -= dt;
+      if (noticeTime <= 0) ui.notice.classList.remove('visible');
+    }
+    faintCooldown = Math.max(0, faintCooldown - dt);
+
+    particles.forEach(p => {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= .985;
+      p.vy *= .985;
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    if (gameOver) return;
+
+    gameTime += dt;
+
+    if (charging) {
+      const next = Math.min(1, charge + dt / 1.35);
+      oil -= (next - charge) * 23;
+      charge = next;
+      if (oil <= 0) {
+        oil = 0;
+        startSweep();
+      }
+    }
+
+    if (beam.active) {
+      beam.time += dt;
+      const progress = clamp(beam.time / beam.duration, 0, 1);
+      beam.angle = -.92 + progress * 1.84;
+      const ox = 3;
+      const oy = H * .5;
+
+      ships.forEach(ship => {
+        if (ship.resolved && ship.wreck > 0) return;
+        const dx = ship.x - ox;
+        const dy = ship.y - oy;
+        const distance = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx);
+        const difference = Math.atan2(Math.sin(angle - beam.angle), Math.cos(angle - beam.angle));
+        if (Math.abs(difference) <= beam.width && distance <= beam.range) {
+          ship.lit = .18;
+          ship.story = 3;
+          if (beam.charge >= requiredCharge(ship)) {
+            revealShip(ship);
+            ship.reveal = 4;
+          } else if (faintCooldown <= 0 && !ship.revealed) {
+            showNotice('TOO FAINT AT THIS DISTANCE · CHARGE DEEPER', 2);
+            faintCooldown = 2.2;
+          }
+        }
+      });
+
+      if (progress >= 1) {
+        beam.active = false;
+        charge = 0;
+        if (oil <= 0 && !ships.some(s => s.guided && !s.resolved)) {
+          endGame('THE LAST OIL IS BURNED');
+        }
+      }
+    }
+
+    ships.forEach(ship => {
+      ship.lit = Math.max(0, ship.lit - dt);
+      ship.story = Math.max(0, ship.story - dt);
+      ship.reveal = Math.max(0, ship.reveal - dt);
+      ship.x -= ship.speed * dt;
+
+      if (ship.wreck > 0) {
+        ship.wreck -= dt;
+        ship.y += dt * 7;
+        return;
+      }
+
+      if (ship.guided && !ship.resolved) {
+        const targetY = laneY(ship.targetLane);
+        ship.y += (targetY - ship.y) * Math.min(1, dt * 1.75);
+      }
+
+      if (!ship.resolved && ship.x - ship.size <= reefX()) {
+        const aligned = Math.abs(ship.y - laneY(ship.targetLane)) < Math.max(8, ship.size * .24);
+        if (ship.guided && aligned) passShip(ship);
+        else wreckShip(ship);
+      }
+    });
+
+    ships = ships.filter(ship => ship.x > -ship.size * 3 && (ship.wreck <= 0 || ship.x > reefX() - 50));
+
+    if (gameTime >= nextSpawn) {
+      if (ships.filter(s => !s.resolved).length < 4) spawnShip();
+      const difficulty = Math.min(1, saved / 16);
+      nextSpawn = gameTime + 7.2 - difficulty * 2 + Math.random() * 1.8;
+    }
+
+    const visibleStory = ships
+      .filter(s => s.story > 0)
+      .sort((a, b) => b.story - a.story)[0];
+
+    if (visibleStory) {
+      if (currentStoryId !== visibleStory.id) {
+        currentStoryId = visibleStory.id;
+        ui.storyName.textContent = `${visibleStory.name} · ${laneNames[visibleStory.targetLane]} PASSAGE`;
+        ui.storyText.textContent = visibleStory.text;
+      }
+      ui.story.classList.add('visible');
+    } else {
+      currentStoryId = 0;
+      ui.story.classList.remove('visible');
+    }
+
+    if (oil <= 0 && !charging && !beam.active && !ships.some(s => s.guided && !s.resolved)) {
+      endGame('THE LAST OIL IS BURNED');
+    }
+
+    updateUI();
+  }
+
+  function updateUI() {
+    const next = ships
+      .filter(s => !s.resolved)
+      .sort((a, b) => a.x - b.x)[0];
+    const meters = next ? Math.max(0, Math.round((next.x - next.size - reefX()) * 2)) : 0;
+    const reach = next ? Math.round(requiredCharge(next) * 100) : 0;
+    ui.oilText.textContent = `${String(Math.ceil(oil)).padStart(3, '0')}%`;
+    ui.chargeText.textContent = `${String(Math.round(charge * 100)).padStart(2, '0')}%`;
+    ui.oilFill.style.transform = `scaleX(${oil / 100})`;
+    ui.chargeFill.style.transform = `scaleX(${charge})`;
+    ui.distance.textContent = next ? `WAKE ${String(meters).padStart(3, '0')}m` : 'WAKE —';
+    ui.reach.textContent = next ? `REACH ${String(reach).padStart(2, '0')}%` : 'REACH —';
+    ui.score.textContent = `GUIDED ${String(saved).padStart(3, '0')} · LOST ${lost}`;
+    ui.buttonLabel.textContent = gameOver ? 'Keep watch again' : beam.active ? 'Sweeping…' : charging ? 'Release to sweep' : 'Hold to charge';
+    ui.button.classList.toggle('charging', charging);
+    ui.button.classList.toggle('sweeping', beam.active);
+    ui.button.setAttribute('aria-pressed', charging ? 'true' : 'false');
+    const lamp = charging ? .25 + charge * .75 : beam.active ? 1 : .12 + oil / 100 * .15;
+    document.documentElement.style.setProperty('--lamp', lamp.toFixed(2));
+  }
+
+  function rock(x, y, size, seed) {
+    const random = randomFactory(seed);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.moveTo(-size, size * .45);
+    ctx.lineTo(-size * .72, -size * .28);
+    ctx.lineTo(-size * .28, -size * .72);
+    ctx.lineTo(size * .18, -size * .54);
+    ctx.lineTo(size * .74, -size * .12);
+    ctx.lineTo(size, size * .5);
+    ctx.closePath();
+    ctx.fillStyle = '#101D2E';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,218,217,.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-size * .55, -size * .12);
+    ctx.lineTo(-size * .12, -size * .43);
+    ctx.lineTo(size * .36, -size * .3);
+    ctx.strokeStyle = `rgba(200,218,217,${.09 + random() * .1})`;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawShip(ship) {
+    const s = ship.size;
+    const random = randomFactory(Math.round(ship.seed));
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    if (ship.wreck > 0) {
+      ctx.rotate(-.13 * (1.35 - ship.wreck));
+      ctx.globalAlpha = clamp(ship.wreck / .65, 0, 1);
+    }
+
+    ctx.save();
+    ctx.globalAlpha *= .35;
+    ctx.strokeStyle = C.foam;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const shift = Math.sin(gameTime * 2 + ship.wakeOffset + i) * 4;
+      ctx.beginPath();
+      ctx.moveTo(s * .65, s * (.2 + i * .15));
+      ctx.quadraticCurveTo(s * 1.35, s * (.12 + i * .19) + shift, s * (1.8 + i * .25), s * (.24 + i * .12));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    if (ship.lit > 0) {
+      ctx.shadowColor = C.beam;
+      ctx.shadowBlur = 22;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(-s * 1.18, s * .02);
+    ctx.quadraticCurveTo(-s * .82, s * .52, 0, s * .48);
+    ctx.quadraticCurveTo(s * .8, s * .45, s * 1.08, s * .02);
+    ctx.lineTo(s * .78, -s * .18);
+    ctx.lineTo(-s * .88, -s * .17);
+    ctx.closePath();
+    ctx.fillStyle = C.hull;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(16,29,46,.7)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-s * .94, s * .08);
+    ctx.quadraticCurveTo(0, s * .34, s * .88, s * .06);
+    ctx.strokeStyle = 'rgba(200,218,217,.34)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#101D2E';
+    ctx.fillStyle = '#101D2E';
+    ctx.lineWidth = 2;
+
+    if (ship.variant === 0 || ship.variant === 4) {
+      ctx.fillRect(-s * .16, -s * .72, s * .48, s * .56);
+      ctx.fillStyle = C.foam;
+      ctx.globalAlpha = .75;
+      ctx.fillRect(-s * .06, -s * .61, s * .1, s * .16);
+      ctx.fillRect(s * .15, -s * .61, s * .1, s * .16);
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.moveTo(-s * .25, -s * .72);
+      ctx.lineTo(s * .42, -s * .72);
+      ctx.lineTo(s * .3, -s * .9);
+      ctx.lineTo(-s * .12, -s * .9);
+      ctx.closePath();
+      ctx.fillStyle = C.hull;
+      ctx.fill();
+    } else if (ship.variant === 1) {
+      ctx.beginPath();
+      ctx.moveTo(-s * .15, -s * .18);
+      ctx.lineTo(-s * .05, -s * 1.12);
+      ctx.lineTo(s * .1, -s * .18);
+      ctx.fill();
+      ctx.fillStyle = C.foam;
+      ctx.globalAlpha = .68;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(-s * .04 + (i % 2) * s * .28, -s * (.7 + Math.floor(i / 2) * .28), s * .17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (ship.variant === 2) {
+      ctx.beginPath();
+      ctx.moveTo(-s * .55, -s * .18);
+      ctx.lineTo(-s * .42, -s * .82);
+      ctx.lineTo(-s * .16, -s * .18);
+      ctx.moveTo(s * .15, -s * .18);
+      ctx.lineTo(s * .33, -s * .9);
+      ctx.lineTo(s * .52, -s * .18);
+      ctx.fill();
+      ctx.strokeStyle = C.foam;
+      ctx.globalAlpha = .55;
+      ctx.beginPath();
+      ctx.moveTo(-s * .7, -s * .64);
+      ctx.quadraticCurveTo(-s * .2, -s * 1.1, s * .47, -s * .72);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-s * .48, -s * .17);
+      ctx.lineTo(-s * .3, -s * .95);
+      ctx.lineTo(s * .48, -s * .95);
+      ctx.lineTo(s * .62, -s * .17);
+      ctx.closePath();
+      ctx.fillStyle = ship.variant === 5 ? 'rgba(200,218,217,.65)' : C.hull;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * .3, -s * .95);
+      ctx.lineTo(-s * .05, -s * 1.35);
+      ctx.lineTo(s * .15, -s * .95);
+      ctx.strokeStyle = C.foam;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = C.beam;
+    ctx.globalAlpha = ship.lit > 0 ? 1 : .48;
+    ctx.beginPath();
+    ctx.arc(-s * .69, -s * .3, Math.max(1.5, s * .055), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = 'rgba(16,29,46,.28)';
+    ctx.lineWidth = .7;
+    for (let i = 0; i < 6; i++) {
+      const px = (-.7 + random() * 1.4) * s;
+      const py = (.05 + random() * .29) * s;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + (random() - .5) * s * .35, py + (random() - .5) * 2);
+      ctx.stroke();
+    }
+
+    if (ship.lit > 0 || ship.reveal > 0) {
+      ctx.globalAlpha = clamp(Math.max(ship.lit * 4, ship.reveal / 4), 0, 1);
+      ctx.fillStyle = C.beam;
+      ctx.font = `${Math.max(8, s * .27)}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(['I', 'II', 'III'][ship.targetLane], 0, -s * 1.48);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  function beamPath(context, angle, width, range) {
+    const ox = 3;
+    const oy = H * .5;
+    context.beginPath();
+    context.moveTo(ox, oy);
+    for (let i = 0; i <= 14; i++) {
+      const a = angle - width + width * 2 * i / 14;
+      context.lineTo(ox + Math.cos(a) * range, oy + Math.sin(a) * range);
+    }
+    context.closePath();
+  }
+
+  function drawFog() {
+    fogCtx.clearRect(0, 0, W, H);
+    fogCtx.globalCompositeOperation = 'source-over';
+    const base = fogCtx.createLinearGradient(0, 0, W, 0);
+    base.addColorStop(0, 'rgba(200,218,217,.16)');
+    base.addColorStop(.45, 'rgba(200,218,217,.34)');
+    base.addColorStop(1, 'rgba(200,218,217,.46)');
+    fogCtx.fillStyle = base;
+    fogCtx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 8; i++) {
+      const x = ((i * W / 6 + gameTime * (5 + i % 3) * 2) % (W + 260)) - 130;
+      const y = H * (.12 + (i % 5) * .2) + Math.sin(gameTime * .22 + i) * 18;
+      const radius = Math.max(90, W * .22);
+      const cloud = fogCtx.createRadialGradient(x, y, 0, x, y, radius);
+      cloud.addColorStop(0, i % 2 ? 'rgba(16,29,46,.22)' : 'rgba(200,218,217,.22)');
+      cloud.addColorStop(1, 'rgba(200,218,217,0)');
+      fogCtx.fillStyle = cloud;
+      fogCtx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
+    if (beam.active) {
+      fogCtx.globalCompositeOperation = 'destination-out';
+      const cut = fogCtx.createRadialGradient(3, H * .5, 0, 3, H * .5, beam.range);
+      cut.addColorStop(0, 'rgba(0,0,0,.99)');
+      cut.addColorStop(.55, 'rgba(0,0,0,.9)');
+      cut.addColorStop(1, 'rgba(0,0,0,.12)');
+      fogCtx.fillStyle = cut;
+      beamPath(fogCtx, beam.angle, beam.width * 1.12, beam.range);
+      fogCtx.fill();
+      fogCtx.globalCompositeOperation = 'source-over';
+    }
+
+    ctx.drawImage(fogCanvas, 0, 0, fogCanvas.width, fogCanvas.height, 0, 0, W, H);
+  }
+
+  function drawGuidance() {
+    ships.forEach(ship => {
+      if (ship.reveal <= 0 || ship.wreck > 0) return;
+      const alpha = clamp(ship.reveal / 1.4, 0, 1) * .7;
+      const y = laneY(ship.targetLane);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = C.beam;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 9]);
+      ctx.beginPath();
+      ctx.moveTo(reefX() + 8, y);
+      ctx.lineTo(W - 8, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(reefX(), y, 12 + Math.sin(gameTime * 4) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = C.beam;
+      ctx.font = '8px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('CLEAR WATER', reefX() + 18, y - 10);
+      ctx.restore();
+    });
+  }
+
+  function drawBeam() {
+    if (!beam.active) return;
+    const ox = 3;
+    const oy = H * .5;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, beam.range);
+    glow.addColorStop(0, 'rgba(255,224,154,.34)');
+    glow.addColorStop(.45, 'rgba(255,224,154,.13)');
+    glow.addColorStop(1, 'rgba(255,224,154,0)');
+    ctx.fillStyle = glow;
+    beamPath(ctx, beam.angle, beam.width, beam.range);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(255,224,154,.35)';
+    ctx.lineWidth = .8;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + Math.cos(beam.angle) * beam.range, oy + Math.sin(beam.angle) * beam.range);
+    ctx.stroke();
+    ctx.fillStyle = C.beam;
+    ctx.globalAlpha = .85;
+    ctx.beginPath();
+    ctx.arc(ox, oy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const sea = ctx.createLinearGradient(0, 0, 0, H);
+    sea.addColorStop(0, '#142A40');
+    sea.addColorStop(.48, C.sea);
+    sea.addColorStop(1, '#173B4D');
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, 0, W, H);
+
+    const moon = ctx.createRadialGradient(W * .83, H * .13, 0, W * .83, H * .13, Math.max(80, W * .2));
+    moon.addColorStop(0, 'rgba(255,224,154,.11)');
+    moon.addColorStop(1, 'rgba(255,224,154,0)');
+    ctx.fillStyle = moon;
+    ctx.fillRect(0, 0, W, H * .55);
+
+    ctx.fillStyle = 'rgba(16,29,46,.58)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let x = 0; x <= W; x += Math.max(24, W / 14)) {
+      ctx.lineTo(x, 12 + Math.sin(x * .031) * 7 + Math.sin(x * .077) * 3);
+    }
+    ctx.lineTo(W, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += Math.max(24, W / 14)) {
+      ctx.lineTo(x, H - 11 - Math.sin(x * .026 + 2) * 7);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 28; i++) {
+      const y = ((i * 97) % 997) / 997 * H;
+      const span = 12 + (i * 7) % 30;
+      const speed = 3 + i % 4;
+      const x = ((i * 173 + gameTime * speed) % (W + 140)) - 70;
+      ctx.strokeStyle = `rgba(200,218,217,${.035 + (i % 3) * .018})`;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + span * .5, y - 2, x + span, y);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(200,218,217,.07)';
+    ctx.setLineDash([2, 10]);
+    for (let lane = 0; lane < 3; lane++) {
+      ctx.beginPath();
+      ctx.moveTo(reefX() + 24, laneY(lane));
+      ctx.lineTo(W, laneY(lane));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    for (let lane = 0; lane < 3; lane++) {
+      const y = laneY(lane);
+      rock(reefX(), y - 25, 12, 100 + lane * 17);
+      rock(reefX() + 3, y + 26, 13, 130 + lane * 19);
+      ctx.strokeStyle = 'rgba(200,218,217,.13)';
+      ctx.beginPath();
+      ctx.arc(reefX(), y, 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    rock(reefX() - 4, 23, 19, 811);
+    rock(reefX() + 7, H - 20, 21, 812);
+
+    ships.forEach(drawShip);
+
+    particles.forEach(p => {
+      ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    });
+    ctx.globalAlpha = 1;
+
+    drawFog();
+    drawGuidance();
+    drawBeam();
+
+    const vignette = ctx.createRadialGradient(W * .53, H * .5, Math.min(W, H) * .2, W * .53, H * .5, Math.max(W, H) * .72);
+    vignette.addColorStop(0, 'rgba(16,29,46,0)');
+    vignette.addColorStop(1, 'rgba(16,29,46,.38)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, W, H);
+
+    grain.forEach(g => {
+      ctx.globalAlpha = g.a;
+      ctx.fillStyle = C.foam;
+      ctx.fillRect(g.x, g.y, g.r, g.r);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(now) {
+    const dt = Math.min(.04, Math.max(0, (now - last) / 1000));
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  ui.button.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    try { ui.button.setPointerCapture(event.pointerId); } catch (_) {}
+    pressStart('pointer');
+  });
+
+  ui.button.addEventListener('pointerup', event => {
+    event.preventDefault();
+    pressEnd('pointer');
+  });
+
+  ui.button.addEventListener('pointercancel', () => pressEnd('pointer'));
+  ui.button.addEventListener('click', event => event.preventDefault());
+
+  window.addEventListener('keydown', event => {
+    if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      pressStart('key');
+    }
+  });
+
+  window.addEventListener('keyup', event => {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      pressEnd('key');
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    held.pointer = false;
+    held.key = false;
+    if (charging) startSweep();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    last = performance.now();
+    if (document.hidden && charging) {
+      held.pointer = false;
+      held.key = false;
+      charging = false;
+      charge = 0;
+    }
+  });
+
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  resetGame();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

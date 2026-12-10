@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#343338">
+<title>Moth Tailor — Nocturnal Alterations</title>
+<style>
+  :root {
+    --linen: #E8DCC8;
+    --charcoal: #343338;
+    --thread: #D66B73;
+    --wing: #D6B96C;
+    --leaf: #6B8472;
+    --ink-soft: #625e60;
+    --night: #26252b;
+    --paper: #f3ead9;
+    --line: rgba(52, 51, 56, .16);
+  }
+  * { box-sizing: border-box; }
+  html { min-width: 320px; background: var(--night); }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--linen);
+    background:
+      radial-gradient(ellipse at 52% -10%, rgba(214,185,108,.15), transparent 48%),
+      radial-gradient(ellipse at 100% 100%, rgba(107,132,114,.11), transparent 42%),
+      #26252b;
+    font-family: "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .17;
+    background: repeating-linear-gradient(103deg, transparent 0 7px, rgba(232,220,200,.018) 8px 9px);
+    z-index: 20;
+  }
+  button { font: inherit; }
+  button, canvas { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, canvas:focus-visible { outline: 2px solid var(--thread); outline-offset: 3px; }
+  .app { width: min(1560px, 100%); margin: 0 auto; padding: 20px clamp(12px,2.2vw,34px) 30px; }
+  .masthead { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 17px; }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .brand-mark {
+    width: 49px; height: 49px; flex: 0 0 auto; display: grid; place-items: center;
+    border: 1px solid rgba(232,220,200,.25); border-radius: 50%;
+    background: rgba(232,220,200,.045); box-shadow: inset 0 0 22px rgba(214,185,108,.06);
+  }
+  .brand-mark svg { width: 35px; height: 35px; }
+  .eyebrow, .mono, .panel-kicker, .stitch-readout, .request-tag, .canvas-caption,
+  .perch-caption, .step-number, .pattern-meta, .shop-status {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+  .eyebrow { margin: 0 0 3px; color: var(--wing); font-size: 9px; letter-spacing: .2em; text-transform: uppercase; }
+  h1 { margin: 0; font-size: clamp(25px,3vw,38px); font-weight: 400; line-height: 1; letter-spacing: .09em; }
+  h1 em { color: var(--thread); font-style: normal; }
+  .masthead-right { display: flex; align-items: center; gap: 14px; }
+  .shop-status {
+    padding: 9px 12px; border: 1px solid rgba(232,220,200,.17); border-radius: 99px;
+    color: rgba(232,220,200,.72); font-size: 10px; letter-spacing: .07em; white-space: nowrap;
+  }
+  .shop-status::before {
+    content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px;
+    border-radius: 50%; background: var(--wing); box-shadow: 0 0 10px rgba(214,185,108,.7); vertical-align: 1px;
+  }
+  .worktable {
+    display: grid;
+    grid-template-columns: 220px minmax(360px,1fr) 300px;
+    grid-template-areas: "patterns workspace customer" "patterns guide customer";
+    gap: 14px;
+    align-items: start;
+  }
+  .panel {
+    min-width: 0;
+    border: 1px solid rgba(232,220,200,.12);
+    border-radius: 16px;
+    box-shadow: 0 15px 35px rgba(10,9,12,.2);
+  }
+  .panel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 13px; }
+  .panel-heading h2 { margin: 0; font-size: 14px; font-weight: 400; letter-spacing: .09em; text-transform: uppercase; }
+  .panel-kicker { color: var(--ink-soft); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+  .patterns { grid-area: patterns; padding: 17px 14px 14px; color: var(--charcoal); background: var(--linen); border-color: rgba(255,255,255,.28); }
+  .pattern-list { display: grid; gap: 9px; }
+  .pattern-card {
+    display: grid; grid-template-columns: 57px 1fr; align-items: center; gap: 9px;
+    width: 100%; min-height: 86px; padding: 9px; color: var(--charcoal); text-align: left;
+    border: 1px solid rgba(52,51,56,.14); border-radius: 11px; background: rgba(243,234,217,.4);
+    cursor: pointer; transition: border-color .2s, background .2s, transform .2s, box-shadow .2s;
+  }
+  .pattern-card:hover { transform: translateY(-1px); border-color: rgba(214,107,115,.65); background: rgba(243,234,217,.85); }
+  .pattern-card.selected { border-color: var(--thread); background: var(--paper); box-shadow: 0 0 0 1px var(--thread), 0 6px 15px rgba(52,51,56,.09); }
+  .pattern-card svg { width: 56px; height: 65px; overflow: visible; }
+  .pattern-card svg .net-fill { fill: rgba(214,185,108,.23); stroke: var(--charcoal); stroke-width: 1.2; }
+  .pattern-card svg .net-line { fill: none; stroke: var(--charcoal); stroke-width: .75; opacity: .55; }
+  .pattern-card svg .net-seam { fill: none; stroke: var(--thread); stroke-width: 1.2; stroke-dasharray: 3 2; }
+  .pattern-card.selected svg .net-fill { fill: rgba(214,107,115,.14); }
+  .pattern-name { display: block; margin: 1px 0 4px; font-size: 15px; line-height: 1.1; }
+  .pattern-meta { display: block; color: var(--ink-soft); font-size: 8px; line-height: 1.5; letter-spacing: .06em; }
+  .pattern-note { margin: 14px 2px 0; padding-top: 12px; border-top: 1px dashed rgba(52,51,56,.23); color: var(--ink-soft); font-size: 12px; font-style: italic; line-height: 1.45; }
+  .workspace-panel { grid-area: workspace; padding: 10px; color: var(--charcoal); background: #d9c9b2; }
+  .canvas-wrap { overflow: hidden; border: 1px solid rgba(52,51,56,.23); border-radius: 11px; background: var(--linen); box-shadow: inset 0 0 35px rgba(52,51,56,.08); }
+  #workspace { display: block; width: 100%; aspect-ratio: 720/460; touch-action: none; cursor: crosshair; }
+  .canvas-caption { display: flex; justify-content: space-between; gap: 10px; padding: 9px 5px 1px; color: rgba(52,51,56,.67); font-size: 8px; letter-spacing: .09em; text-transform: uppercase; }
+  .customer { grid-area: customer; padding: 17px 15px 15px; color: var(--linen); background: #302f35; border-color: rgba(232,220,200,.17); }
+  .customer .panel-kicker { color: rgba(232,220,200,.47); }
+  .customer .panel-heading h2 { color: var(--wing); }
+  .perch-wrap { overflow: hidden; border: 1px solid rgba(232,220,200,.14); border-radius: 12px; background: var(--night); }
+  #moth-canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .perch-caption { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: rgba(232,220,200,.5); background: rgba(0,0,0,.12); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+  .client-note { position: relative; margin-top: 13px; padding: 15px 14px 13px; color: var(--charcoal); background: var(--linen); border-radius: 3px 3px 10px 10px; box-shadow: 0 7px 16px rgba(0,0,0,.16); transform: rotate(-.35deg); }
+  .client-note::before { content: ""; position: absolute; width: 54px; height: 13px; left: 50%; top: -7px; background: rgba(214,185,108,.55); transform: translateX(-50%) rotate(1deg); }
+  .note-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: var(--ink-soft); font: 8px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing: .1em; text-transform: uppercase; }
+  .note-text { min-height: 56px; margin: 0; font-size: 13px; font-style: italic; line-height: 1.42; }
+  .request-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+  .request-tag { padding: 5px 7px; color: var(--charcoal); border: 1px solid rgba(52,51,56,.2); border-radius: 4px; background: rgba(214,185,108,.13); font-size: 8px; letter-spacing: .05em; text-transform: uppercase; }
+  .request-tag.seam { border-color: rgba(214,107,115,.5); background: rgba(214,107,115,.1); }
+  .client-tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 12px; }
+  .client-tab { position: relative; min-width: 0; padding: 9px 4px 8px; color: rgba(232,220,200,.64); border: 1px solid rgba(232,220,200,.13); border-radius: 8px; background: transparent; cursor: pointer; }
+  .client-tab:hover { color: var(--linen); border-color: rgba(214,185,108,.5); }
+  .client-tab.active { color: var(--charcoal); border-color: var(--wing); background: var(--wing); }
+  .client-tab .client-name { display: block; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
+  .client-tab .client-species { display: block; margin-top: 2px; font: 7px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing: .04em; text-transform: uppercase; }
+  .client-tab .done-mark { position: absolute; right: 5px; top: 4px; color: var(--leaf); font: 9px ui-monospace,monospace; }
+  .client-tab.active .done-mark { color: var(--charcoal); }
+  .stitch-guide { grid-area: guide; display: grid; grid-template-columns: minmax(245px,1.1fr) minmax(275px,1.15fr) auto; gap: 16px; align-items: center; padding: 15px 17px; color: var(--charcoal); background: var(--linen); border-color: rgba(255,255,255,.25); }
+  .guide-block { min-width: 0; }
+  .guide-label { margin: 0 0 9px; color: var(--ink-soft); font: 8px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing: .13em; text-transform: uppercase; }
+  .steps { display: flex; align-items: flex-start; justify-content: space-between; gap: 3px; }
+  .step { position: relative; flex: 1; min-width: 0; color: rgba(52,51,56,.43); text-align: center; }
+  .step:not(:last-child)::after { content: ""; position: absolute; height: 1px; left: calc(50% + 13px); right: calc(-50% + 13px); top: 10px; background: rgba(52,51,56,.16); }
+  .step-number { display: grid; place-items: center; width: 21px; height: 21px; margin: 0 auto 4px; border: 1px solid currentColor; border-radius: 50%; font-size: 8px; }
+  .step-label { display: block; overflow: hidden; font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
+  .step.active { color: var(--thread); }
+  .step.active .step-number { background: var(--thread); color: var(--linen); border-color: var(--thread); box-shadow: 0 0 0 3px rgba(214,107,115,.13); }
+  .step.done { color: var(--leaf); }
+  .step.done .step-number { background: var(--leaf); color: var(--linen); border-color: var(--leaf); }
+  .seam-options { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+  .seam-btn { min-width: 0; padding: 7px 6px; color: var(--charcoal); border: 1px solid rgba(52,51,56,.18); border-radius: 7px; background: rgba(243,234,217,.45); cursor: pointer; }
+  .seam-btn:hover { border-color: var(--thread); }
+  .seam-btn.selected { border-color: var(--thread); background: rgba(214,107,115,.12); box-shadow: inset 0 0 0 1px var(--thread); }
+  .seam-name { display: block; font-size: 12px; }
+  .seam-desc { display: block; margin-top: 2px; color: var(--ink-soft); font: 7px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing: .02em; }
+  .stitch-meter-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+  .stitch-readout { flex: 0 0 auto; color: var(--thread); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+  .stitch-track { overflow: hidden; flex: 1; height: 4px; border-radius: 4px; background: rgba(52,51,56,.12); }
+  .stitch-fill { width: 0; height: 100%; border-radius: inherit; background: var(--thread); transition: width .08s linear; }
+  .actions { display: flex; flex-direction: column; gap: 7px; min-width: 130px; }
+  .action-btn { min-height: 38px; padding: 9px 13px; border-radius: 7px; cursor: pointer; font-size: 12px; letter-spacing: .03em; transition: transform .15s,background .15s; }
+  .action-btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .action-btn:disabled { opacity: .38; cursor: not-allowed; }
+  .snip-btn { color: var(--charcoal); border: 1px solid rgba(52,51,56,.25); background: transparent; }
+  .fit-btn { color: var(--linen); border: 1px solid var(--charcoal); background: var(--charcoal); }
+  .fit-btn:hover:not(:disabled) { background: var(--leaf); border-color: var(--leaf); }
+  .status-line { grid-column: 1/-1; display: flex; align-items: flex-start; gap: 9px; min-height: 17px; margin: -2px 0 0; padding-top: 10px; border-top: 1px dashed rgba(52,51,56,.18); color: var(--ink-soft); font-size: 12px; font-style: italic; line-height: 1.4; }
+  .status-line::before { content: "✦"; flex: 0 0 auto; color: var(--thread); font-style: normal; font-size: 10px; line-height: 1.7; }
+  .fit-note { color: var(--charcoal); }
+  .fit-note strong { color: var(--thread); font-style: normal; }
+  .fit-note.success strong { color: var(--leaf); }
+  @media (max-width: 1200px) {
+    .worktable { grid-template-columns: 190px minmax(340px,1fr) 260px; gap: 10px; }
+    .patterns,.customer { padding: 14px 11px; }
+    .pattern-card { grid-template-columns: 48px 1fr; gap: 6px; padding: 7px; }
+    .pattern-card svg { width: 47px; height: 59px; }
+    .pattern-name { font-size: 13px; }
+    .stitch-guide { grid-template-columns: 1fr auto; }
+    .stitch-guide .guide-block:nth-child(2) { grid-column: 1; grid-row: 2; }
+    .actions { grid-column: 2; grid-row: 1/span 2; }
+    .status-line { grid-column: 1/-1; grid-row: 3; }
+  }
+  @media (max-width: 900px) {
+    .worktable { grid-template-columns: 180px minmax(0,1fr); grid-template-areas: "patterns workspace" "customer customer" "guide guide"; }
+    .customer-body { display: grid; grid-template-columns: minmax(250px,.9fr) minmax(280px,1.1fr); gap: 16px; align-items: center; }
+    .client-note { margin-top: 0; }
+    .stitch-guide { grid-template-columns: 1fr auto; }
+  }
+  @media (max-width: 620px) {
+    .app { padding: 13px 9px 22px; }
+    .masthead { align-items: flex-start; margin-bottom: 12px; }
+    .brand-mark { width: 40px; height: 40px; }
+    .brand-mark svg { width: 29px; height: 29px; }
+    h1 { font-size: 24px; }
+    .eyebrow { font-size: 7px; }
+    .shop-status { padding: 7px 8px; font-size: 8px; }
+    .worktable { grid-template-columns: minmax(0,1fr); grid-template-areas: "patterns" "workspace" "customer" "guide"; gap: 9px; }
+    .patterns { padding: 12px 10px; }
+    .panel-heading { margin-bottom: 9px; }
+    .pattern-list { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+    .pattern-card { display: block; min-height: 0; padding: 7px 4px; text-align: center; }
+    .pattern-card svg { width: 43px; height: 49px; }
+    .pattern-name { margin-top: 3px; font-size: 12px; }
+    .pattern-meta { font-size: 6px; }
+    .pattern-note { display: none; }
+    .workspace-panel { padding: 7px; }
+    .canvas-caption { font-size: 6px; }
+    .customer { padding: 13px 10px; }
+    .customer-body { grid-template-columns: minmax(0,1fr); gap: 10px; }
+    .client-note { margin-top: 2px; }
+    .note-text { min-height: 0; }
+    .stitch-guide { grid-template-columns: minmax(0,1fr); padding: 13px; gap: 13px; }
+    .stitch-guide .guide-block:nth-child(2),.actions { grid-column: 1; grid-row: auto; }
+    .actions { flex-direction: row; min-width: 0; }
+    .action-btn { flex: 1; }
+    .status-line { grid-column: 1; grid-row: auto; }
+    .step-label { font-size: 8px; }
+  }
+  @media (max-width: 370px) {
+    .shop-status { display: none; }
+    .pattern-meta { display: none; }
+    .seam-desc { display: none; }
+    .seam-name { font-size: 11px; }
+    .canvas-caption span:last-child { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,*::before,*::after { scroll-behavior: auto !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <path d="M19 18C13 8 4 8 4 15c0 6 8 8 13 7-2 4-2 9-8 11 8 2 11-3 11-9" stroke="#D6B96C" stroke-width="1.4"/>
+          <path d="M21 18c5-10 14-10 14-3 0 6-8 8-13 7 2 4 2 9 8 11-8 2-11-3-11-9" stroke="#D6B96C" stroke-width="1.4"/>
+          <path d="M20 15v16M17 12c-2-4-4-5-6-5M23 12c2-4 4-5 6-5" stroke="#D66B73" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="20" cy="13" r="2.5" fill="#E8DCC8"/>
+        </svg>
+      </div>
+      <div>
+        <p class="eyebrow">Nocturnal alterations · Est. after dusk</p>
+        <h1>MOTH <em>TAILOR</em></h1>
+      </div>
+    </div>
+    <div class="masthead-right"><div class="shop-status" id="shop-status">0 / 3 garments fitted</div></div>
+  </header>
+
+  <main class="worktable">
+    <aside class="panel patterns" aria-labelledby="patterns-title">
+      <div class="panel-heading"><h2 id="patterns-title">Pattern pieces</h2><span class="panel-kicker">Flat nets</span></div>
+      <div class="pattern-list">
+        <button class="pattern-card" data-pattern="luna" aria-pressed="false">
+          <svg viewBox="0 0 64 68" aria-hidden="true">
+            <polygon class="net-fill" points="32,4 54,16 60,38 50,59 32,64 14,59 4,38 10,16"/>
+            <path class="net-line" d="M32 4L32 64M10 16l44 43M54 16L14 59M4 38h56M10 16l22 22 22-22M14 59l18-21 18 21"/>
+            <path class="net-seam" d="M11 18L32 57 53 18"/>
+          </svg>
+          <span><span class="pattern-name">Mooncloak</span><span class="pattern-meta">BROAD · 6 PANEL<br>ROUNDED SKIRT</span></span>
+        </button>
+        <button class="pattern-card" data-pattern="swallow" aria-pressed="false">
+          <svg viewBox="0 0 64 68" aria-hidden="true">
+            <polygon class="net-fill" points="32,4 52,12 59,31 56,47 51,64 43,50 36,66 32,54 28,66 21,50 13,64 8,47 5,31 12,12"/>
+            <path class="net-line" d="M32 4v50M12 12l40 35M52 12L12 47M5 31h54M13 64l19-36 19 36"/>
+            <path class="net-seam" d="M11 16L32 55 53 16"/>
+          </svg>
+          <span><span class="pattern-name">Swallowtail</span><span class="pattern-meta">FORKED · 8 PANEL<br>FREE TAIL TIPS</span></span>
+        </button>
+        <button class="pattern-card" data-pattern="plume" aria-pressed="false">
+          <svg viewBox="0 0 64 68" aria-hidden="true">
+            <polygon class="net-fill" points="30,4 41,11 37,25 51,28 45,39 58,45 48,51 53,60 40,57 35,65 29,65 24,57 11,60 16,51 6,45 19,39 13,28 27,25 23,11"/>
+            <path class="net-line" d="M30 4l2 55M23 11l20 33M41 11L19 44M13 28h38M16 51l16-23 16 23"/>
+            <path class="net-seam" d="M16 16l16 46 17-45"/>
+          </svg>
+          <span><span class="pattern-name">Plume Mantle</span><span class="pattern-meta">SPLIT · 10 PANEL<br>NARROW LOBES</span></span>
+        </button>
+      </div>
+      <p class="pattern-note">“Read the wing before the cloth. A good net already knows how it wants to fold.”</p>
+    </aside>
+
+    <section class="panel workspace-panel" aria-label="Top-down sewing table">
+      <div class="canvas-wrap">
+        <canvas id="workspace" tabindex="0" aria-label="Interactive pattern net. Drag from the brass pin to trace, then stitch. Keyboard users can press Space to advance."></canvas>
+      </div>
+      <div class="canvas-caption"><span>Cutting mat · scale 1:12</span><span>Drag with mouse or touch · Space also stitches</span></div>
+    </section>
+
+    <aside class="panel customer" aria-labelledby="customer-title">
+      <div class="panel-heading"><h2 id="customer-title">Customer perch</h2><span class="panel-kicker">Lamp 02 · after dusk</span></div>
+      <div class="customer-body">
+        <div class="perch-wrap">
+          <canvas id="moth-canvas" role="img" aria-label="An animated moth fluttering on a branch, casting patterned shadows"></canvas>
+          <div class="perch-caption"><span id="perch-name">Mallow</span><span id="perch-state">Awaiting toile</span></div>
+        </div>
+        <div class="note-wrap">
+          <div class="client-note">
+            <div class="note-label"><span id="note-species">Luna moth</span><span>Fitting note</span></div>
+            <p class="note-text" id="client-note-text"></p>
+            <div class="request-tags"><span class="request-tag seam" id="request-seam"></span><span class="request-tag" id="request-stitches"></span></div>
+          </div>
+          <div class="client-tabs" id="client-tabs" aria-label="Choose a client"></div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel stitch-guide" aria-label="Stitch guide">
+      <div class="guide-block">
+        <p class="guide-label">Order of work</p>
+        <div class="steps">
+          <div class="step"><span class="step-number">1</span><span class="step-label">Match</span></div>
+          <div class="step"><span class="step-number">2</span><span class="step-label">Trace</span></div>
+          <div class="step"><span class="step-number">3</span><span class="step-label">Seam</span></div>
+          <div class="step"><span class="step-number">4</span><span class="step-label">Stitch</span></div>
+          <div class="step"><span class="step-number">5</span><span class="step-label">Fit</span></div>
+        </div>
+      </div>
+      <div class="guide-block">
+        <p class="guide-label">Choose the seam · drag the rose thread</p>
+        <div class="seam-options">
+          <button class="seam-btn" data-seam="flat" aria-pressed="false"><span class="seam-name">Flat-fell</span><span class="seam-desc">SMOOTH · STURDY</span></button>
+          <button class="seam-btn" data-seam="french" aria-pressed="false"><span class="seam-name">French</span><span class="seam-desc">SOFT · ENCLOSED</span></button>
+          <button class="seam-btn" data-seam="bound" aria-pressed="false"><span class="seam-name">Bound</span><span class="seam-desc">NARROW · PLIABLE</span></button>
+        </div>
+        <div class="stitch-meter-row"><span class="stitch-readout" id="stitch-readout">00 / 16</span><div class="stitch-track" aria-hidden="true"><div class="stitch-fill" id="stitch-fill"></div></div></div>
+      </div>
+      <div class="actions"><button class="action-btn snip-btn" id="snip-btn" disabled>Snip &amp; revise</button><button class="action-btn fit-btn" id="fit-btn" disabled>Fit garment</button></div>
+      <p class="status-line" id="status-line" role="status" aria-live="polite">Choose a flat net whose silhouette echoes Mallow’s broad wings.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const LINEN = "#E8DCC8", CHARCOAL = "#343338", THREAD = "#D66B73", WING = "#D6B96C", LEAF = "#6B8472";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clients = [
+    { id:"mallow", name:"Mallow", species:"Luna moth", wing:"luna", pattern:"luna", seam:"flat", seamName:"Flat-fell", stitches:16, note:"Broad wings, soft scales. I need room through the skirt and seams that lie perfectly flat." },
+    { id:"aster", name:"Aster", species:"Swallowtail", wing:"swallow", pattern:"swallow", seam:"french", seamName:"French", stitches:14, note:"My tails catch every breeze. Leave both tips free, and keep the joins cloud-soft." },
+    { id:"pip", name:"Pip", species:"Plume moth", wing:"plume", pattern:"plume", seam:"bound", seamName:"Bound", stitches:12, note:"Each narrow lobe needs its own panel. Bind the edges so nothing tickles when I flutter." }
+  ];
+  const patterns = {
+    luna:{ name:"Mooncloak", outline:[[210,10],[330,50],[370,140],[340,245],[265,300],[155,300],[80,245],[50,140],[90,50]], seam:[[90,70],[210,260],[330,70]], struts:[[0,4],[0,5],[2,7],[4,6],[3,8],[1,6]], notches:[0,2,4,5,7] },
+    swallow:{ name:"Swallowtail", outline:[[210,12],[315,42],[355,115],[348,180],[330,270],[292,215],[250,292],[210,230],[170,292],[128,215],[90,270],[72,180],[65,115],[105,42]], seam:[[91,66],[210,252],[329,66]], struts:[[0,6],[2,8],[4,10],[12,5],[3,11],[1,7]], notches:[0,3,4,6,7,10,12] },
+    plume:{ name:"Plume Mantle", outline:[[205,8],[245,20],[235,75],[290,90],[260,135],[315,160],[275,190],[310,230],[250,240],[235,295],[190,295],[175,240],[115,230],[150,190],[110,160],[165,135],[135,90],[190,75],[175,20]], seam:[[135,85],[210,260],[285,85]], struts:[[0,9],[2,7],[4,13],[6,15],[8,11],[10,16],[1,12]], notches:[0,3,5,7,9,10,12,14,17] }
+  };
+  const wingPaths = {
+    luna:{ fore:new Path2D("M8 -38 C42 -82 99 -82 122 -43 C139 -12 113 27 77 35 C55 40 32 31 10 17 Z"), hind:new Path2D("M13 8 C53 4 94 19 99 52 C104 84 75 116 46 111 L57 82 L38 96 L26 76 L12 88 C3 65 2 34 13 8 Z"), spots:[{x:91,y:-37,r:15},{x:59,y:66,r:10}], veins:[[[13,-25],[109,-43]],[[17,-9],[98,17]],[[20,33],[84,78]]] },
+    swallow:{ fore:new Path2D("M8 -37 C41 -76 95 -73 116 -38 C132 -11 108 19 78 28 C56 34 30 24 9 12 Z"), hind:new Path2D("M12 7 C52 3 89 20 94 49 C98 71 79 91 64 105 L71 145 L49 111 L38 148 L31 105 L12 119 C2 90 1 38 12 7 Z"), spots:[{x:87,y:-33,r:11},{x:57,y:60,r:7},{x:52,y:111,r:5}], veins:[[[12,-24],[106,-38]],[[15,-5],[94,16]],[[18,30],[77,85]]] },
+    plume:{ fore:new Path2D("M7 -34 C28 -65 51 -70 67 -51 C81 -34 75 -9 94 5 C108 16 100 35 82 37 C65 39 53 25 44 36 C31 48 13 37 12 20 C6 5 3 -14 7 -34 Z"), hind:new Path2D("M12 7 C37 1 63 9 72 26 L96 36 L79 48 L101 63 L80 73 L88 99 L63 91 L52 119 L40 94 L20 108 C7 82 6 39 12 7 Z"), spots:[{x:64,y:-35,r:7},{x:77,y:62,r:5}], veins:[[[10,-20],[80,-32]],[[12,1],[91,28]],[[16,31],[79,82]]] }
+  };
+  const state = { client:0, pattern:null, seam:null, trace:0, stitch:0, traced:false, stitched:false, fitted:false, fitting:null, fitNotice:null, completed:new Set(), ruffle:0 };
+  const workspace = document.getElementById("workspace"), wctx = workspace.getContext("2d");
+  const mothCanvas = document.getElementById("moth-canvas"), mctx = mothCanvas.getContext("2d");
+  const statusLine = document.getElementById("status-line"), stitchReadout = document.getElementById("stitch-readout"), stitchFill = document.getElementById("stitch-fill");
+  const fitBtn = document.getElementById("fit-btn"), snipBtn = document.getElementById("snip-btn"), clientTabs = document.getElementById("client-tabs");
+  const stepEls = Array.from(document.querySelectorAll(".step")), patternBtns = Array.from(document.querySelectorAll(".pattern-card")), seamBtns = Array.from(document.querySelectorAll(".seam-btn"));
+  const WS_W = 720, WS_H = 460, NET_X = 150, NET_Y = 73;
+  let gesture = null;
+
+  function resizeCanvas(canvas) {
+    const rect = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1,2);
+    const w = Math.max(1,Math.round(rect.width*dpr)), h = Math.max(1,Math.round(rect.height*dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  if ("ResizeObserver" in window) {
+    const ro = new ResizeObserver(entries => entries.forEach(entry => resizeCanvas(entry.target)));
+    ro.observe(workspace); ro.observe(mothCanvas);
+  } else window.addEventListener("resize",() => { resizeCanvas(workspace); resizeCanvas(mothCanvas); });
+  resizeCanvas(workspace); resizeCanvas(mothCanvas);
+
+  function segmentLengths(points,closed) {
+    const lengths = [], count = points.length - (closed ? 0 : 1);
+    for (let i=0;i<count;i++) { const a=points[i],b=points[(i+1)%points.length]; lengths.push(Math.hypot(b[0]-a[0],b[1]-a[1])); }
+    return lengths;
+  }
+  function pointAtFraction(points,fraction,closed) {
+    const lengths=segmentLengths(points,closed), total=lengths.reduce((a,b)=>a+b,0);
+    let target=Math.max(0,Math.min(1,fraction))*total;
+    for (let i=0;i<lengths.length;i++) {
+      if (target<=lengths[i]) { const a=points[i],b=points[(i+1)%points.length],q=lengths[i]?target/lengths[i]:0; return [a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q]; }
+      target-=lengths[i];
+    }
+    return points[closed?0:points.length-1];
+  }
+  function partialPoints(points,fraction,closed) {
+    const lengths=segmentLengths(points,closed), total=lengths.reduce((a,b)=>a+b,0);
+    let target=Math.max(0,Math.min(1,fraction))*total;
+    const result=[points[0]];
+    for (let i=0;i<lengths.length;i++) {
+      const a=points[i],b=points[(i+1)%points.length];
+      if (target>=lengths[i]) { result.push(b); target-=lengths[i]; }
+      else { const q=lengths[i]?target/lengths[i]:0; result.push([a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q]); break; }
+    }
+    return result;
+  }
+  function nearestOnPath(point,points,closed) {
+    const lengths=segmentLengths(points,closed), total=lengths.reduce((a,b)=>a+b,0);
+    let traversed=0,best={distance:Infinity,fraction:0};
+    for (let i=0;i<lengths.length;i++) {
+      const a=points[i],b=points[(i+1)%points.length],dx=b[0]-a[0],dy=b[1]-a[1],lenSq=dx*dx+dy*dy;
+      const q=lenSq?Math.max(0,Math.min(1,((point[0]-a[0])*dx+(point[1]-a[1])*dy)/lenSq)):0;
+      const x=a[0]+dx*q,y=a[1]+dy*q,distance=Math.hypot(point[0]-x,point[1]-y);
+      if (distance<best.distance) best={distance,fraction:(traversed+lengths[i]*q)/total};
+      traversed+=lengths[i];
+    }
+    return best;
+  }
+  function tracePoints(ctx,points,closed) {
+    ctx.beginPath(); ctx.moveTo(points[0][0],points[0][1]);
+    for (let i=1;i<points.length;i++) ctx.lineTo(points[i][0],points[i][1]);
+    if (closed) ctx.closePath();
+  }
+  function drawPartial(ctx,points,fraction,closed,color,width,dash) {
+    if (fraction<=0) return;
+    ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.setLineDash(dash||[]);
+    tracePoints(ctx,partialPoints(points,fraction,closed),false); ctx.stroke(); ctx.restore();
+  }
+  function drawPin(ctx,x,y,time,active) {
+    ctx.save(); ctx.translate(x,y);
+    if (active) {
+      const pulse=reducedMotion?0:(Math.sin(time*.004)+1)*2;
+      ctx.beginPath(); ctx.arc(0,0,12+pulse,0,Math.PI*2); ctx.fillStyle="rgba(214,107,115,.12)"; ctx.fill();
+      ctx.strokeStyle="rgba(214,107,115,.55)"; ctx.lineWidth=1; ctx.stroke();
+    }
+    ctx.shadowColor="rgba(52,51,56,.3)"; ctx.shadowBlur=4; ctx.shadowOffsetY=2;
+    ctx.beginPath(); ctx.arc(0,0,6,0,Math.PI*2); ctx.fillStyle=WING; ctx.fill();
+    ctx.shadowColor="transparent"; ctx.beginPath(); ctx.arc(-1.5,-1.5,2,0,Math.PI*2); ctx.fillStyle="rgba(255,255,255,.55)"; ctx.fill(); ctx.restore();
+  }
+  function drawNeedle(ctx,x,y,angle) {
+    ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.shadowColor="rgba(52,51,56,.25)"; ctx.shadowBlur=3;
+    ctx.strokeStyle=CHARCOAL; ctx.lineWidth=1.7; ctx.beginPath(); ctx.moveTo(-18,0); ctx.lineTo(17,0); ctx.stroke();
+    ctx.shadowColor="transparent"; ctx.beginPath(); ctx.ellipse(-15,0,3.5,2,0,0,Math.PI*2); ctx.fillStyle=LINEN; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle=THREAD; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-17,1); ctx.bezierCurveTo(-30,8,-35,-7,-47,2); ctx.stroke(); ctx.restore();
+  }
+  function drawSpool(ctx,x,y,time) {
+    ctx.save(); ctx.translate(x,y); ctx.rotate(-.16); ctx.fillStyle="rgba(52,51,56,.12)"; ctx.fillRect(-25,27,50,5);
+    ctx.fillStyle=CHARCOAL; ctx.fillRect(-28,-25,56,6); ctx.fillRect(-28,20,56,6);
+    ctx.fillStyle=THREAD; ctx.beginPath(); ctx.moveTo(-21,-19); ctx.lineTo(21,-19); ctx.lineTo(17,20); ctx.lineTo(-17,20); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="rgba(52,51,56,.25)"; ctx.lineWidth=1;
+    for (let i=-13;i<17;i+=5) { ctx.beginPath(); ctx.moveTo(-19,i); ctx.lineTo(19,i+2); ctx.stroke(); }
+    ctx.strokeStyle=THREAD; ctx.lineWidth=1.3; ctx.beginPath(); ctx.moveTo(15,17); ctx.bezierCurveTo(48,29,33,54+Math.sin(time*.002)*3,62,59); ctx.stroke(); ctx.restore();
+  }
+  function drawWorkspace(time) {
+    wctx.setTransform(workspace.width/WS_W,0,0,workspace.height/WS_H,0,0); wctx.clearRect(0,0,WS_W,WS_H);
+    const lamp=wctx.createRadialGradient(350,175,20,360,230,490); lamp.addColorStop(0,"#f1e6d2"); lamp.addColorStop(1,LINEN);
+    wctx.fillStyle=lamp; wctx.fillRect(0,0,WS_W,WS_H); wctx.strokeStyle="rgba(52,51,56,.045)"; wctx.lineWidth=1;
+    for (let x=30;x<WS_W;x+=36) { wctx.beginPath(); wctx.moveTo(x,0); wctx.lineTo(x,WS_H); wctx.stroke(); }
+    for (let y=26;y<WS_H;y+=36) { wctx.beginPath(); wctx.moveTo(0,y); wctx.lineTo(WS_W,y); wctx.stroke(); }
+    wctx.fillStyle="rgba(52,51,56,.55)"; wctx.font="9px ui-monospace, SFMono-Regular, Consolas, monospace";
+    wctx.fillText("BIAS / TRUE GRAIN",22,26); wctx.textAlign="right"; wctx.fillText("TABLE 03 · LAMP 02",WS_W-22,26); wctx.textAlign="left";
+    for (let i=0;i<8;i++) { const y=70+i*42; wctx.fillStyle="rgba(52,51,56,.24)"; wctx.fillRect(13,y,i%2?8:13,1); }
+    if (!state.pattern) {
+      wctx.save(); wctx.translate(WS_W/2,216); wctx.strokeStyle="rgba(52,51,56,.18)"; wctx.lineWidth=1.2; wctx.setLineDash([7,7]);
+      [88,62,36].forEach((r,i)=>{ wctx.save(); wctx.rotate((i-1)*.2+Math.sin(time*.0005+i)*.025); wctx.strokeRect(-r,-r*.72,r*2,r*1.44); wctx.restore(); });
+      wctx.setLineDash([]); wctx.textAlign="center"; wctx.fillStyle=CHARCOAL; wctx.font="18px Palatino Linotype, Book Antiqua, serif"; wctx.fillText("Choose a flat net",0,126);
+      wctx.fillStyle="rgba(52,51,56,.57)"; wctx.font="9px ui-monospace, SFMono-Regular, Consolas, monospace"; wctx.fillText("THE SILHOUETTE IS THE FIRST CLUE",0,147);
+      wctx.restore(); drawSpool(wctx,641,344,time); return;
+    }
+    const pattern=patterns[state.pattern]; wctx.save(); wctx.translate(NET_X,NET_Y);
+    wctx.save(); wctx.shadowColor="rgba(52,51,56,.22)"; wctx.shadowBlur=18; wctx.shadowOffsetY=9; tracePoints(wctx,pattern.outline,true); wctx.fillStyle="rgba(214,185,108,.17)"; wctx.fill(); wctx.restore();
+    tracePoints(wctx,pattern.outline,true); wctx.fillStyle="rgba(243,234,217,.28)"; wctx.fill();
+    wctx.strokeStyle="rgba(52,51,56,.28)"; wctx.lineWidth=.9;
+    pattern.struts.forEach(([a,b])=>{ wctx.beginPath(); wctx.moveTo(pattern.outline[a][0],pattern.outline[a][1]); wctx.lineTo(pattern.outline[b][0],pattern.outline[b][1]); wctx.stroke(); });
+    wctx.save(); wctx.strokeStyle="rgba(107,132,114,.45)"; wctx.lineWidth=1; wctx.setLineDash([3,5]); tracePoints(wctx,pattern.seam,false); wctx.stroke(); wctx.restore();
+    wctx.save(); wctx.strokeStyle=state.traced?"rgba(107,132,114,.7)":"rgba(52,51,56,.52)"; wctx.lineWidth=1.5; wctx.setLineDash([8,7]); tracePoints(wctx,pattern.outline,true); wctx.stroke(); wctx.restore();
+    if (state.trace>0) {
+      drawPartial(wctx,pattern.outline,state.trace,true,state.traced?LEAF:THREAD,3,state.traced?[]:[10,5]);
+      const tp=partialPoints(pattern.outline,state.trace,true); wctx.fillStyle=state.traced?LEAF:THREAD;
+      for (let i=1;i<tp.length;i++) { const a=tp[i-1],b=tp[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]),count=Math.floor(len/18); for(let j=1;j<=count;j++){ const q=j/(count+1); wctx.beginPath(); wctx.arc(a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q,1.3,0,Math.PI*2); wctx.fill(); } }
+    }
+    if (state.seam) {
+      wctx.save(); wctx.globalAlpha=state.traced ? .75 : .22; wctx.strokeStyle=THREAD; wctx.lineWidth=1.3; wctx.setLineDash([4,5]); tracePoints(wctx,pattern.seam,false); wctx.stroke(); wctx.restore();
+      if (state.stitch>0) { drawPartial(wctx,pattern.seam,state.stitch,false,THREAD,3.2,[]); drawPartial(wctx,pattern.seam,state.stitch,false,LINEN,1,[2,8]); }
+    }
+    pattern.notches.forEach(index=>{ const p=pattern.outline[index]; wctx.beginPath(); wctx.arc(p[0],p[1],3.1,0,Math.PI*2); wctx.fillStyle=LINEN; wctx.fill(); wctx.strokeStyle=CHARCOAL; wctx.lineWidth=.8; wctx.stroke(); });
+    if (!state.traced) { const start=pointAtFraction(pattern.outline,state.trace,true); drawPin(wctx,start[0],start[1],time,true); }
+    else if (state.seam&&!state.stitched) { const end=pointAtFraction(pattern.seam,state.stitch,false); drawPin(wctx,pattern.seam[0][0],pattern.seam[0][1],time,state.stitch===0); if(state.stitch>0) drawNeedle(wctx,end[0],end[1],-.55); }
+    wctx.fillStyle="rgba(52,51,56,.6)"; wctx.font="9px ui-monospace, SFMono-Regular, Consolas, monospace"; wctx.fillText(pattern.name.toUpperCase()+" · CUT 1",8,319);
+    wctx.textAlign="right"; wctx.fillText("○ NOTCHES  ─ ─ FOLD",412,319); wctx.textAlign="left"; wctx.restore();
+    if (state.traced) {
+      wctx.save(); wctx.translate(619,92); wctx.rotate(.08); wctx.strokeStyle=LEAF; wctx.fillStyle="rgba(107,132,114,.09)"; wctx.lineWidth=1; wctx.fillRect(-44,-15,88,30); wctx.strokeRect(-44,-15,88,30);
+      wctx.fillStyle=LEAF; wctx.font="9px ui-monospace, SFMono-Regular, Consolas, monospace"; wctx.textAlign="center"; wctx.fillText("NET TRACED",0,3); wctx.restore();
+    }
+    if (state.stitched) {
+      wctx.save(); wctx.translate(619,139); wctx.rotate(-.05); wctx.strokeStyle=THREAD; wctx.fillStyle="rgba(214,107,115,.08)"; wctx.lineWidth=1; wctx.fillRect(-44,-15,88,30); wctx.strokeRect(-44,-15,88,30);
+      wctx.fillStyle=THREAD; wctx.font="9px ui-monospace, SFMono-Regular, Consolas, monospace"; wctx.textAlign="center"; wctx.fillText("SEAM CLOSED",0,3); wctx.restore();
+    }
+    drawSpool(wctx,641,344,time); wctx.fillStyle="rgba(52,51,56,.48)"; wctx.font="8px ui-monospace, SFMono-Regular, Consolas, monospace";
+    wctx.fillText(state.traced?(state.seam?"ROSE LINE · ASSEMBLY SEAM":"SELECT A SEAM BELOW"):"TRACE FROM THE BRASS PIN",22,438);
+    wctx.textAlign="right"; wctx.fillText("NO CLOCK IN THIS SHOP",WS_W-22,438); wctx.textAlign="left";
+  }
+  function drawMiniNet(ctx,patternId,alpha) {
+    const p=patterns[patternId]; ctx.save(); ctx.globalAlpha=alpha; ctx.translate(-210,-150); tracePoints(ctx,p.outline,true);
+    ctx.fillStyle="rgba(232,220,200,.88)"; ctx.fill(); ctx.strokeStyle=THREAD; ctx.lineWidth=4; ctx.stroke(); ctx.strokeStyle="rgba(52,51,56,.5)"; ctx.lineWidth=2;
+    p.struts.forEach(([a,b])=>{ ctx.beginPath(); ctx.moveTo(p.outline[a][0],p.outline[a][1]); ctx.lineTo(p.outline[b][0],p.outline[b][1]); ctx.stroke(); }); ctx.restore();
+  }
+  function drawWingPair(ctx,type,shadow,flutter,time) {
+    const paths=wingPaths[type];
+    [-1,1].forEach(side=>{
+      ctx.save(); const flap=shadow?1:.91+flutter; ctx.scale(side*flap,1);
+      if (shadow) { ctx.fillStyle="#0c0c10"; ctx.fill(paths.fore); ctx.fill(paths.hind); }
+      else {
+        const grad=ctx.createLinearGradient(0,-75,85,110); grad.addColorStop(0,"#e3ca88"); grad.addColorStop(.52,WING); grad.addColorStop(1,"#b69351");
+        ctx.fillStyle=grad; ctx.strokeStyle="rgba(52,51,56,.65)"; ctx.lineWidth=1.2; ctx.fill(paths.fore); ctx.stroke(paths.fore); ctx.fill(paths.hind); ctx.stroke(paths.hind);
+        ctx.save(); ctx.clip(paths.fore); ctx.strokeStyle="rgba(232,220,200,.34)"; ctx.lineWidth=.8;
+        paths.veins.forEach(line=>{ ctx.beginPath(); ctx.moveTo(line[0][0],line[0][1]); ctx.quadraticCurveTo((line[0][0]+line[1][0])/2+8,(line[0][1]+line[1][1])/2,line[1][0],line[1][1]); ctx.stroke(); }); ctx.restore();
+        paths.spots.forEach((spot,i)=>{ ctx.beginPath(); ctx.arc(spot.x,spot.y,spot.r,0,Math.PI*2); ctx.fillStyle=i===0?"rgba(52,51,56,.7)":"rgba(52,51,56,.52)"; ctx.fill(); ctx.beginPath(); ctx.arc(spot.x,spot.y,spot.r*.62,0,Math.PI*2); ctx.fillStyle="rgba(232,220,200,.72)"; ctx.fill(); ctx.beginPath(); ctx.arc(spot.x,spot.y,spot.r*.28,0,Math.PI*2); ctx.fillStyle=CHARCOAL; ctx.fill(); });
+        ctx.strokeStyle="rgba(214,107,115,.45)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(13,-26); ctx.quadraticCurveTo(45,-12+Math.sin(time*.002)*2,69,25); ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+  function drawDrapedGarment(ctx,patternId,amount,time) {
+    const q=Math.max(0,Math.min(1,amount)),sway=reducedMotion?0:Math.sin(time*.0018)*2;
+    let shape;
+    if(patternId==="swallow") shape=new Path2D("M-40 -38 Q0 -57 40 -38 L47 17 Q39 56 30 80 L19 112 L0 88 L-19 112 L-30 80 Q-39 56 -47 17 Z");
+    else if(patternId==="plume") shape=new Path2D("M-28 -40 Q0 -54 28 -40 L33 9 L45 27 L30 35 L36 60 L20 57 L17 91 L0 76 L-17 91 L-20 57 L-36 60 L-30 35 L-45 27 L-33 9 Z");
+    else shape=new Path2D("M-43 -38 Q0 -58 43 -38 L49 17 Q43 60 27 88 Q14 75 0 91 Q-14 75 -27 88 Q-43 60 -49 17 Z");
+    ctx.save(); ctx.globalAlpha=q; ctx.translate(sway,(1-q)*-24); ctx.scale(.82+q*.18,.82+q*.18); ctx.shadowColor="rgba(15,14,18,.35)"; ctx.shadowBlur=10; ctx.shadowOffsetY=5;
+    ctx.fillStyle=LINEN; ctx.fill(shape); ctx.shadowColor="transparent"; ctx.strokeStyle=THREAD; ctx.lineWidth=1.6; ctx.stroke(shape);
+    ctx.save(); ctx.clip(shape); ctx.fillStyle="rgba(214,185,108,.26)"; ctx.beginPath(); ctx.moveTo(-43,-26); ctx.lineTo(0,6); ctx.lineTo(43,-26); ctx.lineTo(37,62); ctx.lineTo(0,24); ctx.lineTo(-37,62); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="rgba(107,132,114,.46)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-29,-20); ctx.quadraticCurveTo(-15,25,-20,70); ctx.moveTo(29,-20); ctx.quadraticCurveTo(15,25,20,70); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle=THREAD; ctx.lineWidth=1.2; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(0,-42); ctx.quadraticCurveTo(8,16,0,81); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=THREAD;
+    [[-31,64],[-17,79],[0,84],[17,79],[31,64]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x,y,1.4,0,Math.PI*2); ctx.fill(); }); ctx.restore();
+  }
+  function drawMoth(time) {
+    mctx.setTransform(mothCanvas.width/360,0,0,mothCanvas.height/360,0,0); mctx.clearRect(0,0,360,360);
+    const bg=mctx.createRadialGradient(175,118,12,180,178,260); bg.addColorStop(0,"#454149"); bg.addColorStop(.5,"#333137"); bg.addColorStop(1,"#242329"); mctx.fillStyle=bg; mctx.fillRect(0,0,360,360);
+    for(let i=0;i<24;i++){ const x=(i*83+29)%360,y=(i*47+17)%266,alpha=.1+(Math.sin(time*.001+i)+1)*.055; mctx.fillStyle=`rgba(232,220,200,${alpha})`; mctx.fillRect(x,y,i%4===0?1.5:1,1); }
+    mctx.fillStyle="rgba(214,185,108,.08)"; mctx.beginPath(); mctx.arc(289,65,35,0,Math.PI*2); mctx.fill();
+    mctx.fillStyle="rgba(214,185,108,.4)"; mctx.font="7px ui-monospace, SFMono-Regular, Consolas, monospace"; mctx.fillText("LUNA LAMP / 02",246,103);
+    const client=clients[state.client];
+    const flutter=reducedMotion?0:Math.sin(time*.0023)*.055+Math.sin(time*.0061)*.018+state.ruffle*Math.sin(time*.025)*.09;
+    const bob=reducedMotion?0:Math.sin(time*.0017)*3;
+    mctx.save(); mctx.translate(202,236+bob*.3); mctx.transform(1,0,-.42,1,0,0); mctx.scale(1.2,.48); mctx.globalAlpha=.24; drawWingPair(mctx,client.wing,true,0,time); mctx.restore();
+    mctx.save(); mctx.translate(180,164+bob); drawWingPair(mctx,client.wing,false,flutter,time);
+    mctx.strokeStyle="rgba(214,185,108,.75)"; mctx.lineWidth=1.2; mctx.lineCap="round";
+    [-1,1].forEach(side=>{ mctx.beginPath(); mctx.moveTo(side*7,-48); mctx.bezierCurveTo(side*12,-71,side*28,-81,side*38,-72); mctx.bezierCurveTo(side*45,-66,side*42,-58,side*36,-57); mctx.stroke(); mctx.beginPath(); mctx.moveTo(side*35,-71); mctx.lineTo(side*43,-79); mctx.moveTo(side*38,-67); mctx.lineTo(side*48,-69); mctx.stroke(); });
+    const abdomen=mctx.createLinearGradient(-15,0,18,80); abdomen.addColorStop(0,"#5a5144"); abdomen.addColorStop(.5,"#37333a"); abdomen.addColorStop(1,"#211f25");
+    mctx.fillStyle=abdomen; mctx.beginPath(); mctx.ellipse(0,36,18,61,0,0,Math.PI*2); mctx.fill(); mctx.strokeStyle="rgba(232,220,200,.16)"; mctx.lineWidth=.8;
+    for(let y=16;y<=77;y+=11){ mctx.beginPath(); mctx.moveTo(-14+Math.abs(y-48)*.08,y); mctx.quadraticCurveTo(0,y+5,14-Math.abs(y-48)*.08,y); mctx.stroke(); }
+    mctx.fillStyle="#4a423d"; mctx.beginPath(); mctx.ellipse(0,-24,23,29,0,0,Math.PI*2); mctx.fill(); mctx.fillStyle="rgba(214,185,108,.22)";
+    for(let i=0;i<12;i++){ const a=i*2.4; mctx.beginPath(); mctx.arc(Math.sin(a)*15,-24+Math.cos(a)*20,2.1,0,Math.PI*2); mctx.fill(); }
+    let garmentAmount=state.fitted?1:0;
+    if(state.fitting){
+      const p=Math.min(1,(time-state.fitting.start)/state.fitting.duration);
+      if(p<.62){ const q=p/.62,eased=1-Math.pow(1-q,3); mctx.save(); mctx.translate(-108+eased*108,-105+eased*72); mctx.rotate(-.48*(1-eased)); const s=.28+eased*.22; mctx.scale(s,s); drawMiniNet(mctx,state.pattern,.95); mctx.restore(); }
+      garmentAmount=Math.max(0,(p-.43)/.57);
+    }
+    if(garmentAmount>0) drawDrapedGarment(mctx,state.pattern,garmentAmount,time);
+    mctx.fillStyle="#3b3537"; mctx.beginPath(); mctx.arc(0,-51,17,0,Math.PI*2); mctx.fill(); mctx.fillStyle=WING;
+    [-1,1].forEach(side=>{ mctx.beginPath(); mctx.arc(side*6,-53,2.8,0,Math.PI*2); mctx.fill(); mctx.fillStyle=CHARCOAL; mctx.beginPath(); mctx.arc(side*6,-53,1.3,0,Math.PI*2); mctx.fill(); mctx.fillStyle=WING; });
+    mctx.strokeStyle="rgba(214,185,108,.48)"; mctx.lineWidth=1;
+    [-1,1].forEach(side=>{ for(let i=0;i<3;i++){ mctx.beginPath(); mctx.moveTo(side*11,-8+i*14); mctx.lineTo(side*(27+i*4),2+i*17); mctx.stroke(); } });
+    mctx.restore();
+    mctx.strokeStyle="#17161b"; mctx.lineWidth=14; mctx.lineCap="round"; mctx.beginPath(); mctx.moveTo(-15,303); mctx.bezierCurveTo(85,284,222,307,378,287); mctx.stroke();
+    mctx.strokeStyle="rgba(214,185,108,.2)"; mctx.lineWidth=1.4; mctx.beginPath(); mctx.moveTo(-10,298); mctx.bezierCurveTo(92,281,222,303,373,284); mctx.stroke();
+    mctx.strokeStyle="#1b1a1f"; mctx.lineWidth=6; mctx.beginPath(); mctx.moveTo(276,299); mctx.quadraticCurveTo(304,271,327,262); mctx.stroke();
+    mctx.fillStyle="rgba(232,220,200,.56)"; mctx.font="8px ui-monospace, SFMono-Regular, Consolas, monospace"; mctx.fillText(client.name.toUpperCase()+" · "+client.species.toUpperCase(),15,23);
+    mctx.textAlign="right"; mctx.fillStyle=state.fitted?WING:"rgba(232,220,200,.4)"; mctx.fillText(state.fitted?"FIT APPROVED":"WINGS UNRESTRICTED",345,23); mctx.textAlign="left";
+    mctx.fillStyle="rgba(232,220,200,.32)"; mctx.font="7px ui-monospace, SFMono-Regular, Consolas, monospace"; mctx.fillText("PERCH 0"+(state.client+1),15,345);
+    mctx.textAlign="right"; mctx.fillText("SHADOW STUDY · "+client.wing.toUpperCase(),345,345); mctx.textAlign="left";
+  }
+  function setStatus(text){ state.fitNotice=null; statusLine.className="status-line"; statusLine.textContent=text; }
+  function currentHint(){
+    const c=clients[state.client];
+    if(!state.pattern) return `Choose a flat net whose silhouette echoes ${c.name}’s wings.`;
+    if(!state.traced) return "Drag from the brass pin around the dashed net. Touch, mouse, or Space all work.";
+    if(!state.seam) return `The net is traced. ${c.name}’s note names the seam that will feel best.`;
+    if(!state.stitched) return `Drag along the rose assembly seam to place all ${c.stitches} stitches.`;
+    if(!state.fitted) return "The toile is ready. Fit it on the perch; there is no clock and no penalty for revising.";
+    return `${c.name} is comfortable. Choose another client, or snip the toile to try a different cut.`;
+  }
+  function updateUI(){
+    const c=clients[state.client];
+    patternBtns.forEach(btn=>{ const selected=btn.dataset.pattern===state.pattern; btn.classList.toggle("selected",selected); btn.setAttribute("aria-pressed",String(selected)); });
+    seamBtns.forEach(btn=>{ const selected=btn.dataset.seam===state.seam; btn.classList.toggle("selected",selected); btn.setAttribute("aria-pressed",String(selected)); });
+    const done=[!!state.pattern,state.traced,!!state.seam,state.stitched,state.fitted]; let active=done.indexOf(false); if(active<0) active=4;
+    stepEls.forEach((el,i)=>{ el.classList.toggle("done",done[i]); el.classList.toggle("active",i===active&&!done[i]); el.querySelector(".step-number").textContent=done[i]?"✓":String(i+1); });
+    const count=Math.round(state.stitch*c.stitches); stitchReadout.textContent=String(count).padStart(2,"0")+" / "+c.stitches; stitchFill.style.width=(state.stitch*100)+"%";
+    fitBtn.disabled=!(state.pattern&&state.traced&&state.seam&&state.stitched)||state.fitted; fitBtn.textContent=state.fitted?"Garment fitted":"Fit garment"; snipBtn.disabled=!state.pattern;
+    document.getElementById("shop-status").textContent=`${state.completed.size} / ${clients.length} garments fitted`;
+    document.getElementById("perch-name").textContent=c.name;
+    document.getElementById("perch-state").textContent=state.fitted?"Fit approved":state.fitting?"Draping toile…":state.stitched?"Toile ready":"Awaiting toile";
+    document.getElementById("note-species").textContent=c.species; document.getElementById("client-note-text").textContent="“"+c.note+"”";
+    document.getElementById("request-seam").textContent=c.seamName+" seam"; document.getElementById("request-stitches").textContent=c.stitches+" stitches";
+    mothCanvas.setAttribute("aria-label",`${c.name} the ${c.species}, fluttering on a branch and casting moving patterned shadows${state.fitted?", wearing a fitted draped garment":""}.`);
+    Array.from(clientTabs.children).forEach((tab,i)=>{ tab.classList.toggle("active",i===state.client); tab.setAttribute("aria-pressed",String(i===state.client)); tab.querySelector(".done-mark").textContent=state.completed.has(clients[i].id)?"✓":""; });
+    if(state.fitNotice){ statusLine.className="status-line fit-note"+(state.fitNotice.success?" success":""); statusLine.innerHTML=""; const strong=document.createElement("strong"); strong.textContent=state.fitNotice.title+" "; statusLine.appendChild(strong); statusLine.appendChild(document.createTextNode(state.fitNotice.text)); }
+    else { statusLine.className="status-line"; statusLine.textContent=currentHint(); }
+  }
+  function resetWork(keepPattern){
+    if(!keepPattern) state.pattern=null;
+    state.seam=null; state.trace=0; state.stitch=0; state.traced=false; state.stitched=false; state.fitted=false; state.fitting=null; state.fitNotice=null; gesture=null;
+  }
+  function selectClient(index){
+    if(index===state.client&&state.pattern) return;
+    state.client=index; resetWork(false); setStatus(`A new fitting. Study ${clients[index].name}’s wings, then choose a net.`); updateUI();
+  }
+  clients.forEach((client,i)=>{
+    const btn=document.createElement("button"); btn.className="client-tab"; btn.setAttribute("aria-pressed","false");
+    btn.innerHTML=`<span class="done-mark" aria-hidden="true"></span><span class="client-name"></span><span class="client-species"></span>`;
+    btn.querySelector(".client-name").textContent=client.name; btn.querySelector(".client-species").textContent=client.species.replace(" moth","");
+    btn.addEventListener("click",()=>selectClient(i)); clientTabs.appendChild(btn);
+  });
+  patternBtns.forEach(btn=>btn.addEventListener("click",()=>{
+    const id=btn.dataset.pattern; if(id===state.pattern) return;
+    state.pattern=id; state.trace=0; state.stitch=0; state.traced=false; state.stitched=false; state.fitted=false; state.fitting=null; state.fitNotice=null;
+    setStatus(`${patterns[id].name} on the mat. Trace from the brass pin, following the dashed edge.`); updateUI();
+  }));
+  seamBtns.forEach(btn=>btn.addEventListener("click",()=>{
+    const id=btn.dataset.seam; state.seam=id; state.stitch=0; state.stitched=false; state.fitted=false; state.fitting=null; state.fitNotice=null;
+    const name=id==="flat"?"Flat-fell":id==="french"?"French":"Bound";
+    setStatus(state.traced?`${name} seam selected. Now drag the rose line from pin to pin.`:`${name} seam selected. Trace the net first, then stitch the rose line.`); updateUI();
+  }));
+  snipBtn.addEventListener("click",()=>{ const c=clients[state.client]; if(state.fitted) state.completed.delete(c.id); resetWork(true); setStatus("Stitches lifted. The same net is ready for a fresh, unhurried pass."); updateUI(); });
+  fitBtn.addEventListener("click",()=>{
+    const c=clients[state.client]; if(!state.stitched||state.fitted) return;
+    const patternRight=state.pattern===c.pattern,seamRight=state.seam===c.seam;
+    if(patternRight&&seamRight){
+      state.fitted=true; state.fitNotice={success:true,title:"A perfect fit.",text:`${c.name} settles into the ${patterns[state.pattern].name}; the hem moves with every wingbeat.`}; state.completed.add(c.id);
+      state.fitting={start:performance.now(),duration:reducedMotion?250:1850};
+    } else {
+      let title="Not quite yet.",text;
+      if(!patternRight&&!seamRight) text=`The toile pulls in unfamiliar places. Compare the wing silhouette with the net, then use ${c.name}’s requested ${c.seamName} seam.`;
+      else if(!patternRight){
+        if(c.pattern==="luna") text="The skirt needs broader, rounded panels for Mallow’s luna wings. Try the Mooncloak net.";
+        if(c.pattern==="swallow") text="The hem catches Aster’s tails. Choose the net with two free, forked tips.";
+        if(c.pattern==="plume") text="The cloth bridges Pip’s split lobes. The narrow Plume Mantle will let each one move.";
+      } else text=`The cut is right, but the seam feels wrong. ${c.name} asked for a ${c.seamName} seam.`;
+      state.fitNotice={success:false,title,text}; state.ruffle=reducedMotion?0:1;
+    }
+    updateUI();
+  });
+  function canvasPoint(event){ const rect=workspace.getBoundingClientRect(); return [(event.clientX-rect.left)*WS_W/rect.width,(event.clientY-rect.top)*WS_H/rect.height]; }
+  function completeTrace(){ if(state.traced) return; state.trace=1; state.traced=true; setStatus("Every notch is traced. Choose the requested seam, then follow the rose assembly line."); }
+  function completeStitch(){ if(state.stitched) return; state.stitch=1; state.stitched=true; setStatus("The final stitch is tied off. The toile is ready for a fitting."); }
+  workspace.addEventListener("pointerdown",event=>{
+    if(!state.pattern||state.fitted) return;
+    const mode=!state.traced?"trace":(!state.stitched&&state.seam?"stitch":null);
+    if(!mode){ setStatus(state.traced&&!state.seam?"Choose a seam first; the rose line will then be ready to stitch.":currentHint()); updateUI(); return; }
+    const p=patterns[state.pattern],points=mode==="trace"?p.outline:p.seam,closed=mode==="trace",progress=mode==="trace"?state.trace:state.stitch;
+    const cp=canvasPoint(event),local=[cp[0]-NET_X,cp[1]-NET_Y],end=pointAtFraction(points,progress,closed);
+    if(Math.hypot(local[0]-end[0],local[1]-end[1])<55){ gesture={mode,pointerId:event.pointerId}; workspace.setPointerCapture(event.pointerId); workspace.style.cursor="none"; event.preventDefault(); }
+    else { setStatus(progress>0?"Resume at the loose thread end, beside the pulsing brass pin.":"Begin at the brass pin on the dashed line."); updateUI(); }
+  });
+  workspace.addEventListener("pointermove",event=>{
+    if(!gesture||gesture.pointerId!==event.pointerId||!state.pattern) return;
+    const p=patterns[state.pattern],points=gesture.mode==="trace"?p.outline:p.seam,closed=gesture.mode==="trace",cp=canvasPoint(event);
+    const near=nearestOnPath([cp[0]-NET_X,cp[1]-NET_Y],points,closed),current=gesture.mode==="trace"?state.trace:state.stitch;
+    if(near.distance<46&&near.fraction>=current-.025){
+      const next=Math.max(current,Math.min(1,near.fraction));
+      if(gesture.mode==="trace"){ state.trace=next; if(next>=.965) completeTrace(); }
+      else { state.stitch=next; if(next>=.965) completeStitch(); }
+      updateUI();
+    }
+    event.preventDefault();
+  });
+  function endPointer(event){ if(!gesture||gesture.pointerId!==event.pointerId) return; gesture=null; workspace.style.cursor="crosshair"; if(workspace.hasPointerCapture(event.pointerId)) workspace.releasePointerCapture(event.pointerId); }
+  workspace.addEventListener("pointerup",endPointer); workspace.addEventListener("pointercancel",endPointer);
+  workspace.addEventListener("keydown",event=>{
+    if(event.key!==" "&&event.key!=="ArrowRight") return;
+    if(!state.pattern||state.fitted) return;
+    event.preventDefault();
+    if(!state.traced){ state.trace=Math.min(1,state.trace+.075); if(state.trace>=.965) completeTrace(); }
+    else if(state.seam&&!state.stitched){ state.stitch=Math.min(1,state.stitch+.075); if(state.stitch>=.965) completeStitch(); }
+    else if(!state.seam) setStatus("Choose a seam first; the rose line will then be ready to stitch.");
+    updateUI();
+  });
+  function frame(time){
+    if(state.fitting&&time-state.fitting.start>=state.fitting.duration){ state.fitting=null; updateUI(); }
+    state.ruffle*=.94; drawWorkspace(time); drawMoth(time); requestAnimationFrame(frame);
+  }
+  updateUI(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

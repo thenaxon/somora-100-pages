@@ -1,0 +1,2581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#70B7C7">
+  <title>Hadal Gradient — Descent 053</title>
+  <style>
+    :root {
+      --water: #70B7C7;
+      --ink: #071A2B;
+      --muted: #285467;
+      --accent: #0B3B52;
+      --line: rgba(7, 26, 43, 0.25);
+      --line-strong: rgba(7, 26, 43, 0.58);
+      --bio: #87F0C1;
+      --body-fill: 1;
+      --contour: 0.8;
+      --bio-presence: 0;
+      --rays: 1;
+      --vignette: 0;
+      --glow: 0px;
+      --scroll: 0;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      min-width: 320px;
+      scroll-behavior: auto;
+      scrollbar-color: var(--accent) var(--water);
+      scrollbar-width: thin;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      overflow-x: hidden;
+      background: var(--water);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, a {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    button:focus-visible, a:focus-visible {
+      outline: 2px solid var(--bio);
+      outline-offset: 4px;
+    }
+
+    ::selection {
+      color: #070F21;
+      background: #87F0C1;
+    }
+
+    .sea {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background: var(--water);
+    }
+
+    .sea::before {
+      content: "";
+      position: absolute;
+      inset: -20%;
+      background:
+        linear-gradient(104deg, transparent 16%, rgba(241, 255, 245, 0.28) 27%, transparent 43%),
+        linear-gradient(77deg, transparent 39%, rgba(225, 252, 239, 0.18) 51%, transparent 65%),
+        radial-gradient(ellipse at 50% 0%, rgba(255, 255, 227, 0.45), transparent 58%);
+      opacity: var(--rays);
+      transform: translate3d(0, calc(var(--scroll) * -8%), 0);
+      animation: light-drift 16s ease-in-out infinite alternate;
+    }
+
+    .sea::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 28%, rgba(0, 2, 13, 0.7) 125%);
+      opacity: var(--vignette);
+    }
+
+    #oceanCanvas {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+    }
+
+    @keyframes light-drift {
+      from { transform: translate3d(-1.5%, calc(var(--scroll) * -8%), 0) rotate(-1deg); }
+      to { transform: translate3d(1.5%, calc(var(--scroll) * -8%), 0) rotate(1deg); }
+    }
+
+    .topbar {
+      position: fixed;
+      z-index: 30;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 20px 26px;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--ink);
+      text-decoration: none;
+      pointer-events: auto;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .brand-index {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      letter-spacing: 0;
+    }
+
+    .brand-divider {
+      width: 28px;
+      height: 1px;
+      background: var(--line-strong);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .top-actions button {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink);
+      background: rgba(7, 15, 33, 0.1);
+      backdrop-filter: blur(12px);
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      transition: border-color 180ms ease, background 180ms ease;
+    }
+
+    .top-actions button:hover,
+    .top-actions button[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: rgba(7, 15, 33, 0.2);
+    }
+
+    kbd {
+      padding: 2px 5px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      font: inherit;
+      font-size: 8px;
+      opacity: 0.72;
+    }
+
+    .depth-rail {
+      position: fixed;
+      z-index: 20;
+      top: 22vh;
+      bottom: 15vh;
+      left: 28px;
+      width: 142px;
+      pointer-events: none;
+    }
+
+    .rail-caption {
+      position: absolute;
+      top: -30px;
+      left: 0;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.15em;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+
+    .rail-track {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 1px;
+      background: var(--line);
+    }
+
+    .rail-progress {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: calc(var(--scroll) * 100%);
+      background: var(--accent);
+      box-shadow: 0 0 var(--glow) var(--bio);
+    }
+
+    .rail-cursor {
+      position: absolute;
+      top: calc(var(--scroll) * 100%);
+      left: -5px;
+      width: 11px;
+      height: 1px;
+      background: var(--accent);
+      transform: translateY(-50%);
+    }
+
+    .rail-stop {
+      position: absolute;
+      left: 0;
+      min-width: 120px;
+      padding: 5px 0 5px 20px;
+      border: 0;
+      color: var(--muted);
+      background: transparent;
+      text-align: left;
+      transform: translateY(-50%);
+      cursor: pointer;
+      pointer-events: auto;
+      font-family: var(--mono);
+      transition: color 180ms ease;
+    }
+
+    .rail-stop::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: -3px;
+      width: 7px;
+      height: 7px;
+      border: 1px solid var(--accent);
+      border-radius: 50%;
+      background: var(--water);
+      transform: translateY(-50%);
+      transition: background 180ms ease, box-shadow 180ms ease;
+    }
+
+    .rail-stop:hover,
+    .rail-stop.active {
+      color: var(--ink);
+    }
+
+    .rail-stop.active::before {
+      background: var(--accent);
+      box-shadow: 0 0 var(--glow) var(--bio);
+    }
+
+    .rail-stop .stop-depth {
+      display: block;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+    }
+
+    .rail-stop .stop-zone,
+    .rail-stop .stop-pressure {
+      display: inline-block;
+      margin-top: 3px;
+      font-size: 7px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      opacity: 0.7;
+    }
+
+    .rail-stop .stop-pressure {
+      margin-left: 6px;
+    }
+
+    .telemetry {
+      position: fixed;
+      z-index: 20;
+      top: 23vh;
+      right: 28px;
+      width: 196px;
+      color: var(--ink);
+      pointer-events: none;
+      font-family: var(--mono);
+    }
+
+    .zone-readout {
+      padding-bottom: 17px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: 8px;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+    }
+
+    .zone-readout strong {
+      display: block;
+      font-family: var(--sans);
+      font-size: 25px;
+      font-weight: 450;
+      letter-spacing: -0.035em;
+    }
+
+    .zone-readout small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 8px;
+      letter-spacing: 0.12em;
+    }
+
+    .telemetry-depth {
+      padding: 18px 0 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .telemetry-depth output {
+      font-size: clamp(30px, 3.2vw, 48px);
+      font-weight: 350;
+      letter-spacing: -0.09em;
+      line-height: 1;
+      text-shadow: 0 0 var(--glow) var(--bio);
+    }
+
+    .telemetry-depth .unit {
+      margin-left: 8px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.1em;
+    }
+
+    .measurement {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .measurement-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .measurement-label {
+      color: var(--muted);
+      font-size: 8px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .measurement-value {
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      text-align: right;
+    }
+
+    .meter {
+      display: block;
+      height: 2px;
+      margin-top: 11px;
+      overflow: hidden;
+      background: var(--line);
+    }
+
+    .meter i {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: var(--accent);
+      box-shadow: 0 0 var(--glow) var(--bio);
+      transition: width 100ms linear;
+    }
+
+    .spectrum-wrap {
+      padding: 15px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .spectrum {
+      display: flex;
+      gap: 3px;
+      height: 17px;
+    }
+
+    .spectrum i {
+      flex: 1;
+      background: var(--sw);
+      opacity: 1;
+    }
+
+    .telemetry-note {
+      min-height: 48px;
+      margin: 15px 0 0;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    main {
+      position: relative;
+      z-index: 2;
+      padding-left: clamp(180px, 17vw, 310px);
+      padding-right: clamp(190px, 18vw, 330px);
+    }
+
+    .layer,
+    .floor {
+      position: relative;
+      width: 100%;
+    }
+
+    .hero {
+      display: flex;
+      align-items: center;
+      min-height: 120vh;
+      padding: 16vh 0 10vh;
+    }
+
+    .hero-inner,
+    .chapter,
+    .floor-inner {
+      width: min(100%, 960px);
+      margin: 0 auto;
+    }
+
+    .kicker,
+    .chapter-index,
+    .specimen-number,
+    .meta-label,
+    .mini-facts dt,
+    .inspect,
+    .inspect-hint,
+    .scroll-cue,
+    .floor-code {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 28px;
+      color: var(--muted);
+    }
+
+    .kicker::before {
+      content: "";
+      width: 34px;
+      height: 1px;
+      background: currentColor;
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin-top: 0;
+    }
+
+    h1 {
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      font-size: clamp(54px, 10vw, 144px);
+      font-weight: 560;
+      letter-spacing: -0.075em;
+      line-height: 0.82;
+      text-transform: uppercase;
+      text-shadow: 0 0 var(--glow) var(--bio);
+    }
+
+    h1 .gradient-word {
+      margin-left: 0.38em;
+      font-size: 0.62em;
+      font-weight: 430;
+      letter-spacing: -0.035em;
+      line-height: 1.05;
+    }
+
+    @supports (-webkit-text-stroke: 1px black) {
+      h1 .outline,
+      h2 em {
+        color: transparent;
+        -webkit-text-stroke: 1px var(--ink);
+      }
+    }
+
+    .intro {
+      max-width: 470px;
+      margin: 42px 0 0 auto;
+      color: var(--muted);
+      font-size: clamp(15px, 1.4vw, 20px);
+      font-weight: 380;
+      line-height: 1.65;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-meta {
+      display: flex;
+      gap: 32px;
+      margin-top: 44px;
+      padding-top: 15px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .hero-meta strong {
+      color: var(--ink);
+      font-weight: 450;
+    }
+
+    .scroll-cue {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      margin-top: 70px;
+      color: var(--muted);
+      font-size: 8px;
+    }
+
+    .scroll-cue i {
+      position: relative;
+      display: block;
+      width: 1px;
+      height: 48px;
+      overflow: hidden;
+      background: var(--line);
+    }
+
+    .scroll-cue i::after {
+      content: "";
+      position: absolute;
+      top: -50%;
+      left: 0;
+      width: 1px;
+      height: 50%;
+      background: var(--accent);
+      animation: descend 2.2s ease-in-out infinite;
+    }
+
+    @keyframes descend {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(300%); }
+    }
+
+    .zone {
+      display: flex;
+      align-items: center;
+      min-height: 155vh;
+      padding: 20vh 0;
+    }
+
+    .chapter-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(160px, 0.42fr);
+      align-items: end;
+      gap: 26px 44px;
+    }
+
+    .chapter-index {
+      grid-column: 1 / -1;
+      margin: 0;
+      color: var(--muted);
+    }
+
+    h2 {
+      grid-column: 1;
+      margin: 0;
+      font-size: clamp(48px, 7vw, 100px);
+      font-weight: 460;
+      letter-spacing: -0.065em;
+      line-height: 0.88;
+      text-shadow: 0 0 var(--glow) var(--bio);
+    }
+
+    h2 em {
+      display: block;
+      margin-top: 12px;
+      font-size: 0.43em;
+      font-style: normal;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+    }
+
+    .lede {
+      grid-column: 2;
+      grid-row: 2;
+      max-width: 34ch;
+      margin: 0 0 5px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .layer-stats {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .layer-stat {
+      padding: 14px 16px 15px 0;
+    }
+
+    .layer-stat + .layer-stat {
+      padding-left: 18px;
+      border-left: 1px solid var(--line);
+    }
+
+    .layer-stat span {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 7px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .layer-stat strong {
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 420;
+      letter-spacing: 0.03em;
+    }
+
+    .encounter {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(250px, 0.85fr);
+      align-items: center;
+      gap: clamp(28px, 5vw, 76px);
+      margin-top: clamp(90px, 15vh, 180px);
+    }
+
+    .encounter.reverse .creature-button {
+      order: 2;
+    }
+
+    .encounter.reverse .specimen-meta {
+      order: 1;
+    }
+
+    .creature-button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      min-height: 370px;
+      padding: 24px;
+      border: 0;
+      color: var(--ink);
+      background: transparent;
+      cursor: pointer;
+      isolation: isolate;
+    }
+
+    .creature-button::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 50%;
+      left: 50%;
+      width: min(78%, 330px);
+      aspect-ratio: 1;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      transition: transform 500ms cubic-bezier(.2,.8,.2,1), border-color 250ms ease;
+    }
+
+    .creature-button::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 50%;
+      left: 7%;
+      right: 7%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--line), transparent);
+    }
+
+    .creature-button:hover::before {
+      border-color: var(--line-strong);
+      transform: translate(-50%, -50%) scale(1.07);
+    }
+
+    .silhouette {
+      width: 100%;
+      max-height: 430px;
+      overflow: visible;
+      color: var(--ink);
+      filter: drop-shadow(0 0 var(--glow) rgba(135, 240, 193, 0.34));
+      transition: transform 500ms cubic-bezier(.2,.8,.2,1);
+    }
+
+    .creature-button:hover .silhouette {
+      transform: translateY(-5px) scale(1.025);
+    }
+
+    .silhouette .body {
+      fill: currentColor;
+      fill-opacity: var(--body-fill);
+      stroke: currentColor;
+      stroke-opacity: var(--contour);
+      stroke-width: 1.25;
+      stroke-linejoin: round;
+    }
+
+    .silhouette .contour,
+    .silhouette .tendril {
+      fill: none;
+      stroke: currentColor;
+      stroke-opacity: var(--contour);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .silhouette .contour {
+      stroke-width: 1.3;
+    }
+
+    .silhouette .tendril {
+      stroke-width: 1;
+    }
+
+    .silhouette .fin {
+      fill: currentColor;
+      fill-opacity: calc(var(--body-fill) * 0.34);
+      stroke: currentColor;
+      stroke-opacity: var(--contour);
+      stroke-width: 1;
+    }
+
+    .silhouette .etch {
+      fill: none;
+      stroke: currentColor;
+      stroke-opacity: 0.35;
+      stroke-width: 1;
+      stroke-linecap: round;
+    }
+
+    .silhouette .eye {
+      fill: var(--water);
+      stroke: currentColor;
+      stroke-width: 1;
+    }
+
+    .silhouette .photophore {
+      fill: #87F0C1;
+      opacity: var(--bio-presence);
+      filter: drop-shadow(0 0 5px #87F0C1);
+    }
+
+    .inspect-hint {
+      position: absolute;
+      bottom: 4px;
+      left: 0;
+      color: var(--muted);
+      font-size: 7px;
+      transition: color 180ms ease;
+    }
+
+    .creature-button:hover .inspect-hint {
+      color: var(--ink);
+    }
+
+    .specimen-meta {
+      padding: 20px 0;
+      border-top: 1px solid var(--line-strong);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .specimen-number {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      color: var(--muted);
+      font-size: 7px;
+    }
+
+    .specimen-meta h3 {
+      margin-bottom: 4px;
+      font-size: clamp(27px, 3vw, 42px);
+      font-weight: 440;
+      letter-spacing: -0.045em;
+      line-height: 1.05;
+    }
+
+    .binomial {
+      margin-bottom: 21px;
+      color: var(--muted);
+      font-size: 12px;
+      font-style: italic;
+    }
+
+    .summary {
+      margin-bottom: 24px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .mini-facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 0 0 25px;
+    }
+
+    .mini-facts dt {
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 7px;
+    }
+
+    .mini-facts dd {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 10px;
+      line-height: 1.45;
+    }
+
+    .inspect {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      padding: 7px 0;
+      border: 0;
+      border-bottom: 1px solid var(--line-strong);
+      color: var(--ink);
+      background: transparent;
+      cursor: pointer;
+      font-size: 8px;
+      transition: gap 180ms ease, border-color 180ms ease;
+    }
+
+    .inspect:hover {
+      gap: 23px;
+      border-color: var(--ink);
+    }
+
+    .floor {
+      display: flex;
+      align-items: flex-end;
+      min-height: 100vh;
+      padding: 18vh 0 4vh;
+    }
+
+    .floor-art {
+      height: 190px;
+      margin-bottom: -1px;
+      color: var(--bio);
+    }
+
+    .floor-art svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .floor-art path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1;
+      opacity: 0.55;
+      filter: drop-shadow(0 0 7px rgba(135, 240, 193, 0.4));
+    }
+
+    .floor h2 {
+      display: block;
+      margin-bottom: 30px;
+    }
+
+    .floor-copy {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: start;
+      padding-top: 25px;
+      border-top: 1px solid var(--line);
+    }
+
+    .floor-copy p {
+      max-width: 42ch;
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .return-surface {
+      justify-self: end;
+      padding: 10px 0;
+      border: 0;
+      border-bottom: 1px solid var(--line-strong);
+      color: var(--ink);
+      background: transparent;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      margin-top: 90px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 7px;
+      letter-spacing: 0.12em;
+      line-height: 1.6;
+      text-transform: uppercase;
+    }
+
+    body.is-dragging {
+      cursor: ns-resize;
+      user-select: none;
+    }
+
+    body.is-dragging main {
+      cursor: ns-resize;
+    }
+
+    dialog {
+      width: min(680px, calc(100% - 32px));
+      max-height: calc(100dvh - 32px);
+      padding: 0;
+      overflow: auto;
+      border: 1px solid rgba(135, 240, 193, 0.42);
+      border-radius: 2px;
+      color: #C8E6DC;
+      background: #070F21;
+      box-shadow: 0 24px 100px rgba(0, 0, 0, 0.5);
+      font-family: var(--sans);
+    }
+
+    dialog::backdrop {
+      background: rgba(2, 6, 15, 0.78);
+      backdrop-filter: blur(8px);
+    }
+
+    .dialog-bar {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid rgba(135, 240, 193, 0.18);
+      background: rgba(7, 15, 33, 0.94);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .dialog-close {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 1px solid rgba(135, 240, 193, 0.35);
+      border-radius: 50%;
+      color: #87F0C1;
+      background: transparent;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .dialog-content {
+      padding: clamp(22px, 5vw, 48px);
+    }
+
+    .dialog-visual {
+      display: grid;
+      place-items: center;
+      height: 235px;
+      margin-bottom: 25px;
+      border-bottom: 1px solid rgba(135, 240, 193, 0.16);
+      color: #87F0C1;
+    }
+
+    .dialog-visual svg {
+      width: 100%;
+      max-height: 220px;
+      overflow: visible;
+      filter: drop-shadow(0 0 10px rgba(135, 240, 193, 0.28));
+    }
+
+    .dialog-visual .body {
+      fill-opacity: 0.07;
+      stroke-opacity: 0.9;
+    }
+
+    .dialog-visual .photophore {
+      opacity: 1;
+    }
+
+    .dialog-kicker {
+      margin-bottom: 10px;
+      color: #87F0C1;
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .dialog-content h2 {
+      display: block;
+      margin-bottom: 6px;
+      color: #E0F6ED;
+      font-size: clamp(36px, 7vw, 58px);
+      -webkit-text-stroke: 0;
+    }
+
+    .dialog-latin {
+      margin-bottom: 24px;
+      color: #77A99A;
+      font-size: 13px;
+      font-style: italic;
+    }
+
+    .dialog-description {
+      color: #9DBFB6;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .dialog-measurements {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      margin: 26px 0;
+      border-top: 1px solid rgba(135, 240, 193, 0.18);
+      border-bottom: 1px solid rgba(135, 240, 193, 0.18);
+    }
+
+    .dialog-measurements div {
+      padding: 15px 12px 15px 0;
+    }
+
+    .dialog-measurements div + div {
+      padding-left: 14px;
+      border-left: 1px solid rgba(135, 240, 193, 0.18);
+    }
+
+    .dialog-measurements span {
+      display: block;
+      margin-bottom: 6px;
+      color: #77A99A;
+      font-family: var(--mono);
+      font-size: 7px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .dialog-measurements strong {
+      color: #C8E6DC;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 400;
+    }
+
+    .adaptations {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .adaptations li {
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 12px;
+      padding: 17px 0;
+      border-top: 1px solid rgba(135, 240, 193, 0.13);
+    }
+
+    .adaptations .adaptation-index {
+      color: #87F0C1;
+      font-family: var(--mono);
+      font-size: 8px;
+    }
+
+    .adaptations h3 {
+      margin: 0 0 5px;
+      color: #D8EEE6;
+      font-size: 14px;
+      font-weight: 480;
+    }
+
+    .adaptations p {
+      margin: 0;
+      color: #9DBFB6;
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .fiction-note {
+      margin: 25px 0 0;
+      color: #648C80;
+      font-family: var(--mono);
+      font-size: 7px;
+      letter-spacing: 0.1em;
+      line-height: 1.6;
+      text-transform: uppercase;
+    }
+
+    #compareDialog {
+      width: min(920px, calc(100% - 32px));
+    }
+
+    .compare-intro {
+      max-width: 55ch;
+      margin-bottom: 26px;
+      color: #9DBFB6;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .compare-table th,
+    .compare-table td {
+      padding: 14px 12px;
+      border-bottom: 1px solid rgba(135, 240, 193, 0.14);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 400;
+    }
+
+    .compare-table th {
+      color: #77A99A;
+      font-size: 7px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .compare-table td {
+      color: #B8D7CD;
+    }
+
+    .compare-table tr:hover td {
+      color: #87F0C1;
+      background: rgba(135, 240, 193, 0.025);
+    }
+
+    .table-jump {
+      padding: 4px 0;
+      border: 0;
+      border-bottom: 1px solid #87F0C1;
+      color: #87F0C1;
+      background: transparent;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 1050px) {
+      main {
+        padding-left: 172px;
+        padding-right: 190px;
+      }
+
+      .telemetry {
+        right: 20px;
+        width: 158px;
+      }
+
+      .depth-rail {
+        left: 20px;
+        width: 125px;
+      }
+
+      .chapter-heading {
+        grid-template-columns: 1fr;
+      }
+
+      .lede {
+        grid-column: 1;
+        grid-row: auto;
+      }
+
+      .encounter {
+        gap: 25px;
+      }
+    }
+
+    @media (max-width: 800px) {
+      .topbar {
+        padding: 15px 16px;
+      }
+
+      .brand-word,
+      .brand-divider {
+        display: none;
+      }
+
+      .top-actions button {
+        min-height: 34px;
+        padding: 7px 10px;
+      }
+
+      .top-actions kbd {
+        display: none;
+      }
+
+      main {
+        padding-left: 108px;
+        padding-right: 22px;
+      }
+
+      .depth-rail {
+        top: 19vh;
+        bottom: 17vh;
+        left: 15px;
+        width: 78px;
+      }
+
+      .rail-caption {
+        font-size: 0;
+      }
+
+      .rail-caption::after {
+        content: "DEPTH";
+        font-size: 7px;
+      }
+
+      .rail-stop {
+        min-width: 0;
+        padding-left: 15px;
+      }
+
+      .rail-stop .stop-depth {
+        font-size: 8px;
+      }
+
+      .rail-stop .stop-zone,
+      .rail-stop .stop-pressure {
+        display: none;
+      }
+
+      .telemetry {
+        top: 90px;
+        right: 18px;
+        width: 145px;
+      }
+
+      .telemetry-note,
+      .spectrum-wrap {
+        display: none;
+      }
+
+      .zone-readout strong {
+        font-size: 20px;
+      }
+
+      .telemetry-depth {
+        padding: 13px 0;
+      }
+
+      .telemetry-depth output {
+        font-size: 28px;
+      }
+
+      .encounter {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .encounter.reverse .creature-button,
+      .encounter.reverse .specimen-meta {
+        order: initial;
+      }
+
+      .creature-button {
+        min-height: 290px;
+      }
+
+      .silhouette {
+        max-height: 280px;
+      }
+
+      .specimen-meta {
+        max-width: 480px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .topbar {
+        padding: 12px;
+      }
+
+      .brand-index {
+        width: 30px;
+        height: 30px;
+      }
+
+      .top-actions {
+        gap: 5px;
+      }
+
+      .top-actions button {
+        font-size: 7px;
+        letter-spacing: 0.08em;
+      }
+
+      main {
+        padding-left: 58px;
+        padding-right: 15px;
+      }
+
+      .hero {
+        min-height: 115vh;
+        padding-top: 18vh;
+      }
+
+      h1 {
+        font-size: clamp(50px, 17vw, 78px);
+      }
+
+      h1 .gradient-word {
+        margin-left: 0.15em;
+        font-size: 0.58em;
+      }
+
+      .intro {
+        margin-top: 30px;
+        font-size: 14px;
+      }
+
+      .hero-meta {
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .scroll-cue {
+        margin-top: 45px;
+      }
+
+      .zone {
+        min-height: 150vh;
+      }
+
+      .chapter-heading {
+        gap: 22px;
+      }
+
+      h2 {
+        font-size: clamp(43px, 14vw, 68px);
+      }
+
+      .lede {
+        font-size: 12px;
+      }
+
+      .layer-stat {
+        padding-right: 7px;
+      }
+
+      .layer-stat + .layer-stat {
+        padding-left: 8px;
+      }
+
+      .layer-stat strong {
+        font-size: 8px;
+      }
+
+      .layer-stat span {
+        font-size: 6px;
+      }
+
+      .encounter {
+        margin-top: 90px;
+      }
+
+      .creature-button {
+        min-height: 250px;
+        padding: 12px;
+      }
+
+      .creature-button::before {
+        width: 85%;
+      }
+
+      .depth-rail {
+        top: 16vh;
+        bottom: 112px;
+        left: 11px;
+      }
+
+      .rail-cursor {
+        left: -4px;
+        width: 9px;
+      }
+
+      .telemetry {
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: grid;
+        grid-template-columns: 1.15fr 1fr 1fr;
+        align-content: center;
+        gap: 5px 12px;
+        width: auto;
+        height: 88px;
+        padding: 10px 14px 10px 57px;
+        border-top: 1px solid rgba(135, 240, 193, 0.2);
+        color: #C8E6DC;
+        background: rgba(3, 9, 21, 0.86);
+        backdrop-filter: blur(14px);
+      }
+
+      .zone-readout {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        align-self: center;
+        padding: 0;
+        border: 0;
+      }
+
+      .zone-readout .eyebrow,
+      .zone-readout small,
+      .telemetry-note,
+      .spectrum-wrap,
+      .meter {
+        display: none;
+      }
+
+      .zone-readout strong {
+        color: #E0F6ED;
+        font-size: 13px;
+      }
+
+      .telemetry-depth,
+      .measurement {
+        padding: 0;
+        border: 0;
+      }
+
+      .telemetry-depth {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .telemetry .measurement:nth-child(3) {
+        grid-column: 3;
+        grid-row: 1;
+      }
+
+      .telemetry .measurement:nth-child(4) {
+        grid-column: 3;
+        grid-row: 2;
+      }
+
+      .telemetry-depth output {
+        color: #E0F6ED;
+        font-size: 18px;
+        letter-spacing: -0.06em;
+      }
+
+      .telemetry-depth .unit {
+        margin-left: 4px;
+        color: #77A99A;
+        font-size: 7px;
+      }
+
+      .measurement-head {
+        display: block;
+      }
+
+      .measurement-label {
+        display: block;
+        margin-bottom: 4px;
+        color: #77A99A;
+        font-size: 6px;
+      }
+
+      .measurement-value {
+        display: block;
+        color: #C8E6DC;
+        font-size: 10px;
+        text-align: left;
+      }
+
+      .floor {
+        min-height: 105vh;
+        padding-bottom: 12vh;
+      }
+
+      .floor-art {
+        height: 120px;
+      }
+
+      .floor-copy {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+
+      .return-surface {
+        justify-self: start;
+      }
+
+      footer {
+        flex-direction: column;
+        margin-top: 60px;
+      }
+
+      .dialog-measurements {
+        grid-template-columns: 1fr;
+      }
+
+      .dialog-measurements div + div {
+        padding-left: 0;
+        border-top: 1px solid rgba(135, 240, 193, 0.18);
+        border-left: 0;
+      }
+
+      .dialog-visual {
+        height: 180px;
+      }
+
+      .dialog-visual svg {
+        max-height: 175px;
+      }
+
+      .compare-table th,
+      .compare-table td {
+        padding: 12px 9px;
+        font-size: 8px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="sea" aria-hidden="true">
+    <canvas id="oceanCanvas"></canvas>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#surface" aria-label="Hadal Gradient — return to surface">
+      <span class="brand-index">053</span>
+      <span class="brand-divider"></span>
+      <span class="brand-word">Hadal Gradient</span>
+    </a>
+    <div class="top-actions">
+      <button type="button" id="compareButton" aria-haspopup="dialog">Compare <kbd>C</kbd></button>
+      <button type="button" id="driftButton" aria-pressed="false">Auto-dive <kbd>Space</kbd></button>
+    </div>
+  </header>
+
+  <nav class="depth-rail" aria-label="Depth layers">
+    <div class="rail-caption">Depth / Pressure</div>
+    <div class="rail-track" aria-hidden="true">
+      <div class="rail-progress"></div>
+      <div class="rail-cursor"></div>
+    </div>
+    <div id="railStops"></div>
+  </nav>
+
+  <aside class="telemetry" aria-label="Current dive measurements">
+    <div class="zone-readout">
+      <span class="eyebrow">Current layer</span>
+      <strong id="zoneName">Surface</strong>
+      <small id="zoneRange">AIR / SEA INTERFACE</small>
+    </div>
+    <div class="telemetry-depth">
+      <span class="eyebrow">Depth</span>
+      <output id="depthReadout">00000</output><span class="unit">M</span>
+    </div>
+    <div class="measurement">
+      <div class="measurement-head">
+        <span class="measurement-label">Light remaining</span>
+        <output class="measurement-value" id="lightReadout">100%</output>
+      </div>
+      <span class="meter" aria-hidden="true"><i id="lightBar"></i></span>
+    </div>
+    <div class="measurement">
+      <div class="measurement-head">
+        <span class="measurement-label">Pressure</span>
+        <output class="measurement-value" id="pressureReadout">1 BAR</output>
+      </div>
+      <span class="meter" aria-hidden="true"><i id="pressureBar"></i></span>
+    </div>
+    <div class="spectrum-wrap">
+      <span class="eyebrow">Visible wavelengths</span>
+      <div class="spectrum" id="spectrum" aria-hidden="true">
+        <i style="--sw:#E56B5D"></i>
+        <i style="--sw:#E6A25D"></i>
+        <i style="--sw:#E3D578"></i>
+        <i style="--sw:#75C69B"></i>
+        <i style="--sw:#62A9D8"></i>
+        <i style="--sw:#9A8BD0"></i>
+        <i style="--sw:#87F0C1"></i>
+      </div>
+    </div>
+    <p class="telemetry-note" id="zoneNote">Full spectrum. The surface is still bright enough to cast shadows.</p>
+  </aside>
+
+  <main id="descent">
+    <section class="layer hero" id="surface" data-depth="0" aria-labelledby="page-title">
+      <div class="hero-inner">
+        <p class="kicker">Transect 053 / 11°22′N 142°35′E</p>
+        <h1 id="page-title"><span>Hadal</span><span class="gradient-word outline">Gradient</span></h1>
+        <p class="intro">An imagined descent through 10,911 metres of ocean. The colour drains. The pressure gathers. Life answers in light.</p>
+        <div class="hero-meta">
+          <span>Origin <strong>Western Pacific</strong></span>
+          <span>Column <strong>05 zones</strong></span>
+          <span>Specimens <strong>05 fictional</strong></span>
+        </div>
+        <div class="scroll-cue" aria-hidden="true"><i></i><span>Scroll, drag, or press Space to descend</span></div>
+      </div>
+    </section>
+
+    <section class="layer zone" id="sunlight" data-depth="200" aria-labelledby="sunlight-title">
+      <div class="chapter">
+        <header class="chapter-heading">
+          <p class="chapter-index">01 / Epipelagic / 0—200 M</p>
+          <h2 id="sunlight-title">Sunlight <em>The bright skin</em></h2>
+          <p class="lede">The sea begins as a lens. Waves fracture the sky into moving columns, and every colour still has enough energy to arrive.</p>
+          <div class="layer-stats">
+            <div class="layer-stat"><span>Light</span><strong>100—1%</strong></div>
+            <div class="layer-stat"><span>Pressure</span><strong>1—21 BAR</strong></div>
+            <div class="layer-stat"><span>Temperature</span><strong>24—12°C</strong></div>
+          </div>
+        </header>
+
+        <article class="encounter">
+          <button class="creature-button" type="button" data-specimen="prism" aria-label="Inspect Prism Fin adaptations">
+            <svg class="silhouette" viewBox="0 0 520 320" role="img" aria-label="Prism Fin, a fictional silver open-water fish" focusable="false">
+              <path class="body" d="M75 169C132 83 270 66 379 124L459 72C449 128 449 181 461 247L379 201C277 257 140 241 75 169Z"/>
+              <path class="fin" d="M203 94C226 46 271 31 314 42L286 91ZM211 230C244 273 288 282 327 264L300 218Z"/>
+              <path class="contour" d="M104 169C178 119 299 111 393 153M149 197C237 235 337 216 404 179"/>
+              <path class="etch" d="M174 137L157 194M199 119L183 215M355 128C335 151 335 183 357 207M389 139L420 121M389 190L423 211"/>
+              <path class="etch" d="M104 158C127 143 145 143 163 153C145 169 127 174 104 169"/>
+              <circle class="eye" cx="119" cy="158" r="7"/>
+              <g class="photophore">
+                <circle cx="219" cy="193" r="3"/>
+                <circle cx="247" cy="202" r="3"/>
+                <circle cx="276" cy="204" r="3"/>
+                <circle cx="305" cy="199" r="3"/>
+                <circle cx="334" cy="190" r="3"/>
+              </g>
+            </svg>
+            <span class="inspect-hint">Inspect / 01</span>
+          </button>
+          <div class="specimen-meta">
+            <div class="specimen-number"><span>Specimen 01</span><span>20—180 M</span></div>
+            <h3>Prism Fin</h3>
+            <p class="binomial">Ala crystallina</p>
+            <p class="summary">A fictional schooling fish whose flanks separate sunlight into brief, false rainbows. The flash confuses pursuit; the stillness afterward makes it disappear.</p>
+            <dl class="mini-facts">
+              <div><dt>Primary adaptation</dt><dd>Prismatic flanks</dd></div>
+              <div><dt>Adult size</dt><dd>0.4 M</dd></div>
+            </dl>
+            <button class="inspect" type="button" data-specimen="prism">Inspect adaptations <span>↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="layer zone" id="twilight" data-depth="1000" aria-labelledby="twilight-title">
+      <div class="chapter">
+        <header class="chapter-heading">
+          <p class="chapter-index">02 / Mesopelagic / 200—1,000 M</p>
+          <h2 id="twilight-title">Twilight <em>The blue filter</em></h2>
+          <p class="lede">Red vanishes first. Then orange, then yellow. What remains is a narrow blue dusk, too weak for shadows but strong enough to hunt by.</p>
+          <div class="layer-stats">
+            <div class="layer-stat"><span>Light</span><strong>1—0.001%</strong></div>
+            <div class="layer-stat"><span>Pressure</span><strong>21—101 BAR</strong></div>
+            <div class="layer-stat"><span>Temperature</span><strong>12—4°C</strong></div>
+          </div>
+        </header>
+
+        <article class="encounter reverse">
+          <button class="creature-button" type="button" data-specimen="veil" aria-label="Inspect Veil Medusa adaptations">
+            <svg class="silhouette" viewBox="0 0 420 480" role="img" aria-label="Veil Medusa, a fictional deep-water jellyfish" focusable="false">
+              <path class="body" d="M48 184C57 83 126 34 210 34C294 34 363 83 372 184C324 163 295 192 258 174C226 158 203 191 167 176C128 159 97 192 48 184Z"/>
+              <path class="contour" d="M74 155C96 80 146 57 210 57C274 57 324 80 346 155M103 177C128 144 158 143 184 168M229 169C260 141 292 146 318 177"/>
+              <path class="tendril" d="M83 191C53 261 118 292 79 361C61 390 73 421 54 451M132 184C162 251 105 299 145 350C172 385 143 421 156 460M188 181C162 252 213 272 190 340C176 380 199 418 184 456M247 179C276 236 234 290 268 346C293 386 270 425 284 461M307 184C286 252 338 278 318 342C304 384 330 415 316 449M350 191C373 248 337 291 363 345"/>
+              <path class="etch" d="M210 57V158M145 75L167 166M275 75L253 166"/>
+              <g class="photophore">
+                <circle cx="84" cy="187" r="4"/>
+                <circle cx="132" cy="181" r="4"/>
+                <circle cx="188" cy="178" r="4"/>
+                <circle cx="247" cy="177" r="4"/>
+                <circle cx="307" cy="181" r="4"/>
+                <circle cx="79" cy="361" r="3"/>
+                <circle cx="145" cy="350" r="3"/>
+                <circle cx="268" cy="346" r="3"/>
+                <circle cx="318" cy="342" r="3"/>
+              </g>
+            </svg>
+            <span class="inspect-hint">Inspect / 02</span>
+          </button>
+          <div class="specimen-meta">
+            <div class="specimen-number"><span>Specimen 02</span><span>350—900 M</span></div>
+            <h3>Veil Medusa</h3>
+            <p class="binomial">Medusa velata</p>
+            <p class="summary">A fictional drifter with a bell wider than a doorway. It reads the faintest polarization of downwelling light and turns its transparent body edge-on to vanish.</p>
+            <dl class="mini-facts">
+              <div><dt>Primary adaptation</dt><dd>Polarized vision</dd></div>
+              <div><dt>Bell diameter</dt><dd>1.8 M</dd></div>
+            </dl>
+            <button class="inspect" type="button" data-specimen="veil">Inspect adaptations <span>↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="layer zone" id="midnight" data-depth="4000" aria-labelledby="midnight-title">
+      <div class="chapter">
+        <header class="chapter-heading">
+          <p class="chapter-index">03 / Bathypelagic / 1,000—4,000 M</p>
+          <h2 id="midnight-title">Midnight <em>The last blue</em></h2>
+          <p class="lede">No sunlight arrives here. Bodies become sparse, mouths become patient, and brief blue signals carry all the news there is.</p>
+          <div class="layer-stats">
+            <div class="layer-stat"><span>Light</span><strong>&lt;10⁻⁷%</strong></div>
+            <div class="layer-stat"><span>Pressure</span><strong>101—401 BAR</strong></div>
+            <div class="layer-stat"><span>Temperature</span><strong>4—2°C</strong></div>
+          </div>
+        </header>
+
+        <article class="encounter">
+          <button class="creature-button" type="button" data-specimen="lantern" aria-label="Inspect Lantern Jaw adaptations">
+            <svg class="silhouette" viewBox="0 0 560 350" role="img" aria-label="Lantern Jaw, a fictional bioluminescent ambush fish" focusable="false">
+              <path class="body" d="M79 190C123 91 243 66 367 113C412 130 443 154 464 183L526 124L507 205L531 274L455 235C405 285 291 307 188 276C121 256 84 229 54 211L18 237L36 184L15 132L79 190Z"/>
+              <path class="contour" d="M54 211C96 178 128 178 166 198M102 126C168 88 263 90 335 119M169 275C242 246 330 260 394 224"/>
+              <path class="tendril" d="M111 134C90 88 113 54 157 41C188 32 213 41 225 61"/>
+              <path class="etch" d="M78 213L103 237L125 216L150 244L174 222L199 250L224 226L250 251L275 224M98 193L118 171L139 199L163 173L187 202L214 177L239 201"/>
+              <path class="etch" d="M348 143C377 164 386 204 366 237M411 167L448 184L413 204M463 183L506 204"/>
+              <circle class="eye" cx="106" cy="166" r="10"/>
+              <g class="photophore">
+                <circle cx="229" cy="58" r="10"/>
+                <circle cx="229" cy="58" r="4"/>
+                <circle cx="210" cy="247" r="4"/>
+                <circle cx="246" cy="258" r="4"/>
+                <circle cx="283" cy="263" r="4"/>
+                <circle cx="321" cy="259" r="4"/>
+                <circle cx="358" cy="248" r="4"/>
+                <circle cx="394" cy="229" r="4"/>
+              </g>
+            </svg>
+            <span class="inspect-hint">Inspect / 03</span>
+          </button>
+          <div class="specimen-meta">
+            <div class="specimen-number"><span>Specimen 03</span><span>2,200—3,600 M</span></div>
+            <h3>Lantern Jaw</h3>
+            <p class="binomial">Lux maxilla</p>
+            <p class="summary">A fictional ambush predator with a lure tuned to fleeing prey. Its stomach, skin, and skeleton are all softer than they appear; the deep rewards economy.</p>
+            <dl class="mini-facts">
+              <div><dt>Primary adaptation</dt><dd>Cold-light lure</dd></div>
+              <div><dt>Adult size</dt><dd>0.7 M</dd></div>
+            </dl>
+            <button class="inspect" type="button" data-specimen="lantern">Inspect adaptations <span>↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="layer zone" id="abyss" data-depth="6000" aria-labelledby="abyss-title">
+      <div class="chapter">
+        <header class="chapter-heading">
+          <p class="chapter-index">04 / Abyssopelagic / 4,000—6,000 M</p>
+          <h2 id="abyss-title">Abyss <em>The long night</em></h2>
+          <p class="lede">Water lies above like a second sky. Nutrients fall as sparse marine snow. A single encounter can be the difference between another year and none.</p>
+          <div class="layer-stats">
+            <div class="layer-stat"><span>Sunlight</span><strong>NONE</strong></div>
+            <div class="layer-stat"><span>Pressure</span><strong>401—601 BAR</strong></div>
+            <div class="layer-stat"><span>Temperature</span><strong>2—1°C</strong></div>
+          </div>
+        </header>
+
+        <article class="encounter reverse">
+          <button class="creature-button" type="button" data-specimen="crown" aria-label="Inspect Crown Siphon adaptations">
+            <svg class="silhouette" viewBox="0 0 420 580" role="img" aria-label="Crown Siphon, a fictional colonial abyssal organism" focusable="false">
+              <path class="body" d="M146 48C180 25 240 25 274 48C293 81 279 111 247 125L173 125C141 111 127 81 146 48Z"/>
+              <path class="body" d="M154 173C182 151 238 151 266 173C285 203 272 232 244 246L176 246C148 232 135 203 154 173Z"/>
+              <path class="body" d="M160 293C184 274 236 274 260 293C278 319 267 346 242 359L178 359C153 346 142 319 160 293Z"/>
+              <path class="body" d="M172 407C190 392 230 392 248 407C262 429 254 452 235 464L185 464C166 452 158 429 172 407Z"/>
+              <path class="contour" d="M210 27V551M145 86C176 70 244 70 275 86M153 210C183 194 237 194 268 210M160 327C187 312 233 312 260 327M172 438C194 426 226 426 248 438"/>
+              <path class="tendril" d="M174 125C129 160 182 183 150 225C119 266 165 293 143 337C123 378 154 407 139 449C128 481 140 510 127 548M246 125C291 160 238 183 270 225C301 266 255 293 277 337C297 378 266 407 281 449C292 481 280 510 293 548M178 246C139 281 176 316 153 352M242 246C281 281 244 316 267 352M185 359C156 393 184 423 168 459M235 359C264 393 236 423 252 459M185 464C165 496 190 520 179 561M235 464C255 496 230 520 241 561"/>
+              <path class="etch" d="M172 48L247 125M248 48L173 125M176 173L244 246M244 173L176 246M178 293L242 359M242 293L178 359"/>
+              <g class="photophore">
+                <circle cx="210" cy="49" r="6"/>
+                <circle cx="210" cy="174" r="5"/>
+                <circle cx="210" cy="294" r="5"/>
+                <circle cx="210" cy="408" r="4"/>
+                <circle cx="150" cy="225" r="4"/>
+                <circle cx="270" cy="225" r="4"/>
+                <circle cx="143" cy="337" r="3"/>
+                <circle cx="277" cy="337" r="3"/>
+                <circle cx="179" cy="548" r="3"/>
+                <circle cx="241" cy="561" r="3"/>
+              </g>
+            </svg>
+            <span class="inspect-hint">Inspect / 04</span>
+          </button>
+          <div class="specimen-meta">
+            <div class="specimen-number"><span>Specimen 04</span><span>4,300—5,700 M</span></div>
+            <h3>Crown Siphon</h3>
+            <p class="binomial">Corona abyssalis</p>
+            <p class="summary">A fictional colonial animal: many bodies, one slow intention. Its crown repeats a green pulse down the colony whenever prey touches a trailing thread.</p>
+            <dl class="mini-facts">
+              <div><dt>Primary adaptation</dt><dd>Distributed signaling</dd></div>
+              <div><dt>Colony length</dt><dd>4.2 M</dd></div>
+            </dl>
+            <button class="inspect" type="button" data-specimen="crown">Inspect adaptations <span>↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="layer zone" id="hadal" data-depth="8000" aria-labelledby="hadal-title">
+      <div class="chapter">
+        <header class="chapter-heading">
+          <p class="chapter-index">05 / Hadopelagic / 6,000—11,000 M</p>
+          <h2 id="hadal-title">Hadal <em>The living dark</em></h2>
+          <p class="lede">The trench is not empty. Pressure folds chemistry into unfamiliar shapes. Here, every contour is a signal and every signal costs energy.</p>
+          <div class="layer-stats">
+            <div class="layer-stat"><span>Sunlight</span><strong>0%</strong></div>
+            <div class="layer-stat"><span>Pressure</span><strong>601—1,092 BAR</strong></div>
+            <div class="layer-stat"><span>Temperature</span><strong>1—4°C</strong></div>
+          </div>
+        </header>
+
+        <article class="encounter">
+          <button class="creature-button" type="button" data-specimen="threadfin" aria-label="Inspect Threadfin adaptations">
+            <svg class="silhouette" viewBox="0 0 580 350" role="img" aria-label="Threadfin, a fictional hadal snailfish with luminous contours" focusable="false">
+              <path class="body" d="M64 184C118 103 224 87 342 112C402 124 444 149 476 181L542 140L523 205L548 261L471 227C420 275 329 298 229 282C145 268 96 236 64 184Z"/>
+              <path class="fin" d="M203 105C232 59 277 43 320 57L292 110ZM215 267C251 309 294 319 334 301L302 259Z"/>
+              <path class="contour" d="M65 184C144 144 236 137 333 154C388 163 429 182 476 181M111 218C190 266 318 265 408 220"/>
+              <path class="tendril" d="M266 82C258 47 274 23 302 13M291 74C302 37 327 24 351 25M316 78C338 45 365 43 383 55M244 283C236 319 216 337 188 341M278 292C285 328 309 342 336 337M313 289C334 318 358 320 381 306"/>
+              <path class="etch" d="M90 171C118 150 144 151 165 168C145 188 118 192 91 183M179 125C200 171 200 225 178 265M382 135C361 171 362 220 386 254M475 181L522 205"/>
+              <circle class="eye" cx="106" cy="171" r="7"/>
+              <g class="photophore">
+                <circle cx="67" cy="183" r="4"/>
+                <circle cx="132" cy="136" r="3"/>
+                <circle cx="179" cy="124" r="3"/>
+                <circle cx="228" cy="116" r="3"/>
+                <circle cx="278" cy="113" r="3"/>
+                <circle cx="328" cy="117" r="3"/>
+                <circle cx="377" cy="128" r="3"/>
+                <circle cx="425" cy="149" r="3"/>
+                <circle cx="140" cy="249" r="3"/>
+                <circle cx="192" cy="267" r="3"/>
+                <circle cx="245" cy="275" r="3"/>
+                <circle cx="299" cy="276" r="3"/>
+                <circle cx="352" cy="266" r="3"/>
+                <circle cx="405" cy="244" r="3"/>
+                <circle cx="302" cy="13" r="5"/>
+                <circle cx="351" cy="25" r="4"/>
+              </g>
+            </svg>
+            <span class="inspect-hint">Inspect / 05</span>
+          </button>
+          <div class="specimen-meta">
+            <div class="specimen-number"><span>Specimen 05</span><span>7,800—10,900 M</span></div>
+            <h3>Threadfin</h3>
+            <p class="binomial">Filum hadale</p>
+            <p class="summary">A fictional hadal snailfish with no swim bladder and almost no solid bone. Long fin rays taste pressure waves before the body commits to moving.</p>
+            <dl class="mini-facts">
+              <div><dt>Primary adaptation</dt><dd>Pressure antennae</dd></div>
+              <div><dt>Adult size</dt><dd>0.28 M</dd></div>
+            </dl>
+            <button class="inspect" type="button" data-specimen="threadfin">Inspect adaptations <span>↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="floor" id="floor" data-depth="10911" aria-labelledby="floor-title">
+      <div class="floor-inner">
+        <div class="floor-art" aria-hidden="true">
+          <svg viewBox="0 0 960 190" preserveAspectRatio="none">
+            <path d="M0 135L55 128L97 142L149 112L195 119L240 90L286 105L337 74L380 84L435 51L477 69L527 39L570 58L620 25L665 43L713 18L760 38L809 14L853 29L902 8L960 24V190H0Z"/>
+            <path d="M0 159L78 148L128 164L202 133L266 149L342 110L412 128L489 88L552 108L631 70L697 89L778 57L844 76L911 45L960 60"/>
+          </svg>
+        </div>
+        <p class="kicker">10,911 M / Seabed contact</p>
+        <h2 id="floor-title">Only signal <em>remains.</em></h2>
+        <div class="floor-copy">
+          <p>At the floor, the palette has collapsed to one colour. The specimens were fictional; the gradient is a poetic compression of real ocean physics. Pressure here is about 1,092 bar.</p>
+          <button class="return-surface" id="returnSurface" type="button">Return to surface ↑</button>
+        </div>
+        <footer>
+          <span>100 HTML Files / Piece 053</span>
+          <span>No sunlight reaches here</span>
+          <span>Hadal Gradient / End of transect</span>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="specimenDialog" aria-labelledby="dialogName">
+    <div class="dialog-bar">
+      <span id="dialogNumber">Specimen 01 / Adaptation record</span>
+      <button class="dialog-close" type="button" aria-label="Close specimen record">×</button>
+    </div>
+    <div class="dialog-content">
+      <div class="dialog-visual" id="dialogVisual" aria-hidden="true"></div>
+      <p class="dialog-kicker" id="dialogDepth">20—180 M / Sunlight zone</p>
+      <h2 id="dialogName">Prism Fin</h2>
+      <p class="dialog-latin" id="dialogLatin">Ala crystallina</p>
+      <p class="dialog-description" id="dialogDescription"></p>
+      <div class="dialog-measurements">
+        <div><span>Depth range</span><strong id="dialogRange"></strong></div>
+        <div><span>Pressure</span><strong id="dialogPressure"></strong></div>
+        <div><span>Light field</span><strong id="dialogLight"></strong></div>
+      </div>
+      <ul class="adaptations" id="dialogAdaptations"></ul>
+      <p class="fiction-note">Fictional specimen. Morphology and behaviour are artistic inventions, not scientific records.</p>
+    </div>
+  </dialog>
+
+  <dialog id="compareDialog" aria-labelledby="compareTitle">
+    <div class="dialog-bar">
+      <span>Transect 053 / Layer comparison</span>
+      <button class="dialog-close" type="button" aria-label="Close layer comparison">×</button>
+    </div>
+    <div class="dialog-content">
+      <p class="dialog-kicker">Light / Pressure / Depth</p>
+      <h2 id="compareTitle">Five layers. One column.</h2>
+      <p class="compare-intro">Sunlight is shown as approximate remaining surface light. Pressure includes atmospheric pressure at the surface and increases by roughly one bar every ten metres.</p>
+      <div class="table-scroll">
+        <table class="compare-table">
+          <thead>
+            <tr><th>Layer</th><th>Depth</th><th>Light</th><th>Pressure</th><th>Go</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Surface</td><td>0 M</td><td>100%</td><td>1 BAR</td><td><button class="table-jump" data-target="surface">Descend</button></td></tr>
+            <tr><td>Sunlight</td><td>200 M</td><td>≈1%</td><td>21 BAR</td><td><button class="table-jump" data-target="sunlight">Descend</button></td></tr>
+            <tr><td>Twilight</td><td>1,000 M</td><td>≈0.001%</td><td>101 BAR</td><td><button class="table-jump" data-target="twilight">Descend</button></td></tr>
+            <tr><td>Midnight</td><td>4,000 M</td><td>&lt;10⁻⁷%</td><td>401 BAR</td><td><button class="table-jump" data-target="midnight">Descend</button></td></tr>
+            <tr><td>Abyss</td><td>6,000 M</td><td>0%</td><td>601 BAR</td><td><button class="table-jump" data-target="abyss">Descend</button></td></tr>
+            <tr><td>Hadal floor</td><td>10,911 M</td><td>0%</td><td>1,092 BAR</td><td><button class="table-jump" data-target="floor">Descend</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fiction-note">Values are rounded for legibility. The specimens and transect narrative are fictional.</p>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const root = document.documentElement;
+      const body = document.body;
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+      const smoothstep = (start, end, value) => {
+        const x = clamp((value - start) / (end - start));
+        return x * x * (3 - 2 * x);
+      };
+      const mix = (a, b, amount) => a + (b - a) * amount;
+
+      const stops = [
+        { id: "surface", depth: 0, zone: "Surface", pressure: "1 BAR" },
+        { id: "sunlight", depth: 200, zone: "Sunlight", pressure: "21 BAR" },
+        { id: "twilight", depth: 1000, zone: "Twilight", pressure: "101 BAR" },
+        { id: "midnight", depth: 4000, zone: "Midnight", pressure: "401 BAR" },
+        { id: "abyss", depth: 6000, zone: "Abyss", pressure: "601 BAR" },
+        { id: "hadal", depth: 8000, zone: "Hadal", pressure: "801 BAR" }
+      ];
+
+      const specimens = {
+        prism: {
+          number: "01",
+          name: "Prism Fin",
+          latin: "Ala crystallina",
+          depth: "20—180 M / Sunlight zone",
+          range: "20—180 M",
+          pressure: "3—19 BAR",
+          light: "Full blue-green field",
+          description: "A fictional schooling fish whose flanks separate sunlight into brief, false rainbows. It feeds on small plankton at the bright edge of the open ocean.",
+          adaptations: [
+            ["Prismatic flanks", "Layered, transparent scales bend light into moving spectral bars. A school can flash in different directions without changing formation."],
+            ["Countershaded silhouette", "A dark dorsal surface and bright underside reduce its outline against both the sky above and the reflective water below."],
+            ["Instant stillness", "After a flash, specialized muscles lock the fins for several seconds. The sudden loss of motion makes the fish difficult to track."]
+          ]
+        },
+        veil: {
+          number: "02",
+          name: "Veil Medusa",
+          latin: "Medusa velata",
+          depth: "350—900 M / Twilight zone",
+          range: "350—900 M",
+          pressure: "36—91 BAR",
+          light: "Dim blue twilight",
+          description: "A fictional drifter with a bell wider than a doorway. It reads the faintest polarization of downwelling light and turns its transparent body edge-on to vanish.",
+          adaptations: [
+            ["Polarized vision", "A ring of simple light sensors compares polarization across the bell, revealing prey silhouettes invisible to ordinary eyes."],
+            ["Transparent musculature", "Most tissues have the same refractive index as seawater. Only the gut and the fine radial canals interrupt its outline."],
+            ["Silent stinging veil", "Long, widely spaced tentacles trail without rhythmic swimming, forming a nearly motionless curtain through which small migrants must pass."]
+          ]
+        },
+        lantern: {
+          number: "03",
+          name: "Lantern Jaw",
+          latin: "Lux maxilla",
+          depth: "2,200—3,600 M / Midnight zone",
+          range: "2,200—3,600 M",
+          pressure: "221—361 BAR",
+          light: "No measurable sunlight",
+          description: "A fictional ambush predator with a lure tuned to fleeing prey. Its stomach, skin, and skeleton are all softer than they appear; the deep rewards economy.",
+          adaptations: [
+            ["Cold-light lure", "Symbiotic bacteria produce blue-green light inside the esca. The fish controls oxygen flow to brighten, dim, or extinguish it."],
+            ["Expandable gape", "Loose jaw hinges and a folded stomach allow it to secure prey larger than its own resting body volume."],
+            ["Pressure-soft skeleton", "Low mineralization reduces energy costs and prevents brittle failure under immense pressure. Movement is slow but deliberate."]
+          ]
+        },
+        crown: {
+          number: "04",
+          name: "Crown Siphon",
+          latin: "Corona abyssalis",
+          depth: "4,300—5,700 M / Abyss",
+          range: "4,300—5,700 M",
+          pressure: "431—571 BAR",
+          light: "Bioluminescence only",
+          description: "A fictional colonial animal: many bodies, one slow intention. Its crown repeats a green pulse down the colony whenever prey touches a trailing thread.",
+          adaptations: [
+            ["Distributed signaling", "Each zooid can relay a chemical pulse. The colony reacts as one body without maintaining a centralized brain."],
+            ["Serial suspension", "Gas-filled floats are replaced by gelatinous bells whose shape supports the colony while remaining compressible."],
+            ["Shared digestion", "Captured nutrients travel through a common canal. Feeding zooids can remain active while others conserve energy for months."]
+          ]
+        },
+        threadfin: {
+          number: "05",
+          name: "Threadfin",
+          latin: "Filum hadale",
+          depth: "7,800—10,900 M / Hadal zone",
+          range: "7,800—10,900 M",
+          pressure: "781—1,091 BAR",
+          light: "Bioluminescence only",
+          description: "A fictional hadal snailfish with no swim bladder and almost no solid bone. Long fin rays taste pressure waves before the body commits to moving.",
+          adaptations: [
+            ["Pressure antennae", "Elongated fin rays detect tiny displacement waves, mapping nearby movement without spending energy on light production."],
+            ["Piezolyte chemistry", "Protective molecules stabilize proteins under extreme pressure, preserving nerve and muscle function near the trench floor."],
+            ["Contour luminescence", "A sparse chain of photophores outlines only the fins and head. Brief flashes reveal just enough of the body to coordinate spawning."]
+          ]
+        }
+      };
+
+      const colorStops = [
+        { depth: 0, water: [112, 183, 199], ink: [7, 26, 43], muted: [40, 84, 103], accent: [11, 59, 82] },
+        { depth: 200, water: [97, 169, 188], ink: [7, 30, 48], muted: [31, 79, 98], accent: [12, 65, 88] },
+        { depth: 1000, water: [36, 84, 116], ink: [215, 234, 234], muted: [163, 199, 207], accent: [167, 219, 213] },
+        { depth: 4000, water: [16, 43, 71], ink: [193, 222, 217], muted: [126, 167, 177], accent: [135, 222, 188] },
+        { depth: 6000, water: [7, 15, 33], ink: [135, 240, 193], muted: [89, 164, 142], accent: [135, 240, 193] },
+        { depth: 10911, water: [7, 15, 33], ink: [135, 240, 193], muted: [78, 145, 126], accent: [135, 240, 193] }
+      ];
+
+      const zoneInfo = [
+        { max: 1, name: "Surface", range: "AIR / SEA INTERFACE", note: "Full spectrum. The surface is still bright enough to cast shadows." },
+        { max: 200, name: "Sunlight", range: "0—200 M / EPIPELAGIC", note: "Blue and green dominate. Warm wavelengths surrender near the surface." },
+        { max: 1000, name: "Twilight", range: "200—1,000 M / MESOPELAGIC", note: "A narrow blue dusk. Eyes grow larger; bodies become transparent." },
+        { max: 4000, name: "Midnight", range: "1,000—4,000 M / BATHYPELAGIC", note: "Sunlight is gone. Biological signals now carry almost all information." },
+        { max: 6000, name: "Abyss", range: "4,000—6,000 M / ABYSSOPELAGIC", note: "No solar light. Sparse marine snow supplies the energy budget." },
+        { max: Infinity, name: "Hadal", range: "6,000—11,000 M / HADOPELAGIC", note: "Only bioluminescent contours and pressure-sensitive lives remain." }
+      ];
+
+      let maxScroll = 1;
+      let anchors = [];
+      let currentDepth = 0;
+      let currentScroll = 0;
+      let activeIndex = 0;
+      let diving = false;
+      let diveFrame = 0;
+      let divePrevious = 0;
+      let resizeTimer = 0;
+
+      const railStops = document.getElementById("railStops");
+      const depthReadout = document.getElementById("depthReadout");
+      const zoneName = document.getElementById("zoneName");
+      const zoneRange = document.getElementById("zoneRange") ;
+      const zoneNote = document.getElementById("zoneNote");
+      const lightReadout = document.getElementById("lightReadout");
+      const pressureReadout = document.getElementById("pressureReadout");
+      const lightBar = document.getElementById("lightBar");
+      const pressureBar = document.getElementById("pressureBar");
+      const spectrumBands = Array.from(document.getElementById("spectrum").children);
+      const driftButton = document.getElementById("driftButton");
+      const specimenDialog = document.getElementById("specimenDialog");
+      const compareDialog = document.getElementById("compareDialog");
+
+      stops.forEach((stop, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "rail-stop";
+        button.dataset.index = String(index);
+        button.setAttribute("aria-label", `Go to ${stop.zone} layer at ${stop.depth.toLocaleString("en-US")} metres, ${stop.pressure}`);
+        button.innerHTML = `<span class="stop-depth">${String(stop.depth).padStart(5, "0")} M</span><span class="stop-zone">${stop.zone}</span><span class="stop-pressure">${stop.pressure}</span>`;
+        button.addEventListener("click", () => jumpToStop(index));
+        railStops.appendChild(button);
+      });
+
+      const railButtons = Array.from(railStops.children);
+
+      function sampleColor(depth, key) {
+        let lower = colorStops[0];
+        let upper = colorStops[colorStops.length - 1];
+        for (let i = 0; i < colorStops.length - 1; i++) {
+          if (depth >= colorStops[i].depth && depth <= colorStops[i + 1].depth) {
+            lower = colorStops[i];
+            upper = colorStops[i + 1];
+            break;
+          }
+        }
+        const span = upper.depth - lower.depth || 1;
+        const amount = clamp((depth - lower.depth) / span);
+        return lower[key].map((channel, index) => Math.round(mix(channel, upper[key][index], amount)));
+      }
+
+      const rgb = channels => `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
+      const rgba = (channels, alpha) => `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${alpha})`;
+
+      function depthAt(scroll) {
+        if (scroll <= 0) return 0;
+        if (scroll >= maxScroll) return 10911;
+        for (let i = 0; i < anchors.length - 1; i++) {
+          const current = anchors[i];
+          const next = anchors[i + 1];
+          if (scroll >= current.at && scroll <= next.at) {
+            const amount = clamp((scroll - current.at) / Math.max(1, next.at - current.at));
+            return mix(current.depth, next.depth, amount);
+          }
+        }
+        return 10911;
+      }
+
+      function lightAt(depth) {
+        if (depth < 200) return 100 * Math.pow(0.01, depth / 200);
+        if (depth < 1000) return Math.pow(0.001, (depth - 200) / 800);
+        if (depth < 4000) return 0.001 * Math.pow(0.0001, (depth - 1000) / 3000);
+        return 0;
+      }
+
+      function formatLight(depth) {
+        const light = lightAt(depth);
+        if (light === 0) return "0%";
+        if (light >= 10) return `${Math.round(light)}%`;
+        if (light >= 0.1) return `${light.toFixed(1)}%`;
+        if (light >= 0.001) return `${light.toFixed(3)}%`;
+        const exponent = Math.floor(Math.log10(light));
+        return `<10${String(exponent).replace("-", "⁻").replace(/\d/g, digit => "⁰¹²³⁴⁵⁶⁷⁸⁹"[digit])}%`;
+      }
+
+      function measure() {
+        maxScroll = Math.max(1, root.scrollHeight - window.innerHeight);
+        anchors = stops.map((stop, index) => {
+          const element = document.getElementById(stop.id);
+          const offset = index === 0 ? 0 : Math.max(0, element.offsetTop - window.innerHeight * 0.12);
+          return { ...stop, at: Math.min(offset, maxScroll - 1) };
+        });
+        anchors.push({ id: "floor", depth: 10911, zone: "Hadal", at: maxScroll });
+        anchors.sort((a, b) => a.at - b.at);
+        railButtons.forEach((button, index) => {
+          const anchor = anchors.find(item => item.id === stops[index].id);
+          button.style.top = `${clamp(anchor.at / maxScroll) * 100}%`;
+        });
+        update();
+      }
+
+      function update() {
+        currentScroll = clamp(window.scrollY, 0, maxScroll);
+        currentDepth = depthAt(currentScroll);
+        const progress = currentScroll / maxScroll;
+        const water = sampleColor(currentDepth, "water");
+        const ink = sampleColor(currentDepth, "ink");
+        const muted = sampleColor(currentDepth, "muted");
+        const accent = sampleColor(currentDepth, "accent");
+        const glow = smoothstep(700, 5500, currentDepth);
+        const bodyFill = 1 - smoothstep(900, 7600, currentDepth) * 0.94;
+        const contour = mix(0.72, 1, smoothstep(800, 6500, currentDepth));
+        const bio = smoothstep(500, 3600, currentDepth);
+        const rays = 1 - smoothstep(0, 1700, currentDepth);
+        const vignette = smoothstep(500, 7000, currentDepth) * 0.9;
+
+        root.style.setProperty("--water", rgb(water));
+        root.style.setProperty("--ink", rgb(ink));
+        root.style.setProperty("--muted", rgb(muted));
+        root.style.setProperty("--accent", rgb(accent));
+        root.style.setProperty("--line", rgba(ink, 0.24));
+        root.style.setProperty("--line-strong", rgba(ink, 0.56));
+        root.style.setProperty("--body-fill", bodyFill.toFixed(3));
+        root.style.setProperty("--contour", contour.toFixed(3));
+        root.style.setProperty("--bio-presence", bio.toFixed(3));
+        root.style.setProperty("--rays", rays.toFixed(3));
+        root.style.setProperty("--vignette", vignette.toFixed(3));
+        root.style.setProperty("--glow", `${Math.round(glow * 18)}px`);
+        root.style.setProperty("--scroll", progress.toFixed(5));
+
+        depthReadout.textContent = String(Math.round(currentDepth)).padStart(5, "0");
+        const pressure = 1 + currentDepth / 10;
+        pressureReadout.textContent = `${Math.round(pressure).toLocaleString("en-US")} BAR`;
+        lightReadout.textContent = formatLight(currentDepth);
+        lightBar.style.width = `${clamp(100 * (1 - currentDepth / 2300), 0, 100)}%`;
+        pressureBar.style.width = `${clamp(Math.log10(pressure) / Math.log10(1092)) * 100}%`;
+
+        const info = zoneInfo.find(item => currentDepth < item.max) || zoneInfo[zoneInfo.length - 1];
+        zoneName.textContent = info.name;
+        zoneRange.textContent = info.range;
+        zoneNote.textContent = info.note;
+
+        const wavelengthVisibility = [
+          1 - smoothstep(15, 250, currentDepth),
+          1 - smoothstep(70, 400, currentDepth),
+          1 - smoothstep(130, 650, currentDepth),
+          1 - smoothstep(280, 1050, currentDepth),
+          1 - smoothstep(600, 2200, currentDepth),
+          1 - smoothstep(400, 1650, currentDepth),
+          bio
+        ];
+        spectrumBands.forEach((band, index) => {
+          band.style.opacity = String(0.07 + wavelengthVisibility[index] * 0.93);
+        });
+
+        let nextActive = 0;
+        anchors.forEach((anchor, index) => {
+          if (anchor.id !== "floor" && currentScroll >= anchor.at - 2) nextActive = Math.min(index, stops.length - 1);
+        });
+        if (nextActive !== activeIndex) {
+          activeIndex = nextActive;
+          railButtons.forEach((button, index) => {
+            button.classList.toggle("active", index === activeIndex);
+            if (index === activeIndex) button.setAttribute("aria-current", "step");
+            else button.removeAttribute("aria-current");
+          });
+        }
+
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        themeMeta.content = rgb(water);
+      }
+
+      function scrollToPosition(top) {
+        window.scrollTo({ top, behavior: reducedMotion ? "auto" : "smooth" });
+      }
+
+      function jumpToStop(index) {
+        setDiving(false);
+        const anchor = anchors.find(item => item.id === stops[index].id);
+        if (anchor) scrollToPosition(anchor.at);
+      }
+
+      function jumpToId(id) {
+        if (id === "floor") {
+          setDiving(false);
+          scrollToPosition(maxScroll);
+          return;
+        }
+        const index = stops.findIndex(stop => stop.id === id);
+        if (index >= 0) jumpToStop(index);
+      }
+
+      function setDiving(active) {
+        diving = active && window.scrollY < maxScroll - 2;
+        driftButton.setAttribute("aria-pressed", String(diving));
+        driftButton.firstChild.textContent = diving ? "Drifting " : "Auto-dive ";
+        cancelAnimationFrame(diveFrame);
+        if (diving) {
+          divePrevious = performance.now();
+          const drift = now => {
+            if (!diving) return;
+            const elapsed = Math.min(50, now - divePrevious);
+            divePrevious = now;
+            window.scrollTo(0, Math.min(maxScroll, window.scrollY + elapsed * 0.11));
+            if (window.scrollY >= maxScroll - 1) {
+              setDiving(false);
+              return;
+            }
+            diveFrame = requestAnimationFrame(drift);
+          };
+          diveFrame = requestAnimationFrame(drift);
+        }
+      }
+
+      function openSpecimen(id) {
+        const specimen = specimens[id];
+        if (!specimen) return;
+        setDiving(false);
+        document.getElementById("dialogNumber").textContent = `Specimen ${specimen.number} / Adaptation record`;
+        document.getElementById("dialogName").textContent = specimen.name;
+        document.getElementById("dialogLatin").textContent = specimen.latin;
+        document.getElementById("dialogDepth").textContent = specimen.depth;
+        document.getElementById("dialogDescription").textContent = specimen.description;
+        document.getElementById("dialogRange").textContent = specimen.range;
+        document.getElementById("dialogPressure").textContent = specimen.pressure;
+        document.getElementById("dialogLight").textContent = specimen.light;
+
+        const visual = document.getElementById("dialogVisual");
+        const source = document.querySelector(`.creature-button[data-specimen="${id}"] svg`);
+        const clone = source.cloneNode(true);
+        clone.removeAttribute("role");
+        clone.setAttribute("aria-hidden", "true");
+        visual.replaceChildren(clone);
+
+        const list = document.getElementById("dialogAdaptations");
+        list.replaceChildren();
+        specimen.adaptations.forEach((adaptation, index) => {
+          const item = document.createElement("li");
+          const number = document.createElement("span");
+          number.className = "adaptation-index";
+          number.textContent = String(index + 1).padStart(2, "0");
+          const content = document.createElement("div");
+          const heading = document.createElement("h3");
+          heading.textContent = adaptation[0];
+          const text = document.createElement("p");
+          text.textContent = adaptation[1];
+          content.append(heading, text);
+          item.append(number, content);
+          list.appendChild(item);
+        });
+        specimenDialog.showModal();
+      }
+
+      document.querySelectorAll("[data-specimen]").forEach(button => {
+        button.addEventListener("click", () => openSpecimen(button.dataset.specimen));
+      });
+
+      document.querySelectorAll(".dialog-close").forEach(button => {
+        button.addEventListener("click", () => button.closest("dialog").close());
+      });
+
+      [specimenDialog, compareDialog].forEach(dialog => {
+        dialog.addEventListener("click", event => {
+          if (event.target === dialog) dialog.close();
+        });
+      });
+
+      document.getElementById("compareButton").addEventListener("click", () => {
+        setDiving(false);
+        compareDialog.showModal();
+      });
+
+      document.querySelectorAll(".table-jump").forEach(button => {
+        button.addEventListener("click", () => {
+          compareDialog.close();
+          jumpToId(button.dataset.target);
+        });
+      });
+
+      driftButton.addEventListener("click", () => setDiving(!diving));
+      document.getElementById("returnSurface").addEventListener("click", () => {
+        setDiving(false);
+        scrollToPosition(0);
+      });
+
+      document.querySelector(".brand").addEventListener("click", event => {
+        event.preventDefault();
+        setDiving(false);
+        scrollToPosition(0);
+      });
+
+      let drag = null;
+      window.addEventListener("pointerdown", event => {
+        if (event.pointerType === "touch" || event.button !== 0) return;
+        if (event.target.closest("button, a, dialog, .topbar, .depth-rail, .telemetry")) return;
+        drag = { x: event.clientX, y: event.clientY, scroll: window.scrollY, moved: false };
+      });
+
+      window.addEventListener("pointermove", event => {
+        if (!drag) return;
+        const distance = event.clientY - drag.y;
+        if (Math.abs(distance) > 5 || Math.abs(event.clientX - drag.x) > 12) drag.moved = true;
+        if (!drag.moved) return;
+        event.preventDefault();
+        setDiving(false);
+        body.classList.add("is-dragging");
+        window.scrollTo(0, clamp(drag.scroll - distance * 1.45, 0, maxScroll));
+      }, { passive: false });
+
+      const endDrag = () => {
+        drag = null;
+        body.classList.remove("is-dragging");
+      };
+      window.addEventListener("pointerup", endDrag);
+      window.addEventListener("pointercancel", endDrag);
+      window.addEventListener("blur", endDrag);
+
+      document.addEventListener("keydown", event => {
+        if (specimenDialog.open || compareDialog.open) return;
+        if (event.target.closest("input, textarea, select, [contenteditable='true']")) return;
+        const key = event.key.toLowerCase();
+
+        if (key === "c") {
+          event.preventDefault();
+          setDiving(false);
+          compareDialog.showModal();
+        } else if (event.code === "Space") {
+          event.preventDefault();
+          setDiving(!diving);
+        } else if (event.key === "ArrowDown" || key === "j") {
+          event.preventDefault();
+          setDiving(false);
+          window.scrollBy({ top: window.innerHeight * 0.28, behavior: reducedMotion ? "auto" : "smooth" });
+        } else if (event.key === "ArrowUp" || key === "k") {
+          event.preventDefault();
+          setDiving(false);
+          window.scrollBy({ top: -window.innerHeight * 0.28, behavior: reducedMotion ? "auto" : "smooth" });
+        } else if (event.key === "]") {
+          event.preventDefault();
+          jumpToStop(Math.min(stops.length - 1, activeIndex + 1));
+        } else if (event.key === "[") {
+          event.preventDefault();
+          jumpToStop(Math.max(0, activeIndex - 1));
+        } else if (/^[1-6]$/.test(event.key)) {
+          event.preventDefault();
+          jumpToStop(Number(event.key) - 1);
+        }
+      });
+
+      let scrollQueued = false;
+      window.addEventListener("scroll", () => {
+        if (scrollQueued) return;
+        scrollQueued = true;
+        requestAnimationFrame(() => {
+          update();
+          scrollQueued = false;
+        });
+      }, { passive: true });
+
+      window.addEventListener("wheel", () => {
+        if (diving) setDiving(false);
+      }, { passive: true });
+
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          measure();
+          resizeCanvas();
+        }, 120);
+      });
+
+      const canvas = document.getElementById("oceanCanvas");
+      const context = canvas.getContext("2d");
+      let canvasWidth = 0;
+      let canvasHeight = 0;
+      let particles = [];
+
+      function resizeCanvas() {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        canvasWidth = window.innerWidth;
+        canvasHeight = window.innerHeight;
+        canvas.width = Math.round(canvasWidth * ratio);
+        canvas.height = Math.round(canvasHeight * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const count = Math.min(115, Math.max(38, Math.floor(canvasWidth * canvasHeight / 10500)));
+        particles = Array.from({ length: count }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          radius: 0.35 + Math.random() * 1.35,
+          speed: 0.025 + Math.random() * 0.14,
+          alpha: 0.1 + Math.random() * 0.42,
+          phase: Math.random() * Math.PI * 2
+        }));
+      }
+
+      function drawOcean(time) {
+        context.clearRect(0, 0, canvasWidth, canvasHeight);
+        const deep = smoothstep(500, 5000, currentDepth);
+        const red = Math.round(mix(224, 135, deep));
+        const green = Math.round(mix(246, 240, deep));
+        const blue = Math.round(mix(241, 193, deep));
+
+        particles.forEach(particle => {
+          const span = canvasHeight + 40;
+          let y = (particle.y * span - currentScroll * particle.speed) % span;
+          if (y < 0) y += span;
+          y -= 20;
+          const x = particle.x * canvasWidth + Math.sin(time * 0.00035 + particle.phase) * (4 + particle.radius * 4);
+          const shimmer = reducedMotion ? 1 : 0.78 + Math.sin(time * 0.001 + particle.phase) * 0.22;
+          const alpha = particle.alpha * shimmer * mix(0.7, 1, deep);
+          context.beginPath();
+          context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+          context.arc(x, y, particle.radius, 0, Math.PI * 2);
+          context.fill();
+        });
+
+        if (deep > 0.05) {
+          context.lineWidth = 0.6;
+          for (let band = 0; band < 4; band++) {
+            context.beginPath();
+            for (let x = -20; x <= canvasWidth + 20; x += 24) {
+              const y = canvasHeight * (0.16 + band * 0.22) + Math.sin(x * 0.006 + band * 1.7 + time * 0.00008) * 24;
+              if (x === -20) context.moveTo(x, y);
+              else context.lineTo(x, y);
+            }
+            context.strokeStyle = `rgba(135, 240, 193, ${deep * 0.035})`;
+            context.stroke();
+          }
+        }
+        requestAnimationFrame(drawOcean);
+      }
+
+      measure();
+      resizeCanvas();
+      railButtons[0].classList.add("active");
+      railButtons[0].setAttribute("aria-current", "step");
+      requestAnimationFrame(drawOcean);
+    })();
+  </script>
+</body>
+</html>

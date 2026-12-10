@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071A2B">
+<title>Tideglass</title>
+<style>
+:root {
+  --abyss: #071A2B;
+  --lagoon: #16B8B2;
+  --foam: #D8FFF4;
+  --coral: #FF7A66;
+  --moon: #F6D78A;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--abyss);
+  color: var(--foam);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+body { position: fixed; inset: 0; }
+button, input { font: inherit; }
+button {
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+#tide {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  outline: none;
+}
+#tide.dragging { cursor: grabbing; }
+#markers {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.masthead {
+  position: fixed;
+  top: 20px;
+  left: 22px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 12px rgba(7, 26, 43, .45));
+}
+.sigil {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(216, 255, 244, .48);
+  border-radius: 50%;
+  box-shadow: inset 0 0 12px rgba(22, 184, 178, .16), 0 0 18px rgba(22, 184, 178, .1);
+}
+.sigil::before, .sigil::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+.sigil::before {
+  inset: 5px;
+  border: 1px solid var(--lagoon);
+  border-left-color: transparent;
+  transform: rotate(-35deg);
+}
+.sigil::after {
+  width: 5px;
+  height: 5px;
+  left: 12px;
+  top: 12px;
+  background: var(--moon);
+  box-shadow: 0 0 9px var(--moon);
+}
+.masthead h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.05;
+  font-weight: 520;
+  letter-spacing: .13em;
+}
+.masthead p {
+  margin: 5px 0 0;
+  color: rgba(216, 255, 244, .56);
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .25em;
+  text-transform: uppercase;
+}
+.readout {
+  position: fixed;
+  top: 20px;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  border: 1px solid rgba(216, 255, 244, .12);
+  border-radius: 9px;
+  background: rgba(7, 26, 43, .42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(216, 255, 244, .72);
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: .09em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.readout .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lagoon);
+  box-shadow: 0 0 8px var(--lagoon);
+}
+.paused .readout .dot {
+  background: var(--moon);
+  box-shadow: 0 0 8px rgba(246, 215, 138, .65);
+}
+.readout .state {
+  padding-left: 9px;
+  border-left: 1px solid rgba(216, 255, 244, .16);
+  color: var(--moon);
+  text-transform: uppercase;
+}
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(690px, calc(100% - 36px));
+  padding: 14px 16px 11px;
+  border: 1px solid rgba(216, 255, 244, .15);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(12, 40, 61, .82), rgba(7, 26, 43, .74));
+  box-shadow: 0 16px 50px rgba(0, 5, 14, .36), inset 0 1px 0 rgba(216, 255, 244, .055);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.identity {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.identity strong {
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: .12em;
+}
+.identity span {
+  color: rgba(216, 255, 244, .45);
+  font-size: 8px;
+  letter-spacing: .17em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.count {
+  margin-right: 2px;
+  color: rgba(216, 255, 244, .55);
+  font-size: 9px;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+.actions button {
+  min-height: 31px;
+  padding: 0 12px;
+  border: 1px solid rgba(216, 255, 244, .14);
+  border-radius: 9px;
+  background: rgba(216, 255, 244, .055);
+  font-size: 10px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background .2s, border-color .2s, color .2s;
+}
+.actions button:hover {
+  background: rgba(22, 184, 178, .14);
+  border-color: rgba(22, 184, 178, .42);
+}
+.actions button:active { transform: translateY(1px); }
+.actions button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 3px;
+}
+#pause[aria-pressed="true"] {
+  color: var(--moon);
+  border-color: rgba(246, 215, 138, .38);
+}
+#clear:hover {
+  color: var(--coral);
+  border-color: rgba(255, 122, 102, .4);
+  background: rgba(255, 122, 102, .08);
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(216, 255, 244, .075);
+}
+.control { min-width: 0; }
+.control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 1px;
+  color: rgba(216, 255, 244, .64);
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: .055em;
+}
+.control output {
+  color: var(--moon);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(22, 184, 178, .72), rgba(216, 255, 244, .25));
+  box-shadow: 0 0 7px rgba(22, 184, 178, .12);
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 21px;
+  height: 21px;
+  margin-top: -9px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 2px solid rgba(7, 26, 43, .7);
+  border-radius: 50%;
+  background: var(--foam);
+  box-shadow: 0 0 0 1px rgba(216, 255, 244, .35), 0 0 13px rgba(216, 255, 244, .32);
+}
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(22, 184, 178, .72), rgba(216, 255, 244, .25));
+}
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(7, 26, 43, .7);
+  border-radius: 50%;
+  background: var(--foam);
+  box-shadow: 0 0 0 1px rgba(216, 255, 244, .35), 0 0 13px rgba(216, 255, 244, .32);
+}
+input[type="range"]::-moz-range-progress {
+  height: 3px;
+  background: var(--lagoon);
+}
+.dock-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 5px;
+  color: rgba(216, 255, 244, .38);
+  font-size: 8px;
+  line-height: 1.3;
+  letter-spacing: .045em;
+}
+#selection { color: rgba(246, 215, 138, .72); }
+.hint { text-align: right; }
+.marker {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 1px solid rgba(216, 255, 244, .5);
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(22, 184, 178, .16), inset 0 0 12px rgba(22, 184, 178, .1);
+  transition: border-color .2s, box-shadow .2s;
+}
+.marker::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: var(--foam);
+  box-shadow: 0 0 8px var(--foam), 0 0 18px var(--lagoon);
+}
+.marker::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(216, 255, 244, .34);
+  border-radius: 50%;
+  animation: tidePulse 3.6s ease-out infinite;
+}
+.marker span {
+  position: absolute;
+  top: 39px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(246, 215, 138, .86);
+  font-size: 8px;
+  letter-spacing: .12em;
+  opacity: 0;
+  transition: opacity .2s;
+  white-space: nowrap;
+}
+.marker.selected {
+  border-color: var(--moon);
+  box-shadow: 0 0 22px rgba(246, 215, 138, .25), inset 0 0 13px rgba(246, 215, 138, .12);
+}
+.marker.selected::before {
+  background: var(--coral);
+  box-shadow: 0 0 8px var(--coral), 0 0 20px rgba(255, 122, 102, .65);
+}
+.marker.selected::after { border-color: rgba(246, 215, 138, .45); }
+.marker.selected span { opacity: 1; }
+.paused .marker::after { animation-play-state: paused; }
+@keyframes tidePulse {
+  0% { transform: scale(.72); opacity: .75; }
+  72%, 100% { transform: scale(1.5); opacity: 0; }
+}
+@media (max-width: 600px) {
+  .masthead { top: 14px; left: 14px; gap: 8px; }
+  .sigil { width: 26px; height: 26px; }
+  .sigil::after { left: 10px; top: 10px; }
+  .masthead h1 { font-size: 15px; }
+  .masthead p { display: none; }
+  .readout { top: 14px; right: 14px; padding: 7px 8px; gap: 6px; font-size: 8px; }
+  .readout .state { padding-left: 6px; }
+  .dock {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: calc(100% - 20px);
+    padding: 11px 12px 9px;
+    border-radius: 16px;
+  }
+  .identity span { display: none; }
+  .identity strong { font-size: 11px; }
+  .actions { gap: 5px; }
+  .actions button { min-height: 34px; padding: 0 10px; }
+  .count { font-size: 8px; }
+  .controls { gap: 10px; margin-top: 8px; padding-top: 7px; }
+  .control-head { font-size: 8px; letter-spacing: .025em; }
+  .control output { font-size: 8px; }
+  input[type="range"] { height: 32px; }
+  .dock-foot { margin-top: 3px; font-size: 7px; }
+}
+@media (max-width: 380px) {
+  .readout .state { display: none; }
+  .hint { display: none; }
+  .dock-foot { justify-content: center; }
+  .actions button { padding: 0 8px; font-size: 9px; }
+}
+@media (max-height: 500px) {
+  .dock-foot, .masthead p { display: none; }
+  .dock { padding-top: 10px; padding-bottom: 8px; }
+  .controls { margin-top: 6px; padding-top: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marker::after { animation: none; display: none; }
+  .actions button, .marker { transition: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="tide" tabindex="0" aria-label="Tideglass interactive wave pool. Click empty water to add a wave source, or drag an existing source to move it."></canvas>
+<div id="markers" aria-hidden="true"></div>
+<header class="masthead" aria-hidden="true">
+  <div class="sigil"></div>
+  <div>
+    <h1>Tideglass</h1>
+    <p>Interference study · 001</p>
+  </div>
+</header>
+<div class="readout" aria-hidden="true">
+  <span class="dot"></span>
+  <span id="coordinates">X ---- Y ----</span>
+  <span class="state" id="runState">Flowing</span>
+</div>
+<section class="dock" aria-label="Tide controls">
+  <div class="dock-top">
+    <div class="identity">
+      <strong>TIDAL LOOM</strong>
+      <span>Eight voices of water</span>
+    </div>
+    <div class="actions">
+      <span class="count" id="count">3 / 8</span>
+      <button type="button" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="control" for="wavelength">
+      <span class="control-head"><span>Wavelength</span><output id="wavelengthOut">76 px</output></span>
+      <input id="wavelength" type="range" min="28" max="140" step="1" value="76">
+    </label>
+    <label class="control" for="damping">
+      <span class="control-head"><span>Damping</span><output id="dampingOut">18%</output></span>
+      <input id="damping" type="range" min="0" max="100" step="1" value="18">
+    </label>
+    <label class="control" for="phase">
+      <span class="control-head"><span>Phase</span><output id="phaseOut">0°</output></span>
+      <input id="phase" type="range" min="0" max="360" step="1" value="0">
+    </label>
+  </div>
+  <div class="dock-foot">
+    <span id="selection" aria-live="polite">Tide 01 selected</span>
+    <span class="hint">Click to add · Drag to move · Space pause · C clear</span>
+  </div>
+</section>
+<script>
+(() => {
+  'use strict';
+
+  const MAX = 8;
+  const TAU = Math.PI * 2;
+  const canvas = document.getElementById('tide');
+  const markers = document.getElementById('markers');
+  const coordinates = document.getElementById('coordinates');
+  const runState = document.getElementById('runState');
+  const countLabel = document.getElementById('count');
+  const selectionLabel = document.getElementById('selection');
+  const pauseButton = document.getElementById('pause');
+  const clearButton = document.getElementById('clear');
+  const wavelengthInput = document.getElementById('wavelength');
+  const dampingInput = document.getElementById('damping');
+  const phaseInput = document.getElementById('phase');
+  const wavelengthOut = document.getElementById('wavelengthOut');
+  const dampingOut = document.getElementById('dampingOut');
+  const phaseOut = document.getElementById('phaseOut');
+
+  let width = 1;
+  let height = 1;
+  let pixelRatio = 1;
+  let time = 0;
+  let lastFrame = performance.now();
+  let needsRender = true;
+  let selected = 0;
+  let drag = null;
+  let noticeTimer = 0;
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let sources = [
+    { x: .25, y: .59, wavelength: 76, damping: 16, phase: 0 },
+    { x: .75, y: .54, wavelength: 92, damping: 22, phase: 120 },
+    { x: .53, y: .25, wavelength: 64, damping: 12, phase: 240 }
+  ];
+
+  const vertexSource = `
+    attribute vec2 a_position;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_position * 0.5 + 0.5;
+      gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+  `;
+
+  const fragmentSource = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying vec2 v_uv;
+    uniform vec2 u_size;
+    uniform float u_time;
+    uniform int u_count;
+    uniform vec4 u_sources[${MAX}];
+    uniform vec4 u_meta[${MAX}];
+    #define PI 6.28318530718
+
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    void main() {
+      vec2 uv = v_uv;
+      vec2 p = uv * u_size;
+      float field = 0.0;
+      float energy = 0.0;
+      float crestSoft = 0.0;
+      float crestFine = 0.0;
+      float halo = 0.0;
+
+      for (int i = 0; i < ${MAX}; i++) {
+        if (i < u_count) {
+          vec2 delta = p - u_sources[i].xy;
+          float dist = length(delta);
+          float lambda = max(8.0, u_sources[i].w);
+          float damping = u_meta[i].x;
+          float attenuation = exp(-damping * dist) / sqrt(1.0 + dist * 0.006);
+          float theta = dist * (PI / lambda) - u_time * 1.15 + u_sources[i].z;
+          float s = sin(theta);
+          float c = cos(theta);
+          field += s * attenuation;
+          energy += attenuation * attenuation;
+          crestSoft += pow(max(0.0, c), 7.0) * attenuation;
+          crestFine += pow(max(0.0, c), 26.0) * attenuation;
+          halo += exp(-dist * 0.022) * 0.5 + exp(-dist * 0.075) * 0.5;
+        }
+      }
+
+      float amp = sqrt(energy);
+      float presence = smoothstep(0.025, 0.72, amp);
+      float coherence = clamp(abs(field) / (amp + 0.001), 0.0, 1.0);
+      float body = pow(coherence, 3.0) * presence;
+      float nodal = pow(1.0 - coherence, 9.0) * smoothstep(0.22, 1.0, amp);
+      float glass = pow(0.5 + 0.5 * cos(field * 2.35 + u_time * 0.16), 16.0) * presence;
+      float shimmer = 0.88 + 0.12 * sin(u_time * 0.43 + field * 1.7);
+
+      vec3 abyss = vec3(0.02745, 0.10196, 0.17255);
+      vec3 lagoon = vec3(0.08627, 0.72157, 0.69804);
+      vec3 foam = vec3(0.84706, 1.0, 0.95686);
+      vec3 coral = vec3(1.0, 0.47843, 0.4);
+      vec3 moon = vec3(0.96471, 0.84314, 0.54118);
+
+      float upper = smoothstep(0.0, 1.0, uv.y);
+      vec3 col = abyss * (0.68 + 0.42 * upper);
+      float bloom = max(0.0, 1.0 - length(uv - vec2(0.72, 0.88)) * 1.15);
+      col += moon * bloom * bloom * 0.045;
+      col += lagoon * crestSoft * 0.052;
+      col += foam * crestFine * 0.15;
+      col += lagoon * body * 0.13;
+      col += coral * body * body * (0.035 + amp * 0.018);
+      col += foam * nodal * 0.11;
+      col += moon * glass * shimmer * 0.19;
+      col += lagoon * glass * 0.055;
+      col += moon * halo * 0.055;
+      col += foam * halo * halo * 0.008;
+
+      float vignette = smoothstep(0.35, 0.95, length(uv - vec2(0.5, 0.48)));
+      col *= 1.0 - vignette * 0.46;
+      col = 1.0 - exp(-col * 1.28);
+      col = pow(col, vec3(0.92));
+      float grain = hash(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5;
+      col += grain * 0.018;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `;
+
+  function createWebGLRenderer() {
+    const gl = canvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance'
+    });
+    if (!gl) return null;
+
+    function compile(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    }
+
+    const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+    const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    if (!vertex || !fragment) return null;
+
+    const program = gl.createProgram();
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'a_position');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+    const uniforms = {
+      size: gl.getUniformLocation(program, 'u_size'),
+      time: gl.getUniformLocation(program, 'u_time'),
+      count: gl.getUniformLocation(program, 'u_count'),
+      sources: gl.getUniformLocation(program, 'u_sources[0]'),
+      meta: gl.getUniformLocation(program, 'u_meta[0]')
+    };
+    const sourceData = new Float32Array(MAX * 4);
+    const metaData = new Float32Array(MAX * 4);
+
+    return {
+      resize() {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      },
+      render(t) {
+        sourceData.fill(0);
+        metaData.fill(0);
+        sources.forEach((source, i) => {
+          const offset = i * 4;
+          sourceData[offset] = source.x * width;
+          sourceData[offset + 1] = (1 - source.y) * height;
+          sourceData[offset + 2] = source.phase * Math.PI / 180;
+          sourceData[offset + 3] = source.wavelength;
+          metaData[offset] = source.damping / 100 * .003;
+        });
+        gl.useProgram(program);
+        gl.uniform2f(uniforms.size, width, height);
+        gl.uniform1f(uniforms.time, t);
+        gl.uniform1i(uniforms.count, sources.length);
+        gl.uniform4fv(uniforms.sources, sourceData);
+        gl.uniform4fv(uniforms.meta, metaData);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    };
+  }
+
+  function createCanvasRenderer() {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    return {
+      resize() {},
+      render(t) {
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const background = ctx.createLinearGradient(0, 0, 0, height);
+        background.addColorStop(0, '#0a243a');
+        background.addColorStop(.55, '#071A2B');
+        background.addColorStop(1, '#04111f');
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalCompositeOperation = 'screen';
+
+        sources.forEach((source, index) => {
+          const x = source.x * width;
+          const y = source.y * height;
+          const radius = Math.max(width, height);
+          const glow = ctx.createRadialGradient(x, y, 0, x, y, radius * .32);
+          glow.addColorStop(0, 'rgba(246,215,138,.16)');
+          glow.addColorStop(.25, 'rgba(22,184,178,.07)');
+          glow.addColorStop(1, 'rgba(7,26,43,0)');
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, width, height);
+
+          const lambda = source.wavelength;
+          const damping = source.damping / 100 * .003;
+          const phase = source.phase * Math.PI / 180;
+          let ring = ((t * 1.15 - phase) / TAU * lambda) % lambda;
+          if (ring < 0) ring += lambda;
+          ctx.strokeStyle = index % 2 ? '#16B8B2' : '#D8FFF4';
+          for (let r = ring; r < radius; r += lambda) {
+            const attenuation = Math.exp(-damping * r) / Math.sqrt(1 + r * .006);
+            ctx.globalAlpha = Math.min(.34, attenuation * .28);
+            ctx.lineWidth = .7 + attenuation;
+            ctx.beginPath();
+            ctx.arc(x, y, Math.max(0, r), 0, TAU);
+            ctx.stroke();
+          }
+        });
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    };
+  }
+
+  const renderer = createWebGLRenderer() || createCanvasRenderer();
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function pad(value) {
+    return String(value).padStart(2, '0');
+  }
+
+  function announce(message) {
+    clearTimeout(noticeTimer);
+    selectionLabel.textContent = message;
+    noticeTimer = setTimeout(updateSelectionLabel, 2600);
+  }
+
+  function updateSelectionLabel() {
+    clearTimeout(noticeTimer);
+    if (selected >= 0 && sources[selected]) {
+      selectionLabel.textContent = `Tide ${pad(selected + 1)} selected`;
+    } else {
+      selectionLabel.textContent = sources.length ? 'Choose a tide or touch the water' : 'Empty water · next tide armed';
+    }
+  }
+
+  function updateOutputs() {
+    wavelengthOut.textContent = `${wavelengthInput.value} px`;
+    dampingOut.textContent = `${dampingInput.value}%`;
+    phaseOut.textContent = `${phaseInput.value}°`;
+  }
+
+  function syncControls() {
+    if (selected < 0 || !sources[selected]) {
+      updateOutputs();
+      updateSelectionLabel();
+      return;
+    }
+    const source = sources[selected];
+    wavelengthInput.value = Math.round(source.wavelength);
+    dampingInput.value = Math.round(source.damping);
+    phaseInput.value = Math.round(source.phase);
+    updateOutputs();
+    updateSelectionLabel();
+  }
+
+  function updateMarkerPositions() {
+    sources.forEach((source, i) => {
+      const marker = markers.children[i];
+      if (marker) {
+        marker.style.left = `${source.x * 100}%`;
+        marker.style.top = `${source.y * 100}%`;
+      }
+    });
+  }
+
+  function updateMarkerSelection() {
+    Array.from(markers.children).forEach((marker, i) => {
+      marker.classList.toggle('selected', i === selected);
+    });
+  }
+
+  function syncMarkers() {
+    markers.textContent = '';
+    sources.forEach((source, i) => {
+      const marker = document.createElement('div');
+      marker.className = 'marker' + (i === selected ? ' selected' : '');
+      const label = document.createElement('span');
+      label.textContent = `TIDE ${pad(i + 1)}`;
+      marker.appendChild(label);
+      markers.appendChild(marker);
+    });
+    updateMarkerPositions();
+    countLabel.textContent = `${sources.length} / ${MAX}`;
+  }
+
+  function selectSource(index) {
+    selected = index;
+    syncControls();
+    updateMarkerSelection();
+    needsRender = true;
+  }
+
+  function addSource(x, y) {
+    if (sources.length >= MAX) {
+      announce('Eight tides maximum · drag a source or clear');
+      return;
+    }
+    sources.push({
+      x,
+      y,
+      wavelength: Number(wavelengthInput.value),
+      damping: Number(dampingInput.value),
+      phase: Number(phaseInput.value)
+    });
+    selected = sources.length - 1;
+    syncMarkers();
+    syncControls();
+    needsRender = true;
+  }
+
+  function clearSources() {
+    sources = [];
+    selected = -1;
+    drag = null;
+    canvas.classList.remove('dragging');
+    syncMarkers();
+    syncControls();
+    needsRender = true;
+  }
+
+  function togglePause() {
+    paused = !paused;
+    document.body.classList.toggle('paused', paused);
+    pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    pauseButton.setAttribute('aria-pressed', String(paused));
+    runState.textContent = paused ? 'Still' : 'Flowing';
+    needsRender = true;
+  }
+
+  function pointerPosition(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: clamp(event.clientX - rect.left, 0, width),
+      y: clamp(event.clientY - rect.top, 0, height)
+    };
+  }
+
+  function updateCoordinates(point) {
+    coordinates.textContent = `X ${String(Math.round(point.x)).padStart(4, '0')} Y ${String(Math.round(point.y)).padStart(4, '0')}`;
+  }
+
+  function nearestSource(point, radius) {
+    let nearest = -1;
+    let distance = radius;
+    sources.forEach((source, i) => {
+      const d = Math.hypot((source.x * width) - point.x, (source.y * height) - point.y);
+      if (d <= distance) {
+        distance = d;
+        nearest = i;
+      }
+    });
+    return nearest;
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(event.pointerId);
+    const point = pointerPosition(event);
+    updateCoordinates(point);
+    const hitRadius = event.pointerType === 'touch' ? 44 : 34;
+    const hit = nearestSource(point, hitRadius);
+
+    if (hit >= 0) {
+      selectSource(hit);
+      drag = {
+        pointerId: event.pointerId,
+        index: hit,
+        offsetX: sources[hit].x * width - point.x,
+        offsetY: sources[hit].y * height - point.y
+      };
+    } else {
+      if (sources.length >= MAX) {
+        announce('Eight tides maximum · drag a source or clear');
+        return;
+      }
+      addSource(point.x / width, point.y / height);
+      drag = { pointerId: event.pointerId, index: selected, offsetX: 0, offsetY: 0 };
+    }
+    canvas.classList.add('dragging');
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    const point = pointerPosition(event);
+    updateCoordinates(point);
+    if (!drag || drag.pointerId !== event.pointerId || !sources[drag.index]) return;
+    event.preventDefault();
+    const source = sources[drag.index];
+    source.x = clamp((point.x + drag.offsetX) / width, 0, 1);
+    source.y = clamp((point.y + drag.offsetY) / height, 0, 1);
+    updateMarkerPositions();
+    needsRender = true;
+  });
+
+  function endDrag(event) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag = null;
+    canvas.classList.remove('dragging');
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  }
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => {
+    if (!drag) coordinates.textContent = 'X ---- Y ----';
+  });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+
+  [wavelengthInput, dampingInput, phaseInput].forEach(input => {
+    input.addEventListener('input', () => {
+      updateOutputs();
+      if (selected >= 0 && sources[selected]) {
+        const source = sources[selected];
+        source.wavelength = Number(wavelengthInput.value);
+        source.damping = Number(dampingInput.value);
+        source.phase = Number(phaseInput.value);
+        needsRender = true;
+      }
+    });
+  });
+
+  pauseButton.addEventListener('click', togglePause);
+  clearButton.addEventListener('click', clearSources);
+
+  window.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const tag = event.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (event.code === 'Space' || event.key.toLowerCase() === 'p') {
+      event.preventDefault();
+      togglePause();
+    } else if (event.key.toLowerCase() === 'c') {
+      event.preventDefault();
+      clearSources();
+    }
+  });
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(1, Math.round(rect.width));
+    height = Math.max(1, Math.round(rect.height));
+    const maxPixels = 3000000;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    pixelRatio = Math.min(pixelRatio, Math.sqrt(maxPixels / (width * height)));
+    pixelRatio = Math.max(.65, pixelRatio);
+    canvas.width = Math.max(1, Math.round(width * pixelRatio));
+    canvas.height = Math.max(1, Math.round(height * pixelRatio));
+    if (renderer) renderer.resize();
+    updateMarkerPositions();
+    needsRender = true;
+  }
+
+  window.addEventListener('resize', resize, { passive: true });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize, { passive: true });
+
+  function frame(now) {
+    const delta = Math.min(.05, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    if (!paused) {
+      time = (time + delta) % 3600;
+      needsRender = true;
+    }
+    if (needsRender && renderer) {
+      renderer.render(time);
+      needsRender = false;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  document.body.classList.toggle('paused', paused);
+  pauseButton.textContent = paused ? 'Resume' : 'Pause';
+  pauseButton.setAttribute('aria-pressed', String(paused));
+  runState.textContent = paused ? 'Still' : 'Flowing';
+  syncMarkers();
+  syncControls();
+  resize();
+
+  if (renderer) {
+    requestAnimationFrame(frame);
+  } else {
+    selectionLabel.textContent = 'Canvas rendering is unavailable in this browser';
+  }
+})();
+</script>
+</body>
+</html>

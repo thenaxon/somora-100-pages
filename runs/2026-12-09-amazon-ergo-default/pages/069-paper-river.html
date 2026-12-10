@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paper River — Hydraulic Study 069</title>
+<style>
+:root {
+  --paper: #E8DCC7;
+  --crease: #B8A78D;
+  --river: #4C8C9B;
+  --sediment: #A97D54;
+  --ink: #343B3D;
+  --desk: #d3c5ae;
+}
+* { box-sizing: border-box; }
+html { min-width: 320px; background: var(--desk); }
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(ellipse at 18% 4%, rgba(232,220,199,.65), transparent 48%),
+    radial-gradient(ellipse at 90% 90%, rgba(52,59,61,.09), transparent 50%),
+    var(--desk);
+}
+button, input { font: inherit; }
+button { color: inherit; }
+button, [role="slider"] { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, [role="slider"]:focus-visible {
+  outline: 2px solid var(--river);
+  outline-offset: 3px;
+}
+::selection { color: var(--paper); background: var(--river); }
+.shell {
+  width: min(1500px, 100%);
+  margin: 0 auto;
+  padding: 24px clamp(14px, 3vw, 44px) 28px;
+}
+.masthead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(52,59,61,.28);
+}
+.eyebrow, .section-heading, .sheet-label, .legend, .hint, .flow-note, .footer-note {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(32px, 4.3vw, 54px);
+  font-weight: 520;
+  letter-spacing: -.052em;
+  line-height: .94;
+}
+.subtitle {
+  margin: 0 0 2px;
+  font-size: 11px;
+  line-height: 1.65;
+  letter-spacing: .055em;
+  text-align: right;
+  text-transform: uppercase;
+  opacity: .7;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  gap: 16px;
+  height: calc(100vh - 142px);
+  min-height: 650px;
+  max-height: 810px;
+}
+.sheet-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(52,59,61,.25);
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(232,220,199,.32), transparent 68%),
+    rgba(184,167,141,.18);
+  box-shadow: inset 0 0 70px rgba(52,59,61,.055);
+}
+#riverCanvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sheet-top, .sheet-bottom {
+  position: absolute;
+  z-index: 2;
+  right: 17px;
+  left: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.sheet-top { top: 15px; }
+.sheet-bottom { bottom: 13px; }
+.sheet-label {
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+  opacity: .67;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid rgba(52,59,61,.25);
+  background: rgba(232,220,199,.5);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 8px;
+  letter-spacing: .09em;
+}
+.status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--crease);
+}
+.status-pill.live .status-dot {
+  background: var(--river);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(76,140,155,.35); }
+  50% { box-shadow: 0 0 0 5px rgba(76,140,155,0); }
+}
+.sheet-bottom {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 8px;
+  letter-spacing: .035em;
+  opacity: .7;
+}
+.control-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 0;
+  padding: 17px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--crease) transparent;
+  border: 1px solid rgba(52,59,61,.27);
+  background: rgba(232,220,199,.84);
+  box-shadow: 0 10px 30px rgba(52,59,61,.055);
+}
+.section { padding-top: 13px; border-top: 1px solid rgba(52,59,61,.18); }
+.section:first-child { padding-top: 0; border-top: 0; }
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.section-heading span {
+  color: var(--river);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 9px;
+}
+.section-heading h2 {
+  margin: 0;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 35px;
+  padding: 7px 9px;
+  border: 1px solid rgba(52,59,61,.24);
+  background: transparent;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s;
+}
+.tool:hover { border-color: rgba(52,59,61,.55); }
+.tool[aria-pressed="true"] {
+  color: var(--paper);
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.tool-mark {
+  width: 13px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+.control-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 10px;
+}
+.control-label output {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10px;
+}
+input[type="range"] {
+  width: 100%;
+  height: 18px;
+  margin: 3px 0 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgba(52,59,61,.28);
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgba(52,59,61,.18);
+}
+input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: rgba(52,59,61,.28);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgba(52,59,61,.18);
+}
+.range-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -1px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 7px;
+  letter-spacing: .04em;
+  opacity: .57;
+  text-transform: uppercase;
+}
+.hint, .flow-note {
+  margin: 9px 0 0;
+  font-size: 9px;
+  line-height: 1.55;
+  opacity: .64;
+}
+.rain-layout {
+  display: grid;
+  grid-template-columns: 47px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.gauge-unit { position: relative; width: 45px; height: 148px; }
+.gauge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 17px;
+  height: 148px;
+  overflow: hidden;
+  border: 1px solid rgba(52,59,61,.55);
+  background: repeating-linear-gradient(
+    to top,
+    rgba(52,59,61,.32) 0,
+    rgba(52,59,61,.32) 1px,
+    transparent 1px,
+    transparent 25%
+  );
+  cursor: ns-resize;
+  touch-action: none;
+}
+.gauge::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-top: 1px solid rgba(52,59,61,.12);
+  border-bottom: 1px solid rgba(52,59,61,.12);
+  pointer-events: none;
+}
+.gauge-fill {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  left: 2px;
+  height: 42%;
+  background: var(--river);
+  opacity: .7;
+}
+.gauge-marker {
+  position: absolute;
+  z-index: 2;
+  right: -3px;
+  bottom: calc(42% - 2px);
+  left: -3px;
+  height: 3px;
+  border: 1px solid var(--paper);
+  background: var(--ink);
+  pointer-events: none;
+}
+.gauge-numbers {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 7px;
+  line-height: 1;
+  opacity: .62;
+}
+.rain-value { display: flex; align-items: baseline; gap: 5px; }
+.rain-value output {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 31px;
+  letter-spacing: -.08em;
+  line-height: 1;
+}
+.rain-value span, .rain-unit {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 8px;
+}
+.rain-unit {
+  display: block;
+  margin: 4px 0 8px;
+  letter-spacing: .06em;
+  opacity: .6;
+  text-transform: uppercase;
+}
+.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.readout {
+  min-width: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(52,59,61,.14);
+}
+.readout span {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 8px;
+  letter-spacing: .06em;
+  opacity: .58;
+  text-transform: uppercase;
+}
+.readout strong {
+  display: block;
+  overflow: hidden;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.actions { margin-top: auto; padding-top: 3px; }
+.primary, .secondary {
+  width: 100%;
+  border: 1px solid var(--ink);
+  cursor: pointer;
+}
+.primary {
+  padding: 11px 13px;
+  color: var(--paper);
+  background: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  transition: background .18s, color .18s;
+}
+.primary:hover { color: var(--ink); background: transparent; }
+.secondary {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-color: rgba(52,59,61,.25);
+  background: transparent;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 8px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.secondary:hover { border-color: var(--ink); }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 13px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(52,59,61,.16);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 7px;
+  letter-spacing: .025em;
+  opacity: .7;
+  text-transform: uppercase;
+}
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 12px; height: 2px; background: var(--ink); opacity: .5; }
+.legend i.river { height: 4px; background: var(--river); }
+.legend i.sediment { height: 4px; background: var(--sediment); }
+.footer-note {
+  margin: 11px 0 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 8px;
+  letter-spacing: .06em;
+  text-align: right;
+  opacity: .55;
+  text-transform: uppercase;
+}
+@media (min-width: 641px) and (max-width: 1000px) {
+  .workspace { grid-template-columns: 1fr; height: auto; max-height: none; }
+  .sheet-panel { height: 550px; }
+  .control-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    overflow: visible;
+  }
+  .actions { margin-top: 0; }
+  .legend { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .shell { padding: 16px 10px 22px; }
+  .masthead { margin-bottom: 10px; padding-bottom: 12px; }
+  .subtitle { display: none; }
+  .workspace { display: block; height: auto; min-height: 0; }
+  .sheet-panel { height: 390px; margin-bottom: 10px; }
+  .control-panel {
+    display: flex;
+    gap: 14px;
+    padding: 14px;
+    overflow: visible;
+  }
+  .tools { grid-template-columns: repeat(4, 1fr); }
+  .tool { justify-content: center; min-height: 36px; padding: 7px 3px; font-size: 9px; }
+  .tool-mark { display: none; }
+  .gauge-unit { height: 128px; }
+  .gauge { height: 128px; }
+  .rain-layout { grid-template-columns: 45px 1fr; }
+  .actions { margin-top: 0; }
+  .sheet-top, .sheet-bottom { right: 11px; left: 11px; }
+  .scale-note { display: none; }
+  .footer-note { text-align: left; }
+}
+@media (max-width: 370px) {
+  .sheet-panel { height: 365px; }
+  .sheet-label { max-width: 125px; line-height: 1.5; }
+  .status-pill { padding: 4px 6px; font-size: 7px; }
+  .tool { font-size: 8px; }
+  .readout strong { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-pill.live .status-dot { animation: none; }
+  .tool, .primary { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Fluvial studies · Sheet No. 069</p>
+      <h1>Paper River</h1>
+    </div>
+    <p class="subtitle">A hydraulic erosion instrument<br>for folded landscapes</p>
+  </header>
+
+  <section class="workspace" aria-label="Interactive paper river laboratory">
+    <div class="sheet-panel" id="sheetPanel">
+      <canvas id="riverCanvas" role="img" aria-label="A tilted paper landscape. Drag to sculpt terrain or draw channels, then release rain to watch particles carve valleys and deposit sediment.">Your browser needs Canvas support to display Paper River.</canvas>
+      <div class="sheet-top">
+        <span class="sheet-label">Topographic sheet · Live relief</span>
+        <span class="status-pill" id="statusPill"><span class="status-dot"></span><span id="statusText">DRY SURVEY</span></span>
+      </div>
+      <div class="sheet-bottom">
+        <span id="cursorReadout">E 084 / N 058</span>
+        <span class="scale-note">6 m contours · 1:25 000 · Survey 069</span>
+      </div>
+    </div>
+
+    <aside class="control-panel" aria-label="Erosion controls">
+      <section class="section">
+        <div class="section-heading"><span>01</span><h2>Shape the sheet</h2></div>
+        <div class="tools" role="group" aria-label="Terrain tool">
+          <button class="tool" type="button" data-tool="raise" aria-pressed="true"><span class="tool-mark">＋</span><span>Raise</span></button>
+          <button class="tool" type="button" data-tool="lower" aria-pressed="false"><span class="tool-mark">−</span><span>Lower</span></button>
+          <button class="tool" type="button" data-tool="channel" aria-pressed="false"><span class="tool-mark">∿</span><span>Channel</span></button>
+          <button class="tool" type="button" data-tool="inspect" aria-pressed="false"><span class="tool-mark">⊙</span><span>Inspect</span></button>
+        </div>
+        <div class="control-label"><label for="brush">Fold brush</label><output id="brushOut" for="brush">8 cells</output></div>
+        <input id="brush" type="range" min="3" max="16" step="1" value="8">
+        <p class="hint" id="toolHint">Drag across the sheet to lift delicate paper ridges.</p>
+      </section>
+
+      <section class="section">
+        <div class="section-heading"><span>02</span><h2>Rainfall gauge</h2></div>
+        <div class="rain-layout">
+          <div class="gauge-unit">
+            <div class="gauge" id="rainGauge" role="slider" tabindex="0" aria-label="Rainfall in millimetres per hour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="42">
+              <span class="gauge-fill" id="gaugeFill"></span>
+              <span class="gauge-marker" id="gaugeMarker"></span>
+            </div>
+            <div class="gauge-numbers" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+          </div>
+          <div>
+            <div class="rain-value"><output id="rainValue" for="rain">42</output><span>mm</span></div>
+            <span class="rain-unit">per hour · folded scale</span>
+            <input id="rain" type="range" min="0" max="100" step="1" value="42" aria-label="Rainfall">
+            <div class="range-ends"><span>mist</span><span>deluge</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-heading"><span>03</span><h2>Surface &amp; time</h2></div>
+        <div class="control-label"><label for="erodibility">Erodibility</label><output id="erodibilityOut" for="erodibility">38%</output></div>
+        <input id="erodibility" type="range" min="0" max="100" step="1" value="38">
+        <div class="range-ends"><span>resistant</span><span>soft fiber</span></div>
+        <div class="control-label"><label for="timeScale">Accelerated time</label><output id="timeOut" for="timeScale">×3</output></div>
+        <input id="timeScale" type="range" min="1" max="8" step="1" value="3">
+        <div class="range-ends"><span>1×</span><span>8×</span></div>
+      </section>
+
+      <section class="section">
+        <div class="section-heading"><span>04</span><h2>Field inspection</h2></div>
+        <div class="readouts">
+          <div class="readout"><span>Elevation</span><strong id="elevationOut">—</strong></div>
+          <div class="readout"><span>Sediment</span><strong id="sedimentOut">—</strong></div>
+          <div class="readout"><span>Moisture</span><strong id="moistureOut">—</strong></div>
+          <div class="readout"><span>Grid reference</span><strong id="coordinateOut">—</strong></div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button class="primary" id="flowButton" type="button" aria-pressed="false">Release flow</button>
+        <button class="secondary" id="resetButton" type="button">Reset sheet</button>
+        <p class="flow-note" id="flowNote">Rain is held above the sheet. Shape a watershed, then release it.</p>
+      </div>
+
+      <div class="legend" aria-label="Map legend">
+        <span><i></i>Contour</span>
+        <span><i class="river"></i>River</span>
+        <span><i class="sediment"></i>Deposit</span>
+      </div>
+    </aside>
+  </section>
+  <p class="footer-note">Water / fiber / sediment — a study in accelerated geological time</p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const COLS = 168;
+  const ROWS = 116;
+  const COUNT = COLS * ROWS;
+  const MAP_W = 980;
+  const MAP_H = 680;
+  const CONTOUR_STEP = 6;
+  const PAPER = [232, 220, 199];
+  const CREASE = [184, 167, 141];
+  const SEDIMENT = [169, 125, 84];
+  const MAX_PARTICLES = 620;
+
+  const canvas = document.getElementById("riverCanvas");
+  const ctx = canvas.getContext("2d", { alpha: true });
+  const sheetPanel = document.getElementById("sheetPanel");
+  const statusPill = document.getElementById("statusPill");
+  const statusText = document.getElementById("statusText");
+  const cursorReadout = document.getElementById("cursorReadout");
+  const flowButton = document.getElementById("flowButton");
+  const resetButton = document.getElementById("resetButton");
+  const flowNote = document.getElementById("flowNote");
+  const toolHint = document.getElementById("toolHint");
+  const brushInput = document.getElementById("brush");
+  const brushOut = document.getElementById("brushOut");
+  const rainInput = document.getElementById("rain");
+  const rainValue = document.getElementById("rainValue");
+  const rainGauge = document.getElementById("rainGauge");
+  const gaugeFill = document.getElementById("gaugeFill");
+  const gaugeMarker = document.getElementById("gaugeMarker");
+  const erodibilityInput = document.getElementById("erodibility");
+  const erodibilityOut = document.getElementById("erodibilityOut");
+  const timeInput = document.getElementById("timeScale");
+  const timeOut = document.getElementById("timeOut");
+  const elevationOut = document.getElementById("elevationOut");
+  const sedimentOut = document.getElementById("sedimentOut");
+  const moistureOut = document.getElementById("moistureOut");
+  const coordinateOut = document.getElementById("coordinateOut");
+  const toolButtons = Array.from(document.querySelectorAll(".tool"));
+
+  const heights = new Float32Array(COUNT);
+  const deposited = new Float32Array(COUNT);
+  const wetness = new Float32Array(COUNT);
+  const particles = [];
+
+  let seed = 69;
+  let running = false;
+  let hasStarted = false;
+  let rain = 42;
+  let erodibility = 0.38;
+  let timeScale = 3;
+  let brushSize = 8;
+  let tool = "raise";
+  let spawnBank = 0;
+  let simSteps = 0;
+  let accumulator = 0;
+  let cacheDirty = true;
+  let lastCache = 0;
+  let lastFrame = performance.now();
+  let lastInspection = 0;
+  let lastSculpt = 0;
+  let gaugeDragging = false;
+  let view = null;
+
+  const pointer = {
+    x: COLS * 0.5,
+    y: ROWS * 0.5,
+    inside: false,
+    down: false,
+    tool: "raise",
+    lastX: 0,
+    lastY: 0
+  };
+  const inspector = { x: COLS * 0.5, y: ROWS * 0.5 };
+
+  const textureCanvas = document.createElement("canvas");
+  textureCanvas.width = COLS;
+  textureCanvas.height = ROWS;
+  const textureCtx = textureCanvas.getContext("2d");
+  const textureImage = textureCtx.createImageData(COLS, ROWS);
+
+  const mapCache = document.createElement("canvas");
+  mapCache.width = MAP_W;
+  mapCache.height = MAP_H;
+  const mapCtx = mapCache.getContext("2d");
+
+  const hints = {
+    raise: "Drag across the sheet to lift delicate paper ridges.",
+    lower: "Press broad valleys or subtle basins into the paper.",
+    channel: "Draw a path; each stroke cuts a narrow drainage line.",
+    inspect: "Touch a ridge, channel, or delta to read its layers."
+  };
+
+  function clamp(value, low, high) {
+    return Math.max(low, Math.min(high, value));
+  }
+
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  function hash(x, y) {
+    let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  }
+
+  function noise(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy);
+    const b = hash(ix + 1, iy);
+    const c = hash(ix, iy + 1);
+    const d = hash(ix + 1, iy + 1);
+    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
+  }
+
+  function fbm(x, y) {
+    let value = 0;
+    let amplitude = 0.5;
+    let frequency = 1;
+    for (let octave = 0; octave < 4; octave++) {
+      value += noise(x * frequency, y * frequency) * amplitude;
+      frequency *= 2.03;
+      amplitude *= 0.5;
+    }
+    return value;
+  }
+
+  function initializeTerrain() {
+    seed = 69;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const nx = x / (COLS - 1);
+        const ny = y / (ROWS - 1);
+        const ridgeCenter = 0.29 + 0.12 * Math.sin(ny * 5.1) + 0.025 * Math.sin(ny * 13);
+        const ridge = 39 * Math.exp(-Math.pow((nx - ridgeCenter) / 0.135, 2)) * (1 - 0.45 * ny);
+        const hill = 45 * Math.exp(-((nx - 0.73) * (nx - 0.73)) / 0.018 - ((ny - 0.27) * (ny - 0.27)) / 0.04);
+        const channelCenter = 0.52 + 0.11 * Math.sin(ny * 5.4 + 0.6);
+        const valley = 22 * Math.exp(-Math.pow((nx - channelCenter) / 0.065, 2)) * Math.sin(Math.PI * clamp(ny * 0.92 + 0.04, 0, 1));
+        const grain = (fbm(nx * 4.2 + 3, ny * 4.2 + 8) - 0.5) * 24;
+        const folded = Math.sin(nx * 17 + ny * 7) * Math.cos(ny * 8 - nx * 4) * 2.4;
+        const value = 14 + 100 * Math.pow(1 - ny, 1.28) + ridge + hill - valley + grain + folded;
+        heights[y * COLS + x] = clamp(value, 8, 190);
+      }
+    }
+    deposited.fill(0);
+    wetness.fill(0);
+    particles.length = 0;
+    spawnBank = 0;
+    simSteps = 0;
+    accumulator = 0;
+    cacheDirty = true;
+  }
+
+  function sampleHeight(x, y) {
+    const cx = clamp(x, 0, COLS - 1.001);
+    const cy = clamp(y, 0, ROWS - 1.001);
+    const xi = Math.floor(cx);
+    const yi = Math.floor(cy);
+    const fx = cx - xi;
+    const fy = cy - yi;
+    const a = heights[yi * COLS + xi];
+    const b = heights[yi * COLS + xi + 1];
+    const c = heights[(yi + 1) * COLS + xi];
+    const d = heights[(yi + 1) * COLS + xi + 1];
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  }
+
+  function sampleField(x, y) {
+    const cx = clamp(x, 0, COLS - 1.001);
+    const cy = clamp(y, 0, ROWS - 1.001);
+    const xi = Math.floor(cx);
+    const yi = Math.floor(cy);
+    const fx = cx - xi;
+    const fy = cy - yi;
+    const a = heights[yi * COLS + xi];
+    const b = heights[yi * COLS + xi + 1];
+    const c = heights[(yi + 1) * COLS + xi];
+    const d = heights[(yi + 1) * COLS + xi + 1];
+    return {
+      h: (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy,
+      gx: (b - a) * (1 - fy) + (d - c) * fy,
+      gy: (c - a) * (1 - fx) + (d - b) * fx
+    };
+  }
+
+  function wetAt(mapX, mapY) {
+    const x = clamp(Math.round(mapX / MAP_W * (COLS - 1)), 0, COLS - 1);
+    const y = clamp(Math.round(mapY / MAP_H * (ROWS - 1)), 0, ROWS - 1);
+    return wetness[y * COLS + x];
+  }
+
+  function spawnDrop() {
+    if (particles.length >= MAX_PARTICLES) return;
+    const x = 2 + random() * (COLS - 4);
+    const y = 2 + Math.pow(random(), 1.12) * (ROWS - 5);
+    particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      water: 0.78 + random() * 0.62,
+      sediment: 0,
+      age: 0,
+      life: 255 + random() * 220,
+      trail: []
+    });
+    const xi = clamp(Math.floor(x), 0, COLS - 1);
+    const yi = clamp(Math.floor(y), 0, ROWS - 1);
+    const index = yi * COLS + xi;
+    wetness[index] = Math.min(1, wetness[index] + 0.1);
+  }
+
+  function settleParticle(particle) {
+    const x = clamp(Math.round(particle.x), 0, COLS - 1);
+    const y = clamp(Math.round(particle.y), 0, ROWS - 1);
+    const index = y * COLS + x;
+    if (particle.sediment > 0) {
+      heights[index] = clamp(heights[index] + particle.sediment, 2, 220);
+      deposited[index] += particle.sediment;
+      particle.sediment = 0;
+    }
+  }
+
+  function simulateStep() {
+    simSteps++;
+    if (rain > 0) {
+      spawnBank += rain * 0.4 / 30;
+      while (spawnBank >= 1) {
+        spawnDrop();
+        spawnBank -= 1;
+      }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.age++;
+      const field = sampleField(p.x, p.y);
+      let dx = -field.gx;
+      let dy = -field.gy;
+      let gradientLength = Math.hypot(dx, dy);
+
+      if (gradientLength > 0.0005) {
+        dx /= gradientLength;
+        dy /= gradientLength;
+      } else {
+        dx = p.vx;
+        dy = p.vy;
+        gradientLength = Math.hypot(dx, dy);
+        if (gradientLength > 0.01) {
+          dx /= gradientLength;
+          dy /= gradientLength;
+        } else {
+          const angle = random() * Math.PI * 2;
+          dx = Math.cos(angle);
+          dy = Math.sin(angle);
+        }
+      }
+
+      p.vx = p.vx * 0.64 + dx * 0.72 + (random() - 0.5) * 0.18;
+      p.vy = p.vy * 0.64 + dy * 0.72 + (random() - 0.5) * 0.18;
+      let speed = Math.hypot(p.vx, p.vy);
+      if (speed > 1.35) {
+        p.vx = p.vx / speed * 1.35;
+        p.vy = p.vy / speed * 1.35;
+        speed = 1.35;
+      } else if (speed < 0.07) {
+        p.vx += dx * 0.12;
+        p.vy += dy * 0.12;
+      }
+
+      const nx = p.x + p.vx;
+      const ny = p.y + p.vy;
+
+      if (nx < 0 || nx > COLS - 1 || ny < 0 || ny > ROWS - 1 || p.age > p.life || p.water <= 0) {
+        settleParticle(p);
+        particles.splice(i, 1);
+        cacheDirty = true;
+        continue;
+      }
+
+      const newHeight = sampleHeight(nx, ny);
+      const drop = field.h - newHeight;
+      const capacity = Math.max(0.015, Math.max(0, drop) * 0.72 + speed * 0.022) * p.water * 1.35;
+      const xi = clamp(Math.floor(nx), 0, COLS - 1);
+      const yi = clamp(Math.floor(ny), 0, ROWS - 1);
+      const index = yi * COLS + xi;
+
+      if (p.sediment > capacity) {
+        const room = Math.max(0.015, p.sediment * 0.12);
+        const amount = Math.min(p.sediment - capacity, room) * 0.38;
+        heights[index] = clamp(heights[index] + amount, 2, 220);
+        deposited[index] += amount;
+        p.sediment -= amount;
+      } else {
+        let amount = (capacity - p.sediment) * 0.16 * erodibility;
+        amount = Math.min(amount, 0.035 + erodibility * 0.28);
+        const left = heights[yi * COLS + Math.max(0, xi - 1)];
+        const right = heights[yi * COLS + Math.min(COLS - 1, xi + 1)];
+        const top = heights[Math.max(0, yi - 1) * COLS + xi];
+        const bottom = heights[Math.min(ROWS - 1, yi + 1) * COLS + xi];
+        const available = Math.max(0, newHeight - Math.min(left, right, top, bottom) + 0.35);
+        amount = Math.min(amount, available);
+        if (amount > 0.0001) {
+          heights[index] = clamp(heights[index] - amount, 2, 220);
+          p.sediment = Math.min(10, p.sediment + amount * 0.9);
+          deposited[index] *= 0.995;
+        }
+      }
+
+      wetness[index] = Math.min(1, wetness[index] + p.water * 0.038);
+      p.x = nx;
+      p.y = ny;
+      p.water = p.water * 0.998 - 0.0012;
+
+      if (simSteps % 2 === 0) {
+        p.trail.push(nx, ny);
+        if (p.trail.length > 26) p.trail.splice(0, 2);
+      }
+      cacheDirty = true;
+    }
+
+    if (simSteps % 6 === 0) {
+      for (let i = 0; i < COUNT; i++) {
+        if (wetness[i] > 0) wetness[i] = Math.max(0, wetness[i] - 0.0008);
+      }
+      cacheDirty = true;
+    }
+  }
+
+  function contourFraction(a, b, level) {
+    const difference = b - a;
+    return difference === 0 ? 0.5 : clamp((level - a) / difference, 0, 1);
+  }
+
+  function contourSegment(target, x1, y1, x2, y2, sx, sy) {
+    target.moveTo(x1 * sx, y1 * sy);
+    target.lineTo(x2 * sx, y2 * sy);
+  }
+
+  function traceContours(target, minimum, maximum) {
+    const sx = MAP_W / (COLS - 1);
+    const sy = MAP_H / (ROWS - 1);
+    const first = Math.ceil(minimum / CONTOUR_STEP) * CONTOUR_STEP;
+
+    for (let level = first; level <= maximum; level += CONTOUR_STEP) {
+      target.beginPath();
+      for (let y = 0; y < ROWS - 1; y++) {
+        for (let x = 0; x < COLS - 1; x++) {
+          const a = heights[y * COLS + x];
+          const b = heights[y * COLS + x + 1];
+          const c = heights[(y + 1) * COLS + x + 1];
+          const d = heights[(y + 1) * COLS + x];
+          let code = 0;
+          if (a >= level) code |= 1;
+          if (b >= level) code |= 2;
+          if (c >= level) code |= 4;
+          if (d >= level) code |= 8;
+          if (code === 0 || code === 15) continue;
+
+          const topX = x + contourFraction(a, b, level);
+          const rightY = y + contourFraction(b, c, level);
+          const bottomX = x + contourFraction(d, c, level);
+          const leftY = y + contourFraction(a, d, level);
+
+          switch (code) {
+            case 1: contourSegment(target, topX, y, x, leftY, sx, sy); break;
+            case 2: contourSegment(target, topX, y, x + 1, rightY, sx, sy); break;
+            case 3: contourSegment(target, x, leftY, x + 1, rightY, sx, sy); break;
+            case 4: contourSegment(target, x + 1, rightY, bottomX, y + 1, sx, sy); break;
+            case 5:
+              contourSegment(target, topX, y, x + 1, rightY, sx, sy);
+              contourSegment(target, bottomX, y + 1, x, leftY, sx, sy);
+              break;
+            case 6: contourSegment(target, topX, y, bottomX, y + 1, sx, sy); break;
+            case 7: contourSegment(target, x, leftY, bottomX, y + 1, sx, sy); break;
+            case 8: contourSegment(target, bottomX, y + 1, x, leftY, sx, sy); break;
+            case 9: contourSegment(target, topX, y, bottomX, y + 1, sx, sy); break;
+            case 10:
+              contourSegment(target, topX, y, x, leftY, sx, sy);
+              contourSegment(target, x + 1, rightY, bottomX, y + 1, sx, sy);
+              break;
+            case 11: contourSegment(target, x + 1, rightY, bottomX, y + 1, sx, sy); break;
+            case 12: contourSegment(target, x + 1, rightY, x, leftY, sx, sy); break;
+            case 13: contourSegment(target, x + 1, rightY, topX, y, sx, sy); break;
+            case 14: contourSegment(target, x, leftY, topX, y, sx, sy); break;
+          }
+        }
+      }
+      const major = level % 30 === 0;
+      target.strokeStyle = major ? "rgba(52,59,61,.36)" : "rgba(52,59,61,.18)";
+      target.lineWidth = major ? 1.25 : 0.72;
+      target.stroke();
+    }
+  }
+
+  function drawFoldLine(target, valley) {
+    target.beginPath();
+    for (let y = 0; y <= ROWS; y++) {
+      const ny = y / ROWS;
+      const nx = valley
+        ? 0.52 + 0.11 * Math.sin(ny * 5.4 + 0.6)
+        : 0.29 + 0.12 * Math.sin(ny * 5.1) + 0.025 * Math.sin(ny * 13);
+      const px = nx * MAP_W;
+      const py = ny * MAP_H;
+      if (y === 0) target.moveTo(px, py);
+      else target.lineTo(px, py);
+    }
+    target.stroke();
+  }
+
+  function rebuildCache() {
+    const pixels = textureImage.data;
+    let minimum = Infinity;
+    let maximum = -Infinity;
+
+    for (let i = 0; i < COUNT; i++) {
+      minimum = Math.min(minimum, heights[i]);
+      maximum = Math.max(maximum, heights[i]);
+    }
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const index = y * COLS + x;
+        const h = heights[index];
+        const left = heights[y * COLS + Math.max(0, x - 1)];
+        const right = heights[y * COLS + Math.min(COLS - 1, x + 1)];
+        const top = heights[Math.max(0, y - 1) * COLS + x];
+        const bottom = heights[Math.min(ROWS - 1, y + 1) * COLS + x];
+        const dx = (right - left) * 0.5;
+        const dy = (bottom - top) * 0.5;
+        const shade = clamp(1 - dx * 0.016 - dy * 0.011, 0.85, 1.12);
+        const grain = (hash(x, y) - 0.5) * 9 + Math.sin(x * 0.63 + y * 0.19) * 1.2;
+        const altitude = clamp((h - 15) / 170, 0, 1);
+        const creaseMix = clamp(Math.abs(dx - dy) * 0.006, 0, 0.16);
+
+        let r = PAPER[0] * shade + grain + altitude * 4;
+        let g = PAPER[1] * shade + grain + altitude * 3;
+        let b = PAPER[2] * shade + grain + altitude * 2;
+
+        r = r * (1 - creaseMix) + CREASE[0] * creaseMix;
+        g = g * (1 - creaseMix) + CREASE[1] * creaseMix;
+        b = b * (1 - creaseMix) + CREASE[2] * creaseMix;
+
+        const wet = clamp(wetness[index], 0, 1) * 0.62;
+        r = r * (1 - wet) + 151 * wet;
+        g = g * (1 - wet) + 151 * wet;
+        b = b * (1 - wet) + 140 * wet;
+
+        const sediment = clamp(deposited[index] * 0.42, 0, 0.82);
+        r = r * (1 - sediment) + SEDIMENT[0] * sediment;
+        g = g * (1 - sediment) + SEDIMENT[1] * sediment;
+        b = b * (1 - sediment) + SEDIMENT[2] * sediment;
+
+        const offset = index * 4;
+        pixels[offset] = clamp(r, 0, 255);
+        pixels[offset + 1] = clamp(g, 0, 255);
+        pixels[offset + 2] = clamp(b, 0, 255);
+        pixels[offset + 3] = 255;
+      }
+    }
+
+    textureCtx.putImageData(textureImage, 0, 0);
+    mapCtx.clearRect(0, 0, MAP_W, MAP_H);
+    mapCtx.imageSmoothingEnabled = true;
+    mapCtx.drawImage(textureCanvas, 0, 0, MAP_W, MAP_H);
+
+    mapCtx.strokeStyle = "rgba(184,167,141,.34)";
+    mapCtx.lineWidth = 1.1;
+    drawFoldLine(mapCtx, false);
+    drawFoldLine(mapCtx, true);
+    mapCtx.strokeStyle = "rgba(232,220,199,.32)";
+    mapCtx.lineWidth = 2.2;
+    drawFoldLine(mapCtx, true);
+
+    mapCtx.lineCap = "round";
+    mapCtx.lineJoin = "round";
+    traceContours(mapCtx, minimum, maximum);
+
+    mapCtx.beginPath();
+    for (let y = 2; y < ROWS - 2; y += 2) {
+      for (let x = 2; x < COLS - 2; x += 2) {
+        const amount = deposited[y * COLS + x];
+        if (amount > 0.12) {
+          const px = x / (COLS - 1) * MAP_W;
+          const py = y / (ROWS - 1) * MAP_H;
+          const direction = hash(x, y) > 0.5 ? 1 : -1;
+          mapCtx.moveTo(px, py);
+          mapCtx.lineTo(px + direction * (2 + Math.min(5, amount)), py + 1.3);
+        }
+      }
+    }
+    mapCtx.strokeStyle = "rgba(107,75,50,.3)";
+    mapCtx.lineWidth = 0.7;
+    mapCtx.stroke();
+
+    const markers = [
+      { x: 0.28, y: 0.18, tag: "A" },
+      { x: 0.73, y: 0.27, tag: "B" },
+      { x: 0.51, y: 0.64, tag: "C" }
+    ];
+    mapCtx.font = "10px 'Courier New', Courier, monospace";
+    mapCtx.textBaseline = "middle";
+    for (const marker of markers) {
+      const px = marker.x * MAP_W;
+      const py = marker.y * MAP_H;
+      const elevation = sampleHeight(marker.x * (COLS - 1), marker.y * (ROWS - 1));
+      mapCtx.strokeStyle = "rgba(52,59,61,.65)";
+      mapCtx.lineWidth = 0.9;
+      mapCtx.beginPath();
+      mapCtx.moveTo(px - 4, py); mapCtx.lineTo(px + 4, py);
+      mapCtx.moveTo(px, py - 4); mapCtx.lineTo(px, py + 4);
+      mapCtx.stroke();
+      mapCtx.fillStyle = "rgba(232,220,199,.78)";
+      mapCtx.fillRect(px + 7, py - 11, 68, 17);
+      mapCtx.fillStyle = "rgba(52,59,61,.78)";
+      mapCtx.fillText(`${marker.tag} ${String(Math.round(elevation)).padStart(3, "0")} m`, px + 10, py - 2);
+    }
+
+    const fold = 45;
+    mapCtx.beginPath();
+    mapCtx.moveTo(MAP_W - fold, MAP_H);
+    mapCtx.lineTo(MAP_W, MAP_H - fold);
+    mapCtx.lineTo(MAP_W, MAP_H);
+    mapCtx.closePath();
+    mapCtx.fillStyle = "#ddd0b7";
+    mapCtx.fill();
+    mapCtx.strokeStyle = "rgba(52,59,61,.22)";
+    mapCtx.lineWidth = 1;
+    mapCtx.stroke();
+
+    cacheDirty = false;
+  }
+
+  let fiberSeed = 6904;
+  function fiberRandom() {
+    fiberSeed = (Math.imul(fiberSeed, 1103515245) + 12345) >>> 0;
+    return fiberSeed / 4294967296;
+  }
+
+  const fibers = Array.from({ length: 440 }, () => ({
+    x: fiberRandom() * MAP_W,
+    y: fiberRandom() * MAP_H,
+    length: 6 + fiberRandom() * 26,
+    angle: (fiberRandom() - 0.5) * 0.65,
+    phase: fiberRandom() * Math.PI * 2,
+    alpha: 0.035 + fiberRandom() * 0.065
+  }));
+
+  function drawFibers() {
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const fiber of fibers) {
+      const endX = fiber.x + Math.cos(fiber.angle) * fiber.length * 0.5;
+      const endY = fiber.y + Math.sin(fiber.angle) * fiber.length * 0.5;
+      const wet = Math.max(wetAt(fiber.x, fiber.y), wetAt(endX, endY));
+      const warp = wet * 4.8;
+      ctx.beginPath();
+      for (let step = 0; step <= 4; step++) {
+        const t = step / 4;
+        const along = (t - 0.5) * fiber.length;
+        const px = fiber.x + Math.cos(fiber.angle) * along + Math.sin(t * Math.PI * 2 + fiber.phase) * warp;
+        const py = fiber.y + Math.sin(fiber.angle) * along + Math.cos(t * Math.PI * 1.5 + fiber.phase) * warp * 0.58;
+        if (step === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      if (wet > 0.02) {
+        ctx.strokeStyle = `rgba(52,59,61,${fiber.alpha + wet * 0.22})`;
+        ctx.lineWidth = 0.85;
+      } else {
+        ctx.strokeStyle = `rgba(100,83,62,${fiber.alpha})`;
+        ctx.lineWidth = 0.62;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function traceParticle(p) {
+    ctx.beginPath();
+    for (let i = 0; i < p.trail.length; i += 2) {
+      const px = p.trail[i] / (COLS - 1) * MAP_W;
+      const py = p.trail[i + 1] / (ROWS - 1) * MAP_H;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.lineTo(p.x / (COLS - 1) * MAP_W, p.y / (ROWS - 1) * MAP_H);
+  }
+
+  function drawWater() {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const p of particles) {
+      if (p.trail.length >= 4) {
+        traceParticle(p);
+        ctx.strokeStyle = "rgba(76,140,155,.13)";
+        ctx.lineWidth = 7 + p.water * 2;
+        ctx.stroke();
+      }
+    }
+
+    for (const p of particles) {
+      if (p.trail.length >= 4) {
+        traceParticle(p);
+        const alpha = clamp(p.water * 0.56, 0.14, 0.7);
+        ctx.strokeStyle = `rgba(76,140,155,${alpha})`;
+        ctx.lineWidth = 1.8 + p.water * 1.25;
+        ctx.stroke();
+      }
+      const px = p.x / (COLS - 1) * MAP_W;
+      const py = p.y / (ROWS - 1) * MAP_H;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.4 + p.water * 0.8, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(61,126,143,${clamp(p.water * 0.65, 0.2, 0.82)})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px - 0.5, py - 0.6, 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(232,220,199,.68)";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCursor() {
+    if (!pointer.inside) return;
+    const px = pointer.x / (COLS - 1) * MAP_W;
+    const py = pointer.y / (ROWS - 1) * MAP_H;
+
+    ctx.save();
+    if (tool === "inspect") {
+      ctx.strokeStyle = "rgba(52,59,61,.65)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px - 10, py); ctx.lineTo(px + 10, py);
+      ctx.moveTo(px, py - 10); ctx.lineTo(px, py + 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const rx = brushSize / (COLS - 1) * MAP_W;
+      const ry = brushSize / (ROWS - 1) * MAP_H;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = tool === "channel" ? "rgba(169,125,84,.08)" : "rgba(232,220,199,.12)";
+      ctx.fill();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = tool === "channel" ? "rgba(169,125,84,.85)" : "rgba(52,59,61,.68)";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    if (!view) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+
+    ctx.save();
+    ctx.transform(view.a, view.b, view.c, view.d, view.e, view.f);
+    ctx.fillStyle = "#E8DCC7";
+    ctx.shadowColor = "rgba(52,59,61,.28)";
+    ctx.shadowBlur = 25;
+    ctx.shadowOffsetY = 13;
+    ctx.fillRect(0, 0, MAP_W, MAP_H);
+    ctx.restore();
+
+    ctx.save();
+    ctx.transform(view.a, view.b, view.c, view.d, view.e, view.f);
+    ctx.drawImage(mapCache, 0, 0);
+    drawFibers();
+    drawWater();
+    drawCursor();
+    ctx.strokeStyle = "rgba(52,59,61,.32)";
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(0, 0, MAP_W, MAP_H);
+    ctx.restore();
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+
+    const left = Math.max(14, width * 0.055);
+    const skew = width * (width < 500 ? 0.035 : 0.045);
+    const right = Math.max(12, width * 0.035);
+    const top = Math.max(44, height * 0.09);
+    const bottom = Math.max(34, height * 0.065);
+    const tilt = Math.min(32, Math.max(10, width * 0.032));
+    const plotW = Math.max(50, width - left - skew - right);
+    const plotH = Math.max(80, height - top - bottom - tilt);
+
+    view = {
+      dpr,
+      a: plotW / MAP_W,
+      b: -tilt / MAP_W,
+      c: skew / MAP_H,
+      d: plotH / MAP_H,
+      e: left,
+      f: top + tilt
+    };
+  }
+
+  function updatePointer(event) {
+    if (!view) return;
+    const rect = canvas.getBoundingClientRect();
+    const screenX = event.clientX - rect.left;
+    const screenY = event.clientY - rect.top;
+    const dx = screenX - view.e;
+    const dy = screenY - view.f;
+    const determinant = view.a * view.d - view.b * view.c;
+    const mapX = (dx * view.d - dy * view.c) / determinant;
+    const mapY = (view.a * dy - view.b * dx) / determinant;
+    pointer.inside = mapX >= 0 && mapX <= MAP_W && mapY >= 0 && mapY <= MAP_H;
+    pointer.x = clamp(mapX / MAP_W * (COLS - 1), 0, COLS - 1);
+    pointer.y = clamp(mapY / MAP_H * (ROWS - 1), 0, ROWS - 1);
+    cursorReadout.textContent = `E ${String(Math.round(pointer.x)).padStart(3, "0")} / N ${String(Math.round(pointer.y)).padStart(3, "0")}`;
+    if (pointer.inside && tool === "inspect") updateInspector(pointer.x, pointer.y);
+  }
+
+  function stamp(gx, gy, kind) {
+    const radius = brushSize;
+    const minX = Math.max(0, Math.floor(gx - radius));
+    const maxX = Math.min(COLS - 1, Math.ceil(gx + radius));
+    const minY = Math.max(0, Math.floor(gy - radius));
+    const maxY = Math.min(ROWS - 1, Math.ceil(gy + radius));
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const distance = Math.hypot(x - gx, y - gy);
+        if (distance > radius) continue;
+        const index = y * COLS + x;
+        const falloff = 1 - distance / radius;
+        const smooth = falloff * falloff * (3 - 2 * falloff);
+
+        if (kind === "raise") {
+          heights[index] = clamp(heights[index] + 2.25 * smooth, 2, 220);
+        } else if (kind === "lower") {
+          heights[index] = clamp(heights[index] - 1.85 * smooth, 2, 220);
+        } else if (kind === "channel") {
+          const core = distance / (radius * 0.72);
+          if (core < 1) heights[index] = clamp(heights[index] - 2.8 * (1 - core), 2, 220);
+          else heights[index] = clamp(heights[index] + 0.28 * smooth, 2, 220);
+          wetness[index] = Math.min(1, wetness[index] + 0.1 * smooth);
+        }
+      }
+    }
+    cacheDirty = true;
+    updateInspector(gx, gy);
+  }
+
+  function applyStroke(x0, y0, x1, y1, kind) {
+    const distance = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(distance / Math.max(1, brushSize * 0.28)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      stamp(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, kind);
+    }
+  }
+
+  function updateInspector(x, y) {
+    inspector.x = x;
+    inspector.y = y;
+    const xi = clamp(Math.round(x), 0, COLS - 1);
+    const yi = clamp(Math.round(y), 0, ROWS - 1);
+    const index = yi * COLS + xi;
+    elevationOut.textContent = `${sampleHeight(x, y).toFixed(1)} m`;
+    sedimentOut.textContent = `${(deposited[index] * 100).toFixed(1)} cm`;
+    moistureOut.textContent = `${Math.round(wetness[index] * 100)}%`;
+    coordinateOut.textContent = `${String(xi).padStart(3, "0")} · ${String(yi).padStart(3, "0")}`;
+  }
+
+  function setTool(nextTool) {
+    tool = nextTool;
+    for (const button of toolButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+    }
+    toolHint.textContent = hints[tool];
+  }
+
+  function updateFlowUI() {
+    statusPill.classList.toggle("live", running);
+    statusText.textContent = running ? "FLOW ACTIVE" : "DRY SURVEY";
+    flowButton.textContent = running ? "Pause the river" : (hasStarted ? "Resume flow" : "Release flow");
+    flowButton.setAttribute("aria-pressed", String(running));
+    if (running) {
+      flowNote.textContent = rain > 0
+        ? `Rain ${rain} mm/h · ${timeScale}× time · fibers are softening and sediment is moving.`
+        : "The gauge is at zero. Existing water will finish its course; add rain to continue."
+    } else if (hasStarted) {
+      flowNote.textContent = "Flow is paused. The carved fibers and deposits will hold their shape.";
+    } else {
+      flowNote.textContent = "Rain is held above the sheet. Shape a watershed, then release it.";
+    }
+  }
+
+  function toggleFlow() {
+    running = !running;
+    if (running) hasStarted = true;
+    updateFlowUI();
+  }
+
+  function resetSheet() {
+    running = false;
+    hasStarted = false;
+    initializeTerrain();
+    let highestIndex = 0;
+    for (let i = 1; i < COUNT; i++) {
+      if (heights[i] > heights[highestIndex]) highestIndex = i;
+    }
+    updateInspector(highestIndex % COLS, Math.floor(highestIndex / COLS));
+    rebuildCache();
+    updateFlowUI();
+  }
+
+  function setRain(value) {
+    rain = Math.round(clamp(value, 0, 100));
+    rainInput.value = String(rain);
+    rainValue.textContent = String(rain);
+    rainGauge.setAttribute("aria-valuenow", String(rain));
+    gaugeFill.style.height = `${rain}%`;
+    gaugeMarker.style.bottom = `calc(${rain}% - 2px)`;
+    updateFlowUI();
+  }
+
+  function setRainFromGauge(event) {
+    const rect = rainGauge.getBoundingClientRect();
+    const fraction = clamp((rect.bottom - event.clientY) / rect.height, 0, 1);
+    setRain(fraction * 100);
+  }
+
+  for (const button of toolButtons) {
+    button.addEventListener("click", () => setTool(button.dataset.tool));
+  }
+
+  brushInput.addEventListener("input", () => {
+    brushSize = Number(brushInput.value);
+    brushOut.textContent = `${brushSize} cells`;
+  });
+
+  rainInput.addEventListener("input", () => setRain(Number(rainInput.value)));
+
+  erodibilityInput.addEventListener("input", () => {
+    erodibility = Number(erodibilityInput.value) / 100;
+    erodibilityOut.textContent = `${erodibilityInput.value}%`;
+  });
+
+  timeInput.addEventListener("input", () => {
+    timeScale = Number(timeInput.value);
+    timeOut.textContent = `×${timeScale}`;
+    updateFlowUI();
+  });
+
+  rainGauge.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    gaugeDragging = true;
+    rainGauge.setPointerCapture(event.pointerId);
+    setRainFromGauge(event);
+  });
+  rainGauge.addEventListener("pointermove", event => {
+    if (gaugeDragging) setRainFromGauge(event);
+  });
+  rainGauge.addEventListener("pointerup", () => { gaugeDragging = false; });
+  rainGauge.addEventListener("pointercancel", () => { gaugeDragging = false; });
+  rainGauge.addEventListener("keydown", event => {
+    if (["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "Home") setRain(0);
+      else if (event.key === "End") setRain(100);
+      else setRain(rain + (event.key === "ArrowUp" || event.key === "ArrowRight" ? 1 : -1));
+    }
+  });
+
+  flowButton.addEventListener("click", toggleFlow);
+  resetButton.addEventListener("click", resetSheet);
+
+  canvas.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    updatePointer(event);
+    if (!pointer.inside) return;
+    canvas.setPointerCapture(event.pointerId);
+    pointer.down = true;
+    pointer.tool = tool;
+    pointer.lastX = pointer.x;
+    pointer.lastY = pointer.y;
+    lastSculpt = performance.now();
+    if (tool === "inspect") {
+      updateInspector(pointer.x, pointer.y);
+    } else {
+      applyStroke(pointer.x, pointer.y, pointer.x, pointer.y, tool);
+    }
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    updatePointer(event);
+    if (!pointer.down || !pointer.inside) return;
+    if (pointer.tool === "inspect") {
+      updateInspector(pointer.x, pointer.y);
+      return;
+    }
+    applyStroke(pointer.lastX, pointer.lastY, pointer.x, pointer.y, pointer.tool);
+    pointer.lastX = pointer.x;
+    pointer.lastY = pointer.y;
+    lastSculpt = performance.now();
+  });
+
+  function releasePointer(event) {
+    pointer.down = false;
+    if (event && canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  }
+  canvas.addEventListener("pointerup", releasePointer);
+  canvas.addEventListener("pointercancel", releasePointer);
+  canvas.addEventListener("pointerleave", () => {
+    if (!pointer.down) pointer.inside = false;
+  });
+  canvas.addEventListener("contextmenu", event => event.preventDefault());
+
+  window.addEventListener("keydown", event => {
+    const tag = event.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target.isContentEditable) return;
+    if (event.key === "1") setTool("raise");
+    else if (event.key === "2") setTool("lower");
+    else if (event.key === "3") setTool("channel");
+    else if (event.key === "4") setTool("inspect");
+    else if (event.code === "Space" && tag !== "BUTTON") {
+      event.preventDefault();
+      toggleFlow();
+    }
+  });
+
+  function frame(now) {
+    const delta = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+
+    if (running) {
+      accumulator += delta * timeScale;
+      let steps = 0;
+      while (accumulator >= 1 / 30 && steps < 14) {
+        simulateStep();
+        accumulator -= 1 / 30;
+        steps++;
+      }
+      if (steps === 14) accumulator = 0;
+    }
+
+    if (pointer.down && pointer.inside && (pointer.tool === "raise" || pointer.tool === "lower") && now - lastSculpt > 80) {
+      stamp(pointer.x, pointer.y, pointer.tool);
+      lastSculpt = now;
+    }
+
+    if (cacheDirty && now - lastCache > 120) {
+      rebuildCache();
+      lastCache = now;
+    }
+
+    if (now - lastInspection > 180) {
+      updateInspector(inspector.x, inspector.y);
+      lastInspection = now;
+    }
+
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  setTool("raise");
+  setRain(42);
+  erodibilityOut.textContent = "38%";
+  timeOut.textContent = "×3";
+  brushOut.textContent = "8 cells";
+  resizeCanvas();
+  resetSheet();
+
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(resizeCanvas).observe(sheetPanel);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

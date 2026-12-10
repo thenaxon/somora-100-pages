@@ -13,6 +13,7 @@ Chromium opened each available page offline at a 1440 × 900 viewport, captured 
 | [GLM 5.3 Flash](runs/2026-12-08-glm-5.3-flash-high/index.html) | `high` | 91/100 | 0 | 6 | 12h 45m | 3,376,648 | 863,630 | 2,012,052 |
 | [Qwen3.8 Flash Next](runs/2026-12-08-qwen3.8-flash-next-xhigh/index.html) | `xhigh` | 93/100 | 0 | 8 | 16h 23m | 71,490,839 | 1,582,766 | 1,730,944 |
 | [Qwen4 35B-A3B](runs/2026-12-08-qwen4-35b-high/index.html) | `high` | 97/100 | 0 | 3 | 7h 05m | 15,516,736 | 925,997 | 1,935,464 |
+| [Amazon Ergo 1.1T](runs/2026-12-09-amazon-ergo-default/index.html) | `default` | 85/100 | 117 | 9 | 13h 44m | 373,951,205 | 3,267,719 | 2,296,214 |
 <!-- leaderboard:end -->
 
 The table reports execution checks by run date and ID. It contains no scores for design quality or creativity.
